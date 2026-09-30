@@ -94,10 +94,7 @@ data/logs/
 .claude/
 .claude/worktrees/
 
-# 学术资料(本地保留,不进仓库)
-开题报告/
-图片集/
-green_agent_roadmap_v2.png
+# 项目研究资料已纳入版本管理
 nul
 
 # 公网部署脚本产物(P6 一键公网启动)
