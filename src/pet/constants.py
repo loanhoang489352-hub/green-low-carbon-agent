@@ -10,7 +10,9 @@ import threading
 from pathlib import Path
 
 # 任务6: 独立 DB 文件,SQLite WAL
-PET_DB_PATH = Path(__file__).parent.parent.parent / "data" / "pet.db"
+from paths import DATA_DIR
+
+PET_DB_PATH = DATA_DIR / "pet.db"
 _LOCK = threading.Lock()
 
 
@@ -97,7 +99,32 @@ def init_pet_schema() -> None:
                 progress INTEGER DEFAULT 0,
                 PRIMARY KEY (user_id, codex_id)
             );
+
+            CREATE TABLE IF NOT EXISTS pet_behavior_receipts (
+                user_id TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                request_hash TEXT NOT NULL,
+                behavior_type TEXT NOT NULL,
+                activity_amount REAL NOT NULL,
+                activity_unit TEXT NOT NULL,
+                quantification_json TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                ledger_synced INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, event_id)
+            );
             """)
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(pets)")}
+            if "legacy_total_co2_saved" not in columns:
+                conn.execute("ALTER TABLE pets ADD COLUMN legacy_total_co2_saved REAL DEFAULT 0")
+            if "carbon_accounting_version" not in columns:
+                conn.execute("ALTER TABLE pets ADD COLUMN carbon_accounting_version TEXT DEFAULT 'legacy'")
+            # Preserve historical game values without presenting them as quantified reductions.
+            conn.execute(
+                "UPDATE pets SET legacy_total_co2_saved=total_co2_saved, "
+                "total_co2_saved=0, carbon_accounting_version='v2' "
+                "WHERE carbon_accounting_version='legacy'"
+            )
             conn.commit()
         finally:
             conn.close()

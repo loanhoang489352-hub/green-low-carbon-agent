@@ -26,7 +26,9 @@ if sys.platform == "win32":
 
 script_path = Path(__file__).resolve()
 project_root = script_path.parent.parent.parent
-data_dir = project_root / "data"
+from paths import DATA_DIR
+
+data_dir = DATA_DIR
 data_dir.mkdir(exist_ok=True)
 
 DB_PATH = str(data_dir / "accounts.db")
@@ -98,6 +100,40 @@ def _get_connection() -> sqlite3.Connection:
     return get_connection(DB_PATH)
 
 
+def _migrate_accounts_table(conn, cursor) -> None:
+    """P17: 幂等迁移 — 旧版 accounts 表主键为 id(而非 account_id)时重建。
+
+    背景:`CREATE TABLE IF NOT EXISTS` 不会给已存在的旧表补列。早期版本的
+    accounts 表主键是 `id`(且带 email 列),新代码读写 account_id 会报
+    `no such column: account_id`(注册/登录全被阻断)。检测到旧 schema 即重建并迁移数据。
+    """
+    cursor.execute("PRAGMA table_info(accounts)")
+    cols = [r[1] for r in cursor.fetchall()]
+    if "account_id" in cols:
+        return  # 已是新 schema,无需迁移
+
+    cursor.execute("""
+        CREATE TABLE accounts_new (
+            account_id TEXT PRIMARY KEY,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            last_login TEXT,
+            is_active INTEGER DEFAULT 1
+        )
+    """)
+    # 旧表主键名可能是 id(老版本);只迁移新 schema 需要的列
+    src_id = "id" if "id" in cols else "rowid"
+    cursor.execute(
+        "INSERT OR IGNORE INTO accounts_new "
+        "(account_id, username, password_hash, created_at, last_login, is_active) "
+        f"SELECT {src_id}, username, password_hash, created_at, last_login, is_active "
+        "FROM accounts"
+    )
+    cursor.execute("DROP TABLE accounts")
+    cursor.execute("ALTER TABLE accounts_new RENAME TO accounts")
+
+
 def _init_database():
     """初始化账号数据库"""
     conn = _get_connection()
@@ -114,6 +150,7 @@ def _init_database():
             is_active INTEGER DEFAULT 1
         )
     """)
+    _migrate_accounts_table(conn, cursor)
 
     # 会话表
     cursor.execute("""
@@ -260,7 +297,7 @@ class AccountManager:
             # 查询账号
             cursor.execute(
                 """
-                SELECT account_id, username, password_hash, is_active
+                SELECT account_id, username, password_hash, is_active, last_login
                 FROM accounts
                 WHERE username = ?
             """,
@@ -282,6 +319,7 @@ class AccountManager:
                 return {"success": False, "error": "用户名或密码错误"}
 
             account_id = row["account_id"]
+            first_login = not bool(row["last_login"])
 
             # 更新最后登录时间
             cursor.execute(
@@ -320,6 +358,7 @@ class AccountManager:
                 "account_id": account_id,
                 "username": username,
                 "expires_at": expires_at,
+                "first_login": first_login,
             }
 
         except Exception as e:

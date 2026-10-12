@@ -1,3 +1,7 @@
+# Automatic synchronization uses curated official article list pages below.
+# Other configured sources remain available for manual curation only.
+# policy/news: daily incremental; all local Markdown: weekly index rebuild.
+# basic knowledge: monthly source checks; data: weekly source checks.
 # 政策与知识数据源(P4-E 重写,2026-06)
 # 选取原则:实测可通(精细 headers + 直连,2026-06 香港 IP 测试)
 #   - .gov.cn 系列全部 SSL 失败(政府站服务器端拒绝非大陆 IP)
@@ -16,6 +20,10 @@ policy_sources:
     region: "national"
     category: "政府-双碳"
     enabled: true
+    sync_enabled: true
+    mode: list
+    kind: policy
+    max_articles: 4
     check_interval_hours: 24
     note: "生态环境部双碳专题,最权威的官方源,含低碳关键词"
   - name: "生态环境部-新闻发布"
@@ -24,6 +32,10 @@ policy_sources:
     region: "national"
     category: "政府-气候"
     enabled: true
+    sync_enabled: true
+    mode: list
+    kind: news
+    max_articles: 4
     check_interval_hours: 24
     note: "生态环境部新闻发布,政策动态"
   - name: "国务院-最新政策"
@@ -32,6 +44,7 @@ policy_sources:
     region: "national"
     category: "政府-国务院"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 12
     note: "国务院政策原文,最高权威"
   - name: "国标检索-碳足迹"
@@ -40,6 +53,7 @@ policy_sources:
     region: "national"
     category: "标准-碳足迹"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 168
     note: "国家标准化管理委员会,GB/T 24067 等"
   - name: "国家统计局-数据"
@@ -48,6 +62,7 @@ policy_sources:
     region: "national"
     category: "数据-统计"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 168
     note: "能源/环境统计年鉴"
   - name: "北京生态环境局-新闻"
@@ -56,6 +71,7 @@ policy_sources:
     region: "beijing"
     category: "政府-地方"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "北京地方政策"
   - name: "广州生态环境局"
@@ -64,6 +80,7 @@ policy_sources:
     region: "guangdong"
     category: "政府-地方"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "广州地方政策"
   - name: "共产党员网-政策"
@@ -72,6 +89,7 @@ policy_sources:
     region: "national"
     category: "党媒-政策"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "党媒政策解读,学习强国入口"
 
@@ -82,6 +100,7 @@ policy_sources:
     region: "national"
     category: "财经-双碳"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "新浪 ESG/双碳频道,商业转载,直连 OK"
 
@@ -91,6 +110,7 @@ policy_sources:
     region: "national"
     category: "能源"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "能源行业,政府能源政策转载多"
 
@@ -100,6 +120,7 @@ policy_sources:
     region: "national"
     category: "财经-双碳"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "财新深度报道,ESG/双碳栏目"
 
@@ -109,6 +130,7 @@ policy_sources:
     region: "national"
     category: "财经-政策"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "人民网官方,转载政府文件权威"
 
@@ -118,6 +140,7 @@ policy_sources:
     region: "national"
     category: "财经-综合"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "界面 ESG/双碳专题"
 
@@ -127,6 +150,7 @@ policy_sources:
     region: "national"
     category: "媒体-财经"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "中新社财经频道,含低碳"
 
@@ -136,6 +160,7 @@ policy_sources:
     region: "national"
     category: "媒体-财经"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "央广财经"
 
@@ -145,6 +170,7 @@ policy_sources:
     region: "national"
     category: "媒体-财经"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "央视财经"
 
@@ -155,6 +181,7 @@ policy_sources:
     region: "national"
     category: "行业-循环经济"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "协会首页,行业政策/标准多"
 
@@ -164,6 +191,7 @@ policy_sources:
     region: "international"
     category: "研究-能源"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 168
     note: "能源基金会中国,高质量研究"
 
@@ -174,6 +202,7 @@ policy_sources:
     region: "international"
     category: "国际-气候科学"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 168
     note: "政府间气候变化专门委员会,权威"
 
@@ -183,16 +212,22 @@ policy_sources:
     region: "international"
     category: "国际-能源"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 168
     note: "国际能源署,China 系列报告"
 
   # ====== P6.J 拓源(2026-06-11 港 IP 实测可通) ======
   - name: "新华网-能源频道"
-    url: "http://www.news.cn/energy/"
+    url: "https://www.news.cn/energy/"
     type: "html"
     region: "national"
     category: "媒体-能源"
     enabled: true
+    sync_enabled: true
+    mode: list
+    kind: news
+    max_articles: 4
+    exclude_keywords: ["邀您", "广告", "招商", "一图读懂"]
     check_interval_hours: 24
     note: "P6.J 实测 40KB,4 关键词命中;新华社能源频道"
   - name: "经济参考报-绿色频道"
@@ -201,6 +236,7 @@ policy_sources:
     region: "national"
     category: "媒体-绿色"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.J 实测 47KB,1 关键词;新华社主办"
   - name: "财新网-环境频道"
@@ -209,6 +245,7 @@ policy_sources:
     region: "national"
     category: "媒体-环境"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.J 实测 31KB,2 关键词;财新深度报道"
   - name: "南方周末-绿色"
@@ -217,14 +254,19 @@ policy_sources:
     region: "national"
     category: "媒体-调查"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.J 实测 59KB,2 关键词"
   - name: "国家发改委-双碳"
-    url: "https://www.ndrc.gov.cn/"
+    url: "https://www.ndrc.gov.cn/xxgk/zcfb/tz/"
     type: "html"
     region: "national"
     category: "政府-发改委"
     enabled: true
+    sync_enabled: true
+    mode: list
+    kind: policy
+    max_articles: 4
     check_interval_hours: 24
     note: "P6.J 实测 .gov.cn 在港 IP 可通(85KB,2 关键词);权威政策源"
   - name: "国家统计局-绿色发展"
@@ -233,6 +275,7 @@ policy_sources:
     region: "national"
     category: "政府-统计"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.J 实测 .gov.cn 在港 IP 可通(139KB,4 关键词);数据权威"
   - name: "Environmental Defense Fund"
@@ -241,6 +284,7 @@ policy_sources:
     region: "international"
     category: "国际-NGO"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 168
     note: "P6.J 实测 252KB,4 关键词(英文);国际 NGO"
 
@@ -251,6 +295,7 @@ policy_sources:
     region: "national"
     category: "政府-能源局"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.R.2 实测 106KB,3 关键词;能源政策权威"
   - name: "工信部-节能与综合利用"
@@ -259,6 +304,7 @@ policy_sources:
     region: "national"
     category: "政府-工信部"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.R.2 实测 37KB,3 关键词;绿色制造"
   - name: "农业农村部-生态农业"
@@ -267,6 +313,7 @@ policy_sources:
     region: "national"
     category: "政府-农业农村部"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.R.2 实测 108KB,3 关键词;生态农业"
   - name: "国家林草局-碳汇"
@@ -275,6 +322,7 @@ policy_sources:
     region: "national"
     category: "政府-林草局"
     enabled: true
+    sync_enabled: false
     check_interval_hours: 24
     note: "P6.R.2 实测 83KB,3 关键词;森林碳汇权威"
 
@@ -293,3 +341,16 @@ disabled_sources:
     url: "https://36kr.com/"
     reason: "首页可通但页面太小(14K),内容稀少"
     tested_date: "2026-06-10"
+
+# Low-frequency common knowledge, separate from article/news feeds.
+knowledge_sources:
+  - name: "IPCC-AR6减缓气候变化摘要"
+    url: "https://www.ipcc.ch/report/ar6/wg3/chapter/summary-for-policymakers/"
+    kind: basic
+    enabled: true
+    check_interval_hours: 720
+  - name: "Carbon Monitor-全球碳排放数据"
+    url: "https://carbonmonitor.org/"
+    kind: data
+    enabled: true
+    check_interval_hours: 168

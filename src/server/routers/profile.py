@@ -23,7 +23,15 @@ def register_profile_routes(registry) -> None:
         if not user_id:
             raise APIError("UNAUTHORIZED", "需要登录")
         profile = handler.agent.get_user_profile(user_id)
-        handler.send_json({"user_id": user_id, "profile": profile})
+        from user_profile.domains import build_domain_summary
+        from user_profile.learning_store import ProfileLearningStore
+        domain_summary = build_domain_summary(profile)
+        manager = handler.agent.profile_manager
+        learned = ProfileLearningStore(manager.db_path).scores(user_id)
+        handler.send_json({"user_id": user_id, "profile": profile,
+                           "domain_summary": domain_summary,
+                           "profile_storage": domain_summary["storage"],
+                           "profile_learning": {"interest_scores": learned, "status": "inferred"}})
 
     def personalization_get(handler):
         # /api/personalization/{user_id}  (GET) — 用 token 身份

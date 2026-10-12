@@ -1,20 +1,9 @@
-"""
-P14 profile_mining Skill — 从用户对话消息中挖掘画像线索
+"""Executable profile mining with evidence-gated canonical persistence.
 
-设计要点:
-  · 触发:用户消息含画像线索(城市/人数/家电/习惯/偏好/约束/承诺)
-  · LLM 抽取 + 正则兜底,每条带 evidence 引用 + confidence
-  · ontology 校验,不通过则丢弃 + 记 violation
-  · 写入 UserProfileGraph(add_household_fact)— 已有节点按置信度去重
-  · 写入 Obsidian derived/(LLM 推理笔记,防循环读)
-  · 返回:extracted_count, written_count, obsidian_paths, violations
-
-工作流:
-  1. parse_message(message) → list of ExtractedFact(field, value, ontology_type, evidence, confidence)
-  2. validate_via_ontology(facts) → drop invalid, return violations
-  3. write_to_profile_graph(user_id, valid_facts) → written_count
-  4. write_to_obsidian(user_id, valid_facts) → list of file paths
-  5. return MiningResult(extracted, written, obsidian_paths, violations)
+Legacy regex candidates remain available for inspection. The shared explicit
+self-report parser is the only persistence entrypoint used by execute(), and
+saves basic, travel, household, consumption and preference domains atomically
+with their SQLite graph projection. Obsidian notes are optional exports.
 """
 from __future__ import annotations
 
@@ -66,6 +55,8 @@ class MiningResult:
     violations: List[str] = field(default_factory=list)
     skipped: int = 0
     reasoning: str = ""
+    updated_fields: List[str] = field(default_factory=list)
+    memory_snapshot: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -76,6 +67,8 @@ class MiningResult:
             "skipped": self.skipped,
             "reasoning": self.reasoning,
             "extracted": [f.to_dict() for f in self.extracted],
+            "updated_fields": self.updated_fields,
+            "memory_snapshot": self.memory_snapshot,
         }
 
 
@@ -280,16 +273,16 @@ def parse_message(message: str) -> List[ExtractedFact]:
 # ============ Skill 实现 ============
 
 class ProfileMiningSkill(Skill):
-    """profile_mining Skill — 从对话挖掘画像 + 写图谱 + 写 Obsidian"""
+    """Mine explicit personal facts; distinguish candidate signals from saved facts."""
 
     name = "profile_mining"
     name_cn = "画像挖掘"
     description = (
-        "从用户对话消息中抽取画像线索(城市/人数/家电/习惯/偏好/约束),"
-        "通过 ontology 校验后写入用户画像图谱,并同步到 Obsidian derived/ 目录"
+        "从用户明确自述中挖掘基础、出行、家庭能源、饮食消费与回答偏好，"
+        "记录确认来源后保存主画像和图谱；Obsidian仅为可选导出。"
     )
     category = "lifestyle"
-    version = "1.0.0"
+    version = "2.0.0"
 
     when_to_use = (
         "用户消息含画像线索(我家/我们/口人/城市/家电/热水器/月电费/电费/月水费/月燃气费/"
@@ -323,7 +316,27 @@ class ProfileMiningSkill(Skill):
             )
 
         try:
-            result = self._mine(user_id, message)
+            # Regex mining supplies candidates. Persist through the same explicit
+            # fact entry point used by chat, so graph projection cannot undo edits.
+            result = self._mine(user_id, message, candidate_only=True)
+            if not context.metadata.get("candidate_only"):
+                from user_profile.user_profile import UserProfileManager
+                from user_profile.conversation_facts import apply_explicit_profile_updates, parse_explicit_profile_updates
+                manager = context.metadata.get("profile_manager") or UserProfileManager()
+                receipt = apply_explicit_profile_updates(manager, user_id, message)
+                changed = receipt.get("updated_fields") or []
+                result.updated_fields = list(changed)
+                result.memory_snapshot = receipt.get("memory_snapshot") or {}
+                result.written_to_graph = len(changed)
+                result.reasoning = f"候选线索 {len(result.extracted)} 项 / 明确事实实际保存 {len(changed)} 项"
+                if changed:
+                    updates = parse_explicit_profile_updates(message)
+                    values = {**updates.get("basic_info", {}), **updates.get("home_energy_usage", {})}
+                    confirmed_facts = [ExtractedFact(field=name, value=values[name],
+                                       ontology_type=FIELD_TO_ONTOLOGY_TYPE.get(name, "Demographic"),
+                                       source="chat_explicit") for name in changed if name in values]
+                    if confirmed_facts:
+                        result.obsidian_paths = self._write_to_obsidian(user_id, confirmed_facts, len(changed))
             return ToolResult(
                 success=True,
                 data=result.to_dict(),
@@ -337,10 +350,19 @@ class ProfileMiningSkill(Skill):
                 execution_time=time.time() - start,
             )
 
-    def _mine(self, user_id: str, message: str) -> MiningResult:
+    def _mine(self, user_id: str, message: str, candidate_only: bool = False) -> MiningResult:
         """主入口"""
         # 1. 正则抽取
         facts = parse_message(message)
+        from user_profile.domain_mining import extract_domain_facts
+        seen = {(fact.field, json.dumps(fact.value, ensure_ascii=False, sort_keys=True)) for fact in facts}
+        for item in extract_domain_facts(message):
+            key = (item["field"], json.dumps(item["value"], ensure_ascii=False, sort_keys=True))
+            if key not in seen:
+                facts.append(ExtractedFact(field=item["field"], value=item["value"],
+                    ontology_type=FIELD_TO_ONTOLOGY_TYPE.get(item["field"], "Preference"),
+                    evidence=item["evidence"], confidence=1.0, source="chat_explicit"))
+                seen.add(key)
 
         if not facts:
             return MiningResult(
@@ -349,6 +371,11 @@ class ProfileMiningSkill(Skill):
 
         # 2. ontology 校验(过滤无效 facts)
         valid, violations = self._validate_facts(facts)
+
+        if candidate_only:
+            return MiningResult(extracted=facts, violations=violations,
+                                skipped=len(facts),
+                                reasoning="候选线索仅供观察；明确个人信息由统一主画像入口保存。")
 
         # 3. 写入 ProfileGraph
         written = self._write_to_graph(user_id, valid)

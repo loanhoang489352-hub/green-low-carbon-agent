@@ -47,7 +47,9 @@ def get_knowledge_base_path() -> Path:
 
 def get_data_path() -> Path:
     """获取数据存储路径"""
-    data_path = get_project_root() / "data"
+    from paths import DATA_DIR
+
+    data_path = DATA_DIR
     data_path.mkdir(parents=True, exist_ok=True)
     return data_path
 

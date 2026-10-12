@@ -314,10 +314,10 @@ def test_auth_register_endpoint_public():
     )
 
 
-# ========== 7. /api/chat (基础聊天) 仍公开(匿名可用) ==========
+# ========== 7. /api/chat (基础聊天) 需鉴权(内测门禁) ==========
 
-def test_basic_chat_remains_public():
-    """/api/chat 保持公开,匿名 user_id 也能用(浏览器 UX 兜底)"""
+def test_basic_chat_requires_auth():
+    """P17: /api/chat 需鉴权,匿名调用返 401(关闭匿名对话,防匿名烧额度)"""
     from server.app import RoutedRequestHandler
     from server.router import reset_registry, get_registry
     from server.routers import register_all_routes
@@ -330,9 +330,9 @@ def test_basic_chat_remains_public():
         body=b'{"message":"hi","user_id":"anonymous"}',
     )
     RoutedRequestHandler.do_POST(handler)
-    # 200 / 500 都行,但不能 401(基础 chat 保持公开)
-    assert handler.last_status != 401, (
-        f"/api/chat 保持公开,实际 {handler.last_status}: {handler.last_body}"
+    # P17 内测门禁:匿名 /api/chat 应 401(不再是公开端点)
+    assert handler.last_status == 401, (
+        f"/api/chat 需鉴权,实际 {handler.last_status}: {handler.last_body}"
     )
 
 

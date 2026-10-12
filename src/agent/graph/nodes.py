@@ -382,30 +382,8 @@ class AgentNodes:
         """
         try:
             eco = profile.get("eco_profile", {}) or {}
-            # 兴趣更新(从 detected_interests [(id, score), ...] 提 ID)
-            detected = updates.get("detected_interests") or updates.get("new_interests") or []
-            interest_ids: List[str] = []
-            for item in detected:
-                if isinstance(item, (list, tuple)) and item:
-                    interest_ids.append(item[0])
-                elif isinstance(item, str):
-                    interest_ids.append(item)
-            if interest_ids:
-                existing = set(eco.get("primary_interests") or [])
-                for it in interest_ids:
-                    if it and it not in existing:
-                        existing.add(it)
-                eco["primary_interests"] = sorted(existing)
-                profile["eco_profile"] = eco
-            # 行为阶段更新
-            indicators = updates.get("behavior_indicators") or []
-            indicator = indicators[0] if indicators and isinstance(indicators[0], dict) else {}
-            new_stage = updates.get("behavior_stage") or (
-                indicator.get("stage") if indicator.get("confidence", 0) > 0.6 else None
-            )
-            if new_stage:
-                eco["behavior_stage"] = new_stage
-                profile["eco_profile"] = eco
+            from user_profile.inferred_updates import apply_inferred_learning
+            apply_inferred_learning(self._profile_manager, user_id, updates)
             # 行为报告 → 同步到画像图谱(P4-G)
             action_reports = updates.get("action_reports") or []
             action_history: List[Dict[str, Any]] = list(eco.get("action_history") or [])
@@ -427,7 +405,7 @@ class AgentNodes:
                 eco["action_history"] = action_history
                 profile["eco_profile"] = eco
 
-            if interest_ids or new_stage or action_history:
+            if action_reports:
                 self._profile_manager.update_eco_profile(
                     user_id,
                     profile.get("eco_profile", {}),

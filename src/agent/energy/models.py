@@ -77,6 +77,9 @@ class HouseholdProfile:
     water_price_per_m3: Optional[float] = None
     confirmed_fields: List[str] = field(default_factory=list)
     intake_pending: bool = False
+    # 用户明确答过"不知道"的补数字段。这些字段不再计入问卷队列 ——
+    # 否则每次重新出方案都会把同一题再问一遍(2026-10 内测)。
+    declined_intake_fields: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -116,6 +119,9 @@ class EnergyAction:
     estimate_note: str = "缺少可核对的周期和基线，仅提供行动建议。"
     estimated_saving_water_m3: float = 0.0
     personalization_rank: Optional[dict] = None
+    fit_reason: str = ""
+    missing_information: List[str] = field(default_factory=list)
+    quantified_fields: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -140,7 +146,7 @@ class EnergyPlan:
     blocked: bool = False
 
     def to_dict(self) -> dict:
-        return {
+        result = {
             "id": self.id,
             "user_id": self.user_id,
             "profile_snapshot": self.profile_snapshot.to_dict(),
@@ -154,6 +160,10 @@ class EnergyPlan:
             "estimate_period": "year",
             "estimate_note": "年度参考潜力，不是实测收益；不同措施可能重叠，不承诺合计收益。",
         }
+        from .variants import build_variant_plans, summarize_actions
+        result["variant_plans"] = build_variant_plans(result)
+        result["saving_summary"] = summarize_actions(result["actions"])
+        return result
 
 
 @dataclass

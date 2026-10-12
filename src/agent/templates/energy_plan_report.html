@@ -6,10 +6,8 @@
 <title>{{ title }}</title>
 <!-- 本地化前端库(替代 CDN,离线/国内网络可用),渲染时内联 -->
 <script>{{ tailwind_js | safe }}</script>
-<script>{{ alpine_js | safe }}</script>
-<script>{{ chart_js | safe }}</script>
 <style>
-  [x-cloak] { display: none !important; }
+  [hidden] { display: none !important; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
   .glass { background: rgba(255,255,255,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
   .gradient-bg {
@@ -22,6 +20,10 @@
   .fade-in { animation: fadeIn 0.4s ease-out; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 500; }
+  .savings-track { height: 12px; background: #f3f4f6; border-radius: 9999px; overflow: hidden; }
+  .savings-bar { height: 100%; border-radius: inherit; }
+  .report-error { color: #b91c1c; }
+  .reply-input { display: block; width: 100%; min-height: 72px; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; color: #111827; }
 </style>
 </head>
 <body class="bg-gray-50 min-h-screen">
@@ -39,7 +41,7 @@
         <div class="flex items-center gap-3 mb-2">
           <h1 class="text-3xl font-bold">个性化节能方案</h1>
           <span class="badge bg-white/20 text-white">⚡ {{ total_actions }} 项行动</span>
-          <span class="badge bg-white/20 text-white">💰 ¥{{ "%.0f"|format(total_savings.easy) }}/年</span>
+          <span class="badge bg-white/20 text-white">💰 {% if full_summary.annual_saving_cny is not none %}已可估算部分参考 ¥{{ "%.0f"|format(full_summary.annual_saving_cny) }}/年{% else %}金额待补充信息{% endif %}</span>
         </div>
         <p class="text-white/80 text-sm mb-1">
           👤 {{ user_alias }} ·
@@ -60,7 +62,7 @@
       <div class="flex items-start gap-3">
         <div class="text-3xl">💡</div>
         <div class="flex-1">
-          <div class="text-xs font-semibold text-emerald-700 mb-2">个性化分析(LLM 推理)</div>
+          <div class="text-xs font-semibold text-emerald-700 mb-2">家庭情况与行动建议</div>
           <p class="text-gray-800 leading-relaxed whitespace-pre-wrap">{{ llm_explanation }}</p>
           {% if llm_meta.confidence %}
           <div class="flex items-center gap-2 mt-3 text-xs text-gray-500">
@@ -80,7 +82,7 @@
 </div>
 
 <!-- ====================== MAIN BODY ====================== -->
-<div class="max-w-5xl mx-auto px-6 py-8 space-y-8" x-data="reportData()" x-init="init()">
+<div class="max-w-5xl mx-auto px-6 py-8 space-y-8" id="energy-report">
 
   <!-- =========== 画像字段卡片 =========== -->
   <section>
@@ -109,99 +111,87 @@
   </section>
 
   <!-- =========== 多 Variant 切换 =========== -->
-  <section x-data="{ active: 'easy' }">
+  <section id="variant-section">
     <div class="flex items-center justify-between mb-4">
       <h2 class="text-xl font-bold text-gray-900 flex items-center gap-2">
-        🎯 完整方案 · 三种视角
+        🎯 家庭行动方案 · 三种重点
       </h2>
-      <div class="text-xs text-gray-500">点击切换排序</div>
+      <div class="text-xs text-gray-500">点击查看行动组合和选择理由</div>
     </div>
 
     <!-- Variant Tabs -->
-    <div class="flex gap-2 mb-4 p-1 bg-gray-100 rounded-xl inline-flex">
-      <button @click="active = 'easy'"
-              :class="active === 'easy' ? 'tab-active' : 'text-gray-600 hover:bg-white/50'"
-              class="px-4 py-2 rounded-lg font-medium text-sm transition-all">
-        🌱 少折腾优先
+    <div class="flex gap-2 mb-4 p-1 bg-gray-100 rounded-xl inline-flex" role="tablist" aria-label="方案重点">
+      {% for name, label in [('easy', '🌱 少折腾优先'), ('money', '💰 省钱优先'), ('carbon', '🌍 减碳优先')] %}
+      <button type="button" id="tab-{{ name }}" data-variant-tab="{{ name }}" role="tab"
+              aria-controls="variant-{{ name }}" aria-selected="{{ 'true' if name == 'easy' else 'false' }}"
+              class="px-4 py-2 rounded-lg font-medium text-sm transition-all {{ 'tab-active' if name == 'easy' else 'text-gray-600' }}">
+        {{ label }}
       </button>
-      <button @click="active = 'money'"
-              :class="active === 'money' ? 'tab-active' : 'text-gray-600 hover:bg-white/50'"
-              class="px-4 py-2 rounded-lg font-medium text-sm transition-all">
-        💰 省钱优先
-      </button>
-      <button @click="active = 'carbon'"
-              :class="active === 'carbon' ? 'tab-active' : 'text-gray-600 hover:bg-white/50'"
-              class="px-4 py-2 rounded-lg font-medium text-sm transition-all">
-        🌍 减碳优先
-      </button>
+      {% endfor %}
     </div>
 
     <!-- 当前 variant 方案列表 -->
-    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+    {% for name in ['easy', 'money', 'carbon'] %}
+    {% set variant = variant_plans[name] %}
+    {% set summary = variant.summary %}
+    <div id="variant-{{ name }}" data-variant-panel="{{ name }}" role="tabpanel" aria-labelledby="tab-{{ name }}"
+         class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden" {% if name != 'easy' %}hidden{% endif %}>
       <!-- variant 摘要 -->
       <div class="bg-gradient-to-r from-emerald-50 to-teal-50 px-6 py-4 flex items-center justify-between">
         <div>
-          <div class="text-sm font-semibold text-emerald-800"
-               x-text="active === 'easy' ? '🌱 当前排序:按执行难度升序(最容易的先做)' :
-                       active === 'money' ? '💰 当前排序:按年度节省金额降序(钱多的先做)' :
-                                              '🌍 当前排序:按 CO₂ 减排降序(减碳多的先做)'"></div>
+          <div class="text-sm font-semibold text-emerald-800">{{ variant.title }}</div>
+          <p class="text-sm text-emerald-800 mt-2">{{ variant.description }}</p>
           <div class="text-xs text-emerald-700 mt-1">
-            共 <span class="font-bold" x-text="variantLength(active)"></span> 项行动 ·
-            合计 ¥<span class="font-bold" x-text="variantSavings(active).toFixed(0)"></span>/年 ·
-            减排 <span class="font-bold" x-text="variantCo2(active).toFixed(1)"></span> kgCO₂/年
+            共 <span class="font-bold">{{ summary.action_count }}</span> 项重点行动 ·
+            {% if summary.annual_saving_cny is not none %}
+            已可估算项参考 ¥{{ "%.0f"|format(summary.annual_saving_cny) }}/年
+            {% else %}金额暂不估算{% endif %} ·
+            {% if summary.annual_saving_co2_kg is not none %}
+            已可估算项参考 {{ "%.1f"|format(summary.annual_saving_co2_kg) }} kgCO₂/年
+            {% else %}减排暂不估算{% endif %}
           </div>
+          <p class="text-xs text-emerald-700 mt-2">选择理由：{{ variant.rationale }}</p>
+          {% if variant.distinction_note %}<p class="text-xs text-amber-800 mt-2">{{ variant.distinction_note }}</p>{% endif %}
+          <p class="text-xs text-gray-500 mt-2">{{ summary.estimate_note }}</p>
         </div>
-        <div class="text-3xl"
-             x-text="active === 'easy' ? '🌱' : active === 'money' ? '💰' : '🌍'"></div>
+        <div class="text-3xl">{{ '🌱' if name == 'easy' else '💰' if name == 'money' else '🌍' }}</div>
       </div>
 
       <!-- actions -->
       <div class="divide-y divide-gray-100">
-        <template x-for="(a, idx) in currentVariant(active)" :key="a.id">
-          <div class="px-6 py-4 hover:bg-gray-50 transition-colors"
-               :class="completed[a.id] ? 'bg-emerald-50/50' : ''">
+        {% for a in variant.actions %}
+          <div class="px-6 py-4 hover:bg-gray-50 transition-colors" data-action-row="{{ a.id }}">
             <div class="flex items-start gap-4">
               <!-- checkbox -->
               <div class="pt-1">
-                <input type="checkbox"
-                       :checked="!!completed[a.id]"
-                       @change="toggle(a.id)"
+                <input type="checkbox" data-action-check="{{ a.id }}" aria-label="标记完成：{{ a.title }}"
                        class="w-5 h-5 text-emerald-600 rounded cursor-pointer"/>
               </div>
 
               <!-- content -->
               <div class="flex-1">
                 <div class="flex items-center gap-2 mb-1">
-                  <span class="text-xs text-gray-400 font-mono" x-text="'#' + (idx + 1)"></span>
-                  <span class="font-semibold text-gray-900"
-                        :class="completed[a.id] ? 'action-done' : ''"
-                        x-text="a.title"></span>
+                  <span class="text-xs text-gray-400 font-mono">#{{ loop.index }}</span>
+                  <span class="font-semibold text-gray-900" data-action-title>{{ a.title }}</span>
                   <!-- 难度星标 -->
                   <span class="flex">
-                      <template x-for="i in 3">
-                        <span :text="i <= a.difficulty ? '⭐' : '☆'" class="text-xs"></span>
-                      </template>
+                      <span class="text-xs" aria-label="难度 {{ a.difficulty }}/3">{% for i in range(1, 4) %}{{ '⭐' if i <= a.difficulty else '☆' }}{% endfor %}</span>
                     </span>
                   <!-- category badge -->
-                  <span class="badge bg-blue-100 text-blue-700"
-                        x-text="categoryLabel(a.category)"></span>
+                  <span class="badge bg-blue-100 text-blue-700">{{ {'electricity': '电', 'water': '水', 'gas': '气'}.get(a.category, a.category) }}</span>
                 </div>
 
-                <p class="text-sm text-gray-600 mb-2"
-                   :class="completed[a.id] ? 'action-done' : ''"
-                   x-text="a.description"></p>
+                <p class="text-sm text-gray-600 mb-2">{{ a.description }}</p>
+                {% if a.fit_reason %}<p class="text-sm text-emerald-800 mb-2">适合你家的原因：{{ a.fit_reason }}</p>{% endif %}
+                {% if a.missing_information %}<p class="text-xs text-amber-800 mb-2">要估算实际效果，还需：{{ a.missing_information|join('、') }}</p>{% endif %}
 
                 <!-- 节省/减排指标 -->
                 <div class="flex items-center gap-4 text-xs">
                   <span class="text-emerald-700 font-medium">
-                    💰 <span x-text="formatCny(a.estimated_saving_cny)"></span>
+                    💰 {{ a|annual_cny }}
                   </span>
                   <span class="text-teal-700 font-medium">
-                    🌍 <span x-text="formatCo2(a.estimated_saving_co2_kg)"></span> kgCO₂
-                  </span>
-                  <span class="text-gray-400">·</span>
-                  <span class="text-gray-500">
-                    estimate_period: <span x-text="a.estimate_period"></span>
+                    🌍 {{ a|annual_co2 }}
                   </span>
                 </div>
 
@@ -209,36 +199,57 @@
                 <details class="mt-2 text-xs">
                   <summary class="text-gray-500 cursor-pointer hover:text-emerald-600">📄 数据源 (点击展开)</summary>
                   <div class="mt-1 p-3 bg-gray-50 rounded font-mono text-gray-600 break-all"
-                       x-text="a.source_ref"></div>
-                  <div class="mt-1 text-gray-400 italic" x-text="a.estimate_note"></div>
+                       >{{ a.source_ref }}</div>
+                  <div class="mt-1 text-gray-400 italic">{{ a.estimate_note }}</div>
                 </details>
               </div>
 
               <!-- 标记完成按钮 -->
-              <button @click="toggle(a.id)"
-                      :class="completed[a.id] ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-600 border border-emerald-600'"
-                      class="px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-all hover:shadow">
-                <span x-text="completed[a.id] ? '✓ 已完成' : '标记完成'"></span>
+              <button type="button" data-action-toggle="{{ a.id }}" aria-pressed="false"
+                      class="px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-all hover:shadow bg-white text-emerald-600 border border-emerald-600">
+                标记完成
               </button>
             </div>
           </div>
-        </template>
+        {% else %}
+        <p class="px-6 py-5 text-gray-600">暂未选出可比较的重点行动。请参考上方说明或展开全部行动，补充估算所需信息。</p>
+        {% endfor %}
       </div>
     </div>
+    {% endfor %}
+
+    <details class="mt-4 bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+      <summary class="font-medium text-gray-800 cursor-pointer">查看全部 {{ full_actions|length }} 项适用行动（含尚不能估算的建议）</summary>
+      <div class="divide-y divide-gray-100 mt-3">
+        {% for a in full_actions %}
+        <div class="py-3" data-action-row="{{ a.id }}">
+          <label class="flex gap-3 items-start">
+            <input type="checkbox" data-action-check="{{ a.id }}" class="mt-1 w-5 h-5" aria-label="标记完成：{{ a.title }}">
+            <span><strong data-action-title>{{ a.title }}</strong><br><span class="text-sm text-gray-600">{{ a.description }}</span></span>
+          </label>
+          <div class="text-sm text-emerald-800 mt-2">{{ a.fit_reason }}</div>
+          <div class="text-xs text-gray-600 mt-2">{{ a|annual_cny }} · {{ a|annual_co2 }}</div>
+          {% if a.missing_information %}<p class="text-xs text-amber-800 mt-2">还需核对：{{ a.missing_information|join('、') }}</p>{% endif %}
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-600">家庭资料尚不完整，请回到对话补充。</p>
+        {% endfor %}
+      </div>
+    </details>
 
     <!-- 本周进度 -->
     <div class="mt-4 bg-white rounded-xl p-4 shadow-sm border border-gray-100">
       <div class="flex items-center justify-between mb-2">
         <span class="text-sm font-medium text-gray-700">本周完成度</span>
-        <span class="text-sm font-bold text-emerald-600" x-text="progressPercent() + '%'"></span>
+        <span class="text-sm font-bold text-emerald-600" data-progress-percent>0%</span>
       </div>
       <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
         <div class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-500"
-             :style="'width: ' + progressPercent() + '%'"></div>
+             style="width: 0%" data-progress-bar></div>
       </div>
       <div class="text-xs text-gray-500 mt-1">
-        已完成 <span x-text="completedCount()"></span> / <span x-text="totalActionIds().length"></span> 项 ·
-        自动持久化到浏览器 localStorage
+        已完成 <span data-completed-count>0</span> / <span>{{ all_action_ids|length }}</span> 项 ·
+        完成标记保存在当前浏览器
       </div>
     </div>
   </section>
@@ -258,11 +269,7 @@
         <div class="text-sm text-gray-600 mb-3">{{ a.description[:80] }}{% if a.description|length > 80 %}...{% endif %}</div>
         <div class="flex items-center justify-between text-xs">
           <span class="text-orange-700 font-medium">
-            {% if a.estimated_saving_cny and a.estimated_saving_cny > 0 %}
-            💰 ¥{{ a.estimated_saving_cny }}/年
-            {% else %}
-            💡 立即可做
-            {% endif %}
+            💰 {{ a|annual_cny }}
           </span>
           <span class="text-gray-400">难度 {{ a.difficulty }}/3</span>
         </div>
@@ -275,12 +282,25 @@
   <!-- =========== 可视化:饼图 + 进度条 =========== -->
   <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
     <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-      <h3 class="font-bold text-gray-900 mb-4">📊 年度节省构成</h3>
-      <div class="h-56">
-        <canvas id="savingsChart"></canvas>
+      <h3 class="font-bold text-gray-900 mb-4">📊 全部行动的年度节省构成</h3>
+      <p class="text-xs text-gray-500 mb-4">这里汇总完整候选行动，不随上方本周重点组合切换。</p>
+      {% if not chart_has_estimates %}
+      <p class="text-sm text-amber-800 mb-4">目前缺少可核对的用量、使用习惯或价格，无法估算年度节省。行动建议仍可查看；补充信息后再计算。</p>
+      {% endif %}
+      <div class="space-y-4" aria-label="全部适用行动中可估算的年度节省构成">
+        {% for row in chart_rows %}
+        <div>
+          <div class="flex justify-between text-sm mb-1">
+            <span>{{ row.label }} · {{ row.action_count }} 项</span>
+            <span class="font-medium">{% if row.known_count %}参考 ¥{{ "%.0f"|format(row.amount) }}/年{% elif row.action_count %}暂不估算{% else %}本方案无此类行动{% endif %}</span>
+          </div>
+          <div class="savings-track"><div class="savings-bar" style="width: {{ row.percent }}%; background: {{ row.color }}"></div></div>
+          {% if row.unknown_count %}<div class="text-xs text-gray-500 mt-1">{{ row.unknown_count }} 项尚缺估算信息，不计入上方金额。</div>{% endif %}
+        </div>
+        {% endfor %}
       </div>
       <div class="mt-3 text-xs text-gray-500">
-        💡 数据来源:模板生成,非实测;LLM 不参与数字计算。
+        💡 显示全部适用行动中已可估算的部分；仅为年度参考潜力，措施可能重叠，不是实测或承诺收益。
       </div>
     </div>
 
@@ -290,28 +310,28 @@
         <div>
           <div class="flex justify-between text-sm mb-1">
             <span class="text-gray-700">电</span>
-            <span class="font-medium text-emerald-700" x-text="countByCategory('electricity') + ' 项'"></span>
+            <span class="font-medium text-emerald-700">{{ category_counts.electricity }} 项</span>
           </div>
           <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div class="h-full bg-emerald-500" :style="'width: ' + percentByCategory('electricity') + '%'"></div>
+            <div class="h-full bg-emerald-500" style="width: {{ (category_counts.electricity / (full_actions|length or 1) * 100)|round }}%"></div>
           </div>
         </div>
         <div>
           <div class="flex justify-between text-sm mb-1">
             <span class="text-gray-700">水</span>
-            <span class="font-medium text-blue-700" x-text="countByCategory('water') + ' 项'"></span>
+            <span class="font-medium text-blue-700">{{ category_counts.water }} 项</span>
           </div>
           <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div class="h-full bg-blue-500" :style="'width: ' + percentByCategory('water') + '%'"></div>
+            <div class="h-full bg-blue-500" style="width: {{ (category_counts.water / (full_actions|length or 1) * 100)|round }}%"></div>
           </div>
         </div>
         <div>
           <div class="flex justify-between text-sm mb-1">
             <span class="text-gray-700">气</span>
-            <span class="font-medium text-amber-700" x-text="countByCategory('gas') + ' 项'"></span>
+            <span class="font-medium text-amber-700">{{ category_counts.gas }} 项</span>
           </div>
           <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div class="h-full bg-amber-500" :style="'width: ' + percentByCategory('gas') + '%'"></div>
+            <div class="h-full bg-amber-500" style="width: {{ (category_counts.gas / (full_actions|length or 1) * 100)|round }}%"></div>
           </div>
         </div>
       </div>
@@ -319,7 +339,7 @@
       <div class="mt-5 pt-5 border-t border-gray-100">
         <div class="text-xs text-gray-500 mb-2">本周目标</div>
         <div class="flex items-baseline gap-2">
-          <span class="text-3xl font-bold text-emerald-600" x-text="completedCount()"></span>
+          <span class="text-3xl font-bold text-emerald-600" data-completed-count>0</span>
           <span class="text-gray-400">/ {{ total_actions }} 项</span>
         </div>
       </div>
@@ -331,17 +351,22 @@
   <section>
     <h2 class="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
       ❓ 我还想了解
-      <span class="text-xs font-normal text-gray-500">(LLM 基于 ontology 不变量主动问)</span>
+      <span class="text-xs font-normal text-gray-500">(补充后可以完善方案)</span>
     </h2>
     <div class="space-y-2">
       {% for q in llm_follow_up %}
-      <button onclick="alert('请复制此问题到对话输入框:\n\n{{ q }}')"
-              class="w-full text-left bg-white hover:bg-emerald-50 rounded-xl p-4 shadow-sm border border-gray-100 hover:border-emerald-200 transition-all group">
-        <div class="flex items-center justify-between">
-          <span class="text-gray-700">{{ q }}</span>
-          <span class="text-emerald-600 text-sm opacity-0 group-hover:opacity-100 transition-opacity">点击回复 →</span>
+      <form data-report-reply data-question-index="{{ loop.index0 }}" action="/" method="get"
+            class="bg-white rounded-xl p-4 shadow-sm border border-gray-100 space-y-3">
+        <label for="reply-{{ loop.index0 }}" class="block text-gray-700">{{ q }}</label>
+        <textarea id="reply-{{ loop.index0 }}" class="reply-input" name="answer" required maxlength="4000"
+                  placeholder="填写你的实际情况，例如：空调26度；每次洗10分钟、每周5次"></textarea>
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs text-gray-500">请带单位。点击后回到对话预填，你确认后再发送。</span>
+          <button type="submit" disabled class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm whitespace-nowrap">带回答回到对话 →</button>
         </div>
-      </button>
+        <p data-reply-error class="report-error text-sm" role="alert" hidden></p>
+        <noscript><p class="text-sm text-gray-600">请启用 JavaScript 后使用回复按钮，或返回首页手动填写回答。</p></noscript>
+      </form>
       {% endfor %}
     </div>
   </section>
@@ -395,7 +420,7 @@
         <code class="text-[10px] block truncate">{{ w }}</code>
         {% endfor %}
         {% else %}
-        本次未触发画像更新
+        本次未写入 Obsidian 笔记<br>此状态不代表数据库画像是否更新
         {% endif %}
       </div>
     </div>
@@ -408,122 +433,118 @@
       你的反馈会让 agent 越来越懂你。回复示例:
     </p>
     <div class="flex flex-wrap gap-2">
-      <button class="px-4 py-2 bg-white rounded-full text-sm text-gray-700 hover:bg-emerald-100 transition border border-gray-200">
-        🌱 保持舒适优先
-      </button>
-      <button class="px-4 py-2 bg-white rounded-full text-sm text-gray-700 hover:bg-emerald-100 transition border border-gray-200">
-        💰 省钱优先
-      </button>
-      <button class="px-4 py-2 bg-white rounded-full text-sm text-gray-700 hover:bg-emerald-100 transition border border-gray-200">
-        🚫 不想缩短洗澡时间
-      </button>
-      <button class="px-4 py-2 bg-white rounded-full text-sm text-gray-700 hover:bg-emerald-100 transition border border-gray-200">
-        ✅ 我已经一直满桶洗衣
-      </button>
-      <button class="px-4 py-2 bg-white rounded-full text-sm text-gray-700 hover:bg-emerald-100 transition border border-gray-200">
-        🛏️ 5 口人,3 空调
-      </button>
+      {% for feedback in ['保持舒适优先', '省钱优先', '不想缩短洗澡时间', '我已经一直满桶洗衣'] %}
+      <button type="button" data-report-feedback="{{ feedback }}" class="px-4 py-2 bg-white rounded-full text-sm text-gray-700 hover:bg-emerald-100 transition border border-gray-200">{{ feedback }} →</button>
+      {% endfor %}
     </div>
   </section>
 
   <!-- Footer -->
   <footer class="text-center text-xs text-gray-400 pt-8 pb-4">
-    <p>🌱 绿色低碳智能体 · P14 HTML 报告</p>
-    <p class="mt-1">本报告由 ontology + 知识图谱 + LLM 推理层生成 · {{ generated_at }}</p>
+    <p>🌱 绿色低碳智能体 · 个性化家庭节能报告</p>
+    <p class="mt-1">基于家庭画像和已确认信息生成 · {{ generated_at }}</p>
   </footer>
 </div>
 
-<!-- ====================== Alpine.js + Chart.js 配置 ====================== -->
+<!-- 服务端已经输出完整内容；脚本只增强切换、完成标记和回复导航。 -->
+<script type="application/json" id="report-interaction-data">{{ {'user_id': user_id, 'plan_id': plan_id, 'action_ids': all_action_ids, 'questions': llm_follow_up}|tojson }}</script>
 <script>
-function reportData() {
-  return {
-    // 3 个 variant 数据(从后端传入)
-    variants: {
-      easy: {{ variant_easy|tojson }},
-      money: {{ variant_money|tojson }},
-      carbon: {{ variant_carbon|tojson }}
-    },
-    // 已完成(从 localStorage 恢复)
-    completed: {},
-    // init
-    init() {
-      try {
-        const saved = localStorage.getItem('completed_' + {{ user_id|tojson }});
-        if (saved) this.completed = JSON.parse(saved);
-      } catch(e) {}
-      this.renderChart();
-    },
-    toggle(id) {
-      this.completed[id] = !this.completed[id];
-      try {
-        localStorage.setItem('completed_' + {{ user_id|tojson }}, JSON.stringify(this.completed));
-      } catch(e) {}
-    },
-    currentVariant(name) {
-      return this.variants[name] || [];
-    },
-    variantLength(name) {
-      return this.variants[name]?.length || 0;
-    },
-    variantSavings(name) {
-      return (this.variants[name] || []).reduce((sum, a) => sum + (a.estimated_saving_cny || 0), 0);
-    },
-    variantCo2(name) {
-      return (this.variants[name] || []).reduce((sum, a) => sum + (a.estimated_saving_co2_kg || 0), 0);
-    },
-    countByCategory(cat) {
-      return this.variants.easy.filter(a => a.category === cat).length;
-    },
-    percentByCategory(cat) {
-      const total = this.variants.easy.length || 1;
-      return Math.round(this.countByCategory(cat) / total * 100);
-    },
-    completedCount() {
-      return Object.values(this.completed).filter(Boolean).length;
-    },
-    totalActionIds() {
-      return Object.keys(this.completed).concat(
-        this.variants.easy.filter(a => !this.completed[a.id]).map(a => a.id)
-      ).filter((v, i, a) => a.indexOf(v) === i);
-    },
-    progressPercent() {
-      const total = this.variants.easy.length || 1;
-      return Math.round(this.completedCount() / total * 100);
-    },
-    formatCny(cny) {
-      if (!cny || cny === 0) return '暂不估算';
-      return '¥' + cny.toFixed(0) + '/年';
-    },
-    formatCo2(co2) {
-      if (!co2 || co2 === 0) return '—';
-      return co2.toFixed(1);
-    },
-    categoryLabel(cat) {
-      const m = {electricity: '电', water: '水', gas: '气'};
-      return m[cat] || cat;
-    },
-    renderChart() {
-      const ctx = document.getElementById('savingsChart');
-      if (!ctx) return;
-      new Chart(ctx, {
-        type: 'doughnut',
-        data: {{ chart_data_json|safe }},
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { position: 'bottom', labels: { font: { size: 12 } } },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => ctx.label + ': ¥' + ctx.parsed.toFixed(0) + '/年'
-              }
-            }
-          }
-        }
-      });
+(() => {
+  'use strict';
+  const root = document.getElementById('energy-report');
+  const data = JSON.parse(document.getElementById('report-interaction-data').textContent);
+  const tabs = Array.from(root.querySelectorAll('[data-variant-tab]'));
+  const panels = Array.from(root.querySelectorAll('[data-variant-panel]'));
+  function selectVariant(name) {
+    tabs.forEach(tab => {
+      const active = tab.dataset.variantTab === name;
+      tab.classList.toggle('tab-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+    panels.forEach(panel => { panel.hidden = panel.dataset.variantPanel !== name; });
+  }
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => selectVariant(tab.dataset.variantTab));
+    tab.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const current = tabs.indexOf(tab);
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+        (current + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      selectVariant(tabs[index].dataset.variantTab);
+      tabs[index].focus();
+    });
+  });
+
+  // 进度只统计当前计划的行动，历史计划的完成标记不会污染分母。
+  const actionIds = Array.from(new Set(data.action_ids));
+  const storageKey = 'energy_report_completed_' + data.user_id + '_' + data.plan_id;
+  let completed = Object.create(null);
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      actionIds.forEach(id => { completed[id] = saved[id] === true; });
     }
-  };
-}
+  } catch (_) { /* 浏览器禁用存储时仍可使用本页完成标记。 */ }
+  function updateCompletion() {
+    const count = actionIds.filter(id => completed[id] === true).length;
+    const percent = actionIds.length ? Math.round(count / actionIds.length * 100) : 0;
+    root.querySelectorAll('[data-completed-count]').forEach(el => { el.textContent = String(count); });
+    root.querySelector('[data-progress-percent]').textContent = percent + '%';
+    root.querySelector('[data-progress-bar]').style.width = percent + '%';
+    root.querySelectorAll('[data-action-check]').forEach(el => { el.checked = completed[el.dataset.actionCheck] === true; });
+    root.querySelectorAll('[data-action-toggle]').forEach(el => {
+      const done = completed[el.dataset.actionToggle] === true;
+      el.textContent = done ? '✓ 已完成' : '标记完成';
+      el.setAttribute('aria-pressed', String(done));
+    });
+    root.querySelectorAll('[data-action-row]').forEach(el => {
+      el.querySelector('[data-action-title]').classList.toggle('action-done', completed[el.dataset.actionRow] === true);
+    });
+  }
+  function markComplete(id, done) {
+    if (!actionIds.includes(id)) return;
+    completed[id] = done;
+    updateCompletion();
+    try { localStorage.setItem(storageKey, JSON.stringify(completed)); } catch (_) {}
+  }
+  root.querySelectorAll('[data-action-check]').forEach(el => {
+    el.addEventListener('change', () => markComplete(el.dataset.actionCheck, el.checked));
+  });
+  root.querySelectorAll('[data-action-toggle]').forEach(el => {
+    el.addEventListener('click', () => markComplete(el.dataset.actionToggle, completed[el.dataset.actionToggle] !== true));
+  });
+  updateCompletion();
+
+  function replyUrl(question, answer) {
+    const payload = { plan_id: data.plan_id, question, answer };
+    return '/#report-reply=' + encodeURIComponent(JSON.stringify(payload));
+  }
+  root.querySelectorAll('[data-report-reply]').forEach(form => {
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const answer = form.querySelector('textarea').value.trim();
+      const question = data.questions[Number(form.dataset.questionIndex)];
+      const error = form.querySelector('[data-reply-error]');
+      if (!answer || answer.length > 4000 || typeof question !== 'string' || question.length > 2000) {
+        error.textContent = '请填写实际回答（最多4000字），并带上必要单位。';
+        error.hidden = false;
+        return;
+      }
+      const url = replyUrl(question, answer);
+      if (url.length > 75016) {
+        error.textContent = '回答过长，请简短填写后再回到对话。';
+        error.hidden = false;
+        return;
+      }
+      window.location.assign(url);
+    });
+    form.querySelector('button[type="submit"]').disabled = false;
+  });
+  root.querySelectorAll('[data-report-feedback]').forEach(button => {
+    button.addEventListener('click', () => window.location.assign(replyUrl('对本方案的反馈', button.dataset.reportFeedback)));
+  });
+})();
 </script>
 
 </body>

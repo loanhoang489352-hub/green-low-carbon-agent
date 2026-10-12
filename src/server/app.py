@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from .errors import APIError
 from .router import get_registry, is_auth_enabled, is_secure_mode  # Bug11: 缺 is_secure_mode import
 from .routers import register_all_routes
+from .middleware.rate_limit import resolve_client_ip
 
 _log = logging.getLogger("server.app")
 
@@ -36,6 +37,32 @@ def _is_rate_limit_enabled() -> bool:
     return os.environ.get("RATE_LIMIT_ENABLED", "true").lower() in ("1", "true", "yes", "on")
 
 
+def _is_public_gateway() -> bool:
+    """Only the separately launched public instance closes internal endpoints."""
+    return os.environ.get("PUBLIC_GATEWAY", "false").lower() in ("1", "true", "yes", "on")
+
+
+def _public_gateway_blocks(method: str, path: str) -> bool:
+    if not _is_public_gateway():
+        return False
+    if os.environ.get("PUBLIC_CHAT_TRANSPORT", "sse").strip().lower() == "polling" and path in (
+        "/api/chat", "/api/chat/enhanced", "/api/chat/stream", "/api/chat/stream-trace",
+    ):
+        # The public instance must use the bounded per-user job queue. Exposing
+        # old execution endpoints would bypass its concurrency controls.
+        return True
+    internal = (
+        "/api/metrics", "/api/tools-skills", "/api/mcp", "/api/tools",
+        "/api/skills", "/api/plugins", "/api/plugin", "/api/admin", "/api/debug",
+        "/api/jev/status", "/api/agent/react", "/api/knowledge/reload",
+        "/api/feedback/negative", "/api/feedback/stats", "/api/feedback/message",
+    )
+    if any(path == prefix or path.startswith(prefix + "/") for prefix in internal):
+        return True
+    # Policy refresh writes shared knowledge and is a developer operation.
+    return method.upper() != "GET" and (path == "/api/policy" or path.startswith("/api/policy/"))
+
+
 def _audit_action_for(path: str) -> str:
     """路径 → 审计 action 标识"""
     # /api/auth/login → "auth.login"
@@ -45,6 +72,12 @@ def _audit_action_for(path: str) -> str:
         return "auth.register"
     if path.startswith("/api/auth/logout"):
         return "auth.logout"
+    if path == "/api/chat/jobs":
+        return "chat.enhanced.started"
+    if path == "/api/chat/capabilities":
+        return "chat.capabilities"
+    if path.startswith("/api/chat/jobs/"):
+        return "chat.job.poll"
     if path.startswith("/api/chat/enhanced"):
         return "chat.enhanced"
     if path.startswith("/api/chat"):
@@ -81,6 +114,10 @@ def _is_audit_endpoint(path: str, method: str) -> bool:
     """只对敏感端点写审计(避免 audit_log 爆炸)"""
     if method == "GET":
         return False
+    if path == "/api/chat/capabilities" or path.startswith("/api/chat/jobs/"):
+        return False
+    if path == "/api/chat/jobs":
+        return method == "POST"
     return any(path.startswith(p) for p in _AUDITED_PATHS)
 
 
@@ -142,6 +179,11 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
         from observability.trace import new_trace_id, set_trace_id, reset_trace_id
 
         trace_token = set_trace_id(new_trace_id())
+        if _public_gateway_blocks(method, path):
+            ae = APIError("NOT_FOUND")
+            self.send_json(ae.to_dict(), status=ae.status)
+            reset_trace_id(trace_token)
+            return
         try:
             body = self._read_body() if method == "POST" else ""
             if body:
@@ -166,7 +208,7 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                     record_audit(
                         action="ratelimit.exceeded",
                         target=f"{method} {path}",
-                        ip=self.client_address[0] if self.client_address else None,
+                        ip=resolve_client_ip(self),
                         user_agent=self.headers.get("User-Agent")
                         if hasattr(self, "headers")
                         else None,
@@ -208,7 +250,7 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
         # P5-D: 鉴权中间件
         auth_failed = False
         identity = None
-        if route.auth_required and is_auth_enabled():
+        if route.auth_required and (is_auth_enabled() or _is_public_gateway()):
             try:
                 from auth.account_manager import AccountManager
 
@@ -227,7 +269,7 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                     record_audit(
                         action="auth.unauthorized",
                         target=f"{method} {path}",
-                        ip=self.client_address[0] if self.client_address else None,
+                        ip=resolve_client_ip(self),
                         user_agent=self.headers.get("User-Agent")
                         if hasattr(self, "headers")
                         else None,
@@ -249,6 +291,22 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                 self.send_json(ae.to_dict(), status=ae.status)
                 return
             self.current_user = identity
+
+        # These public endpoints can also accept a token. Anonymous report links
+        # remain shareable, while authenticated callers receive an owner check.
+        if not route.auth_required and (
+            path == "/api/geolocate" or path.startswith("/api/reports/by-user/")
+        ):
+            self.current_user = {}
+            if self.headers.get("Authorization") or self.headers.get("X-Session-Id"):
+                try:
+                    from auth.account_manager import AccountManager
+                    if not hasattr(self.__class__, "_auth_account_mgr"):
+                        self.__class__._auth_account_mgr = AccountManager()
+                    identity = self.__class__._auth_account_mgr.verify_token(self.headers, data)
+                    self.current_user = identity or {}
+                except Exception:
+                    identity = None
 
         # P5-E: 业务异常走 APIError,未知异常兜底 INTERNAL
         # P6.S.20: 端点延迟埋点(从 dispatch 开始到完成)
@@ -295,7 +353,7 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                         action=_audit_action_for(path),
                         user_id=(identity or {}).get("user_id"),
                         target=path,
-                        ip=self.client_address[0] if self.client_address else None,
+                        ip=resolve_client_ip(self),
                         user_agent=self.headers.get("User-Agent")
                         if hasattr(self, "headers")
                         else None,
@@ -305,6 +363,8 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                     pass
         except APIError as ae:
             self.send_json(ae.to_dict(), status=ae.status)
+            if method == "GET" and path.startswith("/api/chat/jobs/"):
+                return
             # 审计
             try:
                 from server.middleware.audit import record_audit
@@ -313,7 +373,7 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                     action=_audit_action_for(path),
                     user_id=(identity or {}).get("user_id"),
                     target=path,
-                    ip=self.client_address[0] if self.client_address else None,
+                    ip=resolve_client_ip(self),
                     user_agent=self.headers.get("User-Agent") if hasattr(self, "headers") else None,
                     status_code=ae.status,
                     detail=str(ae.message)[:200] if hasattr(ae, "message") else None,
@@ -335,6 +395,8 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
             )
             ae = APIError("INTERNAL", "服务暂时不可用")
             self.send_json(ae.to_dict(), status=ae.status)
+            if method == "GET" and path.startswith("/api/chat/jobs/"):
+                return
             # 异常审计
             try:
                 from server.middleware.audit import record_audit
@@ -343,7 +405,7 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                     action=_audit_action_for(path),
                     user_id=(identity or {}).get("user_id"),
                     target=path,
-                    ip=self.client_address[0] if self.client_address else None,
+                    ip=resolve_client_ip(self),
                     user_agent=self.headers.get("User-Agent") if hasattr(self, "headers") else None,
                     status_code=500,
                     detail=f"unhandled: {type(e).__name__}",

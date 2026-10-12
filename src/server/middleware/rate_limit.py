@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import os
+import ipaddress
 import threading
 import time
 from collections import deque
@@ -25,6 +26,38 @@ from typing import Dict, Optional, Tuple
 
 _DEFAULT_WINDOW_SECONDS = 60
 _DEFAULT_MAX_REQUESTS = 60
+
+
+def resolve_client_ip(handler) -> str:
+    """Trust proxy headers only for explicitly trusted TCP peers.
+
+    Cloudflare supplies CF-Connecting-IP. For other proxies, inspect XFF from
+    the right so a caller cannot choose its bucket by prepending an address.
+    """
+    peer = handler.client_address[0] if getattr(handler, "client_address", None) else "unknown"
+    try:
+        peer = str(ipaddress.ip_address(peer))
+        trusted = set()
+        for configured in os.environ.get("TRUSTED_PROXY_IPS", "").split(","):
+            try:
+                trusted.add(str(ipaddress.ip_address(configured.strip())))
+            except ValueError:
+                continue
+        if peer not in trusted:
+            return peer
+        headers = getattr(handler, "headers", {})
+        cloudflare_ip = headers.get("CF-Connecting-IP")
+        if cloudflare_ip:
+            return str(ipaddress.ip_address(cloudflare_ip.strip()))
+        forwarded = headers.get("X-Forwarded-For")
+        if forwarded:
+            chain = [str(ipaddress.ip_address(value.strip())) for value in forwarded.split(",")]
+            for address in reversed(chain):
+                if address not in trusted:
+                    return address
+        return peer
+    except (ValueError, TypeError, AttributeError):
+        return peer
 
 
 class RateLimiter:
@@ -43,26 +76,7 @@ class RateLimiter:
         self._last_cleanup = time.time()
 
     def _client_ip(self, handler) -> str:
-        """从 handler 提取客户端 IP
-
-        P0 修复: 默认**不信任** X-Forwarded-For(客户端可伪造,绕过限流/内存 DoS)。
-        仅当显式配置 TRUSTED_PROXY_IPS(逗号分隔的可信代理 IP 白名单)且请求对端
-        命中白名单时,才取 X-Forwarded-For 第一个值;否则一律用 TCP 对端地址。
-        """
-        try:
-            peer = handler.client_address[0] if handler.client_address else "unknown"
-            if not peer or peer == "unknown":
-                return peer
-            trusted = os.environ.get("TRUSTED_PROXY_IPS", "").strip()
-            if trusted:
-                trusted_set = {p.strip() for p in trusted.split(",") if p.strip()}
-                if peer in trusted_set:
-                    xff = handler.headers.get("X-Forwarded-For") if hasattr(handler, "headers") else None
-                    if xff:
-                        return xff.split(",")[0].strip()
-            return peer
-        except Exception:
-            return "unknown"
+        return resolve_client_ip(handler)
 
     def check(self, handler) -> Tuple[bool, int]:
         """检查是否允许此次请求

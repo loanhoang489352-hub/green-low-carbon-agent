@@ -391,55 +391,31 @@ class ProfileUpdateTool(BaseTool):
         start = time.time()
 
         user_id = kwargs.get("user_id", "")
-        message = kwargs.get("message", "")
+        message = kwargs.get("message", "") or ""
 
         if not user_id:
             return ToolResult(success=False, error="缺少用户ID", execution_time=time.time() - start)
 
         try:
-            from user_profile.dynamic_updater import get_profile_updater
+            from user_profile.user_profile import UserProfileManager
+            from user_profile.conversation_facts import apply_explicit_profile_updates
 
-            updater = get_profile_updater()
-
-            # 简单的消息分析
-            updates = self._analyze_message(message)
+            manager = UserProfileManager()
+            receipt = apply_explicit_profile_updates(manager, user_id, message)
 
             return ToolResult(
                 success=True,
-                data={"user_id": user_id, "updates": updates},
+                data={
+                    "user_id": user_id,
+                    "saved": bool(receipt.get("saved")),
+                    "updated_fields": receipt.get("updated_fields") or [],
+                },
                 execution_time=time.time() - start,
             )
         except Exception as e:
             return ToolResult(
                 success=False, error=f"画像更新失败: {str(e)}", execution_time=time.time() - start
             )
-
-    def _analyze_message(self, message: str) -> Dict[str, Any]:
-        """分析消息提取画像更新"""
-        updates = {}
-
-        # 检测环保相关关键词
-        eco_keywords = {
-            "骑行": "cycling_frequency",
-            "公交": "public_transit_usage",
-            "地铁": "metro_usage",
-            "步行": "walking_frequency",
-            "新能源": "new_energy_interest",
-            "碳中和": "carbon_neutral_awareness",
-            "垃圾分类": "waste_sorting",
-            "节约": "resource_conservation",
-            "减排": "emission_reduction",
-        }
-
-        found = []
-        for keyword, field in eco_keywords.items():
-            if keyword in message:
-                found.append(field)
-
-        if found:
-            updates["eco_behaviors"] = found
-
-        return updates
 
 
 # ============ 组合 Skills 实现 ============
@@ -548,21 +524,64 @@ class ProfileUpdateSkill(Skill):
         start = time.time()
 
         user_id = context.user_id
-        message = context.message
-        intent_type = context.intent_type
+        if not user_id or user_id == "anonymous":
+            return ToolResult(success=False, error="需登录后更新画像", execution_time=time.time() - start)
 
-        if not user_id:
-            return ToolResult(success=False, error="缺少用户ID", execution_time=time.time() - start)
+        try:
+            from user_profile.user_profile import UserProfileManager
+            from user_profile.conversation_facts import apply_explicit_profile_updates
 
-        profile_tool = ProfileUpdateTool()
-        result = profile_tool.execute(user_id=user_id, message=message, intent_type=intent_type)
+            manager = context.metadata.get("profile_manager") or UserProfileManager()
 
-        return ToolResult(
-            success=result.success,
-            data=result.data,
-            error=result.error,
-            execution_time=time.time() - start,
-        )
+            # 聚合最近的用户历史消息 + 本轮消息,按时间顺序挖掘明确自述。
+            messages: list[str] = []
+            history = context.metadata.get("history") or []
+            for item in history:
+                if isinstance(item, dict) and item.get("role") == "user":
+                    text = str(item.get("content", "")).strip()
+                    if text:
+                        messages.append(text)
+            if context.message and str(context.message).strip():
+                messages.append(str(context.message))
+
+            labels = {
+                "family_size": "家庭人数", "city": "常住地区", "region": "常住地区",
+                "priority": "省钱/舒适偏好", "age_group": "年龄段", "appliances": "主要设备",
+                "monthly_electricity_bill": "月电费", "monthly_water_bill": "月水费",
+                "monthly_gas_bill": "月燃气费", "commute_mode": "通勤方式",
+            }
+            updated_fields: list[str] = []
+            saved = False
+            for text in messages:
+                receipt = apply_explicit_profile_updates(manager, user_id, text)
+                saved = saved or bool(receipt.get("saved"))
+                for field in (receipt.get("updated_fields") or []):
+                    if field not in updated_fields:
+                        updated_fields.append(field)
+
+            if updated_fields:
+                summary = "已根据对话历史更新画像：" + "、".join(labels.get(f, f) for f in updated_fields)
+            else:
+                summary = ("没有在对话历史中发现新的明确画像信息。"
+                           "你可以直接告诉我，例如“我家3口人”“我住在上海”“我想省钱优先”。")
+
+            return ToolResult(
+                success=True,
+                data={
+                    "user_id": user_id,
+                    "saved": saved,
+                    "updated_fields": updated_fields,
+                    "scanned_messages": len(messages),
+                    "summary": summary,
+                },
+                execution_time=time.time() - start,
+            )
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).exception("[profile_update] 执行失败: %s", e)
+            return ToolResult(
+                success=False, error=f"画像更新失败: {e}", execution_time=time.time() - start
+            )
 
 
 # ============ 公共导出 ============

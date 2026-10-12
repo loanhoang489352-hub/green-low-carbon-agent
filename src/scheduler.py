@@ -33,13 +33,40 @@ def _daily_kb_update() -> None:
     """
     try:
         from knowledge.updater import KnowledgeUpdater
+        from paths import KNOWLEDGE_BASE_DIR
 
-        updater = KnowledgeUpdater()
+        updater = KnowledgeUpdater(knowledge_base_path=str(KNOWLEDGE_BASE_DIR))
         results = updater.check_updates()  # 先 check
         count = updater.process_updates(results)  # 再 process(用 check 的结果)
         logger.info("[Scheduler] 每日知识更新完成,新增 %d 项", count)
     except Exception as e:
         logger.exception("[Scheduler] 每日知识更新失败: %s", e)
+    try:
+        from policy.updater import PolicyUpdater
+        report = PolicyUpdater().check_updates()
+        logger.info("[Scheduler] 每日政策/新闻增量完成: %s", report)
+    except Exception as e:
+        logger.exception("[Scheduler] 每日政策/新闻增量失败: %s", e)
+
+
+def _weekly_kb_refresh() -> None:
+    """Sunday 04:00 Shanghai: reconcile curated feeds and rebuild all local Markdown."""
+    try:
+        from policy.updater import PolicyUpdater
+        from knowledge.updater import KnowledgeUpdater
+        from paths import KNOWLEDGE_BASE_DIR
+        from rag.rag_engine import get_rag_engine
+
+        report = PolicyUpdater().check_updates(force=True)
+        # Common knowledge is still checked only when its monthly interval is due.
+        updater = KnowledgeUpdater(knowledge_base_path=str(KNOWLEDGE_BASE_DIR))
+        updater.process_updates(updater.check_updates())
+        engine = get_rag_engine()
+        if engine and engine.is_enabled:
+            state = engine.rebuild_index_async(str(KNOWLEDGE_BASE_DIR))
+            logger.info("[Scheduler] 每周全量索引重建已启动: %s; 政策: %s", state, report)
+    except Exception as e:
+        logger.exception("[Scheduler] 每周知识库校验/重建失败: %s", e)
 
 
 def _ocr_incremental_job() -> None:
@@ -193,12 +220,12 @@ def start_scheduler() -> BackgroundScheduler:
     with _lock:
         if _scheduler is not None:
             return _scheduler
-        sched = BackgroundScheduler(daemon=True)
+        sched = BackgroundScheduler(daemon=True, timezone="Asia/Shanghai")
 
         # 每日 02:00 — 知识/政策增量更新
         sched.add_job(
             _daily_kb_update,
-            CronTrigger.from_crontab("0 2 * * *"),
+            CronTrigger.from_crontab("0 2 * * *", timezone="Asia/Shanghai"),
             id="daily_kb_update",
             replace_existing=True,
             max_instances=1,
@@ -262,6 +289,11 @@ def start_scheduler() -> BackgroundScheduler:
             sync_configured_wiki, "interval", seconds=60,
             id="profile_observation_wiki", replace_existing=True,
             max_instances=1, coalesce=True, next_run_time=datetime.now(),
+        )
+        sched.add_job(
+            _weekly_kb_refresh,
+            CronTrigger.from_crontab("0 4 * * sun", timezone="Asia/Shanghai"),
+            id="weekly_kb_refresh", replace_existing=True, max_instances=1, coalesce=True,
         )
 
         sched.start()

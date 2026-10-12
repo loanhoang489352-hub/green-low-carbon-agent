@@ -57,7 +57,9 @@ WORKSPACE_TTL_HOURS = 24
 # 同名 key 覆盖警告是否记录日志(开发期 True,生产可关)
 LOG_OVERWRITE = True
 # 可选:工作记忆 JSON 快照保存路径
-WORKSPACE_SNAPSHOT_DIR = project_root / "data" / "memory_snapshots"
+from paths import DATA_DIR
+
+WORKSPACE_SNAPSHOT_DIR = DATA_DIR / "memory_snapshots"
 
 
 # ============================================================================

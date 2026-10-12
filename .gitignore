@@ -57,6 +57,8 @@ data/source_test_report.md
 # Environment
 .env
 .env.local
+/.env.prod
+/.public-run/
 # .env 备份文件(可能含真实 API 密钥,绝对不要 commit)
 /.env.bak*
 /.env.bak.*
@@ -71,6 +73,10 @@ data/source_test_report.md
 
 # Data
 data/
+data-dev/
+data-prod/
+.dev-run/
+.account-migration-backups/
 !data/.gitkeep
 !data/perf_report.md  # P6.Q 性能报告
 !data/eval_report.md  # P5-G 检索质量评估

@@ -36,11 +36,20 @@ class SQLiteGraphStore:
             ev = evidence.get(key) or {}
             if ev.get('value') == usage[key] and ev.get('source') in ('chat_explicit', 'user_form'):
                 facts[key] = (usage[key], ev['source'], 'confirmed')
+            elif ev.get('value') == usage[key] and ev.get('source') == 'legacy_account_recovery':
+                facts[key] = (usage[key], ev['source'], 'unconfirmed')
         basic = profile.get('basic_info') or {}
         if 'family_size' not in facts and str(basic.get('family_type')) in ('1','2','3','4'):
             facts['family_size'] = (int(basic['family_type']), 'user_form', 'confirmed')
-        if basic.get('region'):
+        if basic.get('region') and 'city' not in facts:
             facts['city'] = (basic['region'], 'user_form', 'confirmed')
+        if basic.get('age_group'):
+            age_evidence = (basic.get('_evidence') or {}).get('age_group') or {}
+            age_source = age_evidence.get('source')
+            explicit_age = (age_evidence.get('value') == basic['age_group']
+                            and age_source in ('chat_explicit', 'user_form'))
+            facts['age_group'] = (basic['age_group'], age_source if explicit_age else 'legacy_profile',
+                                 'confirmed' if explicit_age else 'unconfirmed')
         now = datetime.now(timezone.utc).isoformat()
         nodes = {n['node_id']: n for n in graph['nodes']}
         for key, (value, source, status) in facts.items():
@@ -50,12 +59,38 @@ class SQLiteGraphStore:
                 self.conn.execute('INSERT INTO profile_fact_evidence VALUES (?,?,?,?,?,?,?)', (user_id,key,old[0]+1 if old else 1,encoded,source,status,now))
             nid = 'energy_' + key
             # Replace obsolete household-fact nodes for the same field.
-            obsolete = {i for i,n in nodes.items() if n.get('node_type') == 'household_fact' and n.get('properties',{}).get('field') == key}
+            obsolete = {i for i,n in nodes.items() if n.get('node_type') in ('household_fact', 'demographic_fact') and n.get('properties',{}).get('field') == key}
             for i in obsolete:
                 nodes.pop(i)
             graph['edges'] = [e for e in graph['edges'] if e['target'] not in obsolete]
-            nodes[nid] = dict(node_id=nid,node_type='household_fact',properties=dict(field=key,value=value,source=source,status=status),created_at=now,updated_at=now)
+            nodes[nid] = dict(node_id=nid,node_type='demographic_fact' if key == 'age_group' else 'household_fact',properties=dict(field=key,value=value,source=source,status=status),created_at=now,updated_at=now)
             graph['edges'].append(dict(source='user_'+user_id,target=nid,relation_type='HAS_HOUSEHOLD_FACT',weight=1.0,properties={},created_at=now))
+        # Every domain is queryable through the same user-scoped projection.
+        # The domain view reads canonical JSON and labels legacy/default values
+        # unconfirmed; it never mines facts back out of the graph.
+        from user_profile.domains import build_domain_summary
+        obsolete = {key for key, node in nodes.items() if node.get('node_type') == 'profile_fact'}
+        for key in obsolete:
+            nodes.pop(key)
+        graph['edges'] = [edge for edge in graph['edges'] if edge['target'] not in obsolete]
+        for domain, section in build_domain_summary(profile)['domains'].items():
+            for item in section['fields']:
+                if item['status'] == 'missing':
+                    continue
+                key = domain + '.' + item['field']
+                encoded = json.dumps(item['value'], ensure_ascii=False, sort_keys=True)
+                old = self.conn.execute('SELECT version,value_json,source,status FROM profile_fact_evidence WHERE user_id=? AND field=? ORDER BY version DESC LIMIT 1', (user_id,key)).fetchone()
+                if old is None or tuple(old[1:]) != (encoded,item['source'],item['status']):
+                    self.conn.execute('INSERT INTO profile_fact_evidence VALUES (?,?,?,?,?,?,?)',
+                        (user_id,key,old[0]+1 if old else 1,encoded,item['source'],item['status'],now))
+                nid = 'profile_' + domain + '_' + item['field']
+                nodes[nid] = dict(node_id=nid,node_type='profile_fact',
+                    properties=dict(domain=domain,field=item['field'],path=item['path'],value=item['value'],
+                                    source=item['source'],status=item['status'],confidence=item['confidence']),
+                    created_at=now,updated_at=item['updated_at'] or now)
+                graph['edges'].append(dict(source='user_'+user_id,target=nid,
+                    relation_type='HAS_PROFILE_FACT',weight=1.0 if item['status'] == 'confirmed' else .4,
+                    properties={'domain': domain},created_at=now))
         graph['nodes'] = list(nodes.values())
         self.conn.execute('DELETE FROM profile_graph_edges WHERE user_id=?', (user_id,))
         self.conn.execute('DELETE FROM profile_graph_nodes WHERE user_id=?', (user_id,))

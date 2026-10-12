@@ -12,15 +12,41 @@ def register_onboarding_routes(registry) -> None:
     from server.identity import resolve_user_id
 
     def onboarding_questions(handler):
-        questions = handler.agent.profile_manager.get_onboarding_questions()
-        handler.send_json({"questions": questions})
+        from urllib.parse import urlparse, parse_qs
+        query = parse_qs(urlparse(getattr(handler, "path", "")).query)
+        version = 2 if query.get("version") == ["2"] else 1
+        questions = handler.agent.profile_manager.get_onboarding_questions(version=version)
+        handler.send_json({"questions": questions, "version": version})
+
+    def onboarding_submit(handler, data):
+        user_id = resolve_user_id(handler, data)
+        if not user_id or user_id == "anonymous":
+            raise APIError("UNAUTHORIZED", "需登录后保存引导信息")
+        if data.get("version", 2) != 2:
+            raise APIError("BAD_REQUEST", "此接口使用问卷版本2")
+        from agent.skills.profile_intake_skill import ProfileIntakeSkill
+        from agent.skills.skill import SkillContext
+        result = ProfileIntakeSkill().execute(SkillContext(user_id=user_id, metadata={
+            "profile_manager": handler.agent.profile_manager,
+            "working_memory": getattr(handler.agent, "working_memory", None),
+            "long_term_memory": getattr(handler.agent, "long_term_memory", None),
+            "answers": data.get("answers", {}), "skipped_fields": data.get("skipped_fields", [])}))
+        if not result.success:
+            raise APIError("BAD_REQUEST", result.error or "问卷未能保存")
+        handler.send_json({"user_id": user_id, **result.data})
 
     def onboarding_status(handler, data):
-        user_id = data.get("user_id")
-        if not user_id:
-            raise APIError("BAD_REQUEST", "user_id required")
+        user_id = resolve_user_id(handler, data)
+        if user_id == "anonymous":
+            raise APIError("UNAUTHORIZED", "需登录后查看引导状态")
         status = handler.agent.get_onboarding_status(user_id)
         handler.send_json(status)
+
+    def onboarding_skip(handler, data):
+        user_id = resolve_user_id(handler, data)
+        if user_id == "anonymous":
+            raise APIError("UNAUTHORIZED", "需登录后跳过引导")
+        handler.send_json(handler.agent.skip_onboarding(user_id))
 
     def onboarding_start(handler, data):
         user_id = resolve_user_id(handler, data)
@@ -84,8 +110,7 @@ def register_onboarding_routes(registry) -> None:
         handler.send_json({"status": "updated"})
 
     # P5-D 鉴权策略:
-    #   - questions / status 保持公开(只读,无需鉴权)
-    #   - start / answer 翻转 auth_required=True(写入用户画像,需鉴权)
+    #   - questions 公开;账号的 status / skip / start / answer 使用登录身份
     #   - user.register 保持公开(等同 auth/register,登录前可用)
     #   - user.update 需鉴权(P0 修复:防公开越权改写任意用户画像)
     registry.add_route(
@@ -99,8 +124,19 @@ def register_onboarding_routes(registry) -> None:
         "POST",
         "/api/onboarding/status",
         onboarding_status,
-        auth_required=False,
-        description="引导状态(公开,只读)",
+        auth_required=True,
+        description="当前账号的引导状态(需鉴权)",
+    )
+    registry.add_route(
+        "POST", "/api/onboarding/submit", onboarding_submit, auth_required=True,
+        description="保存渐进式分域问卷v2(需鉴权,所有字段可跳过)",
+    )
+    registry.add_route(
+        "POST",
+        "/api/onboarding/skip",
+        onboarding_skip,
+        auth_required=True,
+        description="保存当前账号的跳过选择(需鉴权)",
     )
     registry.add_route(
         "POST",

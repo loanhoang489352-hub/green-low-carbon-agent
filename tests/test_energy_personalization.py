@@ -126,7 +126,7 @@ def test_energy_chat_uses_main_profile_without_new_page(monkeypatch):
     monkeypatch.setattr(weekly.WeeklyEnergy, 'exclusions', lambda *args: [])
     agent = GreenAgent.__new__(GreenAgent)
     agent.profile_manager = Manager({'basic_info': {'family_type': '2'},
-        'behavior_profile': {'home_energy_usage': {'appliances': ['冰箱'], 'uses_gas': False}}})
+        'behavior_profile': {'home_energy_usage': {'appliances': ['冰箱'], 'uses_gas': False, 'monthly_electricity_bill': 150}}})
     result = agent._handle_energy_planning('alice', '帮我家庭节能', 'c1', None)
     assert '2人家庭' in result.message and '冰箱' in result.message
     assert '/energy.html' not in result.message
@@ -149,6 +149,6 @@ def test_react_energy_uses_same_profile_pipeline(monkeypatch, tmp_path):
     agent._manage_conversation = lambda *args: 'c'
     from agent.understanding import DialogueStateStore
     agent._dialogue_store = DialogueStateStore(tmp_path / 'dialogue.db')
-    agent._handle_energy_planning = lambda *args: SimpleNamespace(message='personalized', trace=[])
+    agent._handle_energy_planning = lambda *args, **kwargs: SimpleNamespace(message='personalized', trace=[])
     agent.chat_react = lambda *args, **kw: (_ for _ in ()).throw(AssertionError('bypassed energy'))
     assert agent.chat_enhanced('alice', '帮我规划家庭节能', 'c').message == 'personalized'

@@ -46,9 +46,10 @@ for k in [\"API_KEY\",\"MINIMAX_API_KEY\",\"OPENAI_API_KEY\",\"ZHIPU_API_KEY\",\
     else:
         print(f\"OK {k}\")"'
 
-# 0.5 数据迁移(从开发机)
-scp -r data/ deploy@green-agent.example.com:/opt/green-agent/data/  # 含 7 个 SQLite + ChromaDB
-ssh deploy@green-agent.example.com 'cd /opt/green-agent && ls -la data/'
+# 0.5 数据迁移(仅在明确需要迁移时执行)
+# 生产环境数据目录为 data-prod/ (容器内 /app/data),与开发机 data-dev/ 隔离。
+# 不要默认把开发数据复制到生产；如需迁移,先备份并按数据迁移流程执行。
+ssh deploy@green-agent.example.com 'cd /opt/green-agent && ls -la data-prod/'
 ```
 
 ## 1. 单机 Docker 快速验证
@@ -115,7 +116,7 @@ docker compose ps
 
 # 2.2.3 看启动日志
 make prod-logs
-# 期望首 20 行:Schema Registry 7 DB ready + APScheduler started + LangGraph ready
+# 期望首 20 行:Schema Registry DB ready + APScheduler started + Agent ready
 
 # 2.2.4 真探活
 make prod-status

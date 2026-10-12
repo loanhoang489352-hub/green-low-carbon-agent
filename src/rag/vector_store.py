@@ -23,6 +23,7 @@ from typing import List, Dict, Any, Optional
 import numpy as np
 import json
 from dataclasses import dataclass, asdict
+from paths import VECTOR_DB_DIR
 
 # P5-F: 模块级 logger
 try:
@@ -78,7 +79,7 @@ class ChromaStore(VectorStore):
     """ChromaDB 向量存储"""
 
     def __init__(
-        self, persist_directory: str = "./data/chroma_db", collection_name: str = "knowledge_base"
+        self, persist_directory: str = str(VECTOR_DB_DIR), collection_name: str = "knowledge_base"
     ):
         self.persist_directory = persist_directory
         self.collection_name = collection_name
@@ -171,8 +172,17 @@ class ChromaStore(VectorStore):
         """内存存储（降级方案）"""
         for doc in documents:
             self._inmemory_docs[doc.id] = doc
-            if doc.embedding is not None:
-                self._inmemory_embeddings.append(doc.embedding)
+        self._inmemory_embeddings = [d.embedding for d in self._inmemory_docs.values()]
+
+    def upsert(self, documents: List[Document]) -> None:
+        """Replace stable IDs before deleting obsolete chunks, preserving old data on failure."""
+        if self._client is None:
+            self._add_inmemory(documents)
+            return
+        valid = [d for d in documents if d.embedding is not None]
+        if valid:
+            self._collection.upsert(ids=[d.id for d in valid], documents=[d.content for d in valid],
+                metadatas=[d.metadata for d in valid], embeddings=[d.embedding.tolist() for d in valid])
 
     def search(
         self, query_embedding: np.ndarray, top_k: int = 5, filter_metadata: Dict[str, Any] = None
@@ -253,9 +263,26 @@ class ChromaStore(VectorStore):
         if self._client is None:
             for doc_id in document_ids:
                 self._inmemory_docs.pop(doc_id, None)
+            self._inmemory_embeddings = [d.embedding for d in self._inmemory_docs.values()]
             return
 
         self._collection.delete(ids=document_ids)
+
+    def get_ids_by_source(self, source: str) -> List[str]:
+        """Find every prior chunk for a source, including after an application restart."""
+        if self._client is None:
+            return [doc.id for doc in self._inmemory_docs.values() if doc.metadata.get("source") == source]
+        return self._collection.get(where={"source": source}, include=[])["ids"]
+
+    def get_records_by_source(self, source: str) -> List[Dict[str, Any]]:
+        """Read current indexed content for a source, including stored embeddings."""
+        if self._client is None:
+            return [{**d.to_dict(), "embedding": d.embedding} for d in self._inmemory_docs.values()
+                    if d.metadata.get("source") == source]
+        result = self._collection.get(where={"source": source}, include=["documents", "metadatas", "embeddings"])
+        return [{"id": identifier, "content": result["documents"][i], "metadata": result["metadatas"][i],
+                 "embedding": result["embeddings"][i] if result["embeddings"] is not None else None}
+                for i, identifier in enumerate(result["ids"])]
 
     def count(self) -> int:
         """返回文档数量"""
@@ -290,7 +317,9 @@ class FAISSStore(VectorStore):
     """FAISS 向量存储"""
 
     def __init__(
-        self, index_path: str = "./data/faiss.index", docs_path: str = "./data/faiss_docs.json"
+        self,
+        index_path: str = str(VECTOR_DB_DIR / "faiss.index"),
+        docs_path: str = str(VECTOR_DB_DIR / "faiss_docs.json"),
     ):
         self.index_path = index_path
         self.docs_path = docs_path
@@ -413,7 +442,7 @@ class FAISSStore(VectorStore):
 
 def create_vector_store(
     store_type: str = "chroma",
-    persist_directory: str = "./data/chroma_db",
+    persist_directory: str = str(VECTOR_DB_DIR),
     collection_name: str = "knowledge_base",
 ) -> VectorStore:
     """工厂函数：创建向量存储"""

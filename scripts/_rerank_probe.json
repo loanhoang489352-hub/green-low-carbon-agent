@@ -1,0 +1,1 @@
+{"stats": {"total_calls": 1, "total_rerank_ms": 127.99715995788574, "avg_rerank_ms": 127.99715995788574, "fail_count": 0, "is_loaded": true, "enabled": true, "model_name": "BAAI/bge-reranker-base", "load_error": null}, "results": [["1", 0.0227092999645544], ["2", 3.742763718412387e-05]]}

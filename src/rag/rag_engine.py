@@ -31,6 +31,7 @@ from .vector_store import VectorStore, Document, create_vector_store
 from .retriever import Retriever, SemanticRetriever, HybridRetriever, RetrievalResult
 from .reranker import Reranker, RerankConfig, get_reranker
 from knowledge.ontology import normalize_document_metadata
+from paths import VECTOR_DB_DIR
 
 # P5-F: 模块级 logger
 try:
@@ -51,7 +52,7 @@ class RAGConfig:
     provider: str = "sentence-transformers"  # sentence-transformers, openai
     embedding_model: str = "paraphrase-multilingual-MiniLM-L12-v2"
     vector_store_type: str = "chroma"  # chroma, faiss, inmemory
-    persist_directory: str = "./data/vector_db"
+    persist_directory: str = str(VECTOR_DB_DIR)
     collection_name: str = "knowledge_base"
     default_top_k: int = 5
     # P6.S.9: 预过滤。HybridRetriever 综合分 = semantic*0.6 + bm25*0.4,
@@ -109,6 +110,8 @@ class RAGEngine:
         self._rebuild_lock = threading.Lock()
         # 初始化幂等锁:调度器启动线程与 GreenAgent 首次请求可能同时 initialize 同一单例
         self._init_lock = threading.Lock()
+        self._index_lock = threading.RLock()
+        self._last_retrieval: Dict[str, Any] = {}
 
     @property
     def is_enabled(self) -> bool:
@@ -194,10 +197,17 @@ class RAGEngine:
                 self.load_knowledge_base(knowledge_base_path)
 
             self._initialized = True
+            # A separate curator process can update Markdown while the server is
+            # stopped. Reconcile source content against persisted vectors on startup.
+            # Stored embeddings are reused for unchanged text / metadata-only fixes.
+            if knowledge_base_path:
+                self.upsert_documents([str(p) for p in Path(knowledge_base_path).rglob("*.md")],
+                                      base_path=knowledge_base_path)
             print("[OK] RAG 引擎初始化完成")
             return True
 
         except Exception as e:
+            self._initialized = False
             print(f"[ERR] RAG 引擎初始化失败: {e}")
             import traceback
 
@@ -315,6 +325,23 @@ class RAGEngine:
     def _parse_metadata(self, content: str) -> Dict[str, Any]:
         """解析 YAML front matter"""
         metadata = {}
+        if content.startswith("---"):
+            try:
+                import json
+                import yaml
+                loaded = yaml.safe_load(content.split("---", 2)[1])
+                if isinstance(loaded, dict):
+                    for key, value in loaded.items():
+                        if value is None:
+                            value = ""
+                        elif hasattr(value, "isoformat"):
+                            value = value.isoformat()
+                        elif not isinstance(value, (str, int, float, bool)):
+                            value = json.dumps(value, ensure_ascii=False)
+                        metadata[str(key)] = value
+                    return metadata
+            except Exception:
+                pass
 
         if content.startswith("---"):
             parts = content.split("---", 2)
@@ -336,13 +363,13 @@ class RAGEngine:
         优势(对比 P5 段落级切分):
         1. 标题层级(H1/H2/H3)写入 metadata,检索时按 region/heading 软重排
         2. 跨主题文档不再被粗暴切碎,语义边界完整
-        3. 子块 800 字符 + 100 overlap 平衡召回率与上下文
+        3. 子块 1200 字符 + 150 overlap 平衡召回率与上下文
 
         Args:
             content: 原始 markdown 文本(含 front matter 也可)
             metadata: 文档级 metadata(source/category 等),会与 header 合并
-            chunk_size: 字符递归子块目标大小(默认 800)
-            overlap: 字符递归子块重叠(默认 100)
+            chunk_size: 字符递归子块目标大小(默认 1200)
+            overlap: 字符递归子块重叠(默认 150)
 
         Returns:
             List[Dict],每个 {id, content, metadata(metadata 合并了 h1/h2/h3 标题)}
@@ -429,38 +456,23 @@ class RAGEngine:
         chunk_size: int,
         overlap: int,
     ) -> List[Dict]:
-        """任务2: 二级切分不可用时的兜底 — 段落级切分(P5 旧逻辑)"""
+        """Bounded fallback, including long paragraphs and overlap from the prior block."""
         chunks = []
-        paragraphs = [p.strip() for p in content.split("\n\n") if p.strip()]
-        current_chunk = ""
-        for para in paragraphs:
-            if len(current_chunk) + len(para) <= chunk_size:
-                current_chunk += para + "\n\n"
-            else:
-                if current_chunk:
-                    chunks.append(
-                        {
-                            "id": self._stable_chunk_id(
-                                metadata.get("source", "unknown"), len(chunks)
-                            ),
-                            "content": current_chunk.strip(),
-                            "metadata": metadata.copy(),
-                        }
-                    )
-                if overlap > 0 and len(para) > overlap:
-                    current_chunk = para[-overlap:] + "\n\n" + para
-                else:
-                    current_chunk = para + "\n\n"
-        if current_chunk.strip():
-            chunks.append(
-                {
-                    "id": self._stable_chunk_id(
-                        metadata.get("source", "unknown"), len(chunks)
-                    ),
-                    "content": current_chunk.strip(),
-                    "metadata": metadata.copy(),
-                }
-            )
+        overlap = min(max(0, overlap), max(0, chunk_size - 1))
+        start = 0
+        while start < len(content):
+            end = min(start + chunk_size, len(content))
+            if end < len(content):
+                boundary = max(content.rfind("\n\n", start, end), content.rfind("。", start, end))
+                if boundary > start + chunk_size // 2:
+                    end = boundary + (1 if content[boundary] == "。" else 2)
+            text = content[start:end].strip()
+            if text:
+                chunks.append({"id": self._stable_chunk_id(metadata.get("source", "unknown"), len(chunks)),
+                               "content": text, "metadata": metadata.copy()})
+            if end == len(content):
+                break
+            start = max(start + 1, end - overlap)
         return chunks
 
     @staticmethod
@@ -508,13 +520,17 @@ class RAGEngine:
             filter_metadata=filter_metadata,
             min_score=self.config.min_similarity,
         )
+        candidate_count = len(results)
+        rerank_applied = False
 
         # 第二阶段: P8.R1 BGE-reranker 精排(top-20 → 重排 → 送入后置过滤)
         # 优先用 RAGEngine 上的 Reranker(若 enabled),再退到 retriever 自带的
         engine_reranker = self.reranker
         if results and engine_reranker and engine_reranker.enabled:
             try:
+                calls_before = engine_reranker.stats.get("total_calls", 0)
                 results = engine_reranker.rerank(query, results, top_k=len(results))
+                rerank_applied = engine_reranker.stats.get("total_calls", 0) > calls_before
             except Exception as e:
                 # rerank 失败回退到原序
                 _logger.warning("[RAG] rerank 失败,回退原序: %s", e)
@@ -556,6 +572,17 @@ class RAGEngine:
 
         # 第四阶段: 截断到 top_k
         results = results[:top_k]
+        self._last_retrieval = {
+            "requested_top_k": top_k,
+            "hybrid_candidates_requested": initial_top_k,
+            "semantic_top_k": initial_top_k,
+            "vector_pool_top_k": initial_top_k * 2,
+            "keyword_top_k": initial_top_k if self.config.hybrid_search else 0,
+            "candidate_count": candidate_count,
+            "rerank_applied": rerank_applied,
+            "post_filter_count": before_count - dropped,
+            "returned_count": len(results),
+        }
 
         # 更新统计
         self.stats["total_queries"] += 1
@@ -683,10 +710,11 @@ class RAGEngine:
 
     def rebuild_index(self, knowledge_base_path: str) -> int:
         """重建索引(同步)"""
-        print("🔄 重建知识库索引...")
-        self._vector_store.clear()
-        self._bm25_documents.clear()
-        return self.load_knowledge_base(knowledge_base_path, force_reload=True)
+        with self._index_lock:
+            print("🔄 重建知识库索引...")
+            self._vector_store.clear()
+            self._bm25_documents.clear()
+            return self.load_knowledge_base(knowledge_base_path, force_reload=True)
 
     # ------------------------------------------------------------------
     # P5-H.C: 异步重建 + 进度查询
@@ -712,10 +740,8 @@ class RAGEngine:
         def _worker():
             try:
                 self._update_rebuild_state(message="clearing index", progress=5)
-                self._vector_store.clear()
-                self._bm25_documents.clear()
                 self._update_rebuild_state(message="loading knowledge base", progress=10)
-                count = self.load_knowledge_base(knowledge_base_path, force_reload=True)
+                count = self.rebuild_index(knowledge_base_path)
                 self._update_rebuild_state(
                     state="done",
                     progress=100,
@@ -848,6 +874,71 @@ class RAGEngine:
         self.stats["last_index_time"] = time.strftime("%Y-%m-%d %H:%M:%S")
         return len(documents)
 
+    def upsert_documents(self, paths: List[str], base_path: Optional[str] = None) -> int:
+        """Replace changed sources in both indexes and delete removed trailing chunks.
+
+        Embeddings are prepared before removing old records. An unchanged document
+        does not run embedding again; immutable version/quarantine files stay excluded.
+        """
+        if not self.is_enabled:
+            return 0
+        changed = 0
+        with self._index_lock:
+            for value in dict.fromkeys(paths):
+                file = Path(value)
+                base = Path(base_path) if base_path else file.parent
+                if not file.is_absolute():
+                    file = base / file
+                try:
+                    relative = file.resolve().relative_to(base.resolve())
+                    if file.suffix.lower() != ".md" or any(p.startswith("_") for p in relative.parts[:-1]):
+                        continue
+                    content = file.read_text(encoding="utf-8")
+                    source = str(relative)
+                    old = [d for d in self._bm25_documents if str(d.get("metadata", {}).get("source", "")).replace("\\", "/") == source.replace("\\", "/")]
+                    get_records = getattr(self._vector_store, "get_records_by_source", None)
+                    if get_records:
+                        old = get_records(source)
+                    metadata = normalize_document_metadata(self._parse_metadata(content), content)
+                    metadata.update(source_path=source, source=source, category=file.parent.name,
+                                    index_content_hash=hashlib.sha256(content.encode("utf-8")).hexdigest())
+                    chunks = self._chunk_document(content, metadata)
+                    def signature(doc):
+                        return (doc["id"], doc["content"], {k: v for k, v in doc["metadata"].items() if k != "index_content_hash"})
+                    if old and sorted(map(signature, old), key=lambda d: d[0]) == sorted(map(signature, chunks), key=lambda d: d[0]):
+                        continue
+                    previous = {d["id"]: d for d in old}
+                    needs_embedding = [d for d in chunks if d["id"] not in previous or previous[d["id"]]["content"] != d["content"] or previous[d["id"]].get("embedding") is None]
+                    embeddings = self._embedder.encode([d["content"] for d in needs_embedding]) if needs_embedding else []
+                    encoded = {d["id"]: embeddings[i] for i, d in enumerate(needs_embedding)}
+                    documents = [Document(d["id"], d["content"], d["metadata"], encoded[d["id"]] if d["id"] in encoded else previous[d["id"]]["embedding"]) for d in chunks]
+                    old_ids = {d["id"] for d in old}
+                    get_ids = getattr(self._vector_store, "get_ids_by_source", None)
+                    if get_ids:
+                        old_ids.update(get_ids(source))
+                    if documents:
+                        upsert = getattr(self._vector_store, "upsert", None)
+                        if upsert:
+                            upsert(documents)
+                        else:
+                            if old_ids:
+                                self._vector_store.delete(list(old_ids))
+                            self._vector_store.add(documents)
+                    stale_ids = old_ids - {d.id for d in documents}
+                    if stale_ids:
+                        self._vector_store.delete(list(stale_ids))
+                    self._bm25_documents = [d for d in self._bm25_documents if str(d.get("metadata", {}).get("source", "")).replace("\\", "/") != source.replace("\\", "/")] + chunks
+                    changed += len(chunks)
+                except Exception as error:
+                    _logger.exception("[RAG] 增量替换失败 %s: %s", file, error)
+                    raise
+            if isinstance(self._retriever, HybridRetriever):
+                self._retriever.update_bm25_documents(self._bm25_documents)
+            self.stats["total_documents"] = self._vector_store.count()
+            if changed:
+                self.stats["last_index_time"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        return changed
+
     def delete_documents(self, sources: List[str]) -> int:
         """按 metadata.source(文件名或相对路径)删除该文档的所有 chunk
 
@@ -910,9 +1001,33 @@ class RAGEngine:
                 "rerank_model": self.config.rerank_model,
             },
         }
+        vector_count = stats["vector_store_count"]
+        stats["unique_chunk_count"] = vector_count
+        stats["total_documents"] = vector_count
+        stats["document_file_count"] = len({d.get("metadata", {}).get("source", "") for d in self._bm25_documents})
+        stats["embedding"] = {"model": self.config.embedding_model,
+                              "dimension": getattr(self._embedder, "_dimension", None),
+                              "fallback": bool(getattr(self._embedder, "_use_fallback", False))}
+        stats["retrieval_pipeline"] = {
+            "hybrid": self.config.hybrid_search,
+            "default_final_top_k": self.config.default_top_k,
+            "candidate_multiplier": self.config.initial_fetch_multiplier,
+            "default_semantic_top_k": self.config.default_top_k * self.config.initial_fetch_multiplier,
+            "default_vector_pool_top_k": self.config.default_top_k * self.config.initial_fetch_multiplier * 2,
+            "default_keyword_top_k": self.config.default_top_k * self.config.initial_fetch_multiplier if self.config.hybrid_search else 0,
+            "default_rerank_candidates": self.config.default_top_k * self.config.initial_fetch_multiplier,
+            "fusion": "weighted_raw_scores", "semantic_weight": self.config.semantic_weight,
+            "bm25_weight": 1 - self.config.semantic_weight,
+            "chunking": {"strategy": "markdown_headers_then_recursive", "size_chars": 1200, "overlap_chars": 150},
+            "rerank_model": self.config.rerank_model,
+            "rerank_status": "disabled" if not self.config.rerank_enabled else "not_attempted",
+        }
+        stats["last_retrieval"] = getattr(self, "_last_retrieval", {})
         # P8.R1: 包含 reranker 统计
         if self._reranker:
             stats["reranker"] = self._reranker.get_stats()
+            r = stats["reranker"]
+            stats["retrieval_pipeline"]["rerank_status"] = "loaded" if r["is_loaded"] else ("fallback" if r["load_error"] else "not_attempted")
         return stats
 
 
@@ -937,7 +1052,7 @@ def _default_rag_config() -> RAGConfig:
         provider="sentence-transformers",
         embedding_model="paraphrase-multilingual-MiniLM-L12-v2",
         vector_store_type="chroma",
-        persist_directory=str(project_root / "data" / "vector_db"),
+        persist_directory=str(VECTOR_DB_DIR),
         collection_name="green_agent_knowledge",
         default_top_k=5,
         # P6.S.9: 预过滤 + 后置 score>=0.005 兜底(真实召回分常在 0.01-0.04)

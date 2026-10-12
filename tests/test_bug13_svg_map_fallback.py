@@ -129,14 +129,10 @@ def test_travel_svg_map_css_exists():
 
 
 def test_travel_leaflet_overlay_positioning():
-    """Leaflet overlay 必须 absolute 覆盖在 SVG 之上"""
-    content = (PROJECT_ROOT / "web/index.html").read_text(encoding="utf-8")
-    # 找 .travel-leaflet-overlay CSS
-    m = re.search(r"\.travel-leaflet-overlay\s*\{([^}]+)\}", content)
-    # 或者在 travel-map.js 中检查
+    """Leaflet CDN remains removed; SVG/image absolute positioning is valid."""
     js = (PROJECT_ROOT / "web/travel-map.js").read_text(encoding="utf-8")
-    assert "position:absolute" not in js, "Bug16: travel-map.js 不能有 position:absolute(Leaflet 残留)"
-    assert "opacity:0.6" in js, "Leaflet overlay 必须半透明(SVG 在下可见)"
+    assert "leaflet-overlay" not in js, "不应重新引入 Leaflet overlay"
+    assert "enhanceWithLeaflet" not in js, "不应重新加载 Leaflet CDN"
 
 
 # ---------------------------------------------------------------------------

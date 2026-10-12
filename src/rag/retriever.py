@@ -150,6 +150,8 @@ class BM25Retriever(Retriever):
         """构建 BM25 索引"""
         import math
 
+        self._doc_freq = {}
+
         n_docs = len(self.documents)
         all_terms = set()
 
@@ -178,7 +180,12 @@ class BM25Retriever(Retriever):
         # 英文：按空格
         text = text.lower()
         # 提取英文单词和中文词
-        tokens = re.findall(r"[\u4e00-\u9fff]+|[a-z]+", text)
+        tokens = []
+        for token in re.findall(r"[\u4e00-\u9fff]+|[a-z]+|\d+", text):
+            if re.fullmatch(r"[\u4e00-\u9fff]+", token):
+                tokens.extend(token[i:i + 2] for i in range(max(1, len(token) - 1)))
+            else:
+                tokens.append(token)
         return tokens
 
     def _get_term_freq(self, doc_content: str, term: str) -> int:

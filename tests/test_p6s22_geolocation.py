@@ -7,6 +7,7 @@ P6.S.22 测试: 3 层 fallback 定位
 import sys
 import os
 import json
+import time
 import uuid
 import urllib.request
 import urllib.error
@@ -14,6 +15,22 @@ import urllib.error
 sys.path.insert(0, str(__file__).replace("\\", "/").replace("tests/test_p6s22_geolocation.py", "src"))
 
 _AUTH = {"token": None}
+
+
+def _invite_code():
+    """读取项目 .env 的 INVITE_CODE(P17 灰度注册门禁),供 live-server 注册用"""
+    try:
+        from pathlib import Path
+
+        env = Path(__file__).resolve().parent.parent / ".env"
+        if env.exists():
+            for line in env.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line.startswith("INVITE_CODE="):
+                    return line.split("=", 1)[1].strip()
+    except Exception:
+        pass
+    return os.environ.get("INVITE_CODE", "")
 
 
 def _raw_post(url, data):
@@ -35,7 +52,7 @@ def _auth_token():
         return _AUTH["token"]
     uname = "u_" + uuid.uuid4().hex[:10]
     try:
-        _raw_post("http://localhost:8000/api/auth/register", {"username": uname, "password": "testpass123"})
+        _raw_post("http://localhost:8000/api/auth/register", {"username": uname, "password": "testpass123", "invite_code": _invite_code()})
     except Exception:
         pass
     code, body = _raw_post("http://localhost:8000/api/auth/login", {"username": uname, "password": "testpass123"})
@@ -131,10 +148,13 @@ def test_best_location_3_layer_fallback():
 
     # 场景 2: handler._browser_location 已设 → browser
     class HandlerWithLoc:
-        _browser_location = {"lat": 31.23, "lng": 121.47, "city": "上海"}
+        _browser_location = {"lat": 31.23, "lng": 121.47, "city": "上海", "coordinate_system": "gcj02",
+                             "accuracy_m": 25, "acquired_at": time.time() * 1000}
     geo = best_location(handler=HandlerWithLoc(), user_id="anonymous")
     assert geo.source == "browser", f"应 source=browser, 实际 {geo.source}"
     assert geo.city == "上海", f"应 city=上海, 实际 {geo.city}"
+    assert geo.coordinate_system == "gcj02" and geo.accuracy_m == 25
+    assert geo.acquired_at == HandlerWithLoc._browser_location["acquired_at"]
     print(f"  ✓ browser override: {geo.city} ({geo.source})")
     print("✅ test_best_location_3_layer_fallback PASSED")
 
@@ -158,16 +178,20 @@ def test_api_geolocate_endpoint():
 
 
 def test_api_geolocate_post_browser():
-    """P6.S.22: POST /api/geolocate 存浏览器定位"""
+    """POST /api/geolocate resolves a request-local fix; the browser resends it."""
     if not test_server_running():
         return
     code, body = _http_post(
         "http://localhost:8000/api/geolocate",
-        {"lat": 39.9042, "lng": 116.4074, "city": "北京", "region": "北京", "country": "中国"},
+        {"lat": 39.9042, "lng": 116.4074, "city": "北京", "region": "北京", "country": "中国",
+         "coordinate_system": "gcj02", "accuracy_m": 25, "acquired_at": time.time() * 1000},
     )
     assert code == 200
     assert body.get("ok")
-    assert body.get("stored") is True
+    assert body.get("stored") is False
+    assert body["location"]["coordinate_system"] == "gcj02"
+    assert body["location"]["accuracy_m"] == 25
+    assert body["location"]["acquired_at"] > 0
     print("✅ test_api_geolocate_post_browser PASSED")
 
 
@@ -180,7 +204,8 @@ def test_chat_enhanced_returns_location_source():
         {
             "user_id": "p6s22_chat_test",
             "message": "你好",
-            "location": {"lat": 31.23, "lng": 121.47, "city": "上海"},
+            "location": {"lat": 31.23, "lng": 121.47, "city": "上海", "coordinate_system": "gcj02",
+                         "accuracy_m": 25, "acquired_at": time.time() * 1000},
         },
     )
     assert code == 200

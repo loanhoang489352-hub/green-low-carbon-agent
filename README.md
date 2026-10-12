@@ -44,6 +44,7 @@ pip install -r requirements-dev.txt  # 开发依赖
 cp .env.example .env
 vim .env
 # 填入真实 API key(或设 LLM_MOCK=true 用 mock 模式)
+# 开发数据默认保存在独立的 data-dev/ 目录
 ```
 
 ### 3. 启动 Web 服务
@@ -52,6 +53,19 @@ vim .env
 cd src && python main.py
 # 打开 http://localhost:8000/
 ```
+
+### Codex 开发时启动/停止
+
+在 Codex 项目终端运行以下命令。开发服务器会在后台启动，PID 与日志保存在被 Git 忽略的 `.dev-run/` 目录；停止时只向本脚本启动且校验过命令行的进程发送优雅退出信号，不会按端口误杀其他程序。
+
+```powershell
+python scripts\dev_server.py start
+python scripts\dev_server.py status
+python scripts\dev_server.py logs
+python scripts\dev_server.py stop
+```
+
+也可使用 `make dev-start` / `make dev-status` / `make dev-logs` / `make dev-stop`。`stop` 等待优雅退出；若超时会保留进程并提示检查日志，不会自动强杀。
 
 ### 4. 验证健康
 
@@ -65,6 +79,7 @@ curl http://localhost:8000/api/metrics
 
 ```bash
 make prod    # 启动生产容器(读 .env.prod)
+# 生产数据独立保存在 data-prod/，不会与本地 data-dev/ 共用
 ```
 
 详见 `deploy/` 目录(systemd / nssm / nginx / RUNBOOK)。

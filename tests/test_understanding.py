@@ -297,10 +297,10 @@ def test_jev_shadow_and_low_confidence_keep_existing_route(jev_http, monkeypatch
     monkeypatch.setattr(router, '_fast_classifier', lambda: None)
     monkeypatch.setenv('JEV_ROUTING_MODE', 'shadow')
     interpreter = DemandInterpreter(IntentRecognizer())
-    assert interpreter.understand('帮我降低电费').source == 'rules'
+    assert interpreter.understand('我家用能开销想降下来').source == 'rules'
     monkeypatch.setenv('JEV_ROUTING_MODE', 'active')
     control['body'] = jev_response(confidence=0.1)
-    assert interpreter.understand('帮我降低电费').source == 'rules'
+    assert interpreter.understand('我家用能开销想降下来').source == 'rules'
     assert len(calls) == 2
 
 

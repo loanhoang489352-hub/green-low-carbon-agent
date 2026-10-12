@@ -77,7 +77,9 @@ LOW_CARBON_RISK_PATTERNS = {
 }
 
 # 拦截日志 DB
-GUARDRAILS_LOG_PATH = Path(__file__).parent.parent.parent / "data" / "guardrails_v2.db"
+from paths import DATA_DIR
+
+GUARDRAILS_LOG_PATH = DATA_DIR / "guardrails_v2.db"
 GUARDRAILS_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
 _lock = threading.Lock()
 

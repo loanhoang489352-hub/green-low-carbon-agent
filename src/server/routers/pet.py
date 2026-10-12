@@ -51,9 +51,15 @@ def register_pet_routes(registry) -> None:
         from pet import get_pet_engine
         user_id = _uid(handler, data)
         behavior = data.get("behavior_type", "bus")
-        amount = float(data.get("amount", 0))
-        e = get_pet_engine()
-        r = e.apply_behavior_rewards(user_id, behavior, amount)
+        try:
+            e = get_pet_engine()
+            r = e.apply_behavior_rewards(
+                user_id, behavior, data.get("amount", 0),
+                details=data.get("details"), event_id=data.get("event_id"),
+            )
+        except (ValueError, TypeError) as exc:
+            handler.send_json({"status": "error", "code": "INVALID_BEHAVIOR", "message": str(exc)}, status=400)
+            return
         handler.send_json({"status": "success", "result": r.to_dict()})
 
     def pet_inventory(handler, data):
@@ -91,7 +97,9 @@ def register_pet_routes(registry) -> None:
             "today": {
                 "level": s.level,
                 "title": s.title(),
-                "total_co2_saved_kg": round(s.total_co2_saved, 2),
+                "total_co2_saved_kg": round(s.total_co2_saved, 2) if s.quantified_carbon_events else None,
+                "carbon_status": s.to_dict()["carbon_status"],
+                "legacy_unclassified_kg": s.legacy_total_co2_saved,
                 "consecutive_days": s.consecutive_days,
                 "appearance": s.appearance,
                 "habitat": s.habitat,
@@ -106,12 +114,14 @@ def register_pet_routes(registry) -> None:
         user_id = _uid(handler, data)
         e = get_pet_engine()
         s = e.get_state(user_id)
-        trees = s.total_co2_saved / 60.0  # 1 棵树年吸 60kg
         handler.send_json({
             "status": "success",
             "lifetime": {
-                "total_co2_kg": round(s.total_co2_saved, 2),
-                "equivalent_trees": round(trees, 2),
+                "total_co2_kg": round(s.total_co2_saved, 2) if s.quantified_carbon_events else None,
+                "carbon_status": s.to_dict()["carbon_status"],
+                "carbon_unit": "kgCO2",
+                "legacy_unclassified_kg": s.legacy_total_co2_saved,
+                "equivalent_trees": None,
                 "level": s.level,
                 "appearance": s.appearance,
                 "consecutive_days": s.consecutive_days,

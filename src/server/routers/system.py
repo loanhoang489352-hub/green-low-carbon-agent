@@ -125,6 +125,28 @@ def register_system_routes(registry) -> None:
         else:
             raise APIError("NOT_FOUND", "travel-map.js not found")
 
+    def beta_asset(handler):
+        """Serve the fixed UI assets; never resolve a caller-supplied filesystem path."""
+        assets = {
+            "/agent-avatar.jpg": ("agent-avatar.jpg", "image/jpeg"),
+            "/eco-companion-v1.png": ("eco-companion-v1.png", "image/png"),
+            "/beta-features.js": ("beta-features.js", "application/javascript; charset=utf-8"),
+            "/beta-features.css": ("beta-features.css", "text/css; charset=utf-8"),
+            "/pet-companion.js": ("pet-companion.js", "application/javascript; charset=utf-8"),
+            "/pet-companion.css": ("pet-companion.css", "text/css; charset=utf-8"),
+        }
+        filename, content_type = assets[urlparse(handler.path).path]
+        asset = handler.project_root / "web" / filename
+        if not asset.is_file():
+            raise APIError("NOT_FOUND", "UI asset unavailable")
+        content = asset.read_bytes()
+        handler.send_response(200)
+        handler.send_header("Content-Type", content_type)
+        handler.send_header("Content-Length", str(len(content)))
+        handler.send_header("Cache-Control", "no-cache")
+        handler.end_headers()
+        handler.wfile.write(content)
+
     def energy_page(handler):
         """P12: 提供 web/energy.html —— 家庭节能规划仪表盘(用户可直接在浏览器打开)"""
         html_path = (
@@ -146,7 +168,9 @@ def register_system_routes(registry) -> None:
         stats = agent.get_knowledge_stats()
         try:
             import json
-            audit_path = handler.project_root / "data" / "knowledge_provenance_audit.json"
+            from paths import DATA_DIR
+
+            audit_path = DATA_DIR / "knowledge_provenance_audit.json"
             if audit_path.exists():
                 audit = json.loads(audit_path.read_text(encoding="utf-8"))
                 stats["governance"] = {
@@ -280,159 +304,25 @@ def register_system_routes(registry) -> None:
         """P6.S.22: 调试端点 — 查看当前位置定位结果(3 层 fallback)"""
         try:
             from utils.geolocate import best_location
-            from urllib.parse import urlparse, parse_qs
+            from server.identity import resolve_user_id
 
-            qs = parse_qs(urlparse(handler.path).query)
-            user_id = qs.get("user_id", ["anonymous"])[0]
+            # A query parameter is not an identity; anonymous callers use IP
+            # lookup, and a verified token may select only its own profile city.
+            user_id = resolve_user_id(handler)
             geo = best_location(handler=handler, user_id=user_id)
             handler.send_json({"ok": True, "location": geo.to_dict()})
         except Exception as e:
             handler.send_json({"ok": False, "error": str(e)[:200]}, status=200)
 
     def geolocate_set_browser(handler, data):
-        """P6.S.22: 前端浏览器定位回调(用户授权后调此)"""
-        try:
-            lat = float(data.get("lat", 0))
-            lng = float(data.get("lng", 0))
-            city = data.get("city", "")
-            region = data.get("region", "")
-            country = data.get("country", "中国")
-            if lat and lng:
-                handler._browser_location = {
-                    "lat": lat,
-                    "lng": lng,
-                    "city": city,
-                    "region": region,
-                    "country": country,
-                }
-                handler.send_json({"ok": True, "stored": True})
-            else:
-                handler.send_json({"ok": False, "error": "lat/lng required"}, status=400)
-        except Exception as e:
-            handler.send_json({"ok": False, "error": str(e)[:200]}, status=200)
+        # The legacy endpoint shares the validated GPS resolver. Coordinates
+        # remain request/browser-scoped rather than claiming cross-request storage.
+        from .maps import resolve_location
+        resolve_location(handler, data)
 
     def staticmap(handler):
-        """Bug15: 服务端代理高德静态地图 API(避免 API key 暴露前端)
-
-        GET /api/staticmap?bbox=lng1,lat1,lng2,lat2&size=600x400&markers=...
-        """
-        from urllib.parse import urlparse, parse_qs
-        qs = parse_qs(urlparse(handler.path).query)
-        bbox = qs.get("bbox", [""])[0]  # lng1,lat1,lng2,lat2
-        size = qs.get("size", ["600*400"])[0]  # 高德格式: 600*400
-        markers = qs.get("markers", [""])[0]  # mid,color,letter:lng,lat;...
-        paths = qs.get("paths", [""])[0]  # weight,color,lng1,lat1;lng2,lat2;...
-        zoom = qs.get("zoom", ["11"])[0]
-        scale = qs.get("scale", ["1"])[0]
-        # 校验 bbox 格式(必须 4 个数字)
-        try:
-            parts = [float(x) for x in bbox.split(",")]
-            if len(parts) != 4:
-                raise ValueError("bbox 必须 4 个数字")
-        except Exception:
-            handler.send_json({"ok": False, "error": "invalid bbox"}, status=400)
-            return
-
-        # P0: size/zoom/scale 白名单,防高德账户滥用(超大图/超多缩放)
-        try:
-            size_w, size_h = (int(x) for x in size.lower().split("*"))
-            zoom_i = int(zoom)
-            scale_i = int(scale)
-        except (ValueError, TypeError):
-            handler.send_json({"ok": False, "error": "invalid size/zoom/scale"}, status=400)
-            return
-        if not (1 <= size_w <= 1024 and 1 <= size_h <= 1024):
-            handler.send_json({"ok": False, "error": "size 超出范围(1-1024)"}, status=400)
-            return
-        if not (1 <= zoom_i <= 18):
-            handler.send_json({"ok": False, "error": "zoom 超出范围(1-18)"}, status=400)
-            return
-        if scale_i not in (1, 2):
-            handler.send_json({"ok": False, "error": "scale 仅支持 1 或 2"}, status=400)
-            return
-
-        gaode_key = os.environ.get("GAODE_API_KEY", "")
-        if not gaode_key:
-            handler.send_json({"ok": False, "error": "GAODE_API_KEY 未配置"}, status=500)
-            return
-
-        # 构造高德静态地图 URL
-        # fix: location 只要中心点(lng,lat),前端传的是 bbox(lng1,lat1,lng2,lat2) → 算中心
-        try:
-            bx = [float(x) for x in bbox.split(",")]
-            center_lng = (bx[0] + bx[2]) / 2
-            center_lat = (bx[1] + bx[3]) / 2
-            location = f"{center_lng},{center_lat}"
-        except Exception:
-            handler.send_json({"ok": False, "error": "invalid bbox"}, status=400)
-            return
-        # fix: 高德 paths 需带 multi0: 前缀(weight,color,transparency,multi0:lng,lat;...)
-        if paths and "multi" not in paths:
-            import re as _re
-
-            m = _re.match(r"(\d+,[^,]+,\d+),", paths)
-            if m:
-                paths = m.group(1) + ",multi0:" + paths[m.end():]
-        # fix: markers 前端用 ";" 连了两个不同样式的标记 → 高德不认,需拆成多个独立 markers 参数
-        # 每个 markers=size,color,label:lng,lat 为同一样式组。
-        markers_list = []
-        if markers:
-            for part in str(markers).split(";"):
-                part = part.strip()
-                if part:
-                    markers_list.append(part)
-        # 组装 URL:重复 markers 用 doseq(list),paths 单条
-        payload = [
-            ("key", gaode_key),
-            ("location", location),
-            ("zoom", zoom),
-            ("size", size),
-            ("scale", scale),
-        ]
-        for m in markers_list:
-            payload.append(("markers", m))
-        if paths:
-            payload.append(("paths", paths))
-        from urllib.parse import urlencode
-        amap_url = "https://restapi.amap.com/v3/staticmap?" + urlencode(payload)
-
-        try:
-            import urllib.request
-            req = urllib.request.Request(amap_url, headers={"User-Agent": "green-agent/1.0"})
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                data = resp.read()
-                ctype = resp.headers.get("Content-Type", "image/png")
-            handler.send_response(200)
-            handler.send_header("Content-Type", ctype)
-            # 地图 URL 含 bbox/zoom 应变;且严禁浏览器缓存旧的错误响应(之前 max-age=3600 会缓存到旧报错图)
-            handler.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
-            handler.send_header("Pragma", "no-cache")
-            handler.send_header("Access-Control-Allow-Origin", "*")
-            handler.end_headers()
-            handler.wfile.write(data)
-        except Exception as e:
-            # P5-E: 不向客户端泄漏原始异常(只告知上游失败),详细原因落日志
-            import logging
-
-            logging.getLogger(__name__).exception("staticmap failed: %s", e)
-            handler.send_json({"ok": False, "error": "静态地图上游获取失败"}, status=502)
-
-    def policy_latest(handler):
-        updater = handler.policy_updater
-        # P6.S.8: 解析 ?limit=N 查询参数(前端传 20,避免硬编码 10 截断)
-        try:
-            limit = int(parse_qs(urlparse(handler.path).query).get("limit", ["10"])[0])
-        except (ValueError, TypeError):
-            limit = 10
-        limit = max(1, min(limit, 50))  # 上限 50,防恶意大值
-        policies = updater.get_latest_policies(limit=limit)
-        # P6.S.7: 直返数组(前端 loadPolicies 期望数组)
-        handler.send_json(policies)
-
-    def policy_summary(handler):
-        updater = handler.policy_updater
-        summary = updater.get_summary()
-        handler.send_json({"summary": summary})
+        from .maps import staticmap as serve_staticmap
+        serve_staticmap(handler)
 
     registry.add_route("GET", "/", index, auth_required=False, description="Web 入口")
     registry.add_route("GET", "/index.html", index, auth_required=False, description="Web 入口")
@@ -448,6 +338,12 @@ def register_system_routes(registry) -> None:
     registry.add_route(
         "GET", "/travel-map.js", travel_map_js, auth_required=False, description="Bug14: 出行地图 JS 静态文件"
     )
+    for asset_path in (
+        "/agent-avatar.jpg", "/eco-companion-v1.png",
+        "/beta-features.js", "/beta-features.css",
+        "/pet-companion.js", "/pet-companion.css",
+    ):
+        registry.add_route("GET", asset_path, beta_asset, auth_required=False, description="智能体界面资源")
     registry.add_route(
         "GET", "/api/health", health, auth_required=False, description="健康检查(P5-E 真探活)"
     )
@@ -504,10 +400,4 @@ def register_system_routes(registry) -> None:
         geolocate_set_browser,
         auth_required=False,
         description="P6.S.22: 设置浏览器定位",
-    )
-    registry.add_route(
-        "GET", "/api/policy/latest", policy_latest, auth_required=False, description="最新政策"
-    )
-    registry.add_route(
-        "GET", "/api/policy/summary", policy_summary, auth_required=False, description="政策摘要"
     )

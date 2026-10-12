@@ -46,6 +46,7 @@ def register_auth_routes(registry) -> None:
                     "username": result.get("username"),
                     "user_id": user_id,
                     "expires_at": result.get("expires_at"),
+                    "first_login": bool(result.get("first_login", False)),
                 }
             )
         else:

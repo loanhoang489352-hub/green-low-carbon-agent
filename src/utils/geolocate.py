@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -47,6 +48,11 @@ class GeoInfo:
     source: str = "unknown"  # "ip_api" / "profile" / "browser" / "default"
     detail: str = ""  # 反向地理编码的具体位置(如"海淀区中关村大街"),浏览器定位时最细
     cached: bool = False  # 是否来自缓存
+    coordinate_system: str = "gcj02"
+    accuracy_m: Optional[float] = None
+    acquired_at: Optional[float] = None  # 浏览器时间戳，毫秒
+    precision: str = "city"  # exact/approximate/city/unavailable
+    error_code: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -59,7 +65,119 @@ class GeoInfo:
             "source": self.source,
             "detail": self.detail,
             "cached": self.cached,
+            "coordinate_system": self.coordinate_system,
+            "accuracy_m": self.accuracy_m,
+            "acquired_at": self.acquired_at,
+            "precision": self.precision,
+            "error_code": self.error_code,
         }
+
+
+def _valid_coordinate(lat, lng) -> bool:
+    try:
+        lat, lng = float(lat), float(lng)
+        return math.isfinite(lat) and math.isfinite(lng) and abs(lat) <= 90 and abs(lng) <= 180
+    except (ValueError, TypeError, OverflowError):
+        return False
+
+
+def _amap_json(endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    """Fixed upstream only. Never include a key/coordinate URL in log messages."""
+    key = os.environ.get("GAODE_API_KEY", "").strip()
+    if not key or key.startswith("__SET_ME__"):
+        return {"status": "0", "infocode": "PROVIDER_NOT_CONFIGURED"}
+    query = urllib.parse.urlencode({**params, "key": key, "output": "json"})
+    req = urllib.request.Request("https://restapi.amap.com" + endpoint + "?" + query,
+                                 headers={"User-Agent": "green-agent/2.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=4) as response:
+            return json.loads(response.read(1024 * 1024).decode("utf-8"))
+    except Exception:
+        return {"status": "0", "infocode": "PROVIDER_UNAVAILABLE"}
+
+
+def normalize_browser_location(data: Dict[str, Any], enrich: bool = False) -> GeoInfo:
+    """Validate GPS, convert WGS84 to AMap GCJ02 once and optionally resolve address.
+
+    Coordinates stay in the current request/browser cache; this never writes a
+    precise location to the persistent user profile. A failed conversion keeps
+    WGS84 with an explicit error, so routing cannot silently use a shifted point.
+    """
+    if not isinstance(data, dict) or not _valid_coordinate(data.get("lat"), data.get("lng")):
+        raise ValueError("INVALID_LOCATION")
+    lat, lng = float(data["lat"]), float(data["lng"])
+    timestamp = data.get("acquired_at")
+    if timestamp is not None:
+        try:
+            timestamp = float(timestamp)
+        except (TypeError, ValueError):
+            raise ValueError("INVALID_LOCATION_TIMESTAMP") from None
+        now_ms = time.time() * 1000
+        if not math.isfinite(timestamp) or timestamp > now_ms + 10000 or now_ms - timestamp > 600000:
+            raise ValueError("LOCATION_EXPIRED")
+    accuracy = data.get("accuracy_m", data.get("accuracy"))
+    if accuracy is not None:
+        try:
+            accuracy = float(accuracy)
+        except (TypeError, ValueError):
+            raise ValueError("INVALID_LOCATION_ACCURACY") from None
+        if not math.isfinite(accuracy) or accuracy < 0:
+            raise ValueError("INVALID_LOCATION_ACCURACY")
+    coordsys = str(data.get("coordinate_system", data.get("coordsys", "wgs84"))).lower().replace("-", "")
+    if coordsys in ("gps", "wgs84"):
+        coordsys = "wgs84"
+    elif coordsys in ("autonavi", "gcj02"):
+        coordsys = "gcj02"
+    else:
+        raise ValueError("UNSUPPORTED_COORDINATE_SYSTEM")
+    geo = GeoInfo(city=str(data.get("city") or "")[:100], region=str(data.get("region") or "")[:100],
+                  country=str(data.get("country") or "中国")[:100], lat=lat, lng=lng,
+                  source="browser", ip="", detail=str(data.get("detail") or "")[:300],
+                  accuracy_m=accuracy, acquired_at=timestamp, coordinate_system=coordsys,
+                  precision="exact" if accuracy is not None and accuracy <= 100 else "approximate")
+    if coordsys == "wgs84":
+        converted = _amap_json("/v3/assistant/coordinate/convert",
+                               {"locations": f"{lng:.6f},{lat:.6f}", "coordsys": "gps"})
+        try:
+            c_lng, c_lat = map(float, str(converted.get("locations", "")).split(","))
+            if str(converted.get("status")) != "1" or not _valid_coordinate(c_lat, c_lng):
+                raise ValueError("conversion failed")
+            geo.lng, geo.lat, geo.coordinate_system = c_lng, c_lat, "gcj02"
+        except (ValueError, TypeError):
+            geo.error_code = "COORDINATE_CONVERSION_FAILED"
+    if enrich and geo.coordinate_system == "gcj02":
+        address = _amap_json("/v3/geocode/regeo", {"location": f"{geo.lng:.6f},{geo.lat:.6f}",
+                                                   "radius": 200, "extensions": "base"})
+        regeo = address.get("regeocode") or {}
+        component = regeo.get("addressComponent") or {}
+        if str(address.get("status")) == "1" and isinstance(component, dict):
+            city = component.get("city") or component.get("province") or ""
+            geo.city = str(city)[:100] if isinstance(city, str) else geo.city
+            geo.region = str(component.get("province") or geo.region)[:100]
+            geo.country = str(component.get("country") or geo.country)[:100]
+            geo.detail = str(regeo.get("formatted_address") or geo.detail)[:300]
+        elif not geo.error_code:
+            geo.error_code = "REVERSE_GEOCODE_UNAVAILABLE"
+    return geo
+
+
+def can_route_current_location(data: Dict[str, Any]) -> bool:
+    """A city centroid (IP/profile/default) is never a current departure point."""
+    if not isinstance(data, dict) or data.get("source") not in ("browser", "gps", "user_selected"):
+        return False
+    if data.get("coordinate_system") != "gcj02" or not _valid_coordinate(data.get("lat"), data.get("lng")):
+        return False
+    try:
+        accuracy = data.get("accuracy_m")
+        if accuracy is not None and (not math.isfinite(float(accuracy)) or not 0 <= float(accuracy) <= 1000):
+            return False
+        timestamp = data.get("acquired_at")
+        if timestamp is not None and (not math.isfinite(float(timestamp)) or
+                time.time() * 1000 - float(timestamp) > 600000 or float(timestamp) > time.time() * 1000 + 10000):
+            return False
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return True
 
 
 def _get_client_ip(handler) -> str:
@@ -285,18 +403,11 @@ def best_location(handler=None, user_id: str = None) -> GeoInfo:
     # 1. 浏览器传入(前端已发,放在 handler 或 data 里)
     if handler is not None and hasattr(handler, "_browser_location"):
         bl = handler._browser_location
-        if bl and bl.get("lat") and bl.get("lng"):
-            return GeoInfo(
-                city=bl.get("city", ""),
-                region=bl.get("region", ""),
-                country=bl.get("country", "中国"),
-                lat=float(bl["lat"]),
-                lng=float(bl["lng"]),
-                ip="browser",
-                source="browser",
-                detail=bl.get("detail", ""),
-                cached=False,
-            )
+        if bl:
+            try:
+                return normalize_browser_location(bl)
+            except ValueError:
+                _logger.debug("Browser location rejected: invalid or expired payload")
     # 2. 用户画像 city
     if user_id:
         gp = geolocate_from_profile(user_id)

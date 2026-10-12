@@ -232,8 +232,11 @@ class LLMReasoner:
         self.llm = llm_client or MockLLMClient()
 
     def _parse_json_response(self, raw: str) -> Dict[str, Any]:
-        """从 LLM 输出提取 JSON(容错:可能带 Markdown 代码块)"""
+        """从 LLM 输出提取 JSON(容错:可能带 Markdown 代码块 / 推理模型 <think> 块)"""
         raw = raw.strip()
+        # 剥离推理模型夹带的 <think>...</think>(MiniMax-M3 / DeepSeek-R1 等,通常英文)
+        raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.IGNORECASE | re.DOTALL)
+        raw = re.sub(r"<think>.*$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
         # 去掉 markdown 代码块
         raw = re.sub(r"^```(?:json)?", "", raw, flags=re.MULTILINE).strip()
         raw = re.sub(r"```$", "", raw, flags=re.MULTILINE).strip()
@@ -269,7 +272,10 @@ class LLMReasoner:
             profile_section=profile_section,
             knowledge_section=knowledge_section,
             schema_section=schema_section,
-            plan_json=json.dumps(plan_dict, ensure_ascii=False, indent=2),
+            # Report variants repeat action facts and add partial totals outside
+            # the explanation guard's per-action numeric contract.
+            plan_json=json.dumps({key: value for key, value in plan_dict.items()
+                                  if key not in ("variant_plans", "saving_summary")}, ensure_ascii=False, indent=2),
             user_message=user_message or "(用户没说话)",
         )
         try:
@@ -310,7 +316,8 @@ class LLMReasoner:
         user_prompt = PROMPT_NEGOTIATE.format(
             profile_section=profile_section,
             schema_section=schema_section,
-            plan_json=json.dumps(plan_dict, ensure_ascii=False, indent=2),
+            plan_json=json.dumps({key: value for key, value in plan_dict.items()
+                                  if key not in ("variant_plans", "saving_summary")}, ensure_ascii=False, indent=2),
             user_rejection=user_rejection,
         )
         try:

@@ -165,7 +165,7 @@ def test_personalization_context_post_requires_auth():
 
 
 def test_chat_routes_auth_split():
-    """鉴权落地: /api/chat 保持匿名(False),enhanced/reset 需 auth(True)"""
+    """鉴权落地: /api/chat 及增强/重置等聊天端点全部需 auth(True)(P17 内测门禁)"""
     from server.routers import register_all_routes
     from server.router import get_registry, reset_registry
 
@@ -173,10 +173,10 @@ def test_chat_routes_auth_split():
     reg = get_registry()
     register_all_routes(reg)
 
-    # 基础聊天保持匿名(浏览器无 token 兜底)
+    # P17 内测门禁:基础聊天也需 auth(关闭匿名对话,防匿名烧额度)
     route = reg.find("POST", "/api/chat")
     assert route is not None
-    assert route.auth_required is False, "/api/chat 应保持匿名(False)"
+    assert route.auth_required is True, "/api/chat 应需 auth(True)"
 
     # 增强聊天(走 RAG+个性化,涉及隐私)/ 会话重置需 auth
     for path in ["/api/chat/enhanced", "/api/conversation/reset"]:

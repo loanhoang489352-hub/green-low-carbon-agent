@@ -27,7 +27,10 @@ print("[DEBUG] main.py started", flush=True)
 # 加载 .env 配置文件
 script_path_for_env = Path(__file__).resolve()
 project_root_for_env = script_path_for_env.parent.parent
-env_file = project_root_for_env / ".env"
+env_file_setting = os.environ.get("ENV_FILE", ".env")
+env_file = Path(env_file_setting).expanduser()
+if not env_file.is_absolute():
+    env_file = project_root_for_env / env_file
 if env_file.exists():
     try:
         from dotenv import load_dotenv
@@ -90,6 +93,7 @@ def get_agent():
         try:
             print("[DEBUG] Importing agent.core...", flush=True)
             from agent.core import GreenAgent
+            from paths import KNOWLEDGE_BASE_DIR
 
             print("[DEBUG] GreenAgent imported", flush=True)
             print("[启动] 正在创建 GreenAgent 实例...", flush=True)
@@ -98,7 +102,7 @@ def get_agent():
             use_react = os.environ.get("LANGGRAPH_MODE", "") == "react"
 
             agent_instance = GreenAgent(
-                knowledge_base_path=str(project_root / "knowledge_base"),
+                knowledge_base_path=str(KNOWLEDGE_BASE_DIR),
                 enable_rag=True,
                 use_llm=True,
             )
@@ -130,7 +134,6 @@ def get_policy_updater():
         from policy.updater import PolicyUpdater
 
         _policy_updater_instance = PolicyUpdater()
-        _policy_updater_instance.add_sample_policies()
     return _policy_updater_instance
 
 
@@ -268,7 +271,6 @@ def run_cli():
     agent = get_agent()
 
     policy_updater = get_policy_updater()
-    policy_updater.add_sample_policies()
 
     user_id = str(uuid.uuid4())[:8]
     conversation_id = None

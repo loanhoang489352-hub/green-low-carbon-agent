@@ -1,4 +1,4 @@
-.PHONY: help install test lint clean run stop doctor \
+.PHONY: help install test lint clean run stop dev-start dev-stop dev-status dev-logs doctor \
         docker-build docker-up docker-down docker-logs docker-ps docker-shell \
         prod prod-stop prod-logs prod-shell prod-status prod-restart \
         backup restore db-shell lint-fix format
@@ -15,7 +15,11 @@ help:           ## 显示帮助
 	@echo "  make lint-fix       ruff 自动修复"
 	@echo "  make format         black 格式化 src/"
 	@echo "  make run            本地启动 Web 服务(端口 8000)"
-	@echo "  make stop           停止本地 Web 服务"
+	@echo "  make stop           停止 Codex dev-start 管理的本地服务"
+	@echo "  make dev-start      Codex 开发模式启动(后台 + 健康检查)"
+	@echo "  make dev-stop       优雅停止 Codex 启动的服务"
+	@echo "  make dev-status     查看 Codex 管理的服务状态"
+	@echo "  make dev-logs       查看最近 100 行服务日志"
 	@echo "  make doctor         项目健康自检(5/5 应过)"
 	@echo "  make clean          清理 pyc/__pycache__/.pytest_cache"
 	@echo ""
@@ -63,10 +67,20 @@ format:
 run:            ## 本地启动 Web 服务
 	cd src && python main.py
 
-stop:           ## 停止本地 Web 服务(按端口 8000)
-	@echo "Stopping local Web on :8000..."
-	@-cmd //c "for /f \"tokens=5\" %a in ('netstat -ano ^| findstr :8000') do taskkill /F /PID %a" 2>/dev/null
-	@echo "Done."
+stop:           ## 停止 Codex 开发脚本启动的本地 Web 服务
+	python scripts/dev_server.py stop
+
+dev-start:      ## Codex 开发模式启动
+	python scripts/dev_server.py start
+
+dev-stop:       ## Codex 开发模式优雅停止
+	python scripts/dev_server.py stop
+
+dev-status:     ## 查看 Codex 管理的服务状态
+	python scripts/dev_server.py status
+
+dev-logs:       ## 查看 Codex 开发服务日志
+	python scripts/dev_server.py logs
 
 doctor:
 	python scripts/doctor.py

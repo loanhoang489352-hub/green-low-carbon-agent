@@ -10,6 +10,8 @@ from pathlib import Path
 from datetime import datetime, timedelta
 import hashlib
 import sys
+import threading
+from knowledge.source_content import discover_articles, extract_article_title, extract_publication_date, extractive_digest
 
 # 添加项目根目录
 project_root = Path(__file__).parent.parent.parent
@@ -50,6 +52,7 @@ class PolicyUpdater:
     for _src in POLICY_SOURCES:
         _src.setdefault("type", "national")
         _src.setdefault("check_interval_hours", 24)
+    _sync_lock = threading.Lock()
 
     # 政策分类
     POLICY_CATEGORIES = [
@@ -74,13 +77,16 @@ class PolicyUpdater:
             knowledge_base_path: 知识库路径
         """
         if db_path is None:
-            db_path = project_root / "data" / "policy_updates.db"
+            from paths import POLICY_UPDATES_DB
+
+            db_path = POLICY_UPDATES_DB
 
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
         if knowledge_base_path is None:
-            knowledge_base_path = project_root / "knowledge_base" / "policy"
+            from paths import KNOWLEDGE_BASE_DIR
+            knowledge_base_path = KNOWLEDGE_BASE_DIR / "policy"
 
         self.knowledge_base_path = Path(knowledge_base_path)
         self.knowledge_base_path.mkdir(parents=True, exist_ok=True)
@@ -90,83 +96,24 @@ class PolicyUpdater:
         print("📰 政策更新系统初始化完成")
 
     def _init_database(self):
-        """初始化数据库"""
-        conn = sqlite3.connect(str(self.db_path))
-        cursor = conn.cursor()
+        """委托统一 schema，先兼容旧表字段，再建立索引。"""
+        from db_schema import ensure_policy_schema
 
-        # 政策记录表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS policies (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                policy_id TEXT UNIQUE NOT NULL,
-                title TEXT NOT NULL,
-                content TEXT,
-                category TEXT,
-                source TEXT,
-                source_url TEXT,
-                publish_date TEXT,
-                effective_date TEXT,
-                summary TEXT,
-                key_points TEXT,
-                impact_level TEXT,
-                status TEXT DEFAULT 'active',
-                hash TEXT,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                last_checked TEXT
-            )
-        """)
-
-        # 更新日志表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS update_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                update_type TEXT NOT NULL,
-                source TEXT,
-                items_added INTEGER DEFAULT 0,
-                items_updated INTEGER DEFAULT 0,
-                items_removed INTEGER DEFAULT 0,
-                status TEXT,
-                error_message TEXT,
-                created_at TEXT NOT NULL
-            )
-        """)
-
-        # 来源检查记录表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS source_checks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                source_name TEXT NOT NULL,
-                last_checked TEXT NOT NULL,
-                items_found INTEGER DEFAULT 0,
-                status TEXT
-            )
-        """)
-
-        # 创建索引
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_policies_category
-            ON policies(category)
-        """)
-
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_policies_publish_date
-            ON policies(publish_date)
-        """)
-
-        # P6.S.1: 源健康表(失败 backoff,避免港 IP 下每次重试 13 个 .gov.cn 都浪费 90s)
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS source_health (
-                source_name TEXT PRIMARY KEY,
-                consecutive_failures INTEGER DEFAULT 0,
-                last_error TEXT,
-                last_success TEXT,
-                next_retry_at TEXT
-            )
-        """)
-
-        conn.commit()
-        conn.close()
+        conn = sqlite3.connect(str(self.db_path), timeout=10)
+        try:
+            with conn:
+                ensure_policy_schema(conn)
+                self._policy_columns = {row[1] for row in conn.execute("PRAGMA table_info(policies)")}
+                self._update_log_columns = {row[1] for row in conn.execute("PRAGMA table_info(update_logs)")}
+                conn.execute("""CREATE TABLE IF NOT EXISTS policy_ingest_meta (
+                    policy_id TEXT PRIMARY KEY, article_type TEXT NOT NULL,
+                    fetched_at TEXT NOT NULL, summary_method TEXT NOT NULL DEFAULT 'source_excerpts')""")
+                conn.execute("""CREATE TABLE IF NOT EXISTS policy_sync_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT NOT NULL,
+                    finished_at TEXT, mode TEXT, status TEXT, items_count INTEGER DEFAULT 0,
+                    error TEXT, report_json TEXT)""")
+        finally:
+            conn.close()
 
     def add_policy(
         self,
@@ -198,7 +145,7 @@ class PolicyUpdater:
             政策ID
         """
         # 生成唯一ID
-        policy_id = hashlib.md5(f"{title}{publish_date}".encode()).hexdigest()[:16]
+        policy_id = hashlib.md5((source_url or f"{source}:{title}{publish_date}").encode()).hexdigest()[:16]
 
         # 计算内容哈希
         content_hash = hashlib.md5(content.encode()).hexdigest()
@@ -209,33 +156,45 @@ class PolicyUpdater:
         cursor = conn.cursor()
 
         try:
+            if source_url:
+                existing_url = cursor.execute("SELECT policy_id FROM policies WHERE source_url = ? LIMIT 1", (source_url,)).fetchone()
+                if existing_url:
+                    policy_id = existing_url[0]
+            columns = ["policy_id", "title", "content", "category", "source", "source_url", "publish_date",
+                       "summary", "key_points", "impact_level", "hash", "created_at", "updated_at"]
+            values = [policy_id, title, content, category, source, source_url, publish_date,
+                      summary, json.dumps(key_points, ensure_ascii=False), impact_level, content_hash, now, now]
+            if "fetched_at" in self._policy_columns:
+                # Legacy UNIQUE(title, source) survives the additive migration.
+                # Reuse its ID on updates instead of inserting a conflicting row.
+                existing = cursor.execute("SELECT policy_id FROM policies WHERE title = ? AND source = ?",
+                                          (title, source)).fetchone()
+                if existing:
+                    policy_id = values[0] = existing[0]
+                columns.append("fetched_at")
+                values.append(now)
+            if "url" in self._policy_columns:
+                columns.append("url")
+                values.append(source_url)
             cursor.execute(
-                """
+                f"""
                 INSERT INTO policies
-                (policy_id, title, content, category, source, source_url, publish_date,
-                 summary, key_points, impact_level, hash, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ({', '.join(columns)})
+                VALUES ({', '.join('?' for _ in columns)})
                 ON CONFLICT(policy_id) DO UPDATE SET
                     title = excluded.title,
                     content = excluded.content,
                     category = excluded.category,
+                    source = excluded.source,
+                    source_url = excluded.source_url,
+                    publish_date = COALESCE(excluded.publish_date, policies.publish_date),
+                    summary = excluded.summary,
+                    key_points = excluded.key_points,
+                    impact_level = excluded.impact_level,
+                    hash = excluded.hash,
                     updated_at = excluded.updated_at
             """,
-                (
-                    policy_id,
-                    title,
-                    content,
-                    category,
-                    source,
-                    source_url,
-                    publish_date,
-                    summary,
-                    json.dumps(key_points, ensure_ascii=False),
-                    impact_level,
-                    content_hash,
-                    now,
-                    now,
-                ),
+                values,
             )
 
             conn.commit()
@@ -318,6 +277,7 @@ class PolicyUpdater:
     def get_policy_by_id(self, policy_id: str) -> Optional[Dict]:
         """获取单个政策详情"""
         conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
 
         cursor.execute(
@@ -334,20 +294,20 @@ class PolicyUpdater:
             return None
 
         return {
-            "id": row[1],
-            "title": row[2],
-            "content": row[3],
-            "category": row[4],
-            "source": row[5],
-            "source_url": row[6],
-            "publish_date": row[7],
-            "effective_date": row[8],
-            "summary": row[9],
-            "key_points": json.loads(row[10]) if row[10] else [],
-            "impact_level": row[11],
-            "status": row[12],
-            "created_at": row[14],
-            "updated_at": row[15],
+            "id": row["policy_id"],
+            "title": row["title"],
+            "content": row["content"],
+            "category": row["category"],
+            "source": row["source"],
+            "source_url": row["source_url"],
+            "publish_date": row["publish_date"],
+            "effective_date": row["effective_date"],
+            "summary": row["summary"],
+            "key_points": json.loads(row["key_points"]) if row["key_points"] else [],
+            "impact_level": row["impact_level"],
+            "status": row["status"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
         }
 
     def get_latest_policies(self, limit: int = 10) -> List[Dict]:
@@ -362,13 +322,14 @@ class PolicyUpdater:
                    summary, key_points, impact_level, updated_at
             FROM policies
             WHERE status = 'active'
-            ORDER BY updated_at DESC, publish_date DESC
+            ORDER BY COALESCE(publish_date, '') DESC, updated_at DESC
             LIMIT ?
         """,
             (limit,),
         )
 
         rows = cursor.fetchall()
+        ingestion = {row[0]: row[1:] for row in cursor.execute("SELECT policy_id, article_type, fetched_at, summary_method FROM policy_ingest_meta")}
         conn.close()
 
         policies = []
@@ -385,6 +346,10 @@ class PolicyUpdater:
                     "key_points": json.loads(row[7]) if row[7] else [],
                     "impact_level": row[8],
                     "updated_at": row[9],
+                    "article_type": ingestion.get(row[0], ("policy", None, None))[0],
+                    "fetched_at": ingestion.get(row[0], ("policy", None, None))[1],
+                    "summary_method": ingestion.get(row[0], ("policy", None, None))[2],
+                    "date_verified": bool(row[5]) and row[0] in ingestion,
                 }
             )
 
@@ -423,7 +388,34 @@ class PolicyUpdater:
             for row in rows
         ]
 
-    def check_updates(self) -> Dict[str, Any]:
+    def check_updates(self, force: bool = False, max_sources: Optional[int] = None) -> Dict[str, Any]:
+        """Synchronize configured article feeds, with a persistent run audit."""
+        if not self._sync_lock.acquire(blocking=False):
+            return {"status": "running", "new_policies": 0, "errors": [], "sources_checked": []}
+        started = datetime.now().isoformat()
+        conn = sqlite3.connect(str(self.db_path))
+        with conn:
+            run_id = conn.execute("INSERT INTO policy_sync_runs (started_at, mode, status) VALUES (?, ?, 'running')",
+                                  (started, "weekly" if force else "daily")).lastrowid
+        conn.close()
+        report = {}
+        try:
+            report = self._check_updates(force=force, max_sources=max_sources)
+            report["status"] = "partial" if report["errors"] else ("success" if report["sources_attempted"] else "skipped")
+            return report
+        except Exception as error:
+            report = {"status": "error", "errors": [str(error)], "new_policies": 0}
+            raise
+        finally:
+            conn = sqlite3.connect(str(self.db_path))
+            with conn:
+                conn.execute("UPDATE policy_sync_runs SET finished_at=?, status=?, items_count=?, error=?, report_json=? WHERE id=?",
+                    (datetime.now().isoformat(), report.get("status", "error"), report.get("new_policies", 0),
+                     "; ".join(report.get("errors", [])) or None, json.dumps(report, ensure_ascii=False), run_id))
+            conn.close()
+            self._sync_lock.release()
+
+    def _check_updates(self, force: bool = False, max_sources: Optional[int] = None) -> Dict[str, Any]:
         """
         检查政策更新(P4-E.3 增强:失败计入日志)
 
@@ -438,23 +430,28 @@ class PolicyUpdater:
             "checked_at": datetime.now().isoformat(),
             "sources_checked": [],
             "sources_skipped": [],  # P6.S.1
+            "sources_attempted": 0,
             "new_policies": 0,
             "updated_policies": 0,
             "errors": [],
         }
 
-        for source in self.POLICY_SOURCES:
+        eligible = [s for s in self.POLICY_SOURCES if s.get("enabled", True) and s.get("sync_enabled", True)]
+        if max_sources is not None:
+            eligible = eligible[:max(0, max_sources)]
+        for source in eligible:
             source_name = source.get("name", "unknown")
             try:
                 # P6.S.1: 先看 backoff,跳过的源不计 errors
-                if self._is_source_in_backoff(source_name):
+                if not force and self._is_source_in_backoff(source_name):
                     report["sources_skipped"].append(f"{source_name} (backoff)")
                     continue
 
                 last_check = self._get_last_check_time(source_name)
-                should_check = self._should_check_source(source, last_check)
+                should_check = force or self._should_check_source(source, last_check)
 
                 if should_check:
+                    report["sources_attempted"] += 1
                     added, err = self._fetch_and_ingest(source)
                     self._record_check(source_name, added, "checked" if not err else "error")
                     if err:
@@ -476,6 +473,52 @@ class PolicyUpdater:
                 self._log_update(source_name, status="error", error=err_msg)
 
         return report
+
+    def get_freshness(self) -> Dict[str, Any]:
+        """Expose evidence of attempts, successes and source-level failures to the UI."""
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        latest = conn.execute("SELECT * FROM policy_sync_runs ORDER BY id DESC LIMIT 1").fetchone()
+        success = conn.execute("SELECT finished_at FROM policy_sync_runs WHERE status='success' OR items_count>0 ORDER BY id DESC LIMIT 1").fetchone()
+        newest = conn.execute("SELECT MAX(p.publish_date) FROM policies p JOIN policy_ingest_meta m ON p.policy_id=m.policy_id WHERE p.status='active'").fetchone()[0]
+        items = conn.execute("SELECT COUNT(*) FROM policy_ingest_meta").fetchone()[0]
+        sources = []
+        for source in self.POLICY_SOURCES:
+            if not source.get("enabled", True) or not source.get("sync_enabled", True):
+                continue
+            check = conn.execute("SELECT last_checked, status, items_found FROM source_checks WHERE source_name=? ORDER BY last_checked DESC LIMIT 1", (source["name"],)).fetchone()
+            health = conn.execute("SELECT last_success, last_error, consecutive_failures FROM source_health WHERE source_name=?", (source["name"],)).fetchone()
+            sources.append({"name": source["name"], "source_url": source["url"], "category": source.get("category"),
+                "article_type": source.get("kind", "policy"), "check_interval_hours": source.get("check_interval_hours", 24),
+                "last_attempt": check["last_checked"] if check else None,
+                "last_success": health["last_success"] if health else None,
+                "last_error": health["last_error"] if health else None,
+                "items_count": check["items_found"] if check else 0,
+                "status": check["status"] if check else "not_run"})
+        conn.close()
+        stale = not newest or (datetime.now().date() - datetime.fromisoformat(newest).date()).days > 30
+        from config_loader import get_sources_config
+        state_file = self.knowledge_base_path.parent / "sources.json"
+        try:
+            knowledge_state = {s["url"]: s for s in json.loads(state_file.read_text(encoding="utf-8")).get("sources", [])}
+        except (OSError, ValueError, KeyError):
+            knowledge_state = {}
+        for source in get_sources_config().get("knowledge_sources", []):
+            if not source.get("enabled", True):
+                continue
+            state = knowledge_state.get(source["url"], {})
+            sources.append({"name": source["name"], "source_url": source["url"], "category": source.get("kind", "basic"),
+                "article_type": source.get("kind", "basic"), "check_interval_hours": source.get("check_interval_hours", 720),
+                "last_attempt": state.get("last_check"), "last_success": state.get("last_success"),
+                "last_error": state.get("last_error"), "items_count": 1 if state.get("last_hash") else 0,
+                "status": "error" if state.get("last_error") else ("checked" if state.get("last_success") else "not_run")})
+        return {"last_attempt": latest["started_at"] if latest else None,
+            "last_success": success[0] if success else None,
+            "last_error": latest["error"] if latest else None,
+            "status": latest["status"] if latest else "not_run", "items_count": items,
+            "newest_publication_date": newest, "stale": stale, "sources": sources,
+            "schedule": {"timezone": "Asia/Shanghai", "daily_incremental": "02:00", "weekly_full": "Sunday 04:00",
+                         "news_hours": 24, "policy_hours": 24, "basic_hours": 720}}
 
     # ============== P6.S.1: 源健康 + backoff ==============
 
@@ -515,6 +558,7 @@ class PolicyUpdater:
                 ON CONFLICT(source_name) DO UPDATE SET
                     consecutive_failures = 0,
                     last_success = excluded.last_success,
+                    last_error = NULL,
                     next_retry_at = NULL
             """,
                 (source_name, datetime.now().isoformat()),
@@ -557,19 +601,24 @@ class PolicyUpdater:
         try:
             conn = sqlite3.connect(str(self.db_path))
             cursor = conn.cursor()
+            now = datetime.now().isoformat()
+            columns = ["update_type", "source", "items_added", "status", "error_message", "created_at"]
+            values = ["policy_fetch", source, added, status, error, now]
+            if "checked_at" in self._update_log_columns:
+                columns.append("checked_at")
+                values.append(now)
+            if "has_update" in self._update_log_columns:
+                columns.append("has_update")
+                values.append(int(added > 0))
+            if "error" in self._update_log_columns:
+                columns.append("error")
+                values.append(error)
             cursor.execute(
-                """
-                INSERT INTO update_logs (update_type, source, items_added, status, error_message, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                f"""
+                INSERT INTO update_logs ({', '.join(columns)})
+                VALUES ({', '.join('?' for _ in columns)})
             """,
-                (
-                    "policy_fetch",
-                    source,
-                    added,
-                    status,
-                    error,
-                    datetime.now().isoformat(),
-                ),
+                values,
             )
             conn.commit()
             conn.close()
@@ -640,14 +689,14 @@ class PolicyUpdater:
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
         }
-        r = httpx.get(url, timeout=timeout, follow_redirects=True, headers=headers)
+        r = httpx.get(url, timeout=min(timeout, 15), follow_redirects=True, headers=headers)
         r.raise_for_status()
-        # 强制 UTF-8(政府站常用 GBK,这里不能自动嗅探,依赖外层编码处理)
-        if r.encoding and r.encoding.lower() not in ("utf-8", "utf8"):
-            try:
-                r.encoding = "utf-8"
-            except Exception:
-                pass
+        # Respect an explicitly declared charset; detect HTML meta when absent.
+        if not r.charset_encoding:
+            from bs4 import UnicodeDammit
+            detected = UnicodeDammit(r.content, is_html=True).original_encoding
+            if detected:
+                r.encoding = detected
         content_type = r.headers.get("content-type", "") or ""
         return r.text, content_type
 
@@ -667,6 +716,8 @@ class PolicyUpdater:
             # 优先:常见正文容器
             for selector in [
                 "div.TRS_Editor",
+                "#detail",
+                "#detailContent",
                 "div.article-content",
                 "div.content",
                 "div.main-content",
@@ -676,13 +727,18 @@ class PolicyUpdater:
                 node = soup.select_one(selector)
                 if node:
                     text = node.get_text(separator="\n", strip=True)
-                    if len(text) > 200:
-                        return text
+                    # A short/empty article container can be image-only. Returning
+                    # page navigation would turn unrelated chrome into evidence.
+                    return text
             # 退化:body 全部文本
             body = soup.body
             if body:
                 text = body.get_text(separator="\n", strip=True)
-            return text
+                return text
+            # Some news templates omit <body>; strip page chrome before fallback.
+            for node in soup.select("script, style, nav, header, footer, head"):
+                node.decompose()
+            return soup.get_text(separator="\n", strip=True)
         except Exception:
             pass
 
@@ -723,6 +779,22 @@ class PolicyUpdater:
             return 0, f"抓取失败: {type(e).__name__}: {str(e)[:100]}"
         if not html:
             return 0, "抓取返回空"
+        if source.get("mode") == "list":
+            articles = discover_articles(html, source)
+            if not articles:
+                return 0, "列表页未提取到相关文章;不会将栏目首页当作新政策"
+            count = 0
+            failures = []
+            for article in articles:
+                try:
+                    article_html, mime = self._fetch_url(article["url"])
+                    n, err = self._ingest_article(article_html, {**source, **article})
+                    count += n
+                    if err:
+                        failures.append(err)
+                except Exception as error:
+                    failures.append(f"{article['url']}: {type(error).__name__}: {str(error)[:100]}")
+            return count, "; ".join(failures) or None
 
         # P9.OCR:按 MIME 分支
         mime = (content_type or "").split(";", 1)[0].strip().lower()
@@ -736,7 +808,10 @@ class PolicyUpdater:
         if is_pdf or is_image:
             return self._fetch_and_ingest_ocr(source, url, mime, is_pdf)
 
-        # 默认 HTML 路径(原逻辑,不动)
+        return self._ingest_article(html, source)
+
+    def _ingest_article(self, html: str, source: Dict) -> tuple[int, Optional[str]]:
+        url = source["url"]
         try:
             content = self._extract_content(html, url)
         except Exception as e:
@@ -744,34 +819,60 @@ class PolicyUpdater:
         if not content or len(content) < 100:
             return 0, f"提取内容过短 ({len(content) if content else 0} chars)"
 
-        # 提取标题
-        title = source.get("name", "未命名政策")
-        try:
-            from bs4 import BeautifulSoup
-
-            soup = BeautifulSoup(html, "html.parser")
-            if soup.title and soup.title.string:
-                t = soup.title.string.strip()
-                if t and len(t) < 200:
-                    title = t
-        except Exception:
-            pass
+        title = extract_article_title(html, source.get("title") or source.get("name", "未命名政策"))
+        date = extract_publication_date(html) or source.get("publish_date")
+        content = content[:20000]
+        digest = hashlib.md5(content.encode("utf-8")).hexdigest()
+        conn = sqlite3.connect(str(self.db_path))
+        previous = conn.execute("SELECT policy_id, hash, publish_date, title FROM policies WHERE source_url=? LIMIT 1", (url,)).fetchone()
+        conn.close()
+        stable_id = previous[0] if previous else hashlib.md5(url.encode("utf-8")).hexdigest()[:16]
+        folder = self.knowledge_base_path / "synced" / source.get("kind", "policy")
+        path = folder / f"{stable_id}.md"
+        if previous and previous[1] == digest and (not date or previous[2] == date) and previous[3] == title and path.exists():
+            return 0, None
+        date = date or (previous[2] if previous else None)
+        summary, points = extractive_digest(content)
 
         # 入库(去重靠 policy_id)
         try:
-            self.add_policy(
+            policy_id = self.add_policy(
                 title=title,
-                content=content[:10000],
+                content=content,
                 category=source.get("category", "其他"),
                 source=source.get("name", "unknown"),
                 source_url=url,
-                publish_date=datetime.now().strftime("%Y-%m-%d"),
-                summary=content[:200],
-                key_points=[],
+                publish_date=date,
+                summary=summary,
+                key_points=points,
                 impact_level="medium",
             )
         except Exception as e:
             return 0, f"入库失败: {type(e).__name__}: {str(e)[:100]}"
+
+        fetched = datetime.now().isoformat()
+        conn = sqlite3.connect(str(self.db_path))
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO policy_ingest_meta (policy_id, article_type, fetched_at) VALUES (?, ?, ?)",
+                         (policy_id, source.get("kind", "policy"), fetched))
+        conn.close()
+        # Make the article available to the actual Markdown-backed RAG pipeline.
+        from knowledge.ontology import get_low_carbon_ontology
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{policy_id}.md"
+        import yaml
+        meta = {"title": title, "source_url": url, "publisher": source.get("name", "unknown"),
+                "published_at": date or "", "retrieved_at": fetched,
+                "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+                "authority_tier": get_low_carbon_ontology().authority_tier(url),
+                "validity_status": "not_verified", "category": source.get("category", "政策"),
+                "article_type": source.get("kind", "policy")}
+        versions = self.knowledge_base_path / "_versions" / policy_id
+        versions.mkdir(parents=True, exist_ok=True)
+        archive = versions / f"{meta['content_hash']}.json"
+        if not archive.exists():
+            archive.write_text(json.dumps({**meta, "content": content}, ensure_ascii=False, indent=2), encoding="utf-8")
+        path.write_text("---\n" + yaml.safe_dump(meta, allow_unicode=True, sort_keys=False) + "---\n\n# " + title + "\n\n" + content, encoding="utf-8")
 
         # 发事件 → RAG 重建
         try:
@@ -779,7 +880,7 @@ class PolicyUpdater:
 
             get_event_bus().publish(
                 EventType.KNOWLEDGE_UPDATED,
-                paths=[url],
+                paths=[str(path)],
                 count=1,
                 source="policy_updater",
             )
@@ -809,33 +910,10 @@ class PolicyUpdater:
                 err = result.error or "ocr returned empty text"
                 return 0, f"OCR 摄入失败: {err[:120]}"
 
-            # 入库
-            title = source.get("name", "未命名政策")
-            self.add_policy(
-                title=title,
-                content=result.text[:10000],
-                category=source.get("category", "其他"),
-                source=source.get("name", "unknown"),
-                source_url=url,
-                publish_date=datetime.now().strftime("%Y-%m-%d"),
-                summary=result.text[:200],
-                key_points=[],
-                impact_level="medium",
-            )
-
-            # 发事件
-            try:
-                from events import get_event_bus, EventType
-
-                get_event_bus().publish(
-                    EventType.KNOWLEDGE_UPDATED,
-                    paths=[url],
-                    count=1,
-                    source="policy_updater_ocr",
-                )
-            except Exception:
-                pass
-            return 1, None
+            from html import escape
+            # OCR often lacks publication metadata; its fetch time stays separate.
+            html = "<html><head><title>" + escape(source.get("name", "未命名政策")) + "</title></head><body><article>" + escape(result.text) + "</article></body></html>"
+            return self._ingest_article(html, source)
         except Exception as e:  # noqa: BLE001
             # OCR 失败 → 降级:不阻塞其他抓取
             import logging

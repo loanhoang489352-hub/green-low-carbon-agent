@@ -29,13 +29,15 @@ services:
       - TZ=Asia/Shanghai
       # P5-I: 生产模式严格校验
       - ENV=production
+      - DATA_DIR=/app/data
 
     # 卷挂载
-    # - ./data → /app/data(主数据:SQLite DBs + ChromaDB 索引)
+    # - ./data-prod → /app/data(生产主数据:SQLite DBs + ChromaDB 索引)
     # - ./backups → /app/backups(运维备份)
     # 容器内日志走 stdout/stderr(由 docker logging driver 收集)
     volumes:
-      - ./data:/app/data
+      # 生产数据单独存放,避免与本地开发的 ./data 共用
+      - ./data-prod:/app/data
       - ./backups:/app/backups:ro
     # NOTE: 不要把 /app/data 设为 read_only,SQLite WAL + ChromaDB PersistentClient
     #       需要写入。read_only 仅在 DEBUG 排查时单独启用。

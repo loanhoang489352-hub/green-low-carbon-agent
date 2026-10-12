@@ -55,7 +55,7 @@ def ensure_web_running():
         src_dir = project_root / "src"
         log = project_root / "data" / "web_e2e.log"
         log.parent.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, "LLM_MOCK": "true", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "RATE_LIMIT_MAX": "10000"}
+        env = {**os.environ, "LLM_MOCK": "true", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "RATE_LIMIT_MAX": "10000", "INVITE_CODE": ""}
         proc = subprocess.Popen(
             [sys.executable, "main.py"],
             cwd=str(src_dir),

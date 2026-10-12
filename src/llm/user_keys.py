@@ -28,6 +28,10 @@ from paths import ACCOUNTS_DB, DATA_DIR
 
 _fernet: Optional[Fernet] = None
 _fernet_lock = threading.Lock()
+PROVIDER_DEFAULT_MODELS = {
+    "openai": "gpt-4o-mini", "deepseek": "deepseek-chat", "zhipu": "glm-4-flash",
+    "ali": "qwen-plus", "minimax": "MiniMax-M3", "baidu": "ernie-4.0-8k",
+}
 
 
 def _derive_key(secret: str) -> bytes:
@@ -90,6 +94,22 @@ def _init_table(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS user_llm_profiles (
+            user_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            api_key_encrypted TEXT NOT NULL,
+            model TEXT,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, provider)
+        )
+    """)
+    conn.execute("""
+        INSERT OR IGNORE INTO user_llm_profiles
+            (user_id, provider, api_key_encrypted, model, updated_at)
+        SELECT user_id, provider, api_key_encrypted, model, updated_at FROM user_llm_keys
+    """)
+    conn.commit()
 
 
 def save_key(user_id: str, api_key: str, provider: str, model: Optional[str] = None) -> None:
@@ -103,6 +123,11 @@ def save_key(user_id: str, api_key: str, provider: str, model: Optional[str] = N
             "(user_id, api_key_encrypted, provider, model, updated_at) "
             "VALUES (?, ?, ?, ?, ?)",
             (user_id, enc, provider, model, datetime.now().isoformat()),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO user_llm_profiles "
+            "(user_id, provider, api_key_encrypted, model, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, provider, enc, model, datetime.now().isoformat()),
         )
         conn.commit()
     finally:
@@ -140,9 +165,61 @@ def delete_key(user_id: str) -> None:
     try:
         _init_table(conn)
         conn.execute("DELETE FROM user_llm_keys WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM user_llm_profiles WHERE user_id = ?", (user_id,))
         conn.commit()
     finally:
         conn.close()
 
 
-__all__ = ["save_key", "get_key", "has_key", "delete_key", "reset_fernet"]
+def get_model_settings(user_id: str) -> dict:
+    """Public metadata only: neither plaintext nor encrypted credentials leave this API."""
+    conn = _conn()
+    try:
+        _init_table(conn)
+        active = conn.execute(
+            "SELECT provider, model FROM user_llm_keys WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        profiles = conn.execute(
+            "SELECT provider, model FROM user_llm_profiles WHERE user_id = ? ORDER BY provider",
+            (user_id,),
+        ).fetchall()
+        return {
+            "has_key": bool(active),
+            "provider": active[0] if active else None,
+            "model": (active[1] or PROVIDER_DEFAULT_MODELS.get(active[0])) if active else None,
+            "profiles": [{"provider": p, "model": m or PROVIDER_DEFAULT_MODELS.get(p), "has_key": True} for p, m in profiles],
+            "defaults": PROVIDER_DEFAULT_MODELS,
+        }
+    finally:
+        conn.close()
+
+
+def switch_model(user_id: str, provider: str, model: Optional[str] = None) -> None:
+    """Activate a saved provider credential without asking for its key again."""
+    conn = _conn()
+    try:
+        _init_table(conn)
+        row = conn.execute(
+            "SELECT api_key_encrypted, model FROM user_llm_profiles WHERE user_id=? AND provider=?",
+            (user_id, provider),
+        ).fetchone()
+        if row is None:
+            raise ValueError("请先为该提供商保存 API Key")
+        selected_model = model if model is not None else row[1]
+        now = datetime.now().isoformat()
+        with conn:
+            conn.execute(
+                "UPDATE user_llm_profiles SET model=?, updated_at=? WHERE user_id=? AND provider=?",
+                (selected_model, now, user_id, provider),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO user_llm_keys "
+                "(user_id, api_key_encrypted, provider, model, updated_at) VALUES (?,?,?,?,?)",
+                (user_id, row[0], provider, selected_model, now),
+            )
+    finally:
+        conn.close()
+
+
+__all__ = ["save_key", "get_key", "has_key", "delete_key", "reset_fernet",
+           "get_model_settings", "switch_model"]

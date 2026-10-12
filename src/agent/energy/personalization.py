@@ -16,6 +16,48 @@ FIELDS = (
     'shower_flow_lpm', 'showers_per_person_week', 'water_price_per_m3',
 )
 
+APPLIANCE_LABELS = {'ac': '空调', 'air_conditioner': '空调', 'water_heater': '热水器',
+    'electric_water_heater': '电热水器', 'fridge': '冰箱', 'washer': '洗衣机',
+    'led_lights': 'LED灯', 'lighting': '灯具', 'gas_stove': '燃气灶'}
+
+
+def normalize_appliances(values):
+    if not isinstance(values, list):
+        return values
+    return list(dict.fromkeys(APPLIANCE_LABELS.get(v, v) for v in values if isinstance(v, str) and v.strip()))
+
+
+def profile_read_summary(user_id, main_profile, stored=None):
+    profile, sources = resolve_profile(user_id, main_profile, stored)
+    known = []
+    if profile.family_size:
+        known.append(f'{profile.family_size}人家庭')
+    if profile.home_size_sqm is not None:
+        known.append(f'住房 {profile.home_size_sqm}㎡')
+    if profile.city:
+        from .policies import CITY_TIER_PRICING
+        pricing = CITY_TIER_PRICING.get(profile.city)
+        if profile.city == 'default':
+            city = '\u5168\u56fd\u5e73\u5747\u7535\u4ef7(\u672a\u6307\u5b9a\u57ce\u5e02)'
+        else:
+            city = next((s for s in pricing.city_aliases if any('\u4e00' <= c <= '\u9fff' for c in s)), profile.city) if pricing else profile.city
+        known.append(city)
+    if profile.appliances:
+        known.append('设备：' + '、'.join(profile.appliances))
+    if profile.monthly_electricity_bill is not None:
+        known.append(f'月电费 {profile.monthly_electricity_bill} 元')
+    interests = (main_profile.get('eco_profile') or {}).get('primary_interests') or []
+    if interests:
+        known.append(f'{len(interests)} 项关注领域')
+    missing = [label for key, label in [('family_size', '家庭人数'), ('appliances', '主要设备')]
+               if not getattr(profile, key)]
+    summary = '已读取账号画像：' + '；'.join(known) + '。' if known else '已找到账号画像记录，尚无可用于家庭规划的信息。'
+    if missing:
+        summary += '尚缺：' + '、'.join(missing) + '。'
+    if any('历史' in label for label in sources.values()):
+        summary += '包含恢复的历史家庭资料，请核对是否仍符合当前情况。'
+    return {'summary': summary, 'known_fields': list(sources), 'missing_fields': missing}
+
 
 def resolve_profile(user_id, main_profile, stored=None):
     """Refresh from current main profile on every turn, not just first use."""
@@ -25,7 +67,8 @@ def resolve_profile(user_id, main_profile, stored=None):
     for key in FIELDS:
         if key in usage:  # Explicit false, zero and empty list must replace old values.
             raw[key] = deepcopy(usage[key])
-            sources[key] = '主画像中的家庭信息'
+            ev = (usage.get('_evidence') or {}).get(key) or {}
+            sources[key] = '历史账号家庭画像（待核对）' if ev.get('source') == 'legacy_account_recovery' and ev.get('value') == usage[key] else '主画像中的家庭信息'
     basic = main_profile.get('basic_info') or {}
     family = basic.get('family_type')
     # family_type 是粗分类(onboarding),只在 home_energy_usage 未提供精确 family_size 时才应用。
@@ -42,15 +85,22 @@ def resolve_profile(user_id, main_profile, stored=None):
             if not isinstance(raw.get('family_size'), int) or raw['family_size'] < 5:
                 raw['family_size'] = None
     if basic.get('region'):
-        from .policies import CITY_TIER_PRICING
-        region = str(basic['region']).lower()
-        raw['city'] = str(basic['region'])
+        from .policies import CITY_TIER_PRICING, COARSE_REGIONS
+        region_value = str(basic['region']).strip()
+        region = region_value.lower()
+        raw['city'] = region_value
+        matched = False
         for key, pricing in CITY_TIER_PRICING.items():
             if key != 'default' and any(alias.lower() in region for alias in pricing.city_aliases):
                 raw['city'] = key
+                matched = True
                 break
+        if not matched and region_value in COARSE_REGIONS:
+            # 粗略分区(华东/华北等)没有独立阶梯电价,回退到全国平均档,避免 GUARD_UNKNOWN_CITY 拦截。
+            raw['city'] = 'default'
         sources['city'] = '用户填写的地区'
     raw['user_id'] = user_id
+    raw['appliances'] = normalize_appliances(raw.get('appliances', []))
     if raw.get('uses_gas') is False and isinstance(raw.get('appliances'), list):
         raw['appliances'] = [a for a in raw['appliances'] if '燃气' not in a]
     return HouseholdProfile.from_dict(raw), sources

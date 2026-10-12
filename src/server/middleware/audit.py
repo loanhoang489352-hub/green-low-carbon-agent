@@ -28,7 +28,7 @@ def _audit_db_path() -> str:
         return str(ACCOUNTS_DB)
     except Exception:
         # 兜底:相对路径(测试环境)
-        return str(Path(__file__).resolve().parent.parent.parent.parent / "data" / "accounts.db")
+        return str(Path(__file__).resolve().parent.parent.parent.parent / "data-dev" / "accounts.db")
 
 
 def record_audit(

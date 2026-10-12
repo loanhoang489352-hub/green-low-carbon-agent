@@ -31,6 +31,9 @@ class UpdateSource:
     last_check: Optional[str] = None
     last_hash: Optional[str] = None
     last_update_time: Optional[str] = None  # 上次检测到的更新时间
+    check_interval_hours: int = 720
+    last_success: Optional[str] = None
+    last_error: Optional[str] = None
 
     def __hash__(self):
         return hash(self.name)
@@ -47,6 +50,9 @@ class UpdateResult:
     update_time: Optional[str] = None  # 内容发布时间
     timestamp: str = ""
     error: Optional[str] = None
+    title: str = ""
+    category: str = "knowledge"
+    content_hash: str = ""
 
 
 @dataclass
@@ -386,10 +392,12 @@ class KnowledgeUpdater:
         """加载更新源配置"""
         config_file = self.knowledge_base_path / "sources.json"
 
+        state = {}
         if config_file.exists():
             try:
                 with open(config_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
+                    state = {item["url"]: item for item in data.get("sources", [])}
                     for item in data.get("sources", []):
                         self.sources.append(
                             UpdateSource(
@@ -399,13 +407,31 @@ class KnowledgeUpdater:
                                 last_check=item.get("last_check"),
                                 last_hash=item.get("last_hash"),
                                 last_update_time=item.get("last_update_time"),
+                                check_interval_hours=item.get("check_interval_hours", 720 if item.get("type") in {"knowledge", "basic", "climate"} else 24),
+                                last_success=item.get("last_success"), last_error=item.get("last_error"),
                             )
                         )
             except Exception as e:
                 print(f"[KnowledgeUpdater] 加载源配置失败: {e}")
 
+        # YAML owns the curated source list; sources.json only owns per-URL state.
+        # Policy/news list pages are handled by PolicyUpdater at article granularity.
+        from config_loader import get_sources_config
+        configured = get_sources_config().get("knowledge_sources")
+        if configured is not None:
+            self.sources = []
+            for item in configured:
+                if not item.get("enabled", True):
+                    continue
+                previous = state.get(item["url"], {})
+                self.sources.append(UpdateSource(name=item["name"], url=item["url"], type=item.get("kind", "knowledge"),
+                    last_check=previous.get("last_check"), last_hash=previous.get("last_hash"),
+                    last_update_time=previous.get("last_update_time"),
+                    check_interval_hours=int(item.get("check_interval_hours", 720)),
+                    last_success=previous.get("last_success"), last_error=previous.get("last_error")))
+
         # 如果没有配置，使用碳排放相关源
-        if not self.sources:
+        if not self.sources and configured is None:
             for src in self.CARBON_SOURCES:
                 self.sources.append(
                     UpdateSource(name=src["name"], url=src["url"], type=src["type"])
@@ -423,6 +449,8 @@ class KnowledgeUpdater:
                     "last_check": s.last_check,
                     "last_hash": s.last_hash,
                     "last_update_time": s.last_update_time,
+                    "check_interval_hours": s.check_interval_hours,
+                    "last_success": s.last_success, "last_error": s.last_error,
                 }
                 for s in self.sources
             ]
@@ -453,10 +481,8 @@ class KnowledgeUpdater:
         """
         import ssl
 
-        # 创建不验证SSL的context
+        # Keep certificate validation enabled for every external source.
         ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
 
         try:
             import urllib.request
@@ -550,9 +576,8 @@ class KnowledgeUpdater:
         title = parser.title.strip() if parser.title else "未命名"
 
         # 提取更新日期
-        update_time = self._date_extractor.extract_update_time(html)
-        if not update_time:
-            update_time = self._date_extractor.extract_date(text[:2000])
+        from knowledge.source_content import extract_publication_date
+        update_time = extract_publication_date(html)
 
         return ParsedContent(
             title=title,
@@ -595,7 +620,7 @@ class KnowledgeUpdater:
         joined = "|".join(chunk_hashes)
         return "md5:" + hashlib.md5(joined.encode("utf-8")).hexdigest()
 
-    def check_updates(self) -> List[UpdateResult]:
+    def check_updates(self, force: bool = False) -> List[UpdateResult]:
         """检查所有源的更新"""
         results = []
         now = datetime.now().isoformat()
@@ -603,12 +628,22 @@ class KnowledgeUpdater:
         print(f"[KnowledgeUpdater] 开始检查 {len(self.sources)} 个更新源...")
 
         for source in self.sources:
+            if source.last_check and not force:
+                try:
+                    elapsed = (datetime.now() - datetime.fromisoformat(source.last_check)).total_seconds()
+                    if elapsed < source.check_interval_hours * 3600:
+                        continue
+                except (ValueError, TypeError):
+                    pass
             result = self._check_source(source)
             result.timestamp = now
             results.append(result)
 
             # 更新源状态
             source.last_check = now
+            source.last_error = result.error
+            if not result.error:
+                source.last_success = now
             if result.update_time:
                 source.last_update_time = result.update_time
 
@@ -652,24 +687,12 @@ class KnowledgeUpdater:
             if is_pdf or is_image:
                 return self._check_source_ocr(source, mime)
 
-            content_hash = self._compute_content_hash(html)
-
-            if source.last_hash is None:
-                # 首次检查，初始化hash
-                source.last_hash = content_hash
-                return UpdateResult(
-                    source=source.name,
-                    url=source.url,
-                    has_update=False,
-                    timestamp=datetime.now().isoformat(),
-                )
+            parsed = self._parse_html_content(html)
+            content_hash = self._compute_content_hash(parsed.title + "\n" + parsed.content)
 
             if content_hash != source.last_hash:
                 # 有更新，解析内容
-                parsed = self._parse_html_content(html)
                 parsed.source_url = source.url
-
-                source.last_hash = content_hash
 
                 # P9.OCR:HTML 内嵌的 <img>/<embed>/<iframe> PDF/图片也走 OCR 管道
                 media_texts: list = []
@@ -689,6 +712,7 @@ class KnowledgeUpdater:
                     new_content=new_content_chunks,
                     update_time=parsed.update_time,
                     timestamp=datetime.now().isoformat(),
+                    title=parsed.title, category=source.type, content_hash=content_hash,
                 )
 
             return UpdateResult(
@@ -730,8 +754,7 @@ class KnowledgeUpdater:
 
             # 用 content_hash 跟踪变化
             new_hash = result.content_hash or self._compute_content_hash(result.text)
-            has_update = source.last_hash is not None and source.last_hash != new_hash
-            source.last_hash = new_hash
+            has_update = source.last_hash != new_hash
 
             return UpdateResult(
                 source=source.name,
@@ -740,6 +763,7 @@ class KnowledgeUpdater:
                 new_content=[result.text] if has_update else None,
                 update_time=None,
                 timestamp=datetime.now().isoformat(),
+                title=source.name, category=source.type, content_hash=new_hash,
             )
         except Exception as e:  # noqa: BLE001
             return UpdateResult(
@@ -784,8 +808,8 @@ class KnowledgeUpdater:
         except Exception as e:
             print(f"[KnowledgeUpdater] 保存更新日志失败: {e}")
 
-    def process_updates(self, results: List[UpdateResult]):
-        """处理更新内容：智能合并到知识库"""
+    def process_updates(self, results: List[UpdateResult]) -> int:
+        """Persist one current document per URL and immutable prior versions."""
         from events import get_event_bus, EventType
 
         affected_paths = []
@@ -794,30 +818,24 @@ class KnowledgeUpdater:
                 continue
 
             parsed = ParsedContent(
-                title=f"{result.source} 更新",
-                content=result.new_content[0] if result.new_content else "",
+                title=result.title or f"{result.source} 更新",
+                content="\n\n".join(result.new_content),
                 update_time=result.update_time,
                 source_url=result.url,
                 publisher=result.source,
+                category=result.category,
             )
 
             # Preserve an immutable copy before any merge mutates the current view.
             self._archive_version(parsed, result)
 
-            # 判断是否需要合并
-            should_merge, existing_path = self._merger.should_merge(parsed)
-
-            if should_merge and existing_path:
-                # 合并到现有文档
-                merged_content = self._merger.merge_content(existing_path, parsed)
-                existing_path.write_text(merged_content, encoding="utf-8")
-                print(f"[KnowledgeUpdater] 已合并更新到: {existing_path.name}")
-                affected_paths.append(str(existing_path))
-            else:
-                # 保存为新文档
-                new_path = self._save_new_document(parsed, result.source)
-                if new_path:
-                    affected_paths.append(str(new_path))
+            new_path = self._save_new_document(parsed, result.source)
+            if new_path:
+                affected_paths.append(str(new_path))
+                for source in self.sources:
+                    if source.url == result.url:
+                        source.last_hash = result.content_hash or self._compute_content_hash(parsed.title + "\n" + parsed.content)
+                        break
 
         # 发布事件,让 RAG 引擎订阅并重载
         if affected_paths:
@@ -826,13 +844,16 @@ class KnowledgeUpdater:
                 paths=affected_paths,
                 count=len(affected_paths),
             )
+        self._save_sources()
+        return len(affected_paths)
 
     def _save_new_document(self, content: ParsedContent, source_name: str) -> Optional[str]:
         """保存为新文档,返回保存的文件路径字符串"""
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        safe_title = re.sub(r"[^\w一-鿿]+", "_", content.title)[:50]
-        filename = f"{safe_title}_{timestamp}.md"
-        filepath = self.updates_dir / filename
+        category = content.category if content.category in {"knowledge", "basic", "data", "news", "policy"} else "knowledge"
+        folder = self.knowledge_base_path / "synced" / category
+        folder.mkdir(parents=True, exist_ok=True)
+        filename = hashlib.sha256(content.source_url.encode("utf-8")).hexdigest()[:24] + ".md"
+        filepath = folder / filename
 
         try:
             from knowledge.ontology import get_low_carbon_ontology
@@ -841,6 +862,7 @@ class KnowledgeUpdater:
             tier = get_low_carbon_ontology().authority_tier(content.source_url)
             front_matter = f"""---
 title: {content.title}
+category: {category}
 source: {content.source_url}
 source_url: {content.source_url}
 publisher: {content.publisher or source_name}
@@ -982,6 +1004,8 @@ processed_at: {retrieved_at}
                     "url": s.url,
                     "last_check": s.last_check,
                     "last_update_time": s.last_update_time,
+                    "check_interval_hours": s.check_interval_hours,
+                    "last_success": s.last_success, "last_error": s.last_error,
                 }
                 for s in self.sources
             ],

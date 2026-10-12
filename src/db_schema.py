@@ -27,6 +27,116 @@ logger = logging.getLogger(__name__)
 from agent.energy.weekly import WEEKLY_SCHEMA, HISTORY_SCHEMA
 
 
+# PolicyUpdater and the registry must create the same schema. Older registry
+# tables are upgraded in place by ensure_policy_schema before indexes are built.
+POLICY_TABLES = [
+    ("policies", """
+        CREATE TABLE IF NOT EXISTS policies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            policy_id TEXT UNIQUE NOT NULL, title TEXT NOT NULL, content TEXT,
+            category TEXT, source TEXT, source_url TEXT, publish_date TEXT,
+            effective_date TEXT, summary TEXT, key_points TEXT, impact_level TEXT,
+            status TEXT DEFAULT 'active', hash TEXT, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL, last_checked TEXT
+        )
+    """),
+    ("update_logs", """
+        CREATE TABLE IF NOT EXISTS update_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, update_type TEXT NOT NULL,
+            source TEXT, items_added INTEGER DEFAULT 0,
+            items_updated INTEGER DEFAULT 0, items_removed INTEGER DEFAULT 0,
+            status TEXT, error_message TEXT, created_at TEXT NOT NULL
+        )
+    """),
+    ("source_checks", """
+        CREATE TABLE IF NOT EXISTS source_checks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, source_name TEXT NOT NULL,
+            last_checked TEXT NOT NULL, items_found INTEGER DEFAULT 0, status TEXT
+        )
+    """),
+    ("source_health", """
+        CREATE TABLE IF NOT EXISTS source_health (
+            source_name TEXT PRIMARY KEY, consecutive_failures INTEGER DEFAULT 0,
+            last_error TEXT, last_success TEXT, next_retry_at TEXT
+        )
+    """),
+]
+
+
+def ensure_policy_schema(conn: sqlite3.Connection) -> None:
+    """Upgrade only policy tables, preserving old columns, IDs and rows.
+
+    The legacy registry also has required fetched_at/checked_at columns. Keep
+    them, and let PolicyUpdater include those columns in subsequent writes.
+    """
+    import hashlib
+
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    for _, create_sql in POLICY_TABLES:
+        conn.execute(create_sql)
+    columns = {
+        "policies": {
+            "policy_id": "TEXT", "title": "TEXT", "content": "TEXT", "category": "TEXT",
+            "source": "TEXT", "source_url": "TEXT", "publish_date": "TEXT", "effective_date": "TEXT",
+            "summary": "TEXT", "key_points": "TEXT", "impact_level": "TEXT",
+            "status": "TEXT DEFAULT 'active'", "hash": "TEXT", "created_at": "TEXT",
+            "updated_at": "TEXT", "last_checked": "TEXT",
+        },
+        "update_logs": {
+            "update_type": "TEXT DEFAULT 'policy_fetch'", "source": "TEXT",
+            "items_added": "INTEGER DEFAULT 0", "items_updated": "INTEGER DEFAULT 0",
+            "items_removed": "INTEGER DEFAULT 0", "status": "TEXT", "error_message": "TEXT",
+            "created_at": "TEXT",
+        },
+    }
+    existing = {}
+    for table, definitions in columns.items():
+        present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, sql_type in definitions.items():
+            if name not in present:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
+                present.add(name)
+        existing[table] = present
+
+    if "url" in existing["policies"]:
+        conn.execute("UPDATE policies SET source_url = url WHERE source_url IS NULL")
+    old_policy_time = "fetched_at" if "fetched_at" in existing["policies"] else "NULL"
+    conn.execute(f"""
+        UPDATE policies SET
+            created_at = COALESCE(NULLIF(created_at, ''), {old_policy_time}, datetime('now')),
+            updated_at = COALESCE(NULLIF(updated_at, ''), NULLIF(created_at, ''), {old_policy_time}, datetime('now')),
+            category = COALESCE(category, '其他'), key_points = COALESCE(key_points, '[]'),
+            impact_level = COALESCE(impact_level, 'medium'), status = COALESCE(status, 'active')
+        WHERE created_at IS NULL OR created_at = '' OR updated_at IS NULL OR updated_at = ''
+           OR category IS NULL OR key_points IS NULL OR impact_level IS NULL OR status IS NULL
+    """)
+    rows = conn.execute("SELECT id, title, publish_date, content, policy_id, hash FROM policies ORDER BY id").fetchall()
+    used = {row[4] for row in rows if row[4]}
+    for row_id, title, publish_date, content, policy_id, content_hash in rows:
+        if not policy_id:
+            candidate = hashlib.md5(f"{title}{publish_date}".encode()).hexdigest()[:16]
+            if candidate in used:
+                candidate = f"legacy-{row_id}"
+                while candidate in used:
+                    candidate += "-legacy"
+            used.add(candidate)
+            conn.execute("UPDATE policies SET policy_id = ? WHERE id = ?", (candidate, row_id))
+        if not content_hash:
+            conn.execute("UPDATE policies SET hash = ? WHERE id = ?",
+                         (hashlib.md5((content or "").encode()).hexdigest(), row_id))
+
+    old_log_time = "checked_at" if "checked_at" in existing["update_logs"] else "NULL"
+    conn.execute(f"""UPDATE update_logs
+        SET created_at = COALESCE(NULLIF(created_at, ''), {old_log_time}, datetime('now'))
+        WHERE created_at IS NULL OR created_at = ''""")
+    if "error" in existing["update_logs"]:
+        conn.execute("UPDATE update_logs SET error_message = error WHERE error_message IS NULL")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_policies_policy_id ON policies(policy_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_policies_category ON policies(category)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_policies_publish_date ON policies(publish_date)")
+
+
 # (db_path, [(table_name, create_sql), ...])
 SCHEMAS: List[Tuple[str, str, List[Tuple[str, str]]]] = [
     # accounts.db
@@ -116,35 +226,7 @@ SCHEMAS: List[Tuple[str, str, List[Tuple[str, str]]]] = [
     (
         str(POLICY_UPDATES_DB),
         "policy_updates",
-        [
-            (
-                "policies",
-                """
-                CREATE TABLE IF NOT EXISTS policies (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    title TEXT NOT NULL,
-                    source TEXT NOT NULL,
-                    url TEXT,
-                    content TEXT NOT NULL,
-                    publish_date TEXT,
-                    fetched_at TEXT NOT NULL,
-                    UNIQUE(title, source)
-                )
-            """,
-            ),
-            (
-                "update_logs",
-                """
-                CREATE TABLE IF NOT EXISTS update_logs (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    source TEXT NOT NULL,
-                    checked_at TEXT NOT NULL,
-                    has_update INTEGER DEFAULT 0,
-                    error TEXT
-                )
-            """,
-            ),
-        ],
+        POLICY_TABLES,
     ),
     # long_term_memory.db
     (
@@ -278,6 +360,32 @@ SCHEMAS: List[Tuple[str, str, List[Tuple[str, str]]]] = [
                 )
             """,
             ),
+            (
+                "carbon_quantifications",
+                """
+                CREATE TABLE IF NOT EXISTS carbon_quantifications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    stable_event_id TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    record_kind TEXT NOT NULL,
+                    amount_kg REAL,
+                    gas TEXT NOT NULL,
+                    unit TEXT NOT NULL DEFAULT 'kg',
+                    status TEXT NOT NULL,
+                    evidence_level TEXT NOT NULL,
+                    boundary TEXT,
+                    methodology TEXT,
+                    factor_year INTEGER,
+                    activity_amount REAL,
+                    activity_unit TEXT,
+                    recorded_at TEXT NOT NULL,
+                    source TEXT,
+                    metadata TEXT,
+                    UNIQUE(user_id, stable_event_id, record_kind)
+                )
+                """,
+            ),
         ],
     ),
     # P5-I.B: 审计日志(写入 accounts.db,跨模块共享)
@@ -394,6 +502,29 @@ def _enable_wal(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA synchronous=NORMAL")
 
 
+def ensure_behavior_schema(conn: sqlite3.Connection) -> None:
+    """Add a typed nullable ledger without rewriting unclassified legacy records."""
+    tables = next(tables for _, name, tables in SCHEMAS if name == "behavior_tracker")
+    with conn:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        for _, sql in tables:
+            conn.execute(sql)
+        event_columns = {row[1] for row in conn.execute("PRAGMA table_info(behavior_events)")}
+        additions = {
+            "event_data": "TEXT", "intent_type": "TEXT", "context": "TEXT",
+            "carbon_impact": "REAL", "duration_minutes": "INTEGER", "related_interests": "TEXT",
+            "stable_event_id": "TEXT", "payload_hash": "TEXT",
+        }
+        for name, declaration in additions.items():
+            if name not in event_columns:
+                conn.execute(f"ALTER TABLE behavior_events ADD COLUMN {name} {declaration}")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_behavior_stable_event "
+            "ON behavior_events(user_id,stable_event_id) WHERE stable_event_id IS NOT NULL"
+        )
+
+
 def init_all_schemas() -> Dict[str, List[str]]:
     """初始化所有数据库 schema,返回 {db_name: [table_names]}
 
@@ -407,6 +538,10 @@ def init_all_schemas() -> Dict[str, List[str]]:
     for db_path, db_name, tables in SCHEMAS:
         conn = sqlite3.connect(db_path)
         _enable_wal(conn)
+        if db_name == "policy_updates":
+            ensure_policy_schema(conn)
+        if db_name == "behavior_tracker":
+            ensure_behavior_schema(conn)
         for table_name, create_sql in tables:
             conn.execute(create_sql)
             created.setdefault(db_name, []).append(table_name)

@@ -3,6 +3,22 @@
 本次修改直接位于 D:/green-agent。Jev 仅做需求分类，不替代方案生成 LLM、
 高德工具、节能计算、画像写入权限或证据校验。Obsidian 与数据库格式不变。
 
+## 绿色知识问答增量（2026-10-10）
+
+新增 Choice `green_knowledge_qa`（绿色知识问答），与低碳出行规划、个性化家庭节能规划区分。
+概念、原理、科普、优缺点及一般知识比较映射为 `general / explain / knowledge_query`，
+复用已有 RAG、近期对话与记忆回答。例如“什么是碳中和”“帮我科普家庭节能原理”。
+明确要求实际方案或带本人画像的个性化方案继续使用原规划路径。
+知识提问不会清空正在进行的规划任务；取消、历史追问、假设及填槽保留现有控制规则。
+
+明确绿色知识请求的规则现在允许进入 Jev；低置信度、超时、未启用时回退同一知识规则。
+模型判断与明确规则的领域/动作冲突时不采用，执行记录显示采用的 Choice、置信度和耗时。
+非公网实例的 `GET /api/jev/status` 仍要求登录，新增 `routing_choices` 返回共用的 Choice 标准；
+公网网关隐藏该内部端点并返回404。发布包需携带 `skills/typesafe-ai/SKILL.md` 和许可证，
+否则插件拒绝加载；聊天主路由直接调用共享 Jev 客户端，不依赖该插件注册。
+本次完成 Python 语法及发布检查，未运行测试套件或在线分类效果测试；
+下方 2026-09-29 的真实验收是旧标签集合的历史记录，不能作为新 Choice 的效果证据。
+
 ## 当前验收状态（2026-09-29）
 
 官方 skill 已下载到 `skills/typesafe-ai/SKILL.md`，MIT 许可证保留。
@@ -11,7 +27,7 @@
 - `operation=guide` 返回官方原文及本项目边界；`operation=route` 执行有限需求分类。
 - 原聊天需求路由与该工具共用 `agent.routing.jev.propose` 及服务端 OpenRouter 密钥。
 - 本轮只实现 Choice 需求判断；官方文档中的通用 Score、Noul、重排序不是已完成功能。
-- `GET /api/jev/status` 要求登录，仅返回配置与 skill 哈希，不返回密钥、不额外计费；
+- `GET /api/jev/status` 非公网实例要求登录，返回配置、Choice 标准与 skill 哈希，不返回密钥、不额外计费；
   其 network_verified=false 表示该状态接口没有主动探测网络，不是历史验收失败。
 
 根目录 .env 的非秘密配置已设为 OpenRouter / typesafe/jev-1.13 / active / hybrid，
@@ -76,7 +92,7 @@ Jev 密钥仅供分类使用，不能替代聊天所需的用户 LLM 密钥。
 ## 行为与边界
 
 先保留取消、继续、任务切换、填槽、假设/否定等现有规则，再进入 Jev。
-一次请求只选 energy_plan/travel_plan/energy_update/explain/report/clarify。
+一次请求只选 energy_plan/travel_plan/green_knowledge_qa/energy_update/explain/report/clarify。
 多轮关系由代码结合当前任务推导，Jev 不能返回任意工具名或画像字段。
 energy_update 仍需当前家庭任务和已解析的家庭信息，不允许模型凭空写画像。
 确认门槛同时约束所选项概率与供应商 confidence；0.8 是初始工程阈值，

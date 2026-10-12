@@ -43,7 +43,9 @@ THRESHOLD_BURST_REQUESTS_PER_MIN = 30  # 单用户每分钟 > 30 次告警
 # 独立开关
 ENABLE_TRACKING = os.environ.get("ENABLE_LLM_TRACKING", "true").lower() in ("1", "true", "yes", "on")
 
-DB_PATH = Path(__file__).parent.parent.parent / "data" / "llm_tracking.db"
+from paths import DATA_DIR
+
+DB_PATH = DATA_DIR / "llm_tracking.db"
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 _lock = threading.Lock()

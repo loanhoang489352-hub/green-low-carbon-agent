@@ -157,7 +157,9 @@ class UserProfileManager:
 
     def __init__(self, db_path: str = None):
         if db_path is None:
-            db_path = project_root / "data" / "user_profiles.db"
+            from paths import USER_PROFILES_DB
+
+            db_path = USER_PROFILES_DB
 
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -243,6 +245,7 @@ class UserProfileManager:
                 "topic_interactions": {},
             },
             "onboarding_completed": False,
+            "onboarding_dismissed": False,
             "onboarding_step": 0,
         }
 
@@ -396,6 +399,11 @@ class UserProfileManager:
 
         current_basic = profile.get("basic_info", {})
         current_basic.update(basic_info)
+        for field, value in basic_info.items():
+            if not field.startswith("_"):
+                current_basic.setdefault("_evidence", {})[field] = {
+                    "source": "user_form", "status": "confirmed", "confidence": 1.0,
+                    "value": value, "confirmed_at": datetime.now().isoformat()}
 
         inferred = self._infer_from_basic_info(current_basic)
 
@@ -788,6 +796,8 @@ class UserProfileManager:
                 "confirmed_interests", []
             ),
             "rejected_topics": profile.get("preference_learning", {}).get("rejected_topics", []),
+            "inferred_interests": [interest for interest in profile.get("preference_learning", {}).get("inferred_interests", [])
+                                   if interest not in profile.get("preference_learning", {}).get("rejected_topics", [])],
             "family_type": basic.get("family_type"),
             "income_level": basic.get("income_level"),
         }
@@ -848,7 +858,7 @@ class UserProfileManager:
 
     def get_personalization_context(self, user_id: str) -> Dict[str, Any]:
         """获取个性化上下文用于生成响应"""
-        profile = self.get_profile(user_id)
+        profile = self.get_profile(user_id, refresh=True)
 
         basic = profile.get("basic_info", {})
         eco = profile.get("eco_profile", {})
@@ -859,10 +869,21 @@ class UserProfileManager:
         comm_config = self.COMMUNICATION_CONFIGS.get(
             profile.get("communication_style", "balanced"), self.COMMUNICATION_CONFIGS["通俗"]
         )
+        from agent.energy.personalization import profile_read_summary
+        from user_profile.summary import build_profile_summary
+        household_summary = profile_read_summary(user_id, profile)
+        profile_summary = build_profile_summary(profile)
+        from user_profile.domains import build_domain_summary, profile_memory_context
+        from user_profile.feedback_preferences import normalized_feedback_preferences
 
         return {
             "user_id": user_id,
-            "basic_info_summary": self._summarize_basic_info(basic),
+            "basic_info_summary": profile_summary["summary"],
+            "profile_summary": profile_summary,
+            "domain_summary": build_domain_summary(profile),
+            "profile_memory": profile_memory_context(profile),
+            "feedback_preferences": normalized_feedback_preferences(eco.get("feedback_preferences")),
+            "household_summary": household_summary,
             "knowledge_level": eco.get("knowledge_level", "intermediate"),
             "knowledge_level_chinese": self._get_knowledge_level_chinese(
                 eco.get("knowledge_level")
@@ -875,11 +896,14 @@ class UserProfileManager:
             "interest_icons": self._get_interest_icons(eco.get("primary_interests", [])),
             "completed_actions": eco.get("completed_actions", []),
             "confirmed_interests": pref_learning.get("confirmed_interests", []),
+            "inferred_interests": [interest for interest in pref_learning.get("inferred_interests", [])
+                                   if interest not in pref_learning.get("rejected_topics", [])],
+            "inferred_interest_status": "inferred",
             "rejected_topics": pref_learning.get("rejected_topics", []),
             "communication_config": comm_config,
             "communication_style": profile.get("communication_style", "balanced"),
             "preferences": prefs,
-            "family_context": self._get_family_context(basic),
+            "family_context": profile_summary["family_context"],
             "travel_habits": behavior.get("travel_habits", {}),
             "diet_habits": behavior.get("diet_habits", {}),
             "suggestion_acceptance_rate": self._calculate_acceptance_rate(profile),
@@ -922,8 +946,11 @@ class UserProfileManager:
         total = accepted + rejected
         return accepted / total if total > 0 else 0.5
 
-    def get_onboarding_questions(self) -> List[Dict[str, Any]]:
+    def get_onboarding_questions(self, version: int = 1) -> List[Dict[str, Any]]:
         """获取引导问题列表"""
+        if version == 2:
+            from user_profile.onboarding import progressive_questions
+            return progressive_questions(self.ECO_INTERESTS)
         return [
             {
                 "step": 1,
@@ -1057,6 +1084,7 @@ class UserProfileManager:
             **inferred.get("preferences", {}),
         }
         profile["onboarding_completed"] = True
+        profile["onboarding_dismissed"] = False
         profile["onboarding_step"] = 8
         profile["updated_at"] = datetime.now().isoformat()
 

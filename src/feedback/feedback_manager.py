@@ -24,7 +24,9 @@ if sys.platform == "win32":
 
 script_path = Path(__file__).resolve()
 project_root = script_path.parent.parent.parent
-data_dir = project_root / "data"
+from paths import DATA_DIR
+
+data_dir = DATA_DIR
 data_dir.mkdir(exist_ok=True)
 
 DB_PATH = str(data_dir / "feedback.db")
@@ -118,6 +120,7 @@ class FeedbackManager:
         # 处理取消点赞/点踩
         if feedback_type == "remove_like":
             self.remove_feedback(message_id, user_id, "like")
+            self._publish_feedback_event(user_id, feedback_type, None, None, message_id)
             return {
                 "success": True,
                 "action": "removed",
@@ -126,6 +129,7 @@ class FeedbackManager:
             }
         if feedback_type == "remove_dislike":
             self.remove_feedback(message_id, user_id, "dislike")
+            self._publish_feedback_event(user_id, feedback_type, None, None, message_id)
             return {
                 "success": True,
                 "action": "removed",

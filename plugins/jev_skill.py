@@ -35,6 +35,7 @@ def configuration_status():
         'network_verified': False,
         'network_verification_note': '此端点只读配置，不发起模型请求；真实调用结果见 jev_route 日志及验收记录。',
         'supported_operation': ['guide', 'route'],
+        'routing_choices': dict(jev.CRITERIA),
     }
 
 

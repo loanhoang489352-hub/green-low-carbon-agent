@@ -4,13 +4,19 @@
 """
 
 from pathlib import Path
+import os
 
 # src/paths.py → 项目根
 PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent
 SRC_DIR: Path = Path(__file__).resolve().parent
 
-DATA_DIR: Path = PROJECT_ROOT / "data"
-KNOWLEDGE_BASE_DIR: Path = PROJECT_ROOT / "knowledge_base"
+_data_dir_setting = os.environ.get("DATA_DIR", "data").strip() or "data"
+_data_dir_path = Path(_data_dir_setting).expanduser()
+DATA_DIR: Path = (
+    _data_dir_path if _data_dir_path.is_absolute() else PROJECT_ROOT / _data_dir_path
+).resolve()
+_knowledge_dir = Path(os.environ.get("KNOWLEDGE_BASE_DIR", str(PROJECT_ROOT / "knowledge_base"))).expanduser()
+KNOWLEDGE_BASE_DIR: Path = (_knowledge_dir if _knowledge_dir.is_absolute() else PROJECT_ROOT / _knowledge_dir).resolve()
 CONFIG_DIR: Path = PROJECT_ROOT / "config"
 WEB_DIR: Path = PROJECT_ROOT / "web"
 LOG_DIR: Path = DATA_DIR / "logs"

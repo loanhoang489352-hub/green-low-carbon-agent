@@ -13,8 +13,29 @@ import sqlite3
 import json
 import uuid
 from pathlib import Path
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+
+@pytest.fixture(autouse=True)
+def isolated_databases(tmp_path, monkeypatch):
+    import paths
+    import db_schema
+    from db.connection import close_all
+    from user_profile import persistence
+
+    for name, value in vars(paths).copy().items():
+        if name.endswith("_DB") and isinstance(value, Path):
+            monkeypatch.setattr(paths, name, tmp_path / value.name)
+            if hasattr(db_schema, name):
+                monkeypatch.setattr(db_schema, name, tmp_path / value.name)
+    monkeypatch.setattr(db_schema, "SCHEMAS", [(str(tmp_path / Path(path).name), name, tables)
+                                              for path, name, tables in db_schema.SCHEMAS])
+    monkeypatch.setattr(db_schema, "ensure_data_dirs", lambda: None)
+    monkeypatch.setattr(persistence, "_persistence", None)
+    yield
+    close_all()
 
 
 def _unique(prefix: str = "u") -> str:
@@ -23,40 +44,13 @@ def _unique(prefix: str = "u") -> str:
 
 
 def _reset_behavior_db():
-    """删除 behavior_tracker.db 强制重建(P4-C 验证用)
-
-    兜底:若删除失败(Windows 文件锁),改为 TRUNCATE 所有表。
-    """
-    db_path = Path("data/behavior_tracker.db")
-    deleted = False
-    for f in (db_path, db_path.with_suffix(".db-wal"), db_path.with_suffix(".db-shm")):
-        if f.exists():
-            try:
-                f.unlink()
-                deleted = True
-            except OSError:
-                pass
-    # 重置单例,让下次实例化时用新 db
+    """Reset the singleton; the fixture owns an isolated database for each test."""
     try:
         from user_profile import persistence as _p
         _p._persistence = None
     except ImportError:
         pass
     gc.collect()  # 释放 Python 侧的 sqlite3 Connection 引用
-    # 兜底:文件删不掉时,清空所有表的内容(只影响本测试用户的数据)
-    if not deleted and db_path.exists():
-        try:
-            conn = sqlite3.connect(str(db_path))
-            for table in ("behavior_events", "user_goals",
-                          "user_achievements", "carbon_footprint_log"):
-                try:
-                    conn.execute(f"DELETE FROM {table}")
-                except sqlite3.OperationalError:
-                    pass
-            conn.commit()
-            conn.close()
-        except sqlite3.Error:
-            pass
 
 
 def test_profile_graph_serialization():
@@ -82,9 +76,9 @@ def test_profile_graph_serialization():
     print("✅ test_profile_graph_serialization PASSED")
 
 
-def test_profile_manager_sync_to_graph():
+def test_profile_manager_sync_to_graph(tmp_path):
     """C.2: UserProfileManager update_eco_profile 同步到图谱"""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    with tempfile.TemporaryDirectory(dir=tmp_path, ignore_cleanup_errors=True) as tmp:
         db = Path(tmp) / "up.db"
         from user_profile.user_profile import UserProfileManager
         from user_profile.profile_graph import UserProfileGraph
@@ -120,9 +114,9 @@ def test_profile_manager_sync_to_graph():
     print("✅ test_profile_manager_sync_to_graph PASSED")
 
 
-def test_profile_manager_backward_compat():
+def test_profile_manager_backward_compat(tmp_path):
     """旧 profile 无 graph 字段时,get_profile 自动补全"""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    with tempfile.TemporaryDirectory(dir=tmp_path, ignore_cleanup_errors=True) as tmp:
         db = Path(tmp) / "up_old.db"
         from user_profile.user_profile import UserProfileManager
         upm = UserProfileManager(str(db))
@@ -241,8 +235,10 @@ def test_carbon_footprint_persistence():
     pers.record_carbon(uid, "出行", 1.5, source="test")
     pers.record_carbon(uid, "用电", 2.0, source="test")
     total = pers.calculate_weekly_total(uid)
-    assert total >= 3.5
-    print(f"   weekly total: {total}kg CO2e")
+    assert total is None  # legacy amounts have no evidence for a typed footprint total
+    report = pers.get_carbon_report(uid, days=7)
+    assert report["legacy_count"] == 2
+    assert sum(row["amount_kg_co2e"] for row in report["legacy_records"]) == 3.5
     print("✅ test_carbon_footprint_persistence PASSED")
 
 

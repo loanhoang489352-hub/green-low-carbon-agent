@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 from paths import REPORTS_DIR
 
@@ -27,7 +27,7 @@ def _safe_resolve(rel_path: str) -> Path:
     if ".." in rel_path.split("/") or rel_path.startswith("/") or rel_path.startswith("\\"):
         raise ValueError(f"非法路径: {rel_path}")
     full = (_REPORTS_ROOT / rel_path).resolve()
-    if not str(full).startswith(str(_REPORTS_ROOT.resolve())):
+    if not full.is_relative_to(_REPORTS_ROOT.resolve()):
         raise ValueError(f"路径逃逸: {rel_path}")
     return full
 
@@ -45,7 +45,7 @@ def register_report_routes(registry) -> None:
 
         # URL 模式: /api/reports/<rest...>
         # 从 handler.path 切出 reports/ 之后的子路径
-        path = getattr(handler, "path", "")
+        path = urlparse(getattr(handler, "path", "")).path
         prefix = "/api/reports/"
         if not path.startswith(prefix):
             raise APIError("NOT_FOUND", f"未知报告路径: {path}")
@@ -59,7 +59,7 @@ def register_report_routes(registry) -> None:
         if not full.exists() or not full.is_file():
             raise APIError("NOT_FOUND", f"报告不存在: {rel}")
 
-        # 鉴权:报告含个人画像,需要登录用户与报告 user_id 一致(或 admin)
+        # 持 secret 链接的匿名访问保留;已验证身份的请求只读自己的 by-user 报告。
         try:
             current = getattr(handler, "current_user", None) or {}
             user_id = current.get("user_id")
@@ -68,7 +68,8 @@ def register_report_routes(registry) -> None:
 
         if user_id:
             # 报告路径里应包含 user_id(by-user/<uid>/...)— 校验一致
-            if "/by-user/" in rel and f"/{user_id}/" not in rel:
+            parts = rel.split("/")
+            if parts[0] == "by-user" and (len(parts) < 2 or parts[1] != str(user_id)):
                 raise APIError("FORBIDDEN", "无权访问他人报告")
             # by-date/ 不带 user_id 也能看(匿名 demo)
         # 未登录用户:放行(适合匿名 demo 路径)
@@ -82,7 +83,9 @@ def register_report_routes(registry) -> None:
         handler.send_response_only(200)
         handler.send_header("Content-Type", "text/html; charset=utf-8")
         handler.send_header("Content-Length", str(len(content.encode("utf-8"))))
-        handler.send_header("Cache-Control", "no-cache")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Referrer-Policy", "no-referrer")
+        handler.send_header("X-Content-Type-Options", "nosniff")
         handler.end_headers()
         handler.wfile.write(content.encode("utf-8"))
 

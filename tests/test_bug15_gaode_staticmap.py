@@ -30,19 +30,18 @@ def test_staticmap_route_registered():
 
 
 def test_staticmap_handler_validates_bbox():
-    """staticmap handler 必须校验 bbox 格式"""
-    content = (PROJECT_ROOT / "src/server/routers/system.py").read_text(encoding="utf-8")
-    start = content.find("def staticmap(handler):")
-    assert start > 0, "staticmap handler 未找到"
-    end = content.find("\n    def ", start + 50)
-    body = content[start:end] if end > 0 else content[start:start + 3000]
-    assert "bbox" in body, "handler 必须解析 bbox"
-    assert "GAODE_API_KEY" in body, "handler 必须读 GAODE_API_KEY"
+    """The extracted map handler validates geometry before contacting AMap."""
+    import pytest
+    from server.routers.maps import build_staticmap_parameters
+    with pytest.raises(ValueError):
+        build_staticmap_parameters({"bbox": ["invalid"]})
+    with pytest.raises(ValueError):
+        build_staticmap_parameters({"bbox": ["116.3,39.8,116.6,40.1"], "zoom": ["18"]})
 
 
 def test_staticmap_handler_proxies_amap():
-    """handler 必须构造高德 URL 并代理"""
-    content = (PROJECT_ROOT / "src/server/routers/system.py").read_text(encoding="utf-8")
+    """The map provider implementation lives in maps.py; system keeps a wrapper."""
+    content = (PROJECT_ROOT / "src/server/routers/maps.py").read_text(encoding="utf-8")
     start = content.find("def staticmap(handler):")
     assert start > 0
     end = content.find("\n    def ", start + 50)

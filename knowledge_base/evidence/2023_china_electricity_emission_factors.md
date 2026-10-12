@@ -1,22 +1,27 @@
 ---
 title: 2023年中国电力二氧化碳排放因子
+slug: china_electricity_emission_factors_2023
+category: evidence
 source: https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/W020251231726284332528.pdf
 source_url: https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/W020251231726284332528.pdf
 publisher: 生态环境部、国家统计局
 published_at: 2025-12-31
-retrieved_at: 2026-09-10T00:00:00+08:00
-content_hash: b797ffcf139ea2fa3b24beffce6f8aa7158f91243022ff0e45b57259190eb55c
+retrieved_at: '2026-10-11'
 authority_tier: A
 valid_from: 2023-01-01
 valid_to: 2023-12-31
 validity_status: historical_verified
 ontology_version: 1.0.0
 entity_type: metric
+factor_data_year: 2023
+gas_scope: CO2
+region: 全国及省级
+accounting_boundary: 电力消费间接二氧化碳排放
 ---
 
 # 2023年中国电力二氧化碳排放因子
 
-本条目记录生态环境部、国家统计局发布的历史年度因子，用于把2023年度用电量换算为用电间接二氧化碳排放。它不代表其他年份，也不包括设备自身制造、输配电损耗或其他生命周期排放。
+本条目记录生态环境部、国家统计局发布的2023统计年度电力二氧化碳排放因子。2025年12月31日公布，不能称为2025或2026年度实测因子；用于其他年度估算时需注明采用2023历史年度代理值。这类因子用于电力消费间接CO2核算，不等于包含电力全生命周期温室气体的CO2e因子。原始公告见[生态环境部](https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/t20251231_1139517.html)。
 
 ## 全国因子
 

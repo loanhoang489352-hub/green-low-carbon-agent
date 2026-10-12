@@ -59,8 +59,9 @@ class GraphPersistence:
 
     def __init__(self, persist_path: str = None):
         if persist_path is None:
-            project_root = Path(__file__).parent.parent.parent.parent
-            persist_path = str(project_root / "data" / "graph_snapshot.json")
+            from paths import DATA_DIR
+
+            persist_path = str(DATA_DIR / "graph_snapshot.json")
 
         self.persist_path = Path(persist_path)
         self.persist_path.parent.mkdir(exist_ok=True, parents=True)

@@ -1,7 +1,7 @@
 /**
- * P6.S.24: 出行方案地图渲染
- * 用 Leaflet + OpenStreetMap 瓦片绘制高德 polyline 折线 + 起点终点 marker。
- * 无 polyline / Leaflet 不可用时,前端 addMessage 降级到 CSS 路线条(PR-1 已实现)。
+ * renderTravelMap / renderSVGMap: AMap interactive map with aligned static fallback.
+ * AMap routes are GCJ02. The static image and SVG share one Mercator viewport;
+ * no external map SDK failure can erase the provider's route geometry.
  *
  * 用法:
  *   renderTravelMap(containerEl, toolResult)
@@ -54,6 +54,69 @@
         return { lat: sumLat / points.length, lng: sumLng / points.length };
     }
 
+    function mercatorPoint(point, zoom) {
+        var lat = Math.max(-85.05112878, Math.min(85.05112878, point.lat));
+        var sin = Math.sin(lat * Math.PI / 180);
+        var world = 256 * Math.pow(2, zoom);
+        return { x: (point.lng + 180) / 360 * world,
+            y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world };
+    }
+
+    function staticViewport(points, width, height) {
+        var projected = points.map(function (p) { return mercatorPoint(p, 0); });
+        var xs = projected.map(function (p) { return p.x; }), ys = projected.map(function (p) { return p.y; });
+        var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+        var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+        var zoom = Math.min(17, Math.floor(Math.log2(Math.min(
+            (width - 100) / Math.max(maxX - minX, 0.0001),
+            (height - 100) / Math.max(maxY - minY, 0.0001)))));
+        zoom = Math.max(1, zoom);
+        var center = { lng: (minX + maxX) / 512 * 360 - 180,
+            lat: Math.atan(Math.sinh(Math.PI * (1 - (minY + maxY) / 256))) * 180 / Math.PI };
+        var cp = mercatorPoint(center, zoom);
+        return { zoom: zoom, center: center, project: function (point) {
+            var p = mercatorPoint(point, zoom);
+            return [width / 2 + p.x - cp.x, height / 2 + p.y - cp.y];
+        }};
+    }
+
+    var _amapLoader = null;
+    function ensureAMap() {
+        if (global.AMap && global.AMap.Map) return Promise.resolve(global.AMap);
+        if (_amapLoader) return _amapLoader;
+        _amapLoader = (async function () {
+            var controller = new AbortController(), timer = setTimeout(function () { controller.abort(); }, 6000);
+            var config;
+            try {
+                var response = await fetch('/api/map/config', { signal: controller.signal, cache: 'no-store' });
+                if (!response.ok) throw new Error('MAP_CONFIG_UNAVAILABLE');
+                config = await response.json();
+            } finally { clearTimeout(timer); }
+            if (!config.interactive || !config.js_key) throw new Error(config.code || 'MAP_JS_NOT_CONFIGURED');
+            global._AMapSecurityConfig = { serviceHost: global.location.origin + config.service_host };
+            return new Promise(function (resolve, reject) {
+                var script = document.createElement('script');
+                var timeout = setTimeout(function () { cleanup(); reject(new Error('MAP_SDK_TIMEOUT')); }, 12000);
+                function cleanup() { clearTimeout(timeout); delete global.greenAgentAMapLoaded; }
+                global.greenAgentAMapLoaded = function () {
+                    cleanup();
+                    if (global.AMap && global.AMap.Map) resolve(global.AMap);
+                    else reject(new Error('MAP_SDK_INVALID'));
+                };
+                script.async = true;
+                script.onerror = function () { cleanup(); reject(new Error('MAP_SDK_NETWORK_ERROR')); };
+                script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(config.js_key) + '&callback=greenAgentAMapLoaded';
+                document.head.appendChild(script);
+            });
+        })();
+        return _amapLoader;
+    }
+
+    function showMapStatus(containerEl, text) {
+        var status = containerEl.querySelector('.travel-map-status');
+        if (status) status.textContent = text;
+    }
+
     /**
      * Bug16: 已完全移除 Leaflet 依赖(unpkg/leafletjs 国内屏蔽)
      * 现在只用高德静态地图代理 /api/staticmap + 内联 SVG 折线 overlay
@@ -82,13 +145,19 @@
             focusIndex = 0;
         }
 
-        // P6.S.x: 高德 JS API 可用 → 交互地图(可拖拽/缩放,点卡片重画高亮);否则降级静态图
+        var version = (containerEl._travelMapVersion || 0) + 1;
+        containerEl._travelMapVersion = version;
+        // Existing SDK: reuse a map only when it belongs to this DOM container.
         if (typeof window.AMap !== 'undefined' && window.AMap && AMap.Map) {
             try {
                 renderAMap(containerEl, toolResult, focusIndex);
                 return true;
             } catch (e) {
-                console.error('[TravelMap] AMap 渲染失败,降级静态图:', e);
+                // Fall back while keeping route geometry visible.
+                if (containerEl._amapMap) {
+                    try { containerEl._amapMap.destroy(); } catch (_) {}
+                    containerEl._amapMap = null;
+                }
             }
         }
 
@@ -101,30 +170,84 @@
             return false;
         }
 
+        ensureAMap().then(function () {
+            if (containerEl._travelMapVersion !== version || !containerEl.isConnected) return;
+            try { renderAMap(containerEl, toolResult, focusIndex); }
+            catch (_) { renderSVGMap(containerEl, toolResult, routes, focusIndex); }
+        }).catch(function () {
+            if (containerEl._travelMapVersion === version)
+                showMapStatus(containerEl, '当前显示静态地图；拖动和缩放暂不可用。');
+        });
+
         return true;
     }
 
     // P6.S.x: 高德 JS API 交互地图 —— 可拖拽/缩放,点卡片重画并高亮该方案
-    var _amapInstances = {};
     function renderAMap(containerEl, toolResult, focusIndex) {
         var routes = toolResult.routes || [];
-        var key = containerEl.getAttribute('data-message-id') || 'default';
         var center = (toolResult.origin_coord && toolResult.origin_coord.lng) ? toolResult.origin_coord
             : (toolResult.destination_coord || { lat: 39.9, lng: 116.4 });
         var map;
-        if (_amapInstances[key]) {
-            map = _amapInstances[key];
+        if (containerEl._amapMap) {
+            map = containerEl._amapMap;
             // 显式移除所有 overlay(clearMap 在某些版本下清不干净,导致切卡片不刷新)
             try { map.remove(map.getAllOverlays()); } catch (e) { map.clearMap(); }
         } else {
-            containerEl.style.height = '320px';
+            // Keep the fully drawn static routes visible until the SDK has
+            // actually completed. A downloadable SDK alone is not evidence
+            // that its key/domain is authorized to render map tiles.
+            renderSVGMap(containerEl, toolResult, routes, focusIndex);
+            containerEl.style.position = 'relative';
             containerEl.style.width = '100%';
-            map = new AMap.Map(containerEl, {
+            var interactiveEl = document.createElement('div');
+            interactiveEl.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:320px;visibility:hidden;';
+            containerEl.appendChild(interactiveEl);
+            map = new AMap.Map(interactiveEl, {
                 zoom: 13,
                 center: [center.lng, center.lat],
                 mapStyle: 'amap://styles/normal',
             });
-            _amapInstances[key] = map;
+            containerEl._amapMap = map;
+            var readyTimer = setTimeout(function () {
+                if (containerEl._amapMap !== map) return;
+                if (containerEl._mapResizeObserver) containerEl._mapResizeObserver.disconnect();
+                try { map.destroy(); } catch (_) {}
+                containerEl._amapMap = null;
+                renderSVGMap(containerEl, containerEl._amapToolResult || toolResult,
+                    (containerEl._amapToolResult || toolResult).routes || [], containerEl._amapFocusIndex || 0);
+                showMapStatus(containerEl, '交互地图暂不可用，已显示静态地图。');
+            }, 10000);
+            map.on('complete', function () {
+                clearTimeout(readyTimer);
+                interactiveEl.style.visibility = 'visible';
+                containerEl.style.height = '320px';
+                var staticEl = containerEl.querySelector('.travel-svg-map');
+                if (staticEl) staticEl.style.display = 'none';
+            });
+            map.on('error', function () {
+                clearTimeout(readyTimer);
+                if (containerEl._mapResizeObserver) containerEl._mapResizeObserver.disconnect();
+                try { map.destroy(); } catch (_) {}
+                containerEl._amapMap = null;
+                renderSVGMap(containerEl, containerEl._amapToolResult || toolResult,
+                    (containerEl._amapToolResult || toolResult).routes || [], containerEl._amapFocusIndex || 0);
+                showMapStatus(containerEl, '交互地图服务返回异常，已保留静态路线。');
+            });
+            var refreshSize = function () {
+                if (!containerEl.isConnected) {
+                    if (containerEl._mapResizeObserver) containerEl._mapResizeObserver.disconnect();
+                    return;
+                }
+                if (typeof map.resize === 'function') map.resize();
+                if (containerEl.clientWidth > 0 && containerEl.clientHeight > 0) map.setFitView(null, false, [35, 35, 35, 35]);
+            };
+            map.on('complete', refreshSize);
+            if (global.ResizeObserver) {
+                containerEl._mapResizeObserver = new ResizeObserver(function () {
+                    (global.requestAnimationFrame || setTimeout)(refreshSize);
+                });
+                containerEl._mapResizeObserver.observe(containerEl);
+            }
         }
         // A/B 标记
         if (toolResult.origin_coord) {
@@ -159,10 +282,11 @@
                 showDir: isFocus
             });
         });
-        try { map.setFitView(); } catch (e) {}
+        try { map.setFitView(null, false, [35, 35, 35, 35]); } catch (e) {}
         // 供点卡片重画时复用(存到容器上,index.html selectTravelRoute 会再调 renderTravelMap)
         containerEl._amapMap = map;
         containerEl._amapToolResult = toolResult;
+        containerEl._amapFocusIndex = focusIndex;
     }
 
     /**
@@ -209,24 +333,9 @@
             minLng = Math.min(minLng, toolResult.destination_coord.lng);
             maxLng = Math.max(maxLng, toolResult.destination_coord.lng);
         }
-        // 加 padding
-        var latPad = (maxLat - minLat) * 0.15 || 0.02;
-        var lngPad = (maxLng - minLng) * 0.15 || 0.02;
-        minLat -= latPad; maxLat += latPad;
-        minLng -= lngPad; maxLng += lngPad;
-
-        // 计算 zoom(根据 bbox 跨度)
-        // 简化:经度每度约 111km * cos(lat)
-        var latSpan = maxLat - minLat;
-        var lngSpan = maxLng - minLng;
-        var approxKm = Math.max(latSpan * 111, lngSpan * 111 * Math.cos(minLat * Math.PI / 180));
-        var zoom = 13;
-        if (approxKm > 100) zoom = 8;
-        else if (approxKm > 50) zoom = 9;
-        else if (approxKm > 20) zoom = 10;
-        else if (approxKm > 10) zoom = 11;
-        else if (approxKm > 5) zoom = 12;
-        else zoom = 13;
+        var W = 800, H = 500;
+        var viewport = staticViewport([{lat: minLat, lng: minLng}, {lat: maxLat, lng: maxLng}], W, H);
+        var zoom = viewport.zoom;
 
         // 高德静态图 markers(起点 A 绿色 / 终点 B 红色)
         var markersParam = '';
@@ -254,17 +363,15 @@
         // (amap 静态图的 paths 参数报 UNKNOWN_ERROR,且 markers 会与 SVG 标记重复,故都不传)
         var bboxStr = minLng + ',' + minLat + ',' + maxLng + ',' + maxLat;
         var staticMapUrl = '/api/staticmap?bbox=' + encodeURIComponent(bboxStr) +
+            '&location=' + encodeURIComponent(viewport.center.lng.toFixed(6) + ',' + viewport.center.lat.toFixed(6)) +
             '&size=800*500' +
             '&zoom=' + zoom +
             '&scale=1';
 
         // viewBox 尺寸
-        var W = 800, H = 500;
-        // 经纬度 → SVG 坐标(翻转 y,因为 lat 北大南小)
+        // Match the same center/zoom Mercator pixels as the returned image.
         function project(lat, lng) {
-            var x = ((lng - minLng) / (maxLng - minLng || 1)) * W;
-            var y = H - ((lat - minLat) / (maxLat - minLat || 1)) * H;
-            return [x, y];
+            return viewport.project({lat: lat, lng: lng});
         }
 
         // 路线 paths(SVG overlay,可 hover 交互)
@@ -279,7 +386,7 @@
             var samplePts = pl.points;
             if (samplePts.length > 500) {
                 var step = Math.ceil(samplePts.length / 500);
-                samplePts = samplePts.filter(function (_, i) { return i % step === 0; });
+                samplePts = samplePts.filter(function (_, i) { return i % step === 0 || i === pl.points.length - 1; });
             }
             var d = samplePts.map(function (p, i) {
                 var xy = project(p.lat, p.lng);
@@ -314,17 +421,24 @@
 
         // 组装 HTML: 高德静态图作底图,SVG overlay 路线 + 标记
         var html = '<div class="travel-svg-map" data-message-id="' + escapeHtml(containerEl.getAttribute('data-message-id') || '') + '">' +
-            '<div class="travel-staticmap-wrap" style="background-image:url(' + staticMapUrl + '); background-size:cover; background-position:center; background-repeat:no-repeat; width:100%; height:320px; position:relative;">' +
+            '<div class="travel-staticmap-wrap" style="width:100%;aspect-ratio:8/5;height:auto;position:relative;background:#eef5f1;">' +
+                '<img class="travel-staticmap-bg" alt="高德路线底图" src="' + escapeHtml(staticMapUrl) + '" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;" />' +
                 '<svg class="travel-overlay-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;">' +
                     '<g class="svg-routes">' + pathsSvg + '</g>' +
                     '<g class="svg-markers">' + startMarker + endMarker + '</g>' +
                 '</svg>' +
             '</div>' +
-            '<div class="travel-svg-legend">🟢 起点 A · 🔴 终点 B · 🟢🟠🟣🔴 = 4 个方案(绿=推荐) · 底图来自高德地图</div>' +
+            '<div class="travel-svg-legend">🟢 起点 A · 🔴 终点 B · ' + allPolylines.length + ' 个方案 · 绿色为选中方案</div>' +
+            '<div class="travel-map-status" role="status">正在加载地图底图…</div>' +
             '</div>';
 
         containerEl.innerHTML = html;
-        console.log('[TravelMap] 高德静态图+SVG 路线已渲染,共', allPolylines.length, '条折线');
+        containerEl.style.height = 'auto';
+        var image = containerEl.querySelector('.travel-staticmap-bg');
+        if (image) {
+            image.onload = function () { showMapStatus(containerEl, '高德静态地图 · 路线已完整展示'); };
+            image.onerror = function () { image.style.display = 'none'; showMapStatus(containerEl, '地图底图暂不可用，当前显示完整路线示意图。可通过“高德导航”查看地图。'); };
+        }
     }
 
 
@@ -344,5 +458,7 @@
     global.renderTravelMap = renderTravelMap;
     global.decodeAmapPolyline = decodeAmapPolyline;  // 测试用
     global.computeCenter = computeCenter;            // 测试用
+    global.travelStaticViewport = staticViewport;
+    global.ensureTravelMapSDK = ensureAMap;
 
 })(window);

@@ -35,6 +35,8 @@ def register_all_routes(registry) -> None:
     ENABLE_ENERGY: 是否注册节能规划路由(default true,P12.2 上线)
     """
     register_system_routes(registry)
+    from .maps import register_map_routes
+    register_map_routes(registry)
     register_chat_routes(registry)
     register_auth_routes(registry)
     register_feedback_routes(registry)

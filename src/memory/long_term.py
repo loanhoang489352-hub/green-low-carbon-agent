@@ -46,7 +46,9 @@ class LongTermMemory:
             db_path: 数据库路径
         """
         if db_path is None:
-            db_path = project_root / "data" / "long_term_memory.db"
+            from paths import LONG_TERM_MEMORY_DB
+
+            db_path = LONG_TERM_MEMORY_DB
 
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)

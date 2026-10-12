@@ -22,6 +22,8 @@ _lock = threading.Lock()
 _pending_rebuild = False  # 有待重建事件(重建期间新事件不丢弃)
 _debounce_timer = None
 _worker_thread = None
+_pending_paths = set()
+_pending_full_rebuild = False
 
 
 def _on_knowledge_updated(event_type, paths=None, count=None, **kwargs) -> None:
@@ -29,16 +31,22 @@ def _on_knowledge_updated(event_type, paths=None, count=None, **kwargs) -> None:
 
     事件发布线程只做标记 + 重置定时器,绝不在发布线程同步做全量重嵌入。
     """
-    global _pending_rebuild, _debounce_timer
+    global _pending_rebuild, _debounce_timer, _pending_full_rebuild
+    local_paths = [str(p) for p in (paths or []) if not str(p).startswith(("http://", "https://")) and str(p).lower().endswith(".md")]
+    if paths and not local_paths and not kwargs.get("force_full"):
+        logger.warning("[RAG Subscriber] 更新事件没有可索引的 Markdown 路径,跳过: %s", paths)
+        return
     with _lock:
         _pending_rebuild = True
+        _pending_paths.update(local_paths)
+        _pending_full_rebuild = _pending_full_rebuild or kwargs.get("force_full", not paths)
         if _debounce_timer is not None:
             _debounce_timer.cancel()
         _debounce_timer = threading.Timer(_DEBOUNCE_SECONDS, _debounce_fired)
         _debounce_timer.daemon = True
         _debounce_timer.start()
     logger.info(
-        "[RAG Subscriber] 知识库更新事件(paths=%s count=%s),%ds 内合并后重建",
+        "[RAG Subscriber] 知识库更新事件(paths=%s count=%s),%ds 内合并后增量替换",
         paths,
         count,
         _DEBOUNCE_SECONDS,
@@ -63,7 +71,13 @@ def _debounce_fired() -> None:
 
 def _rebuild_worker() -> None:
     """后台重建线程:重建完成后若期间又有新事件(pending),再重建一次"""
+    global _pending_rebuild, _pending_full_rebuild
     while True:
+        with _lock:
+            paths = list(_pending_paths)
+            _pending_paths.clear()
+            full = _pending_full_rebuild
+            _pending_full_rebuild = False
         rebuilt = False
         try:
             from paths import KNOWLEDGE_BASE_DIR
@@ -74,8 +88,8 @@ def _rebuild_worker() -> None:
 
                 engine = get_rag_engine()
                 if engine.is_enabled:
-                    n = engine.rebuild_index(str(KNOWLEDGE_BASE_DIR))
-                    logger.info("[RAG Subscriber] 索引已重建(单例): %d 个文档", n)
+                    n = engine.rebuild_index(str(KNOWLEDGE_BASE_DIR)) if full else engine.upsert_documents(paths, base_path=str(KNOWLEDGE_BASE_DIR))
+                    logger.info("[RAG Subscriber] 索引已更新(单例,全量=%s): %d 个文档", full, n)
                     rebuilt = True
             except Exception as e:
                 logger.warning("[RAG Subscriber] 单例方式失败, 退化: %s", e)
@@ -86,8 +100,8 @@ def _rebuild_worker() -> None:
 
                 agent = get_agent()
                 if agent is not None and getattr(agent, "rag_engine", None) is not None:
-                    n = agent.rag_engine.rebuild_index(str(KNOWLEDGE_BASE_DIR))
-                    logger.info("[RAG Subscriber] 索引已重建(agent): %d 个文档", n)
+                    n = agent.rag_engine.rebuild_index(str(KNOWLEDGE_BASE_DIR)) if full else agent.rag_engine.upsert_documents(paths, base_path=str(KNOWLEDGE_BASE_DIR))
+                    logger.info("[RAG Subscriber] 索引已更新(agent,全量=%s): %d 个文档", full, n)
                 else:
                     logger.info("[RAG Subscriber] 引擎未就绪,本次事件仅记录日志")
         except Exception as e:

@@ -6,6 +6,7 @@
 from typing import Dict, List, Any, Optional, Tuple
 from datetime import datetime
 from collections import Counter
+import re
 
 
 class DynamicProfileUpdater:
@@ -188,7 +189,9 @@ class DynamicProfileUpdater:
         },
     }
 
-    def __init__(self):
+    def __init__(self, db_path=None):
+        from user_profile.learning_store import ProfileLearningStore
+        self._learning_store = ProfileLearningStore(db_path)
         self._interest_scores: Dict[str, Dict[str, float]] = {}
         self._action_history: Dict[str, List[Dict]] = {}
         self._feedback_history: Dict[str, List[Dict]] = {}
@@ -214,6 +217,8 @@ class DynamicProfileUpdater:
             "knowledge_signals": [],
             "action_reports": [],
             "confidence_scores": {},
+            "interest_source": "topic_learning",
+            "interest_status": "inferred",
         }
 
         message_lower = message.lower()
@@ -224,7 +229,11 @@ class DynamicProfileUpdater:
         for interest_id, score in interests:
             self._update_interest_score(user_id, interest_id, score)
 
-        stage_indicator = self._detect_behavior_stage(message)
+        from user_profile.conversation_facts import _HYPOTHETICAL, _QUESTION, _HISTORICAL, _QUOTED
+        self_report = (not _HYPOTHETICAL.search(message) and not _QUESTION.search(message)
+                       and not _HISTORICAL.search(message)
+                       and bool(re.search(r"(?:^|[，,。；;\s])(?:我|我们|我家)", _QUOTED.sub("", message))))
+        stage_indicator = self._detect_behavior_stage(message) if self_report else None
         if stage_indicator:
             results["behavior_indicators"].append(stage_indicator)
 
@@ -232,7 +241,7 @@ class DynamicProfileUpdater:
         if knowledge_level:
             results["knowledge_signals"].append(knowledge_level)
 
-        actions = self._extract_action_reports(message)
+        actions = self._extract_action_reports(message) if self_report else []
         results["action_reports"] = actions
 
         for action in actions:
@@ -259,11 +268,8 @@ class DynamicProfileUpdater:
 
     def _update_interest_score(self, user_id: str, interest_id: str, score: float):
         """更新兴趣分数"""
-        if user_id not in self._interest_scores:
-            self._interest_scores[user_id] = {}
-
-        current = self._interest_scores[user_id].get(interest_id, 0)
-        self._interest_scores[user_id][interest_id] = min(current + score * 0.5, 1.0)
+        if user_id and user_id != "anonymous":
+            self._interest_scores[user_id] = self._learning_store.adjust(user_id, interest_id, score * 0.5)
 
     def _detect_behavior_stage(self, message: str) -> Optional[Dict]:
         """检测行为阶段"""
@@ -408,12 +414,9 @@ class DynamicProfileUpdater:
         """推断被拒绝的话题"""
         interests = self._detect_interests(suggestion.lower())
 
-        if user_id not in self._interest_scores:
-            self._interest_scores[user_id] = {}
-
         for interest_id, _ in interests:
-            current = self._interest_scores[user_id].get(interest_id, 0)
-            self._interest_scores[user_id][interest_id] = max(current - 0.2, 0)
+            if user_id and user_id != "anonymous":
+                self._interest_scores[user_id] = self._learning_store.adjust(user_id, interest_id, -0.2)
 
     def _record_feedback(self, user_id: str, feedback_type: str, content: str, analysis: Dict):
         """记录反馈"""
@@ -434,10 +437,10 @@ class DynamicProfileUpdater:
 
     def get_learned_interests(self, user_id: str, top_n: int = 5) -> List[Tuple[str, float]]:
         """获取学习到的兴趣排序"""
-        if user_id not in self._interest_scores:
+        if not user_id or user_id == "anonymous":
             return []
-
-        scores = self._interest_scores[user_id]
+        scores = self._learning_store.scores(user_id)
+        self._interest_scores[user_id] = scores
         sorted_interests = sorted(scores.items(), key=lambda x: x[1], reverse=True)
         return sorted_interests[:top_n]
 
@@ -472,8 +475,8 @@ class DynamicProfileUpdater:
         """生成画像更新建议"""
         updates = {}
 
-        if user_id in self._interest_scores and self._interest_scores[user_id]:
-            top_interests = self.get_learned_interests(user_id, top_n=5)
+        top_interests = self.get_learned_interests(user_id, top_n=5)
+        if top_interests:
             interest_list = [i[0] for i in top_interests if i[1] > 0.3]
             if interest_list:
                 updates["primary_interests"] = interest_list
@@ -499,6 +502,7 @@ class DynamicProfileUpdater:
 
     def clear_user_data(self, user_id: str):
         """清除用户数据"""
+        self._learning_store.clear(user_id)
         if user_id in self._interest_scores:
             del self._interest_scores[user_id]
         if user_id in self._action_history:

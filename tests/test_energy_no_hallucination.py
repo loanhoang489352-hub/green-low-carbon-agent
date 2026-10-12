@@ -221,7 +221,14 @@ def test_extreme_huge_bill_triggers_guard(planner):
 # ========== 4. 数字合理性 — APPLIANCE_SAVINGS 模板严格一致 ==========
 
 def test_per_action_numbers_match_template_real_case():
-    """任何非 blocked plan 的每个 action 数字 = APPLIANCE_SAVINGS 模板(防 LLM 二次创作)"""
+    """任何非 blocked plan 的每个 action 数字都必须能追回模板 + 公开电价(防 LLM 二次创作)
+
+    2026-10:节电量现在会按家庭参数缩放(修"同城同结果"),费用也可能落在
+    第二/三档电价,所以不再逐字等于模板基准量;但仍必须完全由
+    「模板基准量 × 允许区间内的系数」和「该城市公开阶梯电价」算出来,LLM 一个数都插不进去。
+    """
+    from agent.energy.planner import _SCALE_FACTOR_MAX, _SCALE_FACTOR_MIN
+
     profile = HouseholdProfile(
         user_id="alice", family_size=3, home_size_sqm=90.0,
         city="beijing",
@@ -241,13 +248,21 @@ def test_per_action_numbers_match_template_real_case():
             assert a.estimated_saving_kwh == a.estimated_saving_cny == a.estimated_saving_co2_kg == 0
             continue
         assert a.estimate_period == "year"
-        assert a.estimated_saving_kwh == pytest.approx(tmpl.saving_kwh_per_action, abs=0.01)
         from agent.energy.policies import lookup_city_pricing
         from agent.energy.emission_factors import electricity_factor_for
-        unit_price = lookup_city_pricing(profile.city).tiers[0].unit_price_cny
         factor = electricity_factor_for(profile.city).kg_co2_per_kwh
-        assert a.estimated_saving_cny == pytest.approx(tmpl.saving_kwh_per_action * unit_price, abs=0.01)
-        assert a.estimated_saving_co2_kg == pytest.approx(tmpl.saving_kwh_per_action * factor, abs=0.01)
+        # 节电量 = 模板基准量 × 夹在允许区间内的缩放系数(不经 LLM)
+        ratio = a.estimated_saving_kwh / tmpl.saving_kwh_per_action
+        assert _SCALE_FACTOR_MIN - 1e-9 <= ratio <= _SCALE_FACTOR_MAX + 1e-9, (
+            f"{a.id} 节电量 {a.estimated_saving_kwh} 既不是模板基准量,也不在允许的缩放区间内"
+        )
+        # 费用必须由「上面的节电量 × 该城市某一档公开电价」得到
+        tier_prices = [t.unit_price_cny for t in lookup_city_pricing(profile.city).tiers]
+        assert any(
+            a.estimated_saving_cny == pytest.approx(a.estimated_saving_kwh * price, abs=0.02)
+            for price in tier_prices
+        ), f"{a.id} 的费用 {a.estimated_saving_cny} 不是任何一档电价算出来的"
+        assert a.estimated_saving_co2_kg == pytest.approx(a.estimated_saving_kwh * factor, abs=0.01)
 
 
 # ========== 5. source_ref 完整性 ==========

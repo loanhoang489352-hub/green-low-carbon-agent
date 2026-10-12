@@ -28,6 +28,22 @@ import json
 _AUTH = {"token": None}
 
 
+def _invite_code():
+    """读取项目 .env 的 INVITE_CODE(P17 灰度注册门禁),供 live-server 注册用"""
+    try:
+        from pathlib import Path
+
+        env = Path(__file__).resolve().parent.parent / ".env"
+        if env.exists():
+            for line in env.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line.startswith("INVITE_CODE="):
+                    return line.split("=", 1)[1].strip()
+    except Exception:
+        pass
+    return os.environ.get("INVITE_CODE", "")
+
+
 def _raw_post(url, data):
     req = urllib.request.Request(
         url, data=json.dumps(data).encode(),
@@ -45,7 +61,7 @@ def _auth_token():
         return _AUTH["token"]
     uname = "u_" + uuid.uuid4().hex[:10]
     try:
-        _raw_post("http://localhost:8000/api/auth/register", {"username": uname, "password": "testpass123"})
+        _raw_post("http://localhost:8000/api/auth/register", {"username": uname, "password": "testpass123", "invite_code": _invite_code()})
     except Exception:
         pass
     code, body = _raw_post("http://localhost:8000/api/auth/login", {"username": uname, "password": "testpass123"})

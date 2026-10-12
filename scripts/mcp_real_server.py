@@ -4,7 +4,7 @@ Real MCP Server —— 真实数据源的 MCP 工具(替代 mock 测试桩)
 
 通过 stdin JSON-RPC(每行一个 JSON)暴露 4 个**真实数据**工具:
   - weather(Open-Meteo)  真实天气(温度/风速/天气码/描述)
-  - carbon_calc          碳排计算(距离 × 方式系数)
+  - carbon_calc          按可追溯方法估算，缺数据保留未知
   - geocode(高德)        地址 → 坐标(需 GAODE_API_KEY)
   - transit_route(高德)  公交换乘(需 GAODE_API_KEY)
 
@@ -14,11 +14,14 @@ Real MCP Server —— 真实数据源的 MCP 工具(替代 mock 测试桩)
 import json
 import os
 import sys
+from pathlib import Path
 import urllib.request
 import urllib.parse
 
-# 碳排系数(kg CO2 / km)
-_FACTORS = {"car": 0.21, "bus": 0.08, "metro": 0.05, "transit": 0.05, "cycling": 0.0, "walking": 0.0}
+# Works when launched as a standalone stdio server from any working directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from carbon.accounting import quantify_behavior, validate_nonnegative_amount
+from agent.travel.carbon import assess_route_carbon
 
 
 def _get(url):
@@ -66,6 +69,8 @@ def _geocode(address, city):
 
 
 def _transit_route(origin, destination, city):
+    if not city:
+        return {"error": "公交换乘需要明确城市，请补充city后查询"}
     key = os.environ.get("GAODE_API_KEY", "")
     if not key:
         return {"error": "GAODE_API_KEY 未配置"}
@@ -74,7 +79,7 @@ def _transit_route(origin, destination, city):
     if "error" in o or "error" in d:
         return {"error": o.get("error") or d.get("error")}
     params = {"key": key, "origin": f"{o['lng']},{o['lat']}", "destination": f"{d['lng']},{d['lat']}",
-              "city": city or "北京", "datatype": "transit"}
+              "city": city, "datatype": "transit"}
     data = _get("https://restapi.amap.com/v3/direction/transit/integrated?" + urllib.parse.urlencode(params))
     if data.get("status") != "1":
         return {"error": f"transit 失败: {data.get('info','')}"}
@@ -92,20 +97,40 @@ def _transit_route(origin, destination, city):
                 line.append("步行" + str(s["walking"]["steps"][0].get("distance", 0)) + "米")
         out.append({
             "line": " → ".join(line),
-            "distance_km": round(float(t.get("distance", 0)) / 1000, 1),
-            "duration_min": round(float(t.get("duration", 0)) / 60, 1),
-            "carbon_kg": round(float(t.get("distance", 0)) / 1000 * 0.08, 3),
+            "distance_km": _route_measure(t.get("distance"), 1000),
+            "duration_min": _route_measure(t.get("duration"), 60),
+            **assess_route_carbon("公交+地铁"),
+            "actual_emission_kg": None,
+            "avoided_emission_kg": None,
+            "status": "unquantified",
+            "missing_fields": ["applicable_transport_methodology", "energy_consumption", "passenger_allocation", "baseline_activity_data"],
         })
     return {"origin": origin, "destination": destination, "routes": out, "source": "amap"}
 
 
-def _carbon(distance_km, mode):
-    try:
-        dist = float(distance_km or 0)
-    except (ValueError, TypeError):
-        dist = 0.0
-    factor = _FACTORS.get(mode or "car", 0.21)
-    return {"distance_km": dist, "mode": mode or "car", "factor_kg_per_km": factor, "carbon_kg": round(dist * factor, 3)}
+def _route_measure(value, divisor):
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError("Invalid route measurement")
+    number = validate_nonnegative_amount(float(value), "route_measurement")
+    return round(number / divisor, 1)
+
+
+def _carbon(distance_km=None, mode=None, details=None, *, amount=None):
+    """Legacy distance calls stay valid; electricity callers may supply amount in kWh."""
+    activity_amount = validate_nonnegative_amount(amount if amount is not None else distance_km)
+    if amount is not None and distance_km is not None:
+        if validate_nonnegative_amount(distance_km, "distance_km") != activity_amount:
+            raise ValueError("amount conflicts with distance_km")
+    result = quantify_behavior(mode or "car", activity_amount, details)
+    behavior = result["behavior_type"]
+    activity_unit = "kWh" if behavior in {"electricity", "electricity_consumption"} else "km"
+    return {
+        **result, "distance_km": activity_amount if activity_unit == "km" else None,
+        "mode": mode or "car", "activity_unit": activity_unit,
+        "factor_kg_per_km": None, "carbon_kg": result["actual_emission_kg"],
+    }
 
 
 def handle_request(request):
@@ -125,21 +150,25 @@ def handle_request(request):
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": [
             {"name": "weather", "description": "查真实天气(Open-Meteo),输入城市", "inputSchema": {
                 "type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}},
-            {"name": "carbon_calc", "description": "按距离×方式系数算碳排(kg CO2)", "inputSchema": {
-                "type": "object", "properties": {"distance_km": {"type": "number"}, "mode": {"type": "string"}}, "required": ["distance_km"]}},
+            {"name": "carbon_calc", "description": "按来源与核算边界估算碳排或减排；缺因子或基线返回未量化。电力可传amount(kWh)与details。", "inputSchema": {
+                "type": "object", "properties": {"distance_km": {"type": "number", "minimum": 0},
+                    "amount": {"type": "number", "minimum": 0}, "mode": {"type": "string"},
+                    "details": {"type": "object", "description": "可传city/region/boundary；节电需baseline_description/period及saved_kwh或baseline_kwh+actual_kwh"}},
+                "anyOf": [{"required": ["distance_km"]}, {"required": ["amount"]}]}},
             {"name": "geocode", "description": "地址→经纬度(高德)", "inputSchema": {
                 "type": "object", "properties": {"address": {"type": "string"}, "city": {"type": "string"}}, "required": ["address"]}},
             {"name": "transit_route", "description": "公交换乘路线(高德)", "inputSchema": {
-                "type": "object", "properties": {"origin": {"type": "string"}, "destination": {"type": "string"}, "city": {"type": "string"}}, "required": ["origin", "destination"]}},
+                "type": "object", "properties": {"origin": {"type": "string"}, "destination": {"type": "string"}, "city": {"type": "string", "minLength": 1}}, "required": ["origin", "destination", "city"]}},
         ]}}
     if method == "tools/call":
         name = params.get("name", "")
         args = params.get("arguments", {}) or {}
+        is_error = False
         try:
             if name == "weather":
                 content = json.dumps(_weather(args.get("city", "北京")), ensure_ascii=False)
             elif name == "carbon_calc":
-                content = json.dumps(_carbon(args.get("distance_km"), args.get("mode")), ensure_ascii=False)
+                content = json.dumps(_carbon(args.get("distance_km"), args.get("mode"), args.get("details"), amount=args.get("amount")), ensure_ascii=False)
             elif name == "geocode":
                 content = json.dumps(_geocode(args.get("address", ""), args.get("city", "")), ensure_ascii=False)
             elif name == "transit_route":
@@ -147,8 +176,11 @@ def handle_request(request):
             else:
                 return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Tool not found: {name}"}}
         except Exception as e:
+            is_error = True
             content = json.dumps({"error": f"{type(e).__name__}: {e}"}, ensure_ascii=False)
-        return {"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": content}], "isError": False}}
+        if not is_error:
+            is_error = "error" in json.loads(content)
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": content}], "isError": is_error}}
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
 
 

@@ -7,6 +7,8 @@ import random
 from typing import Dict, List, Any
 from dataclasses import dataclass
 
+UNQUANTIFIED_CARBON_NOTE = "需活动量与明确基线后估算"
+
 
 @dataclass
 class Recommendation:
@@ -38,7 +40,7 @@ class PersonalizedRecommendationEngine:
                     "action": "短距离出行选择步行或骑行",
                     "difficulty": "easy",
                     "impact": "low",
-                    "carbon_saving": "每次约0.5-2kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "短距离骑行不仅环保，还能锻炼身体",
                         "步行是最环保的出行方式，还省钱",
@@ -50,7 +52,7 @@ class PersonalizedRecommendationEngine:
                     "action": "每周选择一天公共交通出行",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "每周约5-10kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "公共交通可以显著减少个人碳排放",
                         "减少开车还能省油费停车费",
@@ -62,7 +64,7 @@ class PersonalizedRecommendationEngine:
                     "action": "搭载同事或朋友拼车出行",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "每次约2-5kg CO2/人",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "拼车可以大幅减少道路车辆数量",
                         "和朋友一起通勤还能聊天解闷",
@@ -76,7 +78,7 @@ class PersonalizedRecommendationEngine:
                     "action": "考虑购买新能源汽车",
                     "difficulty": "medium",
                     "impact": "high",
-                    "carbon_saving": "每年约2-4吨 CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "电动车虽然充电有碳排放，但整体比燃油车少60%以上",
                         "长期使用成本更低，保养更简单",
@@ -88,7 +90,7 @@ class PersonalizedRecommendationEngine:
                     "action": "优化通勤路线，减少开车频率",
                     "difficulty": "medium",
                     "impact": "medium",
-                    "carbon_saving": "每月约30-60kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "合理规划路线可以减少无效里程",
                         "减少开车还能缓解交通压力",
@@ -102,7 +104,7 @@ class PersonalizedRecommendationEngine:
                     "action": "申请安装家庭充电桩",
                     "difficulty": "hard",
                     "impact": "high",
-                    "carbon_saving": "配合电动车使用效果更佳",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "在家充电更方便，还能利用低谷电价",
                         "配合太阳能发电系统效果更好",
@@ -118,7 +120,7 @@ class PersonalizedRecommendationEngine:
                     "action": "离开房间时随手关灯",
                     "difficulty": "easy",
                     "impact": "low",
-                    "carbon_saving": "每月约5-15kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["随手关灯是最简单的节能方式", "养成习惯后完全不费力"],
                     "examples": ["离开客厅就关灯", "白天充分利用自然光"],
                     "personalization_hints": ["家庭成员"],
@@ -127,7 +129,7 @@ class PersonalizedRecommendationEngine:
                     "action": "空调温度夏天调高1度，冬天调低1度",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "每年约200-500kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "1度的温差人体几乎感觉不到，但能省不少电",
                         "空调是家庭耗电大户，温度调整效果明显",
@@ -139,7 +141,7 @@ class PersonalizedRecommendationEngine:
                     "action": "拔掉不用的电器插头",
                     "difficulty": "easy",
                     "impact": "low",
-                    "carbon_saving": "每月约10-20kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "电器待机也会耗电，叫'吸血鬼电力'",
                         "集中在一个插排上方便开关",
@@ -153,7 +155,7 @@ class PersonalizedRecommendationEngine:
                     "action": "更换LED节能灯泡",
                     "difficulty": "medium",
                     "impact": "medium",
-                    "carbon_saving": "每年约100-200kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "LED灯比白炽灯节能80%以上",
                         "虽然单价高一些，但寿命长8-10倍",
@@ -165,7 +167,7 @@ class PersonalizedRecommendationEngine:
                     "action": "使用智能插座或定时器控制电器",
                     "difficulty": "medium",
                     "impact": "medium",
-                    "carbon_saving": "每月约10-30kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["智能控制可以避免忘记关闭电器", "定时开关更方便"],
                     "examples": ["电热水器设定时开关", "路由器设置夜间关闭"],
                     "personalization_hints": ["科技接受度", "家电类型"],
@@ -176,7 +178,7 @@ class PersonalizedRecommendationEngine:
                     "action": "安装智能家居系统优化用电",
                     "difficulty": "hard",
                     "impact": "high",
-                    "carbon_saving": "每年约500-1000kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "智能家居可以精细化管理用电",
                         "虽然投入较大，但长期收益明显",
@@ -188,7 +190,7 @@ class PersonalizedRecommendationEngine:
                     "action": "安装太阳能光伏发电系统",
                     "difficulty": "hard",
                     "impact": "very_high",
-                    "carbon_saving": "每年约1-3吨 CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["太阳能是真正的清洁能源", "多余电力可以卖给电网"],
                     "examples": ["咨询当地的光伏安装公司", "了解安装条件和补贴政策"],
                     "personalization_hints": ["住房类型", "地区光照", "收入水平"],
@@ -201,7 +203,7 @@ class PersonalizedRecommendationEngine:
                     "action": "购物时自带环保袋",
                     "difficulty": "easy",
                     "impact": "low",
-                    "carbon_saving": "每月约5-10kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["塑料袋难降解，污染环境", "环保袋结实耐用，长期更省钱"],
                     "examples": ["买菜、逛超市都带上环保袋", "车里、包里各放一个备用"],
                     "personalization_hints": ["购物习惯"],
@@ -210,7 +212,7 @@ class PersonalizedRecommendationEngine:
                     "action": "减少一次性塑料制品使用",
                     "difficulty": "easy",
                     "impact": "low",
-                    "carbon_saving": "每月约3-8kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "一次性塑料是最大的污染源之一",
                         "使用可重复使用的物品更环保",
@@ -222,7 +224,7 @@ class PersonalizedRecommendationEngine:
                     "action": "购买本地食材，减少食品运输碳排放",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "每月约20-50kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["食品运输是碳排放的重要来源", "本地食材更新鲜"],
                     "examples": ["去菜市场或农场直销点买菜", "关注食材产地标签"],
                     "personalization_hints": ["饮食习惯", "购物习惯"],
@@ -233,7 +235,7 @@ class PersonalizedRecommendationEngine:
                     "action": "选择有环保认证的产品",
                     "difficulty": "medium",
                     "impact": "medium",
-                    "carbon_saving": "累计效果显著",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "环保认证产品通常更耐用、更环保",
                         "虽然可能贵一点，但品质更有保障",
@@ -245,7 +247,7 @@ class PersonalizedRecommendationEngine:
                     "action": "减少冲动消费，只买需要的东西",
                     "difficulty": "medium",
                     "impact": "high",
-                    "carbon_saving": "视消费额而定",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["减少消费是最有效的减排方式", "理性消费还能省钱"],
                     "examples": ["购物前列清单", "等几天再决定是否购买"],
                     "personalization_hints": ["消费习惯", "收入水平"],
@@ -256,7 +258,7 @@ class PersonalizedRecommendationEngine:
                     "action": "转向可持续品牌和二手交易",
                     "difficulty": "hard",
                     "impact": "high",
-                    "carbon_saving": "显著减少碳足迹",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["可持续品牌注重环保和公平", "二手交易可以延长物品寿命"],
                     "examples": ["购买二手书籍、家具", "选择承诺可持续发展的品牌"],
                     "personalization_hints": ["消费观念", "收入水平"],
@@ -269,7 +271,7 @@ class PersonalizedRecommendationEngine:
                     "action": "减少食物浪费，光盘行动",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "每月约30-80kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "食物浪费不仅是浪费钱，还浪费了生产它时的碳排放",
                         "按需购买、合理储存可以大大减少浪费",
@@ -281,7 +283,7 @@ class PersonalizedRecommendationEngine:
                     "action": "每周尝试一天素食",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "每周约15-30kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "肉类生产碳排放很高，减少吃肉就是减排",
                         "素食也很有营养，还有助于健康",
@@ -293,7 +295,7 @@ class PersonalizedRecommendationEngine:
                     "action": "减少外卖订餐",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "每次约1-3kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["外卖包装和配送都会产生碳排放", "自己做饭更健康、更省钱"],
                     "examples": ["中午带饭上班", "周末在家做饭"],
                     "personalization_hints": ["工作环境", "饮食习惯"],
@@ -304,7 +306,7 @@ class PersonalizedRecommendationEngine:
                     "action": "选择当季本地蔬菜",
                     "difficulty": "medium",
                     "impact": "low",
-                    "carbon_saving": "每月约10-20kg CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["当季蔬菜不需要大棚加热", "本地蔬菜减少运输碳排放"],
                     "examples": ["夏天多吃瓜果，冬天多吃萝卜白菜", "去菜市场买当天的菜"],
                     "personalization_hints": ["饮食习惯", "购物习惯"],
@@ -315,7 +317,7 @@ class PersonalizedRecommendationEngine:
                     "action": "计算并追踪个人碳足迹",
                     "difficulty": "hard",
                     "impact": "high",
-                    "carbon_saving": "通过了解带动行动",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["了解自己的碳排放才能更好地减排", "数据化管理更科学"],
                     "examples": ["使用碳足迹计算器", "记录每月的用电量、开车里程等"],
                     "personalization_hints": ["知识水平", "科技接受度"],
@@ -328,7 +330,7 @@ class PersonalizedRecommendationEngine:
                     "action": "在家设置分类垃圾桶",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "提高回收率",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["分类是回收的前提", "在家就分好，投放更方便"],
                     "examples": ["设置可回收/不可回收两个桶", "厨余垃圾单独存放"],
                     "personalization_hints": ["住房情况", "家庭成员"],
@@ -337,7 +339,7 @@ class PersonalizedRecommendationEngine:
                     "action": "了解当地垃圾分类规则",
                     "difficulty": "easy",
                     "impact": "medium",
-                    "carbon_saving": "正确分类才能有效回收",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["不同城市分类标准可能不同", "正确分类是环保的基础"],
                     "examples": ["查询当地垃圾分类指南", "记住常见物品的分类"],
                     "personalization_hints": ["地区"],
@@ -348,7 +350,7 @@ class PersonalizedRecommendationEngine:
                     "action": "将可回收物送去回收点",
                     "difficulty": "medium",
                     "impact": "medium",
-                    "carbon_saving": "每吨可回收物减排约1.5吨 CO2",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": ["回收利用可以大大减少原材料开采", "很多物品都可以回收"],
                     "examples": ["收集废纸、塑料瓶送回收站", "电子垃圾送专业回收点"],
                     "personalization_hints": ["居住环境"],
@@ -359,7 +361,7 @@ class PersonalizedRecommendationEngine:
                     "action": "参与社区环保活动",
                     "difficulty": "hard",
                     "impact": "high",
-                    "carbon_saving": "影响更多人",
+                    "carbon_saving": UNQUANTIFIED_CARBON_NOTE,
                     "reason_templates": [
                         "一个人的力量有限，集体行动影响更大",
                         "参与活动还能结识志同道合的朋友",
@@ -584,10 +586,21 @@ class PersonalizedRecommendationEngine:
         family_type = basic.get("family_type", "3-4")
         family_adj = self.FAMILY_ADJUSTMENTS.get(family_type, self.FAMILY_ADJUSTMENTS["3-4"])
 
-        confirmed_interests = pref_learning.get("confirmed_interests", [])
+        interest_evidence = (eco.get("_evidence") or {}).get("primary_interests") or {}
+        explicit_primary = (eco.get("primary_interests") or []) if (
+            interest_evidence.get("source") in ("user_form", "chat_explicit")
+            and interest_evidence.get("value") == eco.get("primary_interests")) else []
+        confirmed_interests = list(dict.fromkeys(list(pref_learning.get("confirmed_interests") or []) + explicit_primary))
+        inferred_interests = list(pref_learning.get("inferred_interests") or [])
         rejected_topics = pref_learning.get("rejected_topics", [])
+        from user_profile.feedback_preferences import normalized_feedback_preferences, CATEGORY_ALIASES
+        feedback = normalized_feedback_preferences(eco.get("feedback_preferences"))
+        rejected_categories = set(category for category, aliases in CATEGORY_ALIASES.items()
+            if category in rejected_topics or any(topic in aliases for topic in rejected_topics))
 
         difficulty_filter = strategy.get("difficulty_filter", ["easy", "medium"])
+        if feedback["prefer_simple"]:
+            difficulty_filter = ["easy"]
 
         categories = list(self.ACTION_LIBRARY.keys())
         if confirmed_interests:
@@ -607,6 +620,16 @@ class PersonalizedRecommendationEngine:
             ordered_categories = priority_categories + other_categories
         else:
             ordered_categories = categories
+        priority_order = {category: index for index, category in enumerate(ordered_categories)}
+        inferred_categories = {category for category, aliases in CATEGORY_ALIASES.items()
+            if any(interest in aliases for interest in inferred_interests if interest not in rejected_topics)}
+        confirmed_categories = {category for category, aliases in CATEGORY_ALIASES.items()
+            if any(interest in aliases for interest in confirmed_interests if interest not in rejected_topics)}
+        ordered_categories.sort(key=lambda category: (
+            category in feedback["disliked_categories"],
+            -(4 * int(category in feedback["liked_categories"])
+              + 2 * int(category in confirmed_categories) + .5 * int(category in inferred_categories)),
+            priority_order[category]))
 
         suggested_actions = []
         for category in ordered_categories:
@@ -616,7 +639,7 @@ class PersonalizedRecommendationEngine:
             if category not in self.ACTION_LIBRARY:
                 continue
 
-            if category in rejected_topics:
+            if category in rejected_categories:
                 continue
 
             for difficulty in difficulty_filter:
@@ -631,6 +654,8 @@ class PersonalizedRecommendationEngine:
                         break
 
                     action_text = action_data["action"]
+                    if feedback["avoid_expensive"] and any(word in action_text for word in ("购买", "换购", "安装", "改造")):
+                        continue
 
                     if self._was_recently_suggested(user_profile.get("user_id", ""), action_text):
                         continue
@@ -663,6 +688,8 @@ class PersonalizedRecommendationEngine:
             for fb in self._DEFAULT_FALLBACK:
                 if len(suggested_actions) >= count:
                     break
+                if fb["category"] in rejected_categories:
+                    continue
                 action_data = self._find_action_data(
                     fb["category"], fb["action"], fb.get("difficulty")
                 )
@@ -828,17 +855,29 @@ class PersonalizedRecommendationEngine:
 
         try:
             eco = user_profile.get("eco_profile", {}) or {}
-            interests = list(eco.get("primary_interests") or [])
+            learning = user_profile.get("preference_learning", {}) or {}
+            rejected = set(learning.get("rejected_topics") or [])
+            confirmed = set(learning.get("confirmed_interests") or [])
+            evidence = (eco.get("_evidence") or {}).get("primary_interests") or {}
+            if evidence.get("source") in ("user_form", "chat_explicit") and evidence.get("value") == eco.get("primary_interests"):
+                confirmed.update(eco.get("primary_interests") or [])
+            inferred = set(learning.get("inferred_interests") or [])
+            inferred.update(interest for interest in (eco.get("primary_interests") or []) if interest not in confirmed)
+            confirmed -= rejected
+            inferred -= confirmed | rejected
+            from user_profile.feedback_preferences import CATEGORY_ALIASES
             basic = user_profile.get("basic_info", {}) or {}
             region = basic.get("region") or "全国"
 
             # 简单相关度:包含兴趣或地区关键词的优先
-            def _relevance(item: Dict[str, Any]) -> int:
+            def _relevance(item: Dict[str, Any]) -> float:
                 text = (item.get("content", "") or "").lower()
                 score = 0
-                for it in interests:
-                    if it and it.lower() in text:
-                        score += 2
+                for interests, weight in ((confirmed, 2), (inferred, .5)):
+                    for interest in interests:
+                        aliases = next((terms for terms in CATEGORY_ALIASES.values() if interest in terms), (interest,))
+                        if any(term and term.lower() in text for term in aliases):
+                            score += weight
                 if region and region != "全国" and region.lower() in text:
                     score += 1
                 return score
@@ -874,7 +913,7 @@ class PersonalizedRecommendationEngine:
         return list(static_recommendations)
 
     def calculate_carbon_impact(self, recommendations: List[Recommendation]) -> Dict[str, Any]:
-        """计算建议的碳排放影响"""
+        """Return heuristic recommendation priority scores, never physical carbon quantities."""
         total_impact = 0
         impact_details = []
 
@@ -888,6 +927,10 @@ class PersonalizedRecommendationEngine:
 
         return {
             "total_impact_score": total_impact,
+            "score_unit": "heuristic_priority_score",
+            "carbon_status": "unquantified",
+            "avoided_emission_kg": None,
+            "carbon_note": UNQUANTIFIED_CARBON_NOTE,
             "details": impact_details,
             "impact_level": ("高" if total_impact > 8 else "中" if total_impact > 4 else "低"),
         }
