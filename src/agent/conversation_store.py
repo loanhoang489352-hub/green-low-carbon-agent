@@ -119,6 +119,15 @@ class ConversationStore:
         self._user_index.setdefault(user_id, []).append(conv_id)
         return ctx
 
+    def new_conversation(self, user_id: str) -> ConversationContext:
+        """显式开一个新会话(不复用最近会话)——「+ 新对话」用。
+
+        与 `get_or_create(user_id)` 的区别:后者会复用该用户最近的活动会话,
+        而"新对话"必须强制分叉,否则新话题会被接进旧会话上下文。
+        """
+        with self._lock:
+            return self._new_conversation(user_id)
+
     def get(self, conversation_id: str) -> Optional[ConversationContext]:
         """获取会话(不创建)"""
         return self._conversations.get(conversation_id)

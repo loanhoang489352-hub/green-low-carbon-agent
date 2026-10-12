@@ -4,6 +4,53 @@
 
 ## [Unreleased] — P6 上线 + 质量收口
 
+### 修复(2026-10-12)— 内测反馈 6 项:意图误判 / 报告同质 / 知识陈旧 / 无会话 / 不能中止 / 过程不透明
+
+来自真实内测账号 `rdkzqd` 的 6 个体验问题,逐项闭环(不改内测门禁:邀请码注册、登录才能聊天、
+每人各自 LLM key 不回退)。
+
+- **① 节能报告"同城同结果"**(`energy/planner.py`、`energy/policies.py`、`energy/models.py`)
+  - **问题**:20 个目录动作只有 4 个参与量化,数值 = 固定 kWh × 城市第一档电价,**家庭人数/面积/账单
+    只做"是否生成"的守卫,从不缩放** → 同城用户拿到一模一样的金额与碳排。
+  - **修复**:`ApplianceSaving` 加 `scales_with` 维度(area / family_size / appliance_count /
+    incandescent_count);`_scale_annual_kwh` 按家庭参数缩放(系数夹在 0.2–4.0);
+    `_pick_electricity_tier` 用 `monthly_electricity_bill` 落**实际阶梯档位**(兼容北京按年、
+    广州按月的阈值口径),无账单回退第一档并注明;每个数字的 `estimate_note` 写清
+    「估算口径 + 用了哪档电价 + 哪个排放因子 + **不是实测**」。
+  - 口径**:只有年度基准量明确的动作才折算金额/碳排**;清洗滤网这类"每次做一次"的量宁可标
+    「暂不估算」,不编数。
+- **② 意图识别错**(`routing/jev.py`、`routing/patterns.py`、`routing/state_machine.py`、`core.py`)
+  - **问题**:「根据我的画像推荐一个最适合我的低碳行动」被 JEV 判成"个性化定制家庭节能方案";
+    补数问卷进行中还会**吞掉任何岔话**。
+  - **修复**:JEV 新增 `daily_action` 判据 + 状态机 `_daily_action` 前置规则(命中 → advise);
+    `_energy_intake_answer` 加换话题守卫(命中日常建议/知识/出行/天气词时不捕获);
+    新增 `_handle_daily_action`,复用 `PersonalizedRecommendationEngine` 输出**一条**今天能做的行动。
+- **③ 知识陈旧**(`tools/extended.py` `LiveSearchTool`、`plugins/core_tools.py`、`core.py`、`web/beta-features.js`)
+  - **问题**:存档侧其实区分了 `published_at` 与 `retrieved_at`,但 UI 把抓取时间当「抓取」展示,
+    且 `utils/web_search.py` 除天气外**全是模拟数据**。
+  - **修复**:新增 `live_search` 工具(Tavily,`TAVILY_API_KEY`,8s 超时,失败/无 key 返回结构化空
+    + 降级提示,**绝不编造**);`core` 在「时效性问句 or 本地召回为空/最新一条超 90 天」时联网补一节
+    「🌐 最新资讯(联网)」进 rag_context,要求引用带 URL 与发布日期;UI 把 `fetched_at` 改标
+    「同步于」并说明"检查 ≠ 内容是新的";`web_search.py` 顶部标注"除天气外为模拟数据"。
+- **④ 没有历史/新对话**(`memory/short_term.py`、`server/routers/chat.py`、`core.py`、`web/index.html`)
+  - 新增 `GET /api/conversations`(owner 校验)+ 前端「＋ 新对话 / 🗂 历史对话」面板、
+    `conversation_id` 落 localStorage、点开旧会话回填并继续问答;`start_new=True` 真正开新会话
+    (老调用方仍只传两个位置参数,不会被打断);跨会话上下文改为「长期记忆召回 + 会话摘要 +
+    最近 2–3 轮」,不再盲灌 10 轮。
+- **⑤ 无法中止**(`server/chat_jobs.py`、`server/routers/chat.py`、`core.py`、`web/index.html`)
+  - `JobCancelled`/`ChatJobCancelled` **刻意继承 `BaseException`**,避免执行链上大量 `except Exception`
+    兜底吞掉中止信号;`ChatJobStore.cancel(user_id, job_id)` 带 owner 校验;
+    `POST /api/chat/jobs/{id}/cancel`;前端「■ 停止」按钮 → abort + 取消 job + 显示「已停止」。
+- **⑥ 追问过程一次性吐出**(`llm/client.py`、`agent/response.py`、`server/chat_jobs.py`、`web/index.html`)
+  - 新增 `LLMClient.chat_stream()`(OpenAI SDK 系一次覆盖,Zhipu/Ali/DeepSeek/MiniMax 通用;
+    百度 REST 退回非流式),`generate_with_llm(on_delta=...)` 逐 token 回调;job 事件流加
+    `{"type":"delta"}`;前端把 delta 追加进同一气泡(轮询从 1500ms 降到 300ms);
+    SSE 路径遇到客户端断开即置位 `cancel_event`,不再继续烧额度。
+- **测试**:新增 `tests/test_energy_plan_scaling.py`(10)、`tests/test_live_search.py`(14)、
+  扩展 `tests/test_energy_intake.py`(补数"不知道"→ 跳过该题而非死循环,blocker 类仍必答)、
+  `tests/test_chat_polling.py`(会话列表 owner 隔离 / cancel 状态 / 畸形 job_id)。
+- **部署提醒**:改动需 `nssm restart GreenAgent` 才生效;公网走 `PUBLIC_CHAT_TRANSPORT=polling`,流式与中止在 polling 下同样有效。
+
 ### 修复(2026-07-20)— 高德坐标双重编码导致的"高德不可用"误判
 
 - **问题**:出行规划一直显示"估算数据(高德不可用/未找到路线)",但 `scripts/diag_amap.py` 直连高德

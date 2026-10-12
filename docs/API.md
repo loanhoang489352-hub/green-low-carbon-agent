@@ -144,6 +144,44 @@ session_id 默认 7 天有效。
 > - `intent` 新增 `LOCATION_QUERY`(用户在问"我的位置 / where am i"),响应中 `message` 直接包含 "📍 你在 北京 · 浏览器定位"
 > - `location` 是 best_location() 3 层 fallback 结果,前端可在助手消息右上角显示标签
 
+### 执行轨迹与实际计时（2026-10-08）
+
+增强聊天响应包含 `trace`；`POST /api/chat/stream-trace` 使用同一结构实时发出 SSE `trace` 事件。
+同一阶段的 running / done / error 事件具有相同 `id`，前端更新同一行。
+
+```json
+{
+  "id": 3,
+  "step": "intent",
+  "label": "Jev 增强出行与家庭节能意图识别",
+  "status": "done",
+  "duration_ms": 3069.59,
+  "elapsed_ms": 3071.81,
+  "timing_kind": "span",
+  "detail": {"summary": "采用 Jev 判断：家庭节能规划，置信度 100%"}
+}
+```
+
+`duration_ms` 为阶段实际耗时，running 时为 null；`elapsed_ms` 为从请求开始到该事件的实际时间。
+计时使用单调时钟，嵌套阶段不能把耗时简单相加；最后 `step=done` 的 `elapsed_ms` 显示总耗时。
+`timing_kind=event` 表示状态记录或跳过事件，零毫秒不代表做过一次模型调用。
+执行过程展示读取、工具调用及结果摘要，不展示模型私有推理文本。
+
+`personalization.understanding.source` 为 `jev` / `model` / `rules`；其 `routing` 包含 Jev 的
+`outcome`、`choice`、`confidence`、`threshold`、`latency_ms`、`applied`，可区分实际采用、低置信回退、
+故障和观察模式。模型置信度未经准确率校准。明确的出行/家庭节能规划会调用已启用的 Jev；
+取消、填槽、历史追问等确定性控制继续由状态机处理。
+
+### 当前账号家庭画像
+
+`GET /api/personalization/{user_id}` 以 Bearer token 身份为准，返回 `context.household_summary`
+（`summary`、`known_fields`、`missing_fields`），用于画像页与执行步骤说明实际读取了哪些信息。
+恢复的历史字段标记为 `legacy_account_recovery` / `unconfirmed`；用户本轮明确更新后才改为聊天确认来源。
+开发和生产请求不跨目录读画像。需要从旧环境恢复时，管理员显式运行
+`scripts/recover_household_profile.py --source <旧目录> --target <目标目录> --username <账号>` 先预览；
+加 `--apply` 后核对稳定账号 ID、备份 SQLite（包含 WAL）、仅补缺失字段。已有值和显式清空值优先，
+账号关联的当前 user_id、兴趣与对话保持不变。
+
 ## 画像(Profile)
 
 | 端点 | 方法 | 鉴权 | 说明 |
@@ -168,7 +206,14 @@ session_id 默认 7 天有效。
 |---|---|---|---|
 | `/api/onboarding/start` | POST | ✅ | 开始 8 步问卷 |
 | `/api/onboarding/answer` | POST | ✅ | 回答单步问题 |
-| `/api/onboarding/status` | GET | ✅ | 查进度 |
+| `/api/onboarding/status` | POST | ✅ | 当前登录账号的引导状态（`completed` / `dismissed` / `current_step`） |
+| `/api/onboarding/skip` | POST | ✅ | 保存跳过选择；不修改账号身份，不标记画像已完成 |
+
+`status` 与 `skip` 使用 Bearer token 关联的用户，忽略请求体中的其他 `user_id`。
+两者可提交空 JSON 对象 `{}`。登录响应 `first_login` 为 true 且问卷未完成、未跳过时，
+前端自动显示欢迎设置；老账号登录及刷新恢复会话直接加载已有画像，不因问卷未完成重复弹窗。
+`first_login` 由登录前的账号 `last_login` 判断，跨浏览器和设备生效；缺少该字段时默认不自动弹窗。
+可以在画像页点击“完善个性化设置”重新打开。跳过状态也保存在账号画像中。
 
 ## 反馈(Feedback)
 
@@ -246,6 +291,25 @@ session_id 默认 7 天有效。
 | `/api/policy/latest` | GET | ❌ | 最新 10 条政策 |
 | `/api/policy/summary` | GET | ❌ | 政策摘要统计 |
 | `/api/policy/sync` | POST | ✅ | 触发实爬(P4-E) |
+
+## 联网实时资讯(Tavily,2026-10)
+
+`/api/chat/enhanced` 在回答「最近/最新/今年有什么新政策、新动态」这类问题时,
+除本地 RAG 外会再联网检索一次,把结果拼进模型的参考资料:
+
+```text
+[联网 1](2026-08-01) 标题
+  摘要片段
+  原文: https://…
+```
+
+- **开关**:`.env` 里 `TAVILY_API_KEY`(免费 1000 次/月)+ `LIVE_SEARCH_ENABLED`(默认 true,设 false 关闭)。
+- **触发条件**(同时满足才联网):意图是知识/提问/建议类 **且** (问句含「最新/最近/动态/新闻/进展…」**或** 本地召回为空/最新一条发布超 90 天)。
+- **无 key 时优雅降级**:不报错,参考资料里会写明「未配置 TAVILY_API_KEY,内容来自本地存档,可能不是最新」,
+  模型被要求不得声称是最近发布。
+- **工具形态**:`live_search`(`LiveSearchTool`,`risk=high`),已注册进插件式工具总线,
+  ReAct 模式下模型也可自行调用;参数 `query` / `max_results≤10` / `topic=general|news` / `days`。
+- 只在回答里引用带 URL 与发布日期的条目;拿不到日期的条目不展示。
 
 ## 错误码
 

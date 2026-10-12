@@ -4,16 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>绿色低碳智能体</title>
+    <link rel="icon" type="image/jpeg" href="/agent-avatar.jpg">
+    <link rel="stylesheet" href="/beta-features.css?v=20261011">
+    <link rel="stylesheet" href="/pet-companion.css?v=20261011">
     <!-- P6.L: Web UI i18n(浮动切换器 + data-i18n 替换 + fetch Accept-Language 注入) -->
     <script src="/i18n.js?v=19"></script>
     <!-- P6.S.24 + Bug15: 移除 Leaflet CDN(unpkg.com 国内屏蔽),改用国内高德静态地图代理 -->
     <!-- P6.S.24 + Bug18: ?v=19 强制浏览器重载,避免渲染旧版 -->
-    <script src="/travel-map.js?v=20"></script>
-    <!-- P6.S.x: 高德 Web JS API 交互地图(需先在控制台把 localhost/127.0.0.1 加入白名单) -->
-    <script>
-        window._AMapSecurityConfig = { securityJsCode: '9453e89451bb9d26378240b13f9d19f9' };
-    </script>
-    <script src="https://webapi.amap.com/maps?v=2.0&key=be13c1dd1853736e72c3fef8e03bd08b"></script>
+    <script src="/travel-map.js?v=20261011"></script>
+
     <style>
         * {
             margin: 0;
@@ -1317,14 +1316,18 @@
         .travel-staticmap-wrap {
             position: relative;
             width: 100%;
+            aspect-ratio: 8 / 5;
+            height: auto;
             background: #e0f2fe;
             overflow: hidden;  /* 确保底图/折线不溢出 */
         }
         .travel-staticmap-bg {
-            display: block;      /* 普通流式块,确保底图一定显示 */
+            position: absolute;
+            inset: 0;
+            display: block;
             width: 100%;
-            height: 320px;       /* 固定高度,不依赖父容器 */
-            object-fit: cover;
+            height: 100%;
+            object-fit: contain;
             z-index: 1;  /* 确保底图在折线之下、容器之上 */
         }
         .travel-overlay-svg {
@@ -2168,6 +2171,8 @@
             display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px; font-size: 11px;
         }
         .trace-st.running { background: #fef3c7; color: #a16207; animation: tracePulse 1.2s infinite; }
+        .trace-st.done { background: #dcfce7; color: #166534; }
+        .trace-st.error { background: #fee2e2; color: #b91c1c; }
         .trace-st.skipped { background: #f1f5f9; color: #94a3b8; }
         @keyframes tracePulse { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
         .trace-panel.live { border-color: #a7f3d0; background: #f0fdf9; }
@@ -2198,15 +2203,64 @@
         .command-menu-item:hover { background: #f0fdf4; }
         .command-menu-item .cmd { color: #0f766e; font-weight: 600; display: inline-block; min-width: 92px; }
         .command-menu-item .desc { color: #64748b; }
+
+        /* ── 2026-10 内测:会话工具条 / 历史对话 / 停止 / 流式气泡 ── */
+        .chat-tools {
+            display: flex; align-items: center; gap: 8px;
+            padding: 8px 4px 4px;
+        }
+        .chat-tools .tool-btn {
+            border: 1px solid #d1fae5; background: #f0fdf4; color: #0f766e;
+            border-radius: 999px; padding: 5px 12px; font-size: 0.8rem;
+            cursor: pointer; transition: background .15s, border-color .15s;
+        }
+        .chat-tools .tool-btn:hover { background: #dcfce7; border-color: #86efac; }
+        .chat-tools .tool-btn.active { background: #0f766e; border-color: #0f766e; color: #fff; }
+        .chat-tools .tool-spacer { flex: 1; }
+
+        .history-panel {
+            border: 1px solid #e2e8f0; border-radius: 12px; background: #fff;
+            margin: 0 4px 8px; max-height: 260px; overflow-y: auto;
+        }
+        .history-panel[hidden] { display: none; }
+        .history-item {
+            display: flex; flex-direction: column; gap: 2px;
+            padding: 9px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer;
+        }
+        .history-item:last-child { border-bottom: none; }
+        .history-item:hover { background: #f0fdf4; }
+        .history-item.current { background: #ecfdf5; box-shadow: inset 3px 0 0 #0f766e; }
+        .history-item .h-title {
+            font-size: 0.86rem; color: #0f172a; overflow: hidden;
+            text-overflow: ellipsis; white-space: nowrap;
+        }
+        .history-item .h-meta { font-size: 0.72rem; color: #94a3b8; }
+        .history-empty { padding: 14px 12px; font-size: 0.82rem; color: #94a3b8; text-align: center; }
+
+        .stop-btn {
+            display: none; align-items: center; gap: 4px;
+            border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c;
+            border-radius: 8px; padding: 0 12px; margin-left: 6px;
+            font-size: 0.82rem; cursor: pointer; white-space: nowrap;
+        }
+        .stop-btn:hover { background: #fee2e2; }
+        .stop-btn.visible { display: inline-flex; }
+
+        .stream-caret {
+            display: inline-block; width: 7px; height: 1em; vertical-align: -2px;
+            margin-left: 2px; background: #0f766e; animation: streamBlink 1s steps(2) infinite;
+        }
+        @keyframes streamBlink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
     </style>
 
         <div class="container">
         <!-- 头部 -->
         <div class="header">
-            <div class="header-icon">🌱</div>
+            <div class="header-icon agent-photo"><img src="/agent-avatar.jpg" alt="绿色低碳智能体"></div>
             <div class="header-info">
                 <h1>绿色低碳智能体</h1>
                 <p id="header-subtitle">你的个性化低碳生活助手</p>
+                <span id="browser-location-detail" class="beta-location" aria-live="polite"></span>
             </div>
             <!-- 账号登录区域 -->
             <div class="header-user-area" id="header-user-area">
@@ -2230,13 +2284,14 @@
         <span id="connection-text">连接中...</span>
     </div>
                 <button class="api-key-btn" type="button" onclick="showApiKeyModal()">⚙️ 设置</button>
+                <button class="api-key-btn" id="browser-location-button" type="button" onclick="requestBrowserLocation()" title="出行需要当前位置时主动开启；家庭节能无需定位">📍 使用当前位置</button>
             </div>
         </div>
 
         <!-- 标签页 -->
         <div class="tabs">
             <button class="tab active" data-tab="chat">💬 对话</button>
-            <button class="tab" data-tab="policy">📰 政策</button>
+            <button class="tab" data-tab="policy">📰 政策与动态</button>
             <button class="tab" data-tab="profile">👤 画像</button>
         </div>
 
@@ -2244,10 +2299,20 @@
         <div class="main-content">
             <!-- 聊天页面 -->
             <div id="chat-tab" class="tab-content active">
+                <!-- 2026-10:会话工具条(新对话 / 历史对话) -->
+                <div class="chat-tools">
+                    <button class="tool-btn" id="new-chat-btn" type="button" onclick="startNewConversation()">＋ 新对话</button>
+                    <button class="tool-btn" id="history-toggle-btn" type="button" onclick="toggleHistoryPanel()">🗂 历史对话</button>
+                    <span class="tool-spacer"></span>
+                </div>
+                <div class="history-panel" id="history-panel" hidden></div>
                 <div class="chat-container" id="chat-container">
                     <!-- 欢迎消息 -->
                     <div class="welcome" id="welcome">
-                        <div class="welcome-icon">🌍</div>
+                        <div class="welcome-pet" aria-hidden="true">
+                            <span class="welcome-pet-glow"></span>
+                            <img src="/eco-companion-v1.png" alt="">
+                        </div>
                         <h2>欢迎使用绿色低碳智能体</h2>
                         <p>我可以帮你解答低碳环保问题，提供个性化建议</p>
                         <div class="quick-actions">
@@ -2270,9 +2335,12 @@
                             rows="1"
                             onkeydown="handleKeyDown(event)"
                         ></textarea>
+                        <button class="beta-voice" id="voice-input-button" type="button" aria-pressed="false" title="语音转文字">语音</button>
+                        <button class="stop-btn" id="stop-btn" type="button" onclick="stopGeneration()" title="中止本轮回答">■ 停止</button>
                         <button class="send-btn" onclick="sendMessage()">➤</button>
                         <div class="command-menu" id="command-menu" hidden></div>
                     </div>
+                    <div class="beta-input-note" id="voice-input-status" aria-live="polite"></div>
                 </div>
             </div>
 
@@ -2285,6 +2353,7 @@
 
             <!-- 画像页面 -->
             <div id="profile-tab" class="tab-content hidden">
+                <button class="quick-btn" type="button" onclick="openProfileIntake()">完善个性化设置</button>
                 <div class="profile-container" id="profile-container">
                     <!-- 动态加载 -->
                 </div>
@@ -2297,6 +2366,22 @@
         <span>✨</span>
         <span id="indicator-text">个性化已启用</span>
     </div>
+
+    <aside class="eco-companion" id="eco-companion" data-state="idle" aria-label="低碳陪伴宠物">
+        <button class="eco-companion-toggle" id="eco-companion-toggle" type="button"
+                aria-expanded="true" aria-label="收起低碳陪伴宠物">−</button>
+        <button class="eco-companion-bubble" id="eco-companion-bubble" type="button"
+                title="点击把建议填入输入框">今天也一起少一点碳 🌱</button>
+        <div class="eco-companion-stage" id="eco-companion-stage" tabindex="0"
+             role="button" aria-label="和小绿互动">
+            <span class="eco-companion-orbit orbit-one"></span>
+            <span class="eco-companion-orbit orbit-two"></span>
+            <span class="eco-companion-spark spark-one">✦</span>
+            <span class="eco-companion-spark spark-two">●</span>
+            <img src="/eco-companion-v1.png" alt="戴眼镜、头顶嫩芽的低碳陪伴宠物小绿">
+        </div>
+        <div class="eco-companion-status"><span></span><strong>小绿</strong><em id="eco-companion-status">在线陪伴</em></div>
+    </aside>
 
     <!-- Bug10: API Key 设置按钮已移入 .header .top-right-actions -->
 
@@ -2339,8 +2424,16 @@
     <script>
         // 全局变量
         let userId = localStorage.getItem('green_agent_user_id') || null;
-        let conversationId = null;
+        // 2026-10:当前会话 id 持久化(刷新后回到同一会话,而不是静默接到"最近会话")
+        let conversationId = localStorage.getItem('green_agent_conversation_id') || null;
         let messageCount = 0;
+        // 2026-10:「+ 新对话」后下一条消息要显式 start_new,不复用最近会话
+        let _forceNewConversation = false;
+        // 2026-10:本轮的中止句柄(AbortController + 服务端 job id)
+        let _activeController = null;
+        let _activeJobId = null;
+        // 区分"用户点了停止"和"真的超时":两者都表现为 AbortError。
+        let _userStoppedThisTurn = false;
         let isRegistered = !!userId;
         let onboardingData = {};
         let currentOnboardingStep = 0;
@@ -2475,6 +2568,34 @@
             return escapeHtml(s);
         }
 
+        function traceDetailText(entry) {
+            const detail = entry.detail;
+            if (!detail) return '';
+            if (typeof detail === 'string') return detail;
+            if (detail.summary) return String(detail.summary);
+            if (entry.step === 'rag' && detail.hits !== undefined) return `检索到 ${detail.hits} 条参考资料。`;
+            if (entry.step === 'memory' && detail.count !== undefined) return `召回 ${detail.count} 条相关记忆。`;
+            if (entry.step === 'recommendations' && detail.count !== undefined) return `整理了 ${detail.count} 条建议。`;
+            if (entry.step === 'tool' && detail.result) return String(detail.result);
+            return '';
+        }
+
+        function traceDurationText(entry) {
+            const ms = entry.step === 'done' ? entry.elapsed_ms : entry.duration_ms;
+            if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return entry.status === 'running' ? '计时中' : '';
+            const text = ms < 1 ? '<1 毫秒' : ms < 1000 ? `${ms.toFixed(1)} 毫秒` : `${(ms / 1000).toFixed(2)} 秒`;
+            return (entry.step === 'done' ? '总耗时 ' : entry.timing_kind === 'event' ? '事件记录 ' : '耗时 ') + text;
+        }
+
+        function traceRowContent(entry) {
+            const icons = { intent:'🧭', profile:'👤', rag:'📚', memory:'🧠', recommendations:'💡', llm:'🤖', tool:'🔧', skill:'🎯', energy_planning:'⚡', travel_planning:'🚲', location:'📍', done:'✅', review:'🔎', react:'🔁', command:'⌘', template:'📄' };
+            const states = { running:'进行中', done:'已完成', skipped:'未执行', error:'失败' };
+            const status = Object.hasOwn(states, entry.status) ? entry.status : 'done';
+            const detail = traceDetailText(entry);
+            const duration = traceDurationText(entry);
+            return `${icons[entry.step] || '•'} <span class="trace-label">${escapeHtml(entry.label)}</span><span class="trace-st ${status}">${states[status]}</span>${duration ? `<span class="trace-detail"> · ${escapeHtml(duration)}</span>` : ''}${detail ? `<span class="trace-detail"> — ${escapeHtml(detail)}</span>` : ''}`;
+        }
+
         // P6.S.23: 生成稳定的 userId — 弃用 Math.random().toString(36).substr()(MDN deprecated)
         // 统一入口,避免 5 处不同实现
         function createUserId(prefix) {
@@ -2528,83 +2649,36 @@
             // 完成页"开始使用"按钮
             document.getElementById('btn-start-using').addEventListener('click', async function(e) {
                 e.preventDefault();
-                console.log('[Onboarding] 点击开始使用按钮');
-                console.log('[Onboarding] 当前onboardingData:', onboardingData);
-
-                // 确保有正式用户ID
-                let finalUserId = localStorage.getItem('green_agent_user_id');
-                
-                // 如果没有或是非正式的，创建一个
-                if (!finalUserId || finalUserId.startsWith('temp_') || finalUserId.startsWith('guest_') || finalUserId.startsWith('anonymous_')) {
-                    finalUserId = 'user_' + Date.now();
-                }
-
-                // 如果有收集到的数据，调用注册API
-                if (Object.keys(onboardingData).length > 0) {
-                    const userInfo = {
-                        age_group: onboardingData.age_group,
-                        gender: onboardingData.gender,
-                        region: onboardingData.region,
-                        family_type: onboardingData.family_type,
-                        income_level: onboardingData.income_level,
-                        eco_awareness: onboardingData.eco_knowledge,
-                        interests: Array.isArray(onboardingData.primary_interests) ? onboardingData.primary_interests : (onboardingData.primary_interests ? [onboardingData.primary_interests] : [])
-                    };
-
-                    try {
-                        const response = await fetch('/api/user/register', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-                            body: JSON.stringify({ user_info: userInfo })
-                        });
-
-                        if (response.ok) {
-                            const data = await response.json();
-                            finalUserId = data.user_id;
-                            console.log('[Onboarding] 注册成功, userId:', finalUserId);
-                        } else {
-                            console.warn('[Onboarding] 注册API失败，使用本地ID');
-                        }
-                    } catch (err) {
-                        console.error('[Onboarding] 注册请求失败:', err);
-                    }
-                }
-
-                // 保存最终用户ID
-                userId = finalUserId;
-                isRegistered = true;
-                localStorage.setItem('green_agent_user_id', userId);
-                console.log('[Onboarding] 最终userId:', userId);
-
-                // 隐藏模态框
-                const modal = document.getElementById('onboarding-modal');
-hideOnboardingModal();
-
-                showPersonalizationIndicator('个性化设置已完成');
-
-                // 画像收集完成 → 提示配置 LLM key(否则聊天会被"严格阻断"拦截)
-                if (!localStorage.getItem('api_key')) {
-                    showApiKeyModal();
-                }
+                await finishOnboarding();
             });
         });
 
         // 开始引导流程
-        function startOnboarding() {
+        async function startOnboarding() {
+            if (!sessionId || !accountId) {
+                hideOnboardingModal();
+                showAuthModal('login');
+                return;
+            }
+            const expectedSession = sessionId;
             try {
-                console.log('[Onboarding] 开始引导流程...');
-
-                // 直接使用前端默认问题列表，不需要请求服务器
+                const response = await fetch('/api/onboarding/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify({})
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const result = await response.json();
+                if (!result.started) throw new Error('引导未启动');
+                if (sessionId !== expectedSession) return;
+                onboardingData = {};
                 onboardingQuestions = defaultQuestions;
-                console.log('[Onboarding] 使用默认问题列表，共', onboardingQuestions.length, '个问题');
-
                 currentOnboardingStep = 1;
                 showOnboardingStep('onboarding-questions');
                 renderOnboardingQuestion();
-                console.log('[Onboarding] 引导流程已启动');
             } catch (e) {
                 console.error('[Onboarding] startOnboarding 错误:', e);
-                alert('启动引导流程失败: ' + e.message);
+                showFeedbackToast('暂时无法开始设置，请稍后重试。', 'error');
             }
         }
 
@@ -2668,54 +2742,43 @@ hideOnboardingModal();
         async function nextOnboardingStep() {
             const question = onboardingQuestions.find(q => q.step === currentOnboardingStep);
             if (!question) return;
-
-            // 保存当前步骤的答案到后端
+            const answer = onboardingData[question.field];
+            if (answer === undefined || answer === null || answer === '' ||
+                (Array.isArray(answer) && answer.length === 0)) {
+                showFeedbackToast('请先选择答案。', 'error');
+                return;
+            }
+            if (!sessionId || !accountId) {
+                hideOnboardingModal();
+                showAuthModal('login');
+                return;
+            }
+            const expectedSession = sessionId;
+            const nextButton = document.getElementById('btn-next');
+            if (nextButton.disabled) return;
+            nextButton.disabled = true;
             try {
-                const answer = onboardingData[question.field];
-                if (answer !== undefined && answer !== null && answer !== '' && answer.length !== 0) {
-                    // 如果没有userId，先创建一个
-                    if (!userId) {
-                        userId = 'temp_' + Date.now();
-                    }
-                    
-                    const response = await fetch('/api/onboarding/answer', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            user_id: userId,
-                            step: currentOnboardingStep,
-                            answer: answer
-                        })
-                    });
-                    
-                    if (response.ok) {
-                        const result = await response.json();
-                        // 如果返回了新的 user_id，更新并保存
-                        if (result.user_id && result.user_id !== userId) {
-                            userId = result.user_id;
-                            localStorage.setItem('green_agent_user_id', userId);
-                            isRegistered = true;
-                            console.log('[Onboarding] 获得正式用户ID:', userId);
-                        }
-                        console.log('[Onboarding] 步骤', currentOnboardingStep, '答案已保存');
-                    }
+                const response = await fetch('/api/onboarding/answer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify({ step: currentOnboardingStep, answer })
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const result = await response.json();
+                if (!result.success) throw new Error('答案未保存');
+                if (sessionId !== expectedSession) return;
+                if (result.completed) {
+                    showOnboardingStep('onboarding-complete');
+                } else {
+                    currentOnboardingStep = result.next_step;
+                    renderOnboardingQuestion();
                 }
             } catch (err) {
                 console.warn('[Onboarding] 保存步骤失败:', err);
+                showFeedbackToast('答案未保存，请重试；当前步骤已保留。', 'error');
+            } finally {
+                nextButton.disabled = false;
             }
-
-            if (currentOnboardingStep === onboardingQuestions.length) {
-                // 完成引导 - 确保有正式 userId
-                if (!userId || userId.startsWith('temp_') || userId.startsWith('guest_') || userId.startsWith('anonymous_')) {
-                    userId = 'user_' + Date.now();
-                    localStorage.setItem('green_agent_user_id', userId);
-                }
-                showOnboardingStep('onboarding-complete');
-                return;
-            }
-
-            currentOnboardingStep++;
-            renderOnboardingQuestion();
         }
 
         // 上一步
@@ -2805,34 +2868,94 @@ hideOnboardingModal();
 
             } catch (error) {
                 console.error('[Onboarding] 注册失败:', error);
-                // 即使 API 失败，也允许跳过继续使用
-                userId = createUserId('guest');
+                showFeedbackToast('设置未保存，请重试。', 'error');
+            }
+        }
+
+        function openOnboardingSettings() {
+            if (!sessionId || !accountId) {
+                showAuthModal('login');
+                return;
+            }
+            onboardingData = {};
+            currentOnboardingStep = 0;
+            showOnboardingStep('onboarding-welcome');
+            showOnboardingModal();
+        }
+
+        // 自动欢迎只用于账号首次登录;老账号及会话恢复直接使用已保存的画像。
+        async function syncOnboardingState(allowAutomatic = false) {
+            hideOnboardingModal();
+            if (!sessionId || !accountId || !allowAutomatic) return;
+            const expectedSession = sessionId;
+            const expectedUser = userId;
+            try {
+                const response = await fetch('/api/onboarding/status', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify({})
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const status = await response.json();
+                if (sessionId !== expectedSession || userId !== expectedUser) return;
+                if (status.completed === false && status.dismissed !== true) {
+                    onboardingData = {};
+                    currentOnboardingStep = 0;
+                    showOnboardingStep('onboarding-welcome');
+                    showOnboardingModal();
+                }
+            } catch (error) {
+                console.warn('[Onboarding] 状态读取失败:', error);
+                if (sessionId === expectedSession) {
+                    showFeedbackToast('暂时无法读取设置状态，可稍后在画像页打开设置。', 'error');
+                }
+            }
+        }
+
+        async function finishOnboarding() {
+            const expectedSession = sessionId;
+            try {
+                const response = await fetch('/api/onboarding/status', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify({})
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const status = await response.json();
+                if (sessionId !== expectedSession) return;
+                if (status.completed !== true) throw new Error('设置尚未保存完成');
                 isRegistered = true;
-                localStorage.setItem('green_agent_user_id', userId);
-                // 直接隐藏模态框
-                const modal = document.getElementById('onboarding-modal');
-hideOnboardingModal();
-                console.log('[Onboarding] 使用访客模式继续, userId:', userId);
+                hideOnboardingModal();
+                showPersonalizationIndicator('个性化设置已完成');
+                if (!localStorage.getItem('api_key')) showApiKeyModal();
+            } catch (error) {
+                console.warn('[Onboarding] 完成状态确认失败:', error);
+                showFeedbackToast('设置尚未保存完成，请返回检查或重试。', 'error');
             }
         }
 
         // 跳过 onboarding
-        function skipOnboarding() {
+        async function skipOnboarding() {
+            if (!sessionId || !accountId) {
+                hideOnboardingModal();
+                return;
+            }
+            const expectedSession = sessionId;
             try {
-                console.log('[Onboarding] skipOnboarding 被调用');
-                const modal = document.getElementById('onboarding-modal');
-                if (!modal) {
-                    console.error('[Onboarding] 找不到 modal 元素');
-                    return;
-                }
-hideOnboardingModal();
-                userId = createUserId('anonymous');
-                isRegistered = true;
-                localStorage.setItem('green_agent_user_id', userId);
-                console.log('[Onboarding] 跳过引导，使用匿名用户:', userId);
+                const response = await fetch('/api/onboarding/skip', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify({})
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const status = await response.json();
+                if (sessionId !== expectedSession) return;
+                if (status.dismissed !== true) throw new Error('跳过选择未保存');
+                hideOnboardingModal();
+                showFeedbackToast('已跳过设置，可随时在画像页完善资料。', 'success');
             } catch (e) {
                 console.error('[Onboarding] skipOnboarding 错误:', e);
-                alert('跳过失败: ' + e.message);
+                showFeedbackToast('跳过选择未保存，请重试。', 'error');
             }
         }
 
@@ -2881,7 +3004,104 @@ hideOnboardingModal();
         // S6 + C3: 透传 toolResult + location 给 addMessage
         let _isSending = false;
         let _lastUserMessage = null;
-        async function sendMessage(retryMessage) {
+        let _chatTransport = null;
+        async function chatResponseOrError(response) {
+            if (response.status === 401) {
+                clearAuthSession();
+                renderGuestStatus();
+                const error = new Error('登录已失效，请重新登录。');
+                error.authRequired = true;
+                throw error;
+            }
+            if (!response.ok) {
+                let data = {}; try { data = await response.json(); } catch (_) {}
+                const error = new Error(data.error?.message || data.message || `服务返回 HTTP ${response.status}`);
+                error.httpStatus = response.status;
+                throw error;
+            }
+            return response;
+        }
+        async function getChatTransport(signal) {
+            if (_chatTransport) return _chatTransport;
+            const capabilityResponse = await fetch('/api/chat/capabilities', {
+                cache: 'no-store', signal,
+            });
+            // Older local servers already support SSE but predate capabilities.
+            // Only an absent endpoint uses that compatibility path; a failed
+            // public capability request must not start a different chat turn.
+            if (capabilityResponse.status === 404) {
+                _chatTransport = 'sse';
+                return _chatTransport;
+            }
+            const response = await chatResponseOrError(capabilityResponse);
+            const data = await response.json();
+            if (!['sse', 'polling'].includes(data.transport)) throw new Error('聊天传输配置暂不可用，请刷新页面。');
+            _chatTransport = data.transport;
+            return _chatTransport;
+        }
+        async function pollChatJob(requestBody, signal, onTrace, resumeJobId = null, onDelta = null) {
+            let jobId = resumeJobId;
+            let submitted = !!jobId;
+            try {
+                if (!jobId) {
+                    // A POST whose connection closes may already have started a
+                    // turn. Never automatically retry this submission.
+                    submitted = true;
+                    const start = await chatResponseOrError(await fetch('/api/chat/jobs', {
+                        method: 'POST', headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+                        body: JSON.stringify(requestBody), signal,
+                    }));
+                    const payload = await start.json();
+                    if (!/^[A-Za-z0-9_-]{16,128}$/.test(payload.job_id || '')) throw new Error('未收到本轮处理编号，请检查对话记录后再发送。');
+                    jobId = payload.job_id;
+                }
+                _activeJobId = jobId;   // 供「■ 停止」发中止请求
+                let cursor = 0;
+                while (true) {
+                    const response = await chatResponseOrError(await fetch(
+                        `/api/chat/jobs/${encodeURIComponent(jobId)}?after=${cursor}`, {
+                            headers: getAuthHeaders(), cache: 'no-store', signal,
+                        }));
+                    const payload = await response.json();
+                    if (!Array.isArray(payload.events) || !Number.isSafeInteger(payload.cursor) || payload.cursor < cursor) {
+                        throw new Error('执行过程数据暂不可用。');
+                    }
+                    payload.events.forEach(entry => {
+                        // 正文增量与执行步骤走同一条游标流:delta 追加到气泡,trace 折进面板。
+                        if (entry && entry.type === 'delta') { if (onDelta) onDelta(entry.text || ''); }
+                        else onTrace(entry);
+                    });
+                    cursor = payload.cursor;
+                    if (payload.status === 'done' && payload.result) return payload.result;
+                    if (payload.status === 'failed') {
+                        const error = new Error(payload.error?.message || '本轮回答未能完成。');
+                        error.jobFailed = true;
+                        throw error;
+                    }
+                    if (payload.status === 'cancelled') {
+                        const error = new Error('已停止本轮回答。');
+                        error.userStopped = true;
+                        throw error;
+                    }
+                    if (payload.status !== 'running') throw new Error('本轮处理状态暂不可用。');
+                    await new Promise((resolve, reject) => {
+                        if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
+                        // 300ms 一拉:一轮 1~3s 的回答才能看出"逐步输出",1500ms 会一次吐完。
+                        const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, 300);
+                        function abort() { clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')); }
+                        signal.addEventListener('abort', abort, {once: true});
+                    });
+                }
+            } catch (error) {
+                error.chatSubmitted = submitted;
+                // Resume is GET only; expired/failed jobs cannot be restarted.
+                if (jobId && !error.jobFailed && error.httpStatus !== 404) error.chatJobId = jobId;
+                throw error;
+            } finally {
+                _activeJobId = null;
+            }
+        }
+        async function sendMessage(retryMessage, resumeJobId = null) {
             if (_isSending) {
                 console.log('[Chat] 已在发送中,忽略重复点击');
                 return;
@@ -2894,6 +3114,13 @@ hideOnboardingModal();
 
             if (!message) {
                 console.log('[Chat] 消息为空,直接返回');
+                return;
+            }
+
+            // P17 内测门禁:未登录不允许聊天,先引导登录/注册(注册需邀请码)
+            if (!sessionId || !accountId) {
+                console.log('[Chat] 未登录,弹出登录注册框');
+                showAuthModal('login');
                 return;
             }
 
@@ -2925,45 +3152,50 @@ hideOnboardingModal();
 
             showTypingIndicator('正在思考...');
             _isSending = true;
+            _userStoppedThisTurn = false;
             setSendButtonLoading(true);
+            setStopButtonVisible(true);
 
             // 设置超时
             const controller = new AbortController();
+            _activeController = controller;
             const timeoutId = setTimeout(() => {
                 console.log('[Chat] 请求超时,取消请求');
                 controller.abort();
-            }, 60000); // 60秒超时
+            }, 300000); // 执行过程可持续轮询;5分钟后可继续获取同一轮结果
 
             try {
                 // 优先使用账号ID(已登录),否则使用临时用户ID
                 await authReady;
                 const effectiveUserId = sessionId ? userId : 'anonymous';
-                const endpoint = sessionId ? '/api/chat/stream-trace' : '/api/chat';
+                const transport = resumeJobId ? 'polling' : (sessionId ? await getChatTransport(controller.signal) : 'json');
+                const endpoint = transport === 'polling' ? '/api/chat/jobs' : (sessionId ? '/api/chat/stream-trace' : '/api/chat');
                 console.log('[Chat] 发送请求到:', endpoint, 'userId:', effectiveUserId);
 
                 // 逐步更新状态,让用户知道进度
                 updateTypingStatus('正在思考...');
 
-                // P6.S.22: 发送前先请求一次实时定位(拿到最新坐标;若已授权则快速返回,拒绝/失败用已有缓存)
-                try {
-                    await ensureBrowserLocation(6000);
-                } catch (_) {}
-                const browserLocation = localStorage.getItem('green_agent_browser_location');
+                // 定位仅由用户点击按钮获取，聊天发送和任务恢复不申请权限。
+                const needsLocation = messageUsesCurrentLocation(message);
+                const browserLocation = needsLocation ? readBrowserLocation() : null;
                 const requestBody = {
                     user_id: effectiveUserId,
                     message: message,
                     conversation_id: conversationId,
                 };
+                // 「+ 新对话」后第一条消息显式开新会话;发出后立刻复位,后续消息沿用新 id。
+                if (_forceNewConversation && !conversationId) {
+                    requestBody.start_new = true;
+                    _forceNewConversation = false;
+                }
                 if (browserLocation) {
-                    try {
-                        const loc = JSON.parse(browserLocation);
-                        requestBody.location = loc;
-                        console.log('[Chat] 含浏览器定位:', loc);
-                    } catch (_) {}
+                    requestBody.location = browserLocation;
+                } else if (needsLocation && !resumeJobId) {
+                    showFeedbackToast('需要当前位置时，请点击“使用当前位置”，或直接填写出发地点。', 'info');
                 }
 
                 const streamLive = endpoint === '/api/chat/stream-trace';
-                const response = await fetch(endpoint, {
+                const response = transport === 'polling' ? null : await fetch(endpoint, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -2973,48 +3205,78 @@ hideOnboardingModal();
                     signal: controller.signal
                 });
 
-                clearTimeout(timeoutId);
+                if (transport !== 'polling') clearTimeout(timeoutId);
 
-                if (response.status === 401) {
+                if (response?.status === 401) {
                     clearAuthSession();
                     renderGuestStatus();
                     const error = new Error("登录已失效，请重新登录后重试这条消息。");
                     error.authRequired = true;
                     throw error;
                 }
-                if (!response.ok) {
+                if (response && !response.ok) {
                     throw new Error(`HTTP ${response.status}: ${response.statusText}`);
                 }
 
                 // 实时执行轨迹(SSE)面板:边收边渲染"思考过程"
                 let liveTraceBox = null;
+                const liveTraceRows = new Map();
                 function appendLiveTrace(entry) {
                     if (!liveTraceBox) return;
                     const body = liveTraceBox.querySelector('.trace-live-body');
                     if (!body) return;
                     // 跳过 start/end 这类无 label/step 的控制事件,避免渲染成"• undefined"
                     if (!entry || (!entry.label && !entry.step)) return;
-                    const icon = { intent:'🧭', rag:'📚', memory:'🧠', recommendations:'💡', llm:'🤖', tool:'🔧', skill:'🎯', energy_planning:'⚡', travel_planning:'🚲', location:'📍', done:'✅', react:'🔁', command:'⌘' };
-                    let dd = '';
-                    if (entry.detail) { dd = typeof entry.detail === 'string' ? escapeHtml(entry.detail) : escapeHtml(Object.keys(entry.detail).map(k=>k+': '+entry.detail[k]).join(' · ')); }
-                    const st = entry.status === 'running' ? '<span class="trace-st running">思考中…</span>' : (entry.status === 'skipped' ? '<span class="trace-st skipped">跳过</span>' : '');
-                    const row = document.createElement('div');
-                    row.className = 'trace-row';
-                    row.innerHTML = `${icon[entry.step]||'•'} <span class="trace-label">${escapeHtml(entry.label)}</span>${st}${dd?`<span class="trace-detail"> — ${dd}</span>`:''}`;
-                    body.appendChild(row);
+                    const key = entry.id ?? entry.ts ?? liveTraceRows.size;
+                    let row = liveTraceRows.get(key);
+                    if (!row) {
+                        row = document.createElement('div');
+                        row.className = 'trace-row';
+                        liveTraceRows.set(key, row);
+                        body.appendChild(row);
+                    }
+                    row.innerHTML = traceRowContent(entry);
                     liveTraceBox.open = true;
                 }
-                if (streamLive && response.body) {
+                if (transport === 'polling' || (streamLive && response.body)) {
                     liveTraceBox = document.createElement('details');
                     liveTraceBox.className = 'trace-panel live';
-                    liveTraceBox.innerHTML = '<summary>🔍 思考过程(实时)</summary><div class="trace-live-body"></div>';
+                    liveTraceBox.innerHTML = '<summary>🔍 执行过程（实时）</summary><div class="trace-live-body"></div>';
                     const ti = document.getElementById('typing-indicator');
                     (ti ? ti.parentNode : document.getElementById('chat-container')).insertBefore(liveTraceBox, ti ? ti.nextSibling : null);
                 }
 
+                // 真 token 流:正文逐片长进同一个气泡,不再等 done 整段跳出来。
+                let streamBubble = null;
+                let streamText = '';
+                function appendDelta(piece) {
+                    if (!piece) return;
+                    if (!streamBubble) {
+                        streamBubble = document.createElement('div');
+                        streamBubble.className = 'message assistant streaming';
+                        streamBubble.innerHTML = '<div class="message-content"><span class="stream-text"></span><span class="stream-caret"></span></div>';
+                        const ti = document.getElementById('typing-indicator');
+                        (ti ? ti.parentNode : document.getElementById('chat-container'))
+                            .insertBefore(streamBubble, ti || null);
+                    }
+                    streamText += piece;
+                    const target = streamBubble.querySelector('.stream-text');
+                    if (target) target.textContent = streamText;
+                    const box = document.getElementById('chat-container');
+                    if (box) box.scrollTop = box.scrollHeight;
+                }
+                // done 后用正式气泡替换流式占位(正文相同,只是补上推荐/来源/反馈等富内容)
+                function dropStreamBubble() {
+                    if (streamBubble && streamBubble.parentNode) streamBubble.remove();
+                    streamBubble = null;
+                }
+
                 // 流式读取 SSE(或普通 JSON)
                 let data;
-                if (streamLive && response.body) {
+                if (transport === 'polling') {
+                    data = await pollChatJob(requestBody, controller.signal, appendLiveTrace, resumeJobId, appendDelta);
+                    clearTimeout(timeoutId);
+                } else if (streamLive && response.body) {
                     const reader = response.body.getReader();
                     const decoder = new TextDecoder();
                     let buf = '', finalData = null;
@@ -3031,6 +3293,7 @@ hideOnboardingModal();
                             if (!dtVal) continue;
                             let obj; try { obj = JSON.parse(dtVal); } catch(_) { obj = {}; }
                             if (ev === 'trace') appendLiveTrace(obj);
+                            else if (ev === 'delta') appendDelta(obj.text || '');
                             else if (ev === 'done') finalData = obj;
                             else if (ev === 'error') throw new Error(obj.error || '回答生成失败，请重试');
                         }
@@ -3043,16 +3306,20 @@ hideOnboardingModal();
 
                 updateTypingStatus('正在整理回答...');
                 conversationId = data.conversation_id || conversationId;
-                updateTypingStatus('✓ 回答完成');
+                persistConversationId();
+                dropStreamBubble();   // 正文已在流式气泡里显示过,换成带推荐/来源的正式气泡
+                updateTypingStatus(data.personalization?.model?.success === false ? '模型暂时不可用' : '✓ 回答完成');
                 setTimeout(() => {
                     removeTypingIndicator();
+                    window.greenPet?.celebrate('回答准备好啦，看看有没有新发现 ✨');
                     _isSending = false;
                     setSendButtonLoading(false);
+                    setStopButtonVisible(false);
                     // 保留实时思考框,不再移除(避免被 addMessage 静态面板替代)
                     if (liveTraceBox && liveTraceBox.parentNode) {
                         liveTraceBox.open = true;
                         const summary = liveTraceBox.querySelector('summary');
-                        if (summary) summary.textContent = '🔍 思考过程';
+                        if (summary) summary.textContent = '🔍 执行过程';
                     }
                 }, 300);
 
@@ -3064,8 +3331,8 @@ hideOnboardingModal();
                     data.recommendations,
                     data.tool_result || null,
                     data.location || null,
-                    null,   // 实时框已渲染 trace,不再二次渲染静态面板
-                    true
+                    liveTraceBox ? null : data.trace,
+                    !streamText   // 已经逐 token 显示过就不要再用打字机重播一遍
                 );
                 messageCount++;
                 updateStats();
@@ -3081,8 +3348,17 @@ hideOnboardingModal();
                 clearTimeout(timeoutId);
                 removeTypingIndicator();
                 _isSending = false;
+                _activeController = null;
                 setSendButtonLoading(false);
+                setStopButtonVisible(false);
                 console.error('[Chat] 请求失败:', error);
+                // 用户主动点「■ 停止」:不是故障,保留已流出的部分内容,不再追加"重试"。
+                if (error.userStopped || (error.name === 'AbortError' && _userStoppedThisTurn)) {
+                    dropStreamBubble();
+                    addMessage('assistant', streamText ? streamText + '\n\n（已停止）' : '已停止本轮回答。', [], [], [], null, null);
+                    return;
+                }
+                dropStreamBubble();
                 // 改进错误提示 + 末尾追加"🔄 重试"按钮(P6.S.23 M4)
                 let errorMsg = '抱歉,发生了错误。';
                 if (error.name === 'AbortError') {
@@ -3099,12 +3375,14 @@ hideOnboardingModal();
                     const retryBtn = document.createElement('button');
                     retryBtn.className = 'retry-btn';
                     retryBtn.type = 'button';
-                    retryBtn.textContent = error.authRequired ? '登录后重试' : '🔄 重试';
+                    retryBtn.textContent = error.chatJobId ? '继续获取本轮回答' : (error.authRequired ? '登录后重试' : '🔄 重试');
                     retryBtn.onclick = () => {
                         if (error.authRequired && !sessionId) { showAuthModal('login'); return; }
-                        sendMessage(message);
+                        sendMessage(message, error.chatJobId || null);
                     };
-                    lastAssistant[lastAssistant.length - 1].querySelector('.message-content').appendChild(retryBtn);
+                    if (!error.chatSubmitted || error.chatJobId) {
+                        lastAssistant[lastAssistant.length - 1].querySelector('.message-content').appendChild(retryBtn);
+                    }
                 }
             }
         }
@@ -3120,6 +3398,172 @@ hideOnboardingModal();
                 sendBtn.disabled = false;
                 sendBtn.innerHTML = '➤';
             }
+        }
+
+        // ── 2026-10 内测:会话持久化 / 新对话 / 历史对话 / 停止 ──
+
+        function persistConversationId() {
+            try {
+                if (conversationId) localStorage.setItem('green_agent_conversation_id', conversationId);
+                else localStorage.removeItem('green_agent_conversation_id');
+            } catch (_) { /* 隐私模式下 localStorage 不可用,不影响本轮 */ }
+        }
+
+        function setStopButtonVisible(visible) {
+            const btn = document.getElementById('stop-btn');
+            if (btn) btn.classList.toggle('visible', !!visible);
+        }
+
+        // 「■ 停止」:先置位本地标记再 abort,让 catch 分支把已流出的内容留住而不是报错。
+        async function stopGeneration() {
+            if (!_isSending) return;
+            _userStoppedThisTurn = true;
+            const jobId = _activeJobId;
+            const controller = _activeController;
+            setStopButtonVisible(false);
+            if (controller) controller.abort();
+            if (jobId) {
+                try {
+                    await fetch(`/api/chat/jobs/${encodeURIComponent(jobId)}/cancel`, {
+                        method: 'POST', headers: { ...getAuthHeaders() }, cache: 'no-store',
+                    });
+                } catch (e) { console.warn('[Chat] 中止请求失败:', e); }
+            }
+            showFeedbackToast('已停止本轮回答', 'info');
+        }
+
+        function startNewConversation() {
+            if (_isSending) { showFeedbackToast('请先停止或等待本轮回答结束。', 'info'); return; }
+            conversationId = null;
+            _forceNewConversation = true;
+            persistConversationId();
+            const box = document.getElementById('chat-container');
+            if (box) box.querySelectorAll('.message, .trace-panel').forEach(n => n.remove());
+            const welcome = document.getElementById('welcome');
+            if (welcome) welcome.classList.remove('hidden');
+            hideHistoryPanel();
+            messageCount = 0;
+            updateStats();
+            showFeedbackToast('已开始新对话', 'success');
+        }
+
+        function hideHistoryPanel() {
+            const panel = document.getElementById('history-panel');
+            const btn = document.getElementById('history-toggle-btn');
+            if (panel) panel.hidden = true;
+            if (btn) btn.classList.remove('active');
+        }
+
+        function toggleHistoryPanel() {
+            const panel = document.getElementById('history-panel');
+            if (!panel) return;
+            panel.hidden = !panel.hidden;
+            document.getElementById('history-toggle-btn')?.classList.toggle('active', !panel.hidden);
+            if (!panel.hidden) loadConversations();
+        }
+
+        function markCurrentHistoryItem(cid) {
+            document.querySelectorAll('#history-panel .history-item').forEach(node => {
+                node.classList.toggle('current', node.getAttribute('data-conv-id') === cid);
+            });
+        }
+
+        async function loadConversations() {
+            const panel = document.getElementById('history-panel');
+            if (!panel) return;
+            if (!sessionId) {
+                panel.innerHTML = '<div class="history-empty">登录后可以查看历史对话</div>';
+                return;
+            }
+            panel.innerHTML = '<div class="history-empty">加载中…</div>';
+            try {
+                const res = await chatResponseOrError(await fetch('/api/conversations?limit=30', {
+                    headers: { ...getAuthHeaders() }, cache: 'no-store',
+                }));
+                const data = await res.json();
+                renderConversations(data.conversations || []);
+            } catch (e) {
+                console.error('[Chat] 历史对话加载失败:', e);
+                panel.innerHTML = '<div class="history-empty">历史对话暂不可用</div>';
+            }
+        }
+
+        function renderConversations(items) {
+            const panel = document.getElementById('history-panel');
+            if (!panel) return;
+            if (!items.length) {
+                panel.innerHTML = '<div class="history-empty">还没有历史对话</div>';
+                return;
+            }
+            panel.innerHTML = '';
+            items.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'history-item';
+                row.setAttribute('data-conv-id', item.conversation_id);
+                const title = document.createElement('div');
+                title.className = 'h-title';
+                // 标题来自用户自己的第一句话,仍然用 textContent 而不是 innerHTML
+                title.textContent = item.preview || '（无标题对话）';
+                const meta = document.createElement('div');
+                meta.className = 'h-meta';
+                meta.textContent = `${item.message_count || 0} 条 · ${formatConversationTime(item.last_activity)}`;
+                row.appendChild(title);
+                row.appendChild(meta);
+                row.addEventListener('click', () => openConversation(item.conversation_id));
+                panel.appendChild(row);
+            });
+            if (conversationId) markCurrentHistoryItem(conversationId);
+        }
+
+        function formatConversationTime(value) {
+            if (!value) return '';
+            const date = new Date(value);
+            if (isNaN(date.getTime())) return '';
+            const diffMin = Math.floor((Date.now() - date.getTime()) / 60000);
+            if (diffMin < 1) return '刚刚';
+            if (diffMin < 60) return `${diffMin} 分钟前`;
+            if (diffMin < 1440) return `${Math.floor(diffMin / 60)} 小时前`;
+            return `${date.getMonth() + 1}月${date.getDate()}日`;
+        }
+
+        async function openConversation(cid, silent = false) {
+            if (!cid) return;
+            if (_isSending) { showFeedbackToast('请先停止或等待本轮回答结束。', 'info'); return; }
+            let history;
+            try {
+                const res = await chatResponseOrError(await fetch('/api/conversation/history', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify({ conversation_id: cid }),
+                }));
+                const data = await res.json();
+                history = data.history || [];
+            } catch (e) {
+                console.error('[Chat] 打开历史对话失败:', e);
+                if (silent) {
+                    // 恢复上次会话失败(过期/换了账号):静默丢弃,不留一个永远点不通的 id。
+                    conversationId = null;
+                    persistConversationId();
+                    return;
+                }
+                showFeedbackToast('打开该对话失败，可能已过期。', 'error');
+                return;
+            }
+            conversationId = cid;
+            _forceNewConversation = false;
+            persistConversationId();
+            const box = document.getElementById('chat-container');
+            if (box) box.querySelectorAll('.message, .trace-panel').forEach(n => n.remove());
+            history.forEach(m => {
+                if (m.role === 'user' || m.role === 'assistant') addMessage(m.role, m.content || '');
+            });
+            const welcome = document.getElementById('welcome');
+            if (welcome) welcome.classList.add('hidden');
+            messageCount = history.length;
+            updateStats();
+            markCurrentHistoryItem(cid);
+            hideHistoryPanel();
+            if (box) box.scrollTop = box.scrollHeight;
         }
 
         // P6.S.23: 事件委托 — chat-container 上一处 click listener
@@ -3317,7 +3761,7 @@ hideOnboardingModal();
             const messageDiv = document.createElement('div');
             messageDiv.className = `message ${role}`;
 
-            const avatar = role === 'user' ? '🙂' : '🌱';
+            const avatar = role === 'user' ? '🙂' : '<img src="/agent-avatar.jpg" alt="智能体">';
             const messageId = 'msg_' + Date.now() + '_' + (window.crypto?.randomUUID?.().replace(/-/g, '').slice(0, 6) || Math.random().toString(36).slice(2, 8));
 
             // P6.S.23: 时间戳(消息气泡右上角,11px 灰字)
@@ -3501,23 +3945,8 @@ hideOnboardingModal();
             // 节点透明度:可展开的"思考过程"面板(仅 assistant 且后端返了 trace)
             let traceHtml = '';
             if (role === 'assistant' && Array.isArray(trace) && trace.length > 0) {
-                const tIcon = { intent:'🧭', rag:'📚', memory:'🧠', recommendations:'💡', llm:'🤖', tool:'🔧', skill:'🎯', energy_planning:'⚡', travel_planning:'🚲', location:'📍', done:'✅', template:'📄' };
-                const rows = trace.map(t => {
-                    const ic = tIcon[t.step] || '•';
-                    let dd = '';
-                    if (t.detail) {
-                        if (typeof t.detail === 'string') {
-                            dd = escapeHtml(t.detail);
-                        } else {
-                            dd = escapeHtml(Object.keys(t.detail).map(k => `${k}: ${t.detail[k]}`).join(' · '));
-                        }
-                    }
-                    const st = t.status === 'running'
-                        ? '<span class="trace-st running">思考中…</span>'
-                        : (t.status === 'skipped' ? '<span class="trace-st skipped">跳过</span>' : '');
-                    return `<div class="trace-row">${ic} <span class="trace-label">${escapeHtml(t.label)}</span>${st}${dd ? `<span class="trace-detail"> — ${dd}</span>` : ''}</div>`;
-                }).join('');
-                traceHtml = `<details class="trace-panel"><summary>🔍 思考过程</summary>${rows}</details>`;
+                const rows = trace.map(t => `<div class="trace-row">${traceRowContent(t)}</div>`).join('');
+                traceHtml = `<details class="trace-panel"><summary>🔍 执行过程</summary>${rows}</details>`;
             }
 
             messageDiv.innerHTML = `
@@ -3579,24 +4008,30 @@ hideOnboardingModal();
         }
 
         // P6.S.23: 格式化内容 — 先转义再标记化,避免 XSS
-        // 支持的 markdown 子集:**加粗**、[文字](http链接)、裸 http(s) URL 自动链接。
-        // 链接统一 target=_blank + rel=noopener,且只放行 http/https(防 javascript: 注入)。
+        // 支持加粗、HTTP(S) 链接，以及本网站生成的 HTML 报告相对链接。
+        // 相对路径仅允许报告路由;链接在新标签打开并保持 noopener/noreferrer。
+        function isSafeReportPath(url) {
+            return /^\/api\/reports\/(?:by-user\/[A-Za-z0-9_-]+\/\d{4}\/\d{2}|by-date\/\d{4}-\d{2}-\d{2})\/[A-Za-z0-9_.-]+\.html$/.test(url);
+        }
+
         function formatContent(content) {
             if (content == null) return '';
             let s = escapeHtml(String(content));
 
-            // 1) markdown 链接 [文字](http://...) → <a>,先用 <N> 占位隔离(转义后内容无裸 <)
+            // 1) Markdown 链接先以占位符隔离，避免被裸链接识别重复处理。
             const links = [];
-            s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, function (m, text, url) {
+            s = s.replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/api\/reports\/)[^)\s]+)\)/g, function (m, text, url) {
+                if (!/^https?:\/\//.test(url) && !isSafeReportPath(url)) return m;
                 const id = '<' + links.length + '>';
                 links.push('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + text + '</a>');
                 return id;
             });
 
-            // 2) 裸 http(s) URL → 链接(去掉句尾标点)
-            s = s.replace(/(https?:\/\/[^\s<>"']+)/g, function (m, url) {
+            // 2) 裸 HTTP(S) 或合法报告路径转链接，句尾标点留在链接外。
+            s = s.replace(/(https?:\/\/[^\s<>"']+|\/api\/reports\/(?:by-user|by-date)\/[^\s<>"']+)/g, function (m, url) {
                 const clean = url.replace(/[.,;:!?)\]"']+$/, '');
-                return '<a href="' + clean + '" target="_blank" rel="noopener noreferrer">' + clean + '</a>';
+                if (!/^https?:\/\//.test(clean) && !isSafeReportPath(clean)) return m;
+                return '<a href="' + clean + '" target="_blank" rel="noopener noreferrer">' + clean + '</a>' + url.slice(clean.length);
             });
 
             // 3) 还原 markdown 链接占位符
@@ -3645,11 +4080,14 @@ hideOnboardingModal();
                     body: JSON.stringify({ session_id: sessionId })
                 })
                 .then(res => res.json())
-                .then(data => {
+                .then(async data => {
                     if (data.valid) {
                         loggedInUsername = data.username;
                         if (data.user_id) { userId = data.user_id; localStorage.setItem('green_agent_user_id', userId); }
                         renderLoggedInStatus();
+                        isRegistered = true;
+                        await syncOnboardingState();
+                        await loadProfile();
                     } else {
                         clearAuthSession();
                         renderGuestStatus();
@@ -3850,13 +4288,14 @@ hideOnboardingModal();
 
                     // 同步用户ID到全局变量 = 账号关联 user_id(之前误用 accountId 导致画像查空)
                     userId = identityUserId;
+                    isRegistered = true;
 
                     hideAuthModal();
                     renderLoggedInStatus();
                     showFeedbackToast('登录成功！欢迎回来，' + loggedInUsername, 'success');
 
-                    // 登录后触发引导收集画像(绑定账号)
-                    showOnboardingModal();
+                    await syncOnboardingState(data.first_login === true);
+                    await loadProfile();
 
                     // 如果已有对话，提示用户
                     if (messageCount > 0) {
@@ -3966,6 +4405,8 @@ hideOnboardingModal();
             localStorage.removeItem('green_agent_session_id');
             localStorage.removeItem('green_agent_account_id');
             localStorage.removeItem('green_agent_username');
+            // 会话 id 属于上一个账号,登出后必须清掉,否则会拿别人的会话去拉历史(会被 403 挡,但没必要发)
+            localStorage.removeItem('green_agent_conversation_id');
         }
 
         // 提交反馈
@@ -4241,7 +4682,7 @@ hideOnboardingModal();
             indicator.id = 'typing-indicator';
             indicator.className = 'message assistant';
             indicator.innerHTML = `
-                <div class="message-avatar">🌱</div>
+                <div class="message-avatar"><img src="/agent-avatar.jpg" alt="智能体"></div>
                 <div class="message-content">
                     <div class="typing-indicator" id="typing-dots">
                         <div class="typing-dot"></div>
@@ -4253,6 +4694,7 @@ hideOnboardingModal();
             `;
             container.appendChild(indicator);
             container.scrollTop = container.scrollHeight;
+            window.greenPet?.setState('thinking', '我正在认真想一想…');
         }
 
         // 更新加载状态文字
@@ -4269,6 +4711,7 @@ hideOnboardingModal();
             if (indicator) {
                 indicator.remove();
             }
+            window.greenPet?.setState('idle');
         }
 
         // 处理键盘事件
@@ -4338,34 +4781,84 @@ hideOnboardingModal();
             document.getElementById('msg-count').textContent = messageCount;
         }
 
-        // P6.S.23: 加载知识库统计 — 优先用 RAG vector_store_count,知识库文件数作副标题
-        // 解决"知识条目=0"问题:之前 data.total_documents 是 0 内存静态 KB,现在用 RAG 数字
-        async function loadKnowledgeStats() {
-            try {
-                const response = await fetch('/api/knowledge/stats');
-                const data = await response.json();
+        let knowledgeStatsInFlight = false;
+        let knowledgeStatsRetryTimer = null;
 
-                // P6.S.23: 优先 RAG 实际块数(通常 150);降级到 knowledge_base_files;最后 0
-                let totalDocs = 0;
-                let subtitle = '你的个性化低碳生活助手';
-                if (data.rag_enabled && data.rag_stats) {
-                    totalDocs = (data.rag_stats.vector_store_count || 0) + (data.rag_stats.bm25_doc_count || 0);
-                    subtitle = `RAG 已启用 · ${data.rag_stats.vector_store_count || 0} 向量 + ${data.rag_stats.bm25_doc_count || 0} BM25`;
-                } else if (data.total_documents) {
-                    totalDocs = data.total_documents;
-                    subtitle = '仅静态知识库';
+        function knowledgeStatsView(data) {
+            if (!data || typeof data !== 'object' || Array.isArray(data)
+                || (!Object.prototype.hasOwnProperty.call(data, 'rag_enabled')
+                    && !Object.prototype.hasOwnProperty.call(data, 'total_documents'))) {
+                throw new Error('Invalid knowledge stats');
+            }
+            const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+            const files = count(data.knowledge_base_files);
+            if (data.rag_enabled && data.rag_stats) {
+                const vectors = count(data.rag_stats.vector_store_count);
+                const bm25 = count(data.rag_stats.bm25_doc_count);
+                // Two indexes represent the same corpus, not two independent sets.
+                const total = Math.max(vectors, bm25);
+                return {total, pending: total === 0 && files > 0,
+                    subtitle: total > 0 ? `RAG 已加载 · ${total} 个知识块` : '知识索引尚未就绪',
+                    title: `知识库文件 ${files} 个；向量索引 ${vectors} 条；BM25 索引 ${bm25} 条。同一批内容不重复计数。`};
+            }
+            return {total: count(data.total_documents), pending: false,
+                subtitle: data.rag_error ? '知识文件已加载 · 检索暂不可用' : '仅静态知识库',
+                title: `知识库文件 ${files} 个`};
+        }
+
+        // A failed first request must not leave the header stuck until a reload.
+        async function loadKnowledgeStats(attempt = 0) {
+            if (knowledgeStatsInFlight) return;
+            if (knowledgeStatsRetryTimer !== null) {
+                clearTimeout(knowledgeStatsRetryTimer);
+                knowledgeStatsRetryTimer = null;
+            }
+            knowledgeStatsInFlight = true;
+            const el = document.getElementById('doc-count');
+            const subtitle = document.getElementById('header-subtitle');
+            const started = performance.now();
+            let shouldRetry = false;
+            if (el) {
+                el.textContent = '加载中';
+                el.style.cursor = 'wait';
+                el.onclick = () => loadKnowledgeStats();
+            }
+            if (subtitle) subtitle.textContent = '正在读取知识库，首次初始化可能较慢';
+            const waitTimer = setInterval(() => {
+                if (subtitle) subtitle.textContent = `正在读取知识库 · 已等待 ${Math.floor((performance.now() - started) / 1000)} 秒`;
+            }, 1000);
+            try {
+                const response = await fetch('/api/knowledge/stats', {cache: 'no-store'});
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+                const view = knowledgeStatsView(data);
+                if (el) {
+                    el.textContent = view.pending ? '加载中' : String(view.total);
+                    el.title = view.title;
                 }
-                document.getElementById('doc-count').textContent = totalDocs;
-                document.getElementById('header-subtitle').textContent = subtitle;
-                document.getElementById('header-subtitle').title = `知识库文件 ${data.knowledge_base_files || 0} 个`;
+                if (subtitle) {
+                    subtitle.textContent = view.subtitle;
+                    subtitle.title = view.title;
+                }
+                shouldRetry = view.pending;
             } catch (error) {
                 console.error('Error loading stats:', error);
-                const el = document.getElementById('doc-count');
                 if (el) {
                     el.textContent = '?';
-                    el.title = '加载失败,点击重试';
-                    el.style.cursor = 'pointer';
-                    el.onclick = () => loadKnowledgeStats();
+                    el.title = '本次统计请求失败，可点击重试';
+                }
+                if (subtitle) subtitle.textContent = '知识统计暂时不可用';
+                shouldRetry = true;
+            } finally {
+                clearInterval(waitTimer);
+                knowledgeStatsInFlight = false;
+                if (el) el.style.cursor = 'pointer';
+                if (shouldRetry && attempt < 8) {
+                    const delay = Math.min(2000 * 2 ** attempt, 15000);
+                    if (subtitle) subtitle.textContent += ` · ${delay / 1000} 秒后自动重试`;
+                    knowledgeStatsRetryTimer = setTimeout(() => loadKnowledgeStats(attempt + 1), delay);
+                } else if (shouldRetry) {
+                    if (subtitle) subtitle.textContent += ' · 点击知识条目重试';
                 }
             }
         }
@@ -4415,7 +4908,7 @@ hideOnboardingModal();
                     <h3>👤 用户画像</h3>
                     <p style="color: #6b7280; text-align: center; padding: 20px;">
                         完成注册后即可查看完整画像<br><br>
-                        <button class="quick-btn" onclick="showOnboardingModal()">
+                        <button class="quick-btn" onclick="showAuthModal('register')">
                             立即注册
                         </button>
                     </p>
@@ -4474,8 +4967,19 @@ hideOnboardingModal();
         }
 
         // 加载用户画像
+        function renderProfileFact(label, field) {
+            const fact = field || {};
+            return `<div class="profile-item">
+                <span class="profile-label">${escapeHtml(label)}</span>
+                <span class="profile-value">${escapeHtml(fact.display || '未填写')}
+                    <small style="display:block;color:#6b7280;font-weight:normal;">${escapeHtml(fact.source_label || '')}</small>
+                </span>
+            </div>`;
+        }
+
         async function loadProfile() {
             const container = document.getElementById('profile-container');
+            const expectedSession = sessionId;
             console.log('[Profile] 加载画像, isRegistered:', isRegistered, 'userId:', userId);
 
             // P6.S.8: API-first — 软化 guest gate
@@ -4489,8 +4993,9 @@ hideOnboardingModal();
             try {
                 // 画像/个性化接口是 auth_required=True,必须带 Bearer token(与 chat/enhanced 一致)
                 const response = await fetch(`/api/personalization/${userId}`, {
-                    headers: getAuthHeaders()
+                    headers: getAuthHeaders(), cache: 'no-store'
                 });
+                if (sessionId !== expectedSession) return;
                 console.log('[Profile] API响应状态:', response.status);
 
                 // 401/403 → 后端明确拒绝,显示注册引导
@@ -4502,7 +5007,7 @@ hideOnboardingModal();
                 }
 
                 const data = await response.json();
-                console.log('[Profile] 获取到数据:', JSON.stringify(data));
+                if (sessionId !== expectedSession) return;
                 const ctx = data.context || {};
 
                 // API 通了但空 context → 新用户,显示骨架
@@ -4529,6 +5034,8 @@ hideOnboardingModal();
 
                 const interests = ctx.primary_interests || [];
                 const interestIcons = ctx.interest_icons || '';
+                const householdSummary = ctx.household_summary || {};
+                const profileFields = (ctx.profile_summary || {}).fields;
 
                 container.innerHTML = `
                     <div class="profile-card">
@@ -4545,10 +5052,13 @@ hideOnboardingModal();
                             <span class="profile-label">沟通风格</span>
                             <span class="profile-value">${escapeHtml(getCommunicationStyleText(ctx.communication_style))}</span>
                         </div>
-                        <div class="profile-item">
+                        ${profileFields ?
+                            renderProfileFact('地区', profileFields.region) +
+                            renderProfileFact('年龄段', profileFields.age_group) +
+                            renderProfileFact('家庭', profileFields.family) : `<div class="profile-item">
                             <span class="profile-label">基本信息</span>
-                            <span class="profile-value">${escapeHtml(ctx.basic_info_summary || '新用户')}</span>
-                        </div>
+                            <span class="profile-value">${escapeHtml(ctx.basic_info_summary && ctx.basic_info_summary !== '新用户' ? ctx.basic_info_summary : '基础信息未填写')}</span>
+                        </div>`}
 
                         <div class="profile-progress">
                             <div class="progress-item">
@@ -4570,6 +5080,11 @@ hideOnboardingModal();
                                 </div>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="profile-card">
+                        <h3>🏠 家庭节能画像</h3>
+                        <p style="line-height: 1.8; color: #4b5563;">${escapeHtml(householdSummary.summary || '尚未填写家庭信息，可在对话中补充。')}</p>
                     </div>
 
                     <div class="profile-card">
@@ -4683,10 +5198,17 @@ hideOnboardingModal();
         // 检查登录状态
         const authReady = checkAuthStatus();
 
+        // 2026-10:刷新后回到上次的会话,而不是静默接到"最近会话"(两者可能不是同一个)
+        authReady.then(() => {
+            if (sessionId && conversationId) {
+                openConversation(conversationId, true);
+            }
+        }).catch(() => { /* 未登录 / 校验失败:保持空白欢迎页 */ });
+
         // API Key 相关函数
         const MODEL_RECOMMENDATIONS = {
             'openai': '<strong>推荐模型：</strong>gpt-4o-mini（性价比高，响应快）<br/>如需更强能力可选 gpt-4o，但成本较高',
-            'minimax': '<strong>推荐模型：</strong>abab6.5s（速度快，价格低）<br/>支持200k上下文，MoE架构',
+            'minimax': '<strong>推荐模型：</strong>MiniMax-M3（最新旗舰，1M 上下文）<br/>更省成本可选 MiniMax-M2.7',
             'zhipu': '<strong>推荐模型：</strong>glm-4-flash（免费额度充足）<br/>高性能可选 glm-4',
             'baidu': '<strong>推荐模型：</strong>ernie-4.0-8k（综合能力强）<br/>高速可选 ernie-speed-128k',
             'ali': '<strong>推荐模型：</strong>qwen-plus（性价比高）<br/>最强能力可选 qwen-max',
@@ -4833,75 +5355,123 @@ hideOnboardingModal();
         // 定期检查连接状态
         setInterval(checkConnection, 30000);
 
-        // P6.S.22: 浏览器定位 — 页面加载时请求一次,后续都发
-        (function initBrowserGeolocation() {
-            if (!navigator.geolocation) {
-                console.log('[Geolocation] 浏览器不支持 navigator.geolocation');
-                return;
-            }
-            // 页面加载 3 秒后请求定位(避免阻塞 UI)
-            setTimeout(() => {
-                navigator.geolocation.getCurrentPosition(
-                    (pos) => {
-                        const lat = pos.coords.latitude;
-                        const lng = pos.coords.longitude;
-                        // 关键是"先立即存坐标",后台再补城市/详细地址 —— 保证缓存永远有坐标,发送必带
-                        localStorage.setItem('green_agent_browser_location', JSON.stringify({lat, lng, city: '', detail: '', region: '', country: '中国'}));
-                        // 反向地理编码(用 Nominatim 免费 API,免 key)
-                        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=zh-CN`)
-                            .then(r => r.json())
-                            .then(data => {
-                                const a = data.address || {};
-                                const city = a.city || a.town || a.county || a.state || '';
-                                const region = a.state || '';
-                                localStorage.setItem('green_agent_browser_location', JSON.stringify({
-                                    lat, lng, city, region, country: a.country || '中国',
-                                }));
-                                console.log('[Geolocation] 浏览器定位成功:', city, lat, lng);
-                            })
-                            .catch(() => {
-                                // 降级:只存坐标
-                                localStorage.setItem('green_agent_browser_location', JSON.stringify({lat, lng}));
-                                console.log('[Geolocation] 反查失败,只存坐标');
-                            });
-                    },
-                    (err) => {
-                        console.log('[Geolocation] 用户拒绝或失败:', err.message);
-                    },
-                    {timeout: 8000, maximumAge: 600000, enableHighAccuracy: false}
-                );
-            }, 3000);
-        })();
+        // 当前位置是可选功能：页面加载、家庭节能问答和消息重试均不请求定位。
+        const BROWSER_LOCATION_TTL = 10 * 60 * 1000;
+        let browserLocationCache = null;
+        let browserLocationRequest = null;
 
-        // P6.S.22: 发送消息前请求实时定位(拿到最新坐标;拒绝/失败用已有缓存)。每次出行规划都用最新定位。
-        function ensureBrowserLocation(timeoutMs) {
-            return new Promise(function (resolve) {
-                if (!navigator.geolocation) { resolve(); return; }
-                navigator.geolocation.getCurrentPosition(
-                    function (pos) {
-                        var lat = pos.coords.latitude, lng = pos.coords.longitude;
-                        // 先立即存坐标,保证缓存有坐标可发;后台再补城市/详细地址
-                        localStorage.setItem('green_agent_browser_location', JSON.stringify({ lat: lat, lng: lng, city: '', detail: '', region: '', country: '中国' }));
-                        fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat=' + lat + '&lon=' + lng + '&accept-language=zh-CN')
-                            .then(function (r) { return r.json(); })
-                            .then(function (data) {
-                                var a = data.address || {};
-                                var city = a.city || a.town || a.county || a.state || '';
-                                var district = a.city_district || a.county || a.suburb || '';
-                                var road = a.road || a.neighbourhood || a.residential || '';
-                                var detail = [district, road].filter(Boolean).join('') || city;
-                                localStorage.setItem('green_agent_browser_location', JSON.stringify({ lat: lat, lng: lng, city: city, detail: detail, region: a.state || '', country: a.country || '中国' }));
-                                resolve();
-                            })
-                            .catch(function () {
-                                resolve();  // 反查失败:坐标已存,保留
-                            });
-                    },
-                    function () { resolve(); },  // 拒绝/失败 → 用已有缓存
-                    { timeout: timeoutMs || 6000, maximumAge: 0, enableHighAccuracy: false }
-                );
-            });
+        function messageUsesCurrentLocation(message) {
+            return /当前位置|当前地点|我的位置|我在哪|附近|周边|从这里|从这儿|从我这|这里出发|这儿出发|\b(?:near me|current location|where am i|from here)\b/i.test(message);
         }
+
+        function readBrowserLocation() {
+            let loc = browserLocationCache;
+            try { loc = loc || JSON.parse(localStorage.getItem('green_agent_browser_location')); } catch (_) {}
+            if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lng) ||
+                Math.abs(loc.lat) > 90 || Math.abs(loc.lng) > 180 ||
+                !['wgs84', 'gcj02'].includes(loc.coordinate_system) || !Number.isFinite(loc.acquired_at) || Date.now() - loc.acquired_at > BROWSER_LOCATION_TTL ||
+                loc.acquired_at > Date.now() + 10000) return null;
+            return loc;
+        }
+
+        function storeBrowserLocation(loc) {
+            browserLocationCache = loc;
+            try { localStorage.setItem('green_agent_browser_location', JSON.stringify(loc)); } catch (_) {}
+        }
+
+        async function enrichBrowserLocation(loc) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 9000);
+            try {
+                const response = await fetch('/api/location/resolve', { method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loc), signal: controller.signal });
+                const data = await response.json();
+                if (!response.ok || !data.ok || !data.location) throw new Error(data.error || '定位地址解析失败');
+                return { location: data.location, warning: data.warning || '' };
+            } catch (_) {
+                return { location: { ...loc, source: 'browser', error_code: 'COORDINATE_CONVERSION_FAILED' },
+                    warning: '已获得原始坐标，地图坐标转换暂不可用。请填写具体出发地点。' };
+            } finally { clearTimeout(timer); }
+        }
+
+        // Only an explicit button click requests location permission.
+        function ensureBrowserLocation(timeoutMs) {
+            if (browserLocationRequest) return browserLocationRequest;
+            if (!navigator.geolocation) return Promise.resolve({ error: '当前浏览器不支持定位，请填写出发地点。' });
+            const waitMs = timeoutMs || 20000;
+            browserLocationRequest = new Promise(function (resolve) {
+                let settled = false;
+                const finish = (result) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    resolve(result);
+                };
+                const timer = setTimeout(() => finish({ error: '定位等待超时，请填写出发地点，或主动点击按钮重试。' }), waitMs);
+                try {
+                    navigator.geolocation.getCurrentPosition(async (pos) => {
+                        if (settled) return;
+                        const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude,
+                            accuracy_m: pos.coords.accuracy, coordinate_system: 'wgs84', source: 'browser',
+                            acquired_at: Number(pos.timestamp) || Date.now(), city: '', detail: '', region: '', country: '' };
+                        if (!Number.isFinite(loc.lat) || !Number.isFinite(loc.lng) || Math.abs(loc.lat) > 90 || Math.abs(loc.lng) > 180) {
+                            finish({ error: '未获得有效位置，请填写出发地点。' }); return;
+                        }
+                        const result = await enrichBrowserLocation(loc);
+                        if (settled) return;
+                        storeBrowserLocation(result.location);
+                        finish(result);
+                    }, (error) => {
+                        finish({ error: error.code === 1 ? '位置权限未开启。你可以直接填写出发地点。' : '暂时无法定位，请填写出发地点。' });
+                    }, { timeout: Math.min(waitMs, 12000), maximumAge: 0, enableHighAccuracy: true });
+                } catch (_) { finish({ error: '当前浏览器无法定位，请填写出发地点。' }); }
+            });
+            const pending = browserLocationRequest;
+            pending.finally(() => { if (browserLocationRequest === pending) browserLocationRequest = null; });
+            return pending;
+        }
+
+        async function requestBrowserLocation() {
+            const button = document.getElementById('browser-location-button');
+            const detail = document.getElementById('browser-location-detail');
+            if (button.disabled) return;
+            button.disabled = true; button.textContent = '📍 正在获取位置…';
+            try {
+                const result = await ensureBrowserLocation(20000);
+                const loc = result.location;
+                if (loc) {
+                    const accuracy = Number.isFinite(loc.accuracy_m) ? `约 ±${Math.round(loc.accuracy_m)} 米` : '设备未提供精度';
+                    detail.textContent = `${loc.detail || loc.city || '已获得坐标'} · ${accuracy}${result.warning ? ' · ' + result.warning : ''}`;
+                    showFeedbackToast(result.warning || `已定位（${accuracy}），10分钟内有效。`, result.warning ? 'info' : 'success');
+                } else { detail.textContent = result.error; showFeedbackToast(result.error, 'info'); }
+            } finally {
+                button.disabled = false;
+                button.textContent = readBrowserLocation() ? '📍 更新当前位置' : '📍 使用当前位置';
+            }
+        }
+
+        // 报告回复以URL片段传递，避免答案写入HTTP查询日志；只预填，发送由用户决定。
+        function loadReportReplyDraft() {
+            const prefix = '#report-reply=';
+            if (!window.location.hash.startsWith(prefix)) return;
+            try {
+                const raw = window.location.hash.slice(prefix.length);
+                if (raw.length > 75000) throw new Error('Reply too long');
+                const reply = JSON.parse(decodeURIComponent(raw));
+                if (!reply || typeof reply.plan_id !== 'string' || !/^plan-[A-Za-z0-9_-]{1,80}$/.test(reply.plan_id) ||
+                    typeof reply.question !== 'string' || typeof reply.answer !== 'string' ||
+                    !reply.answer.trim() || reply.answer.length > 4000 || reply.question.length > 2000) throw new Error('Invalid reply');
+                const input = document.getElementById('message-input');
+                input.value = `关于家庭节能方案 ${reply.plan_id}\n问题：${reply.question}\n我的回答：${reply.answer.trim()}`;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.focus();
+                showFeedbackToast('已填入报告回复，请确认内容后点击发送。', 'success');
+                history.replaceState(null, '', window.location.pathname + window.location.search);
+            } catch (_) { showFeedbackToast('报告回复无法读取，请在对话框中直接填写。', 'error'); }
+        }
+        document.addEventListener('DOMContentLoaded', loadReportReplyDraft);
     </script>
+<script src="/beta-features.js?v=20261011"></script>
+<script src="/pet-companion.js?v=20261011"></script>
 </body>
 </html>

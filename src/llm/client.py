@@ -181,6 +181,28 @@ def _is_config_error(exc: Exception) -> bool:
     return False
 
 
+def _strip_reasoning(content: str) -> str:
+    """剥离推理模型夹带的 <think>...</think> 思考块(通常为英文),只保留正式回答。
+
+    MiniMax-M3 / DeepSeek-R1 等推理模型会把链式思考混进 content,
+    不剥离会泄漏到报告/聊天回复里(表现为一大串英文)。
+    """
+    if not isinstance(content, str):
+        return content or ""
+    text = content
+    while True:
+        start = text.lower().find("<think>")
+        if start == -1:
+            break
+        end = text.lower().find("</think>", start + len("<think>"))
+        if end == -1:
+            # 有 <think> 无闭合标签 → 丢弃其后所有内容
+            text = text[:start]
+            break
+        text = text[:start] + text[end + len("</think>"):]
+    return text.strip()
+
+
 def _with_retry(fn, max_retries: int, base_delay: float = 1.0, label: str = "llm"):
     """
     指数退避重试包装 (P5-C)
@@ -356,6 +378,100 @@ class LLMClient:
             mock_resp.error = error_class
             mock_resp.finish_reason = "error"
             return mock_resp
+
+    # ---- 2026-10: 真 token 流式输出 ----
+
+    def chat_stream(self, messages: List[Dict[str, str]], **kwargs):
+        """逐个增量片段 yield 模型输出(真 token 流)。
+
+        OpenAI-SDK 系(OpenAI/Zhipu/Ali/DeepSeek/MiniMax)走 SDK 原生 stream;
+        百度自研 REST、mock、以及任何流式失败的情况都退化为"一次性下发全文",
+        前端渲染逻辑不变(只是不够"逐字")。
+        """
+        trace_id = kwargs.pop("trace_id", None) or new_trace_id()
+        sdk = getattr(self, "_client", None)
+        if sdk is not None and not _should_use_mock(self):
+            try:
+                got_any = False
+                for piece in self._call_openai_sdk_stream(messages, kwargs, trace_id):
+                    got_any = True
+                    yield piece
+                if got_any:
+                    return
+            except Exception as e:  # noqa: BLE001 - 任何流式问题都回退,不能吞掉回答
+                _logger.warning("chat_stream 流式失败,回退非流式: %s", e)
+        resp = self.chat(messages, trace_id=trace_id, **kwargs)
+        text = getattr(resp, "content", None)
+        if text is None and isinstance(resp, str):
+            text = resp
+        if text:
+            yield text
+
+    def _call_openai_sdk_stream(self, messages, kwargs, trace_id):
+        """OpenAI-SDK 兼容流式调用(仅文本增量;工具调用仍走非流式路径)。"""
+        provider = _provider_name(type(self).__name__)
+        start = time.time()
+        timeout_s = float(kwargs.get("timeout", _llm_timeout()))
+        create_kwargs = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": kwargs.get("temperature", self.temperature),
+            "max_tokens": kwargs.get("max_tokens", self.max_tokens),
+            "timeout": timeout_s,
+            "stream": True,
+        }
+        stream = _with_retry(
+            lambda: self._client.chat.completions.create(**create_kwargs),
+            max_retries=int(kwargs.get("max_retries", _llm_max_retries())),
+            base_delay=0.5,
+            label=f"{provider}流式",
+        )
+        piece_count = 0
+        usage_dict = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        try:
+            for chunk in stream:
+                chunk_usage = getattr(chunk, "usage", None)
+                if chunk_usage is not None:
+                    usage_dict = {
+                        "prompt_tokens": getattr(chunk_usage, "prompt_tokens", 0) or 0,
+                        "completion_tokens": getattr(chunk_usage, "completion_tokens", 0) or 0,
+                        "total_tokens": getattr(chunk_usage, "total_tokens", 0) or 0,
+                    }
+                choices = getattr(chunk, "choices", None) or []
+                if not choices:
+                    continue
+                delta = getattr(choices[0], "delta", None)
+                text = getattr(delta, "content", None) if delta is not None else None
+                if text:
+                    piece_count += 1
+                    yield text
+        finally:
+            latency_ms = round((time.time() - start) * 1000, 2)
+            _logger.info(
+                "llm_call",
+                extra={
+                    "event": "llm_call",
+                    "trace_id": trace_id,
+                    "provider": provider,
+                    "model": self.model,
+                    "latency_ms": latency_ms,
+                    "stream": True,
+                    "chunks": piece_count,
+                    "success": True,
+                },
+            )
+            try:
+                get_metrics_collector().record(
+                    provider=provider,
+                    model=self.model,
+                    latency_ms=latency_ms,
+                    success=True,
+                    prompt_tokens=usage_dict["prompt_tokens"],
+                    completion_tokens=usage_dict["completion_tokens"],
+                    total_tokens=usage_dict["total_tokens"],
+                )
+            except Exception:
+                pass
 
 
 class OpenAIClient(LLMClient):
@@ -890,7 +1006,7 @@ class MiniMaxClient(LLMClient):
     def __init__(
         self,
         api_key: str = None,
-        model: str = "abab6.5s",
+        model: str = "MiniMax-M3",
         temperature: float = 0.7,
         max_tokens: int = 2000,
     ):
@@ -919,7 +1035,7 @@ class MiniMaxClient(LLMClient):
             )
             kwargs = {
                 "api_key": self.api_key,
-                "base_url": "https://api.minimax.chat/v1",
+                "base_url": "https://api.minimax.cn/v1",
                 "max_retries": 0,  # 禁用 SDK 内置重试,由 MiniMax 自有循环管
             }
             if insecure:
@@ -998,7 +1114,7 @@ class MiniMaxClient(LLMClient):
                     total_tokens=usage_dict["total_tokens"],
                 )
                 return LLMResponse(
-                    content=response.choices[0].message.content,
+                    content=_strip_reasoning(response.choices[0].message.content),
                     model=response.model,
                     usage=usage_dict,
                     finish_reason=response.choices[0].finish_reason or "stop",
@@ -1008,23 +1124,13 @@ class MiniMaxClient(LLMClient):
 
             except Exception as e:
                 last_error = e
-                error_str = str(e).lower()
 
-                # 检查是否是频率限制错误
-                if any(
-                    keyword in error_str
-                    for keyword in [
-                        "rate limit",
-                        "429",
-                        "too many",
-                        "throttle",
-                        "请求过于频繁",
-                        "频率",
-                    ]
-                ):
+                # P17: 瞬时错误(连接/超时/5xx/429/SSL)也指数退避重试,不只限流;
+                # 鉴权/参数类(4xx)不可重试,交给下方 _is_config_error 处理。
+                if _is_retryable_error(e):
                     wait_time = self._rate_limit_delay * (2**attempt)  # 指数退避
                     print(
-                        f"MiniMax API 频率限制，等待 {wait_time:.1f} 秒后重试 (尝试 {attempt + 1}/{self._max_retries})"
+                        f"MiniMax API 请求失败({_classify_error(e)})，等待 {wait_time:.1f} 秒后重试 (尝试 {attempt + 1}/{self._max_retries})"
                     )
                     time.sleep(wait_time)
                     continue
@@ -1169,6 +1275,13 @@ class MockLLMClient(LLMClient):
 
     def is_available(self) -> bool:
         return True
+
+    def chat_stream(self, messages: List[Dict[str, str]], **kwargs):
+        """Mock 流:把整段回答切成小片 yield,便于测试验证 delta 事件逐片到达。"""
+        resp = self.chat(messages, **kwargs)
+        text = getattr(resp, "content", None) or ""
+        for start in range(0, len(text), 8):
+            yield text[start:start + 8]
 
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """返回Mock响应 (P5-A.2: 统一返回 LLMResponse, P5-B: 注入 trace_id + 记录 metrics)"""
@@ -1412,7 +1525,7 @@ class BayesianModelRouter:
             "openai": ("gpt-4o-mini", OpenAIClient),
             "deepseek": ("deepseek-chat", DeepSeekClient),
             "zhipu": ("glm-4-flash", ZhipuClient),
-            "minimax": ("MiniMax-Text-01", MiniMaxClient),
+            "minimax": ("MiniMax-M3", MiniMaxClient),
             "ali": ("qwen-plus", AliClient),
         }
 
@@ -1872,7 +1985,8 @@ def _get_user_client(user_id: str) -> Optional[LLMClient]:
         return cached
     temperature = float(os.environ.get("LLM_TEMPERATURE", "0.7"))
     if not model:
-        model = os.environ.get("API_MODEL", "gpt-4o-mini")
+        from llm.user_keys import PROVIDER_DEFAULT_MODELS
+        model = PROVIDER_DEFAULT_MODELS.get(provider, "gpt-4o-mini")
     client = create_llm_client(
         provider=provider, api_key=api_key, model=model, temperature=temperature
     )
@@ -1953,6 +2067,7 @@ def build_chat_prompt(
     rag_context: str = None,
     conversation_history: List[Dict] = None,
     working_memory: str = None,
+    current_location: Dict[str, Any] = None,
 ) -> List[Dict[str, str]]:
     """
     构建聊天Prompt
@@ -1974,6 +2089,21 @@ def build_chat_prompt(
         profile_context = _build_profile_context(user_profile)
         if profile_context:
             messages.append({"role": "system", "content": f"[用户画像]\n{profile_context}"})
+        from user_profile.domains import profile_memory_context
+        import json
+        messages.append({"role": "system", "content": "[分域画像：确认事实与推测分开] " +
+                         json.dumps(profile_memory_context(user_profile), ensure_ascii=False)})
+        length = (user_profile.get("preferences") or {}).get("response_length")
+        if length in ("short", "medium", "long"):
+            messages.append({"role": "system", "content": {
+                "short": "用户偏好简短回答：先给结论，只保留必要步骤。",
+                "medium": "用户偏好重点加步骤：简明说明原因和可执行步骤。",
+                "long": "用户偏好详细解释：给出依据、步骤和关键限制。",
+            }[length]})
+
+    if current_location:
+        messages.append({"role": "system", "content": "[定位线索] " + str(current_location) +
+                         "。画像或IP城市不代表实时位置；默认城市不代表用户位置。精确出发点需要近期浏览器坐标或用户选点。"})
 
     # P4-H: 添加工作记忆(P4-H:跨会话 workspace, 主动写)
     if working_memory:

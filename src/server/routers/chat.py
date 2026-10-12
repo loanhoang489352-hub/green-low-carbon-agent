@@ -3,6 +3,9 @@
 """
 
 import json
+import os
+import threading
+from urllib.parse import parse_qs, urlparse
 
 
 def register_chat_routes(registry) -> None:
@@ -100,15 +103,11 @@ def register_chat_routes(registry) -> None:
 
         # P6.S.22: 浏览器传入的 location(前端 navigator.geolocation) → handler._browser_location
         loc = data.get("location")
-        if loc and isinstance(loc, dict) and loc.get("lat") and loc.get("lng"):
+        if isinstance(loc, dict) and "lat" in loc and "lng" in loc:
             try:
-                handler._browser_location = {
-                    "lat": float(loc["lat"]),
-                    "lng": float(loc["lng"]),
-                    "city": loc.get("city", "") or "",
-                    "region": loc.get("region", "") or "",
-                    "country": loc.get("country", "中国"),
-                }
+                # Preserve GPS accuracy/time/coordinate system; best_location
+                # validates the payload before it is used by route planning.
+                handler._browser_location = dict(loc)
             except Exception:
                 pass
 
@@ -123,7 +122,8 @@ def register_chat_routes(registry) -> None:
 
         try:
             response = handler.agent.chat_enhanced(
-                user_id, message, conversation_id, user_location=location_info
+                user_id, message, conversation_id, user_location=location_info,
+                start_new=bool(data.get("start_new")),
             )
         except ConversationOwnershipError:
             raise APIError("FORBIDDEN", "无权访问该对话")
@@ -152,6 +152,28 @@ def register_chat_routes(registry) -> None:
         _require_owner_conversation(handler, conv_id)
         handler.agent.reset_conversation(conv_id)
         handler.send_json({"status": "success"})
+
+    def conversations_list(handler):
+        """2026-10: 列出**本人**的历史会话(供「历史对话」侧栏)。
+
+        只按登录身份过滤,不接受 body/query 里的 user_id,避免越权列他人会话。
+        """
+        current = getattr(handler, "current_user", None) or {}
+        if not current.get("user_id"):
+            raise APIError("UNAUTHORIZED", "需要登录")
+        user_id = str(current["user_id"])
+        try:
+            raw_limit = parse_qs(urlparse(handler.path).query).get("limit", ["30"])[0]
+            limit = max(1, min(int(raw_limit), 100))
+        except (TypeError, ValueError):
+            limit = 30
+        try:
+            from memory.short_term import get_short_term_memory
+
+            items = get_short_term_memory().list_conversations(user_id, limit=limit)
+        except Exception:
+            items = []
+        handler.send_json({"conversations": items, "count": len(items)})
 
     def conversation_history(handler, data):
         # P0: 需鉴权 + owner 校验(只能读自己的对话历史)
@@ -189,6 +211,9 @@ def register_chat_routes(registry) -> None:
 
     def agent_react(handler, data):
         """P6.S.17: ReAct 测试端点 — 让 LLM 自主选 tool,跑多步循环"""
+        from server.identity import resolve_user_id
+
+        user_id = resolve_user_id(handler, data)
         message = data.get("message", "")
         if not message:
             raise APIError("BAD_REQUEST", "message required")
@@ -222,7 +247,7 @@ def register_chat_routes(registry) -> None:
             from user_profile.user_profile import UserProfileManager
 
             upm = UserProfileManager()
-            profile = upm.get_profile(data.get("user_id", "anonymous"))
+            profile = upm.get_profile(user_id)
         except Exception:
             profile = {}
         try:
@@ -265,6 +290,7 @@ def register_chat_routes(registry) -> None:
             tool_names=tool_names,
             max_steps=max_steps,
             trace_id=new_trace_id(),
+            ctx={"user_id": user_id},
         )
         handler.send_json(result)
 
@@ -344,7 +370,7 @@ def register_chat_routes(registry) -> None:
         复用 chat_enhanced(trace=实时trace),每 add/start/finish 一步就推一条 event:trace。
         """
         import json as _json
-        from agent.trace import Trace
+        from agent.trace import JobCancelled, Trace
 
         from server.identity import resolve_user_id
         user_id = resolve_user_id(handler, data)
@@ -356,14 +382,8 @@ def register_chat_routes(registry) -> None:
         # 否则 best_location 拿不到浏览器精确坐标 → 会落到默认北京。与 /api/chat/enhanced 一致。
         try:
             loc = data.get("location")
-            if loc and isinstance(loc, dict) and loc.get("lat") and loc.get("lng"):
-                handler._browser_location = {
-                    "lat": float(loc["lat"]),
-                    "lng": float(loc["lng"]),
-                    "city": loc.get("city", "") or "",
-                    "region": loc.get("region", "") or "",
-                    "country": loc.get("country", "中国"),
-                }
+            if isinstance(loc, dict) and "lat" in loc and "lng" in loc:
+                handler._browser_location = dict(loc)
         except Exception:
             pass
 
@@ -373,17 +393,25 @@ def register_chat_routes(registry) -> None:
         handler.send_header("X-Accel-Buffering", "no")
         handler.end_headers()
 
+        cancel_event = threading.Event()
+
         def emit(event: str, payload: str):
             try:
                 line = f"event: {event}\ndata: {payload}\n\n"
                 handler.wfile.write(line.encode("utf-8"))
                 handler.wfile.flush()
             except Exception:
-                pass
+                # 客户端断开(关页面/点停止):置位中止事件,让本轮尽快收尾,
+                # 不要继续烧 LLM 额度。写失败本身仍吞掉,不能让异常冒到响应层。
+                cancel_event.set()
 
         def on_step(entry):
             # 每记录一步,实时推给前端
             emit("trace", _json.dumps(entry, ensure_ascii=False, default=str))
+
+        def on_delta(piece: str):
+            # 真 token 流:正文增量单独走 event: delta,前端往同一气泡追加。
+            emit("delta", _json.dumps({"text": piece}, ensure_ascii=False))
 
         live_trace = Trace(on_step=on_step)
         emit("start", _json.dumps({"user_id": user_id, "status": "thinking", "message": message}, ensure_ascii=False))
@@ -396,7 +424,8 @@ def register_chat_routes(registry) -> None:
             user_location = {}
         try:
             resp = handler.agent.chat_enhanced(
-                user_id, message, conversation_id, trace=live_trace, user_location=user_location
+                user_id, message, conversation_id, trace=live_trace, user_location=user_location,
+                start_new=bool(data.get("start_new")), on_delta=on_delta, cancel_event=cancel_event,
             )
             emit(
                 "done",
@@ -418,16 +447,139 @@ def register_chat_routes(registry) -> None:
                     default=str,
                 ),
             )
+        except JobCancelled:
+            # 客户端断开:不发 error(对面已经走了),直接收尾。
+            emit("cancelled", "{}")
         except Exception as e:
             emit("error", _json.dumps({"error": str(e)[:200]}))
         emit("end", "{}")
 
+    def chat_capabilities(handler):
+        """Only transport metadata is public; no configuration or credentials."""
+        transport = os.environ.get("PUBLIC_CHAT_TRANSPORT", "sse").strip().lower()
+        handler.send_json({"transport": "polling" if transport == "polling" else "sse"})
+
+    def chat_job_start(handler, data):
+        from server.chat_jobs import get_chat_job_store
+        from server.identity import resolve_user_id
+        from agent.trace import Trace
+        from llm.client import set_llm_user
+
+        if not (getattr(handler, "current_user", None) or {}).get("user_id"):
+            raise APIError("UNAUTHORIZED", "需要登录")
+        user_id = resolve_user_id(handler, data)
+        message = data.get("message")
+        if not isinstance(message, str) or not message.strip():
+            raise APIError("BAD_REQUEST", "请输入消息。")
+        if len(message) > 8000 or len(message.encode("utf-8")) > 32768:
+            raise APIError("BODY_TOO_LARGE", "消息过长，请限制在 8000 字以内。")
+        conversation_id = data.get("conversation_id")
+        if conversation_id is not None and (
+            not isinstance(conversation_id, str) or not conversation_id or len(conversation_id) > 128
+        ):
+            raise APIError("BAD_REQUEST", "conversation_id 格式错误。")
+        if conversation_id:
+            _require_owner_conversation(handler, conversation_id)
+        # 2026-10:「+ 新对话」显式开新会话(不复用最近会话)
+        start_new = bool(data.get("start_new"))
+        try:
+            _prepare_llm_context(handler, user_id)
+        finally:
+            set_llm_user(None)
+
+        loc = data.get("location")
+        if isinstance(loc, dict) and "lat" in loc and "lng" in loc:
+            try:
+                handler._browser_location = dict(loc)
+            except (ValueError, TypeError):
+                pass
+        try:
+            from utils.geolocate import best_location
+            location_info = best_location(handler=handler, user_id=user_id).to_dict()
+        except Exception:
+            location_info = {}
+
+        # Capture ordinary values before returning HTTP 202; the worker never
+        # reads from or writes to the request handler/socket.
+        agent = handler.agent
+        from server.middleware.rate_limit import resolve_client_ip
+        ip = resolve_client_ip(handler)
+        user_agent = getattr(handler, "headers", {}).get("User-Agent")
+
+        def run(on_step, on_delta=None, cancel_event=None):
+            live_trace = Trace(on_step=on_step)
+            resp = agent.chat_enhanced(
+                user_id, message, conversation_id, trace=live_trace, user_location=location_info,
+                start_new=start_new, on_delta=on_delta, cancel_event=cancel_event,
+            )
+            return {
+                "message": getattr(resp, "message", ""),
+                "conversation_id": getattr(resp, "conversation_id", conversation_id),
+                "intent": getattr(resp, "intent", "react"),
+                "suggestions": getattr(resp, "suggestions", []),
+                "knowledge_refs": getattr(resp, "knowledge_refs", []),
+                "timestamp": getattr(resp, "timestamp", None),
+                "recommendations": getattr(resp, "recommendations", []),
+                "tool_result": getattr(resp, "tool_result", None),
+                "location": location_info,
+                "personalization": getattr(resp, "personalization_info", {}),
+                "profile_updates": getattr(resp, "profile_updates", {}),
+                "trace": getattr(resp, "trace", live_trace.to_dict()),
+            }
+
+        def audit(job_id, status):
+            from server.middleware.audit import record_audit
+            record_audit(action="chat.enhanced.completed", user_id=user_id, target=job_id,
+                         ip=ip, user_agent=user_agent, status_code=status)
+
+        job_id = get_chat_job_store().start(user_id, run, audit=audit)
+        handler.send_json({"job_id": job_id, "status": "running"}, status=202)
+
+    def chat_job_poll(handler):
+        from server.chat_jobs import get_chat_job_store
+        current = getattr(handler, "current_user", None) or {}
+        if not current.get("user_id"):
+            raise APIError("UNAUTHORIZED", "需要登录")
+        parsed = urlparse(handler.path)
+        job_id = parsed.path.removeprefix("/api/chat/jobs/")
+        if not job_id or "/" in job_id or len(job_id) > 128:
+            raise APIError("NOT_FOUND", "本轮处理记录不存在或已过期。")
+        raw_after = parse_qs(parsed.query).get("after", ["0"])[0]
+        try:
+            after = int(raw_after)
+            if after < 0 or after > 1000000000:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise APIError("BAD_REQUEST", "轮询游标格式错误。")
+        handler.send_json(get_chat_job_store().poll(str(current["user_id"]), job_id, after))
+
+    def chat_job_cancel(handler):
+        """2026-10: 中止本轮(用户输错了想改)—— owner 校验,只停自己的 job。"""
+        from server.chat_jobs import get_chat_job_store
+
+        current = getattr(handler, "current_user", None) or {}
+        if not current.get("user_id"):
+            raise APIError("UNAUTHORIZED", "需要登录")
+        job_id = urlparse(handler.path).path.removeprefix("/api/chat/jobs/").removesuffix("/cancel")
+        if not job_id or "/" in job_id or len(job_id) > 128:
+            raise APIError("NOT_FOUND", "本轮处理记录不存在或已过期。")
+        cancelled = get_chat_job_store().cancel(str(current["user_id"]), job_id)
+        handler.send_json({"job_id": job_id, "status": "cancelled" if cancelled else "not_running"})
+
     # P5-D 鉴权强制落地:
-    #   - /api/chat 保持公开(浏览器匿名对话兜底,body 带 user_id)
+    #   - /api/chat 需鉴权(P17: 内测门禁 — 关闭匿名对话,必须注册/登录,防匿名烧额度)
     #   - /api/chat/enhanced 需鉴权(走 RAG + 个性化,涉及 user 隐私数据)
     #   - /api/recommendations 需鉴权(画像驱动,user 隐私)
     #   - /api/conversation/{id} 已在 profile.py 中注册为 True
-    registry.add_route("POST", "/api/chat", chat, auth_required=False, description="基础聊天(匿名可用)")
+    registry.add_route("POST", "/api/chat", chat, auth_required=True, description="基础聊天(需登录,内测门禁)")
+    registry.add_route("GET", "/api/chat/capabilities", chat_capabilities, auth_required=False,
+                       description="聊天传输能力(仅返回 sse 或 polling)")
+    registry.add_route("POST", "/api/chat/jobs", chat_job_start, auth_required=True,
+                       description="开始账号专属聊天任务")
+    registry.add_route("GET", "^/api/chat/jobs/", chat_job_poll, auth_required=True,
+                       description="轮询本人聊天执行过程与结果")
+    registry.add_route("POST", "^/api/chat/jobs/", chat_job_cancel, auth_required=True,
+                       description="中止本人正在处理的一轮(2026-10)")
     registry.add_route(
         "POST",
         "/api/chat/enhanced",
@@ -448,6 +600,13 @@ def register_chat_routes(registry) -> None:
         conversation_history,
         auth_required=True,
         description="对话历史(需鉴权,P0 修复)",
+    )
+    registry.add_route(
+        "GET",
+        "/api/conversations",
+        conversations_list,
+        auth_required=True,
+        description="历史会话列表(仅本人,供历史对话侧栏)",
     )
     registry.add_route(
         "POST",

@@ -1,6 +1,13 @@
 """
-网络搜索模块
-使用Python内置urllib进行简单的网络请求
+网络搜索模块(内置 urllib 的简单请求)
+
+⚠️ 时效性说明(2026-10):
+  本模块只有**天气**是真实联网的(Open-Meteo / 和风,见 ``fetch_weather_from_api``)。
+  油价、AQI、电价、新闻等走的都是 ``_get_simulated_*`` —— 硬编码的模拟数据,
+  只是让本地调试有东西可展示,**不代表当前真实情况**。
+
+  需要真实的最新资讯/政策/新闻,请用 ``agent.tools.extended.LiveSearchTool``
+  (工具名 ``live_search``,需配置 ``TAVILY_API_KEY``),或走本地 RAG 知识库。
 """
 
 import sys
@@ -304,7 +311,11 @@ class WebSearcher:
 - 从日常小事做起"""
 
     def get_realtime_response(self, query: str) -> str:
-        """根据查询类型返回实时信息"""
+        """根据查询类型返回实时信息。
+
+        ⚠️ 除天气外,下面各分支返回的都是**模拟数据**(见模块顶部说明),
+        不要当作实时结果展示给用户。真实联网请用 LiveSearchTool。
+        """
         query_lower = query.lower()
 
         if "油价" in query or "汽油" in query:

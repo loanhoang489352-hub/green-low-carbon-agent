@@ -10,7 +10,9 @@ from __future__ import annotations
 from agent.tools.extended import (
     TravelPlanningTool,
     KnowledgeRetrievalTool,
+    LiveSearchTool,
     CarbonFootprintTool,
+    CarbonBehaviorQuantificationTool,
     ReportExportTool,
 )
 from agent.skills.energy_planning_skill import (
@@ -24,7 +26,9 @@ from agent.skills.energy_planning_skill import (
 TOOLS = [
     (TravelPlanningTool, "travel", ["navigation", "carbon", "weather"]),
     (KnowledgeRetrievalTool, "knowledge", ["rag", "search"]),
+    (LiveSearchTool, "knowledge", ["search", "realtime", "news", "network"]),
     (CarbonFootprintTool, "carbon", ["calculation", "footprint"]),
+    (CarbonBehaviorQuantificationTool, "carbon", ["calculation", "methodology"]),
     (ReportExportTool, "report", ["export", "pdf"]),
     (HouseholdProfileTool, "energy", ["household", "profile", "energy"]),
     (EnergyPlannerTool, "energy", ["plan", "saving", "energy"]),

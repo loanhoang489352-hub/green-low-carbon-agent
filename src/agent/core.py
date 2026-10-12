@@ -19,6 +19,7 @@ _log = _logger
 
 # Windows UTF-8 encoding setup
 import sys
+import json
 
 # Windows UTF-8 encoding setup - Only if not already wrapped (avoid duplicate wrapping)
 if sys.platform == "win32":
@@ -135,7 +136,8 @@ class GreenAgent:
         self.use_llm = use_llm
 
         if knowledge_base_path is None:
-            knowledge_base_path = str(project_root / "knowledge_base")
+            from paths import KNOWLEDGE_BASE_DIR
+            knowledge_base_path = str(KNOWLEDGE_BASE_DIR)
         self.knowledge_manager = KnowledgeManager(knowledge_base_path)
 
         self.rag_enabled = False
@@ -225,7 +227,7 @@ class GreenAgent:
 
     def get_onboarding_status(self, user_id: str) -> Dict[str, Any]:
         """获取用户引导状态"""
-        profile = self.profile_manager.get_profile(user_id)
+        profile = self.profile_manager.get_profile(user_id, refresh=True)
 
         onboarding_completed = profile.get("onboarding_completed", False)
         current_step = profile.get("onboarding_step", 0)
@@ -234,11 +236,18 @@ class GreenAgent:
 
         return {
             "completed": onboarding_completed,
+            "dismissed": bool(profile.get("onboarding_dismissed", False)),
             "current_step": current_step,
             "total_steps": len(questions),
             "questions": questions if not onboarding_completed else [],
             "progress_percentage": int((current_step / len(questions)) * 100) if questions else 100,
         }
+
+    def skip_onboarding(self, user_id: str) -> Dict[str, Any]:
+        """持久化账号的跳过选择,保留已有画像及完成状态。"""
+        if not self.profile_manager.update_profile(user_id, {"onboarding_dismissed": True}):
+            raise RuntimeError("Failed to save onboarding dismissal")
+        return self.get_onboarding_status(user_id)
 
     def process_onboarding_answer(self, user_id: str, step: int, answer: Any) -> Dict[str, Any]:
         """处理引导问题的回答"""
@@ -254,23 +263,29 @@ class GreenAgent:
             return {"success": False, "error": "无效的步骤"}
 
         field = current_question["field"]
-        profile = self.profile_manager.get_profile(user_id)
+        profile = self.profile_manager.get_profile(user_id, refresh=True)
 
         if field == "primary_interests" and isinstance(answer, list):
             current_interests = profile.get("eco_profile", {}).get("primary_interests", [])
             new_interests = list(set(current_interests + answer))
-            self.profile_manager.update_eco_profile(user_id, {"primary_interests": new_interests})
+            saved = self.profile_manager.update_eco_profile(user_id, {"primary_interests": new_interests})
         elif field == "region":
-            self.profile_manager.update_basic_info(user_id, {"region": answer})
+            saved = self.profile_manager.update_basic_info(user_id, {"region": answer})
         elif field == "eco_knowledge":
             level_map = {"low": "beginner", "medium": "intermediate", "high": "advanced"}
-            self.profile_manager.update_eco_profile(
-                user_id, {"knowledge_level": level_map.get(answer, "intermediate")}
+            saved = self.profile_manager.update_eco_profile(
+                user_id, {"knowledge_level": level_map.get(answer, "intermediate"),
+                          "awareness_level": answer}
             )
+        elif field == "behavior_stage":
+            saved = self.profile_manager.update_eco_profile(user_id, {"behavior_stage": answer})
         else:
-            self.profile_manager.update_basic_info(user_id, {field: answer})
+            saved = self.profile_manager.update_basic_info(user_id, {field: answer})
 
-        self.profile_manager.update_profile(user_id, {"onboarding_step": step})
+        if not saved:
+            return {"success": False, "error": "答案未保存，请重试"}
+        if not self.profile_manager.update_profile(user_id, {"onboarding_step": step}):
+            return {"success": False, "error": "引导进度未保存，请重试"}
 
         next_step = step + 1
         next_question = None
@@ -280,8 +295,12 @@ class GreenAgent:
                 break
 
         # 已完成所有问题
-        if next_step >= len(questions):
-            self.profile_manager.complete_onboarding(user_id, profile.get("basic_info", {}))
+        if next_question is None:
+            # 各题已写入画像;直接完成,避免用 basic_info 重建并清空环保偏好。
+            if not self.profile_manager.update_profile(
+                user_id, {"onboarding_completed": True, "onboarding_dismissed": False}
+            ):
+                return {"success": False, "error": "完成状态未保存，请重试"}
             return {
                 "success": True,
                 "completed": True,
@@ -297,8 +316,10 @@ class GreenAgent:
 
     def start_onboarding(self, user_id: str) -> Dict[str, Any]:
         """开始引导流程"""
-        profile = self.profile_manager.get_profile(user_id)
-        self.profile_manager.update_profile(user_id, {"onboarding_step": 0})
+        if not self.profile_manager.update_profile(
+            user_id, {"onboarding_step": 0, "onboarding_dismissed": False}
+        ):
+            raise RuntimeError("Failed to start onboarding")
 
         questions = self.profile_manager.get_onboarding_questions()
 
@@ -460,6 +481,7 @@ class GreenAgent:
             {
                 "communication_style": self._detect_communication_style(user_info),
                 "onboarding_completed": True,
+                "onboarding_dismissed": False,
                 "onboarding_step": 8,
             },
         )
@@ -477,7 +499,103 @@ class GreenAgent:
 
     def chat_enhanced(
         self, user_id: str, message: str, conversation_id: str = None, trace=None, user_city=None,
-        user_location=None,
+        user_location=None, start_new: bool = False, on_delta=None, cancel_event=None,
+    ) -> EnhancedAgentResponse:
+        """统一会话入口:所有分支使用最近对话,并保存真实用户输入与最终回复。
+
+        start_new=True(且 conversation_id 为空)时强制开新会话——「+ 新对话」用;
+        否则复用该用户最近的活动会话(原行为不变)。
+
+        on_delta(piece):真 token 流回调。给了就走流式(LLM 回答逐片回调,
+        确定性模板分支整段回调一次),保证前端总能收到 `delta` 事件。
+        cancel_event:threading.Event。置位后本轮尽快中止(抛 agent.trace.JobCancelled)。
+        """
+        from agent.trace import JobCancelled, Trace
+        if trace is None:
+            trace = Trace()
+        # 用户一按「停止」,连会话读取都不必做
+        if cancel_event is not None and cancel_event.is_set():
+            raise JobCancelled()
+        # 记录是否真的走过流式;没有的话(缓存命中/模板分支/早返)整段补一次 delta,
+        # 否则前端会出现"有 trace 没有正文"的空窗。
+        streamed = {"any": False}
+
+        def _delta(piece):
+            streamed["any"] = True
+            on_delta(piece)
+
+        memory_step = trace.start("memory", "读取最近对话")
+        # 只在真要开新会话时才传 start_new:老调用方(与测试替身)只接受两个位置参数,
+        # 平白多传一个 kwarg 会把它们全打断。
+        conversation_id = (
+            self._manage_conversation(user_id, conversation_id, start_new=True)
+            if start_new else self._manage_conversation(user_id, conversation_id)
+        )
+        memory = getattr(self, "short_term_memory", None)
+        if memory is not None:
+            md = memory.metadata.setdefault(conversation_id, {})
+            md["user_id"] = user_id
+            md.setdefault("message_count", 0)
+            md.setdefault("created_at", datetime.now().isoformat())
+        before = memory.get_conversation_history(conversation_id) if memory is not None else []
+        if memory is not None and not before:
+            from agent.understanding import DialogueStateStore
+            store = getattr(self, "_dialogue_store", None)
+            if store is None:
+                store = self._dialogue_store = DialogueStateStore()
+            legacy = store.load(user_id, conversation_id).get("recent", [])
+            if legacy:
+                md = memory.metadata.setdefault(conversation_id, {})
+                md.update(user_id=user_id)
+                md.setdefault("message_count", 0)
+                md.setdefault("created_at", datetime.now().isoformat())
+                for entry in legacy:
+                    if entry.get("role") in ("user", "assistant"):
+                        memory.add_message(conversation_id, entry["role"], str(entry.get("content", "")))
+                before = memory.get_conversation_history(conversation_id)
+        history = self._recent_conversation_history(conversation_id)
+        trace.finish(memory_step, {"summary": f"已载入最近 {len(history)} 条对话消息，供本轮理解和回答使用。",
+                                   "message_count": len(history)})
+        try:
+            response = self._chat_enhanced_impl(
+                user_id, message, conversation_id, trace=trace, user_city=user_city,
+                user_location=user_location,
+                on_delta=_delta if on_delta is not None else None,
+                cancel_event=cancel_event,
+            )
+            if on_delta is not None and not streamed["any"] and getattr(response, "message", ""):
+                # 缓存命中/确定性模板/早返分支:整段补发一次,前端照常追加渲染。
+                on_delta(response.message)
+            if getattr(self, "short_term_memory", None) is not None:
+                save_step = trace.start("memory", "保存本轮对话")
+                # LangGraph 自身已落库的轮次不重复写;其他早返统一在这里保存。
+                current = self.short_term_memory.get_conversation_history(conversation_id)
+                expected = [("user", message), ("assistant", response.message)]
+                if current == before or [(m.get("role"), m.get("content")) for m in current[-2:]] != expected:
+                    self._save_conversation(conversation_id, user_id, message, response.message)
+                trace.finish(save_step, {"summary": "本轮提问和回复已保存，下轮会继续使用。"})
+            state_store = getattr(self, '_dialogue_store', None)
+            info = dict(getattr(response, 'personalization_info', None) or {})
+            if state_store is not None:
+                decision = state_store.load(user_id, conversation_id).get('last_decision')
+                if decision:
+                    info.setdefault('understanding', decision)
+            response.personalization_info = info
+            model_failed = (getattr(response, 'personalization_info', None) or {}).get('model', {}).get('success') is False
+            trace.add("done", "本轮未生成有效回答" if model_failed else "回答完成",
+                      status="error" if model_failed else "done")
+            response.trace = trace.to_dict()
+            return response
+        except Exception:
+            for index, entry in enumerate(trace.steps):
+                if entry.get("status") == "running":
+                    trace.finish(index, status="error")
+            trace.add("done", "本轮执行失败，请重试", status="error")
+            raise
+
+    def _chat_enhanced_impl(
+        self, user_id: str, message: str, conversation_id: str = None, trace=None, user_city=None,
+        user_location=None, on_delta=None, cancel_event=None,
     ) -> EnhancedAgentResponse:
         """增强版聊天 - 使用 RAG 和个性化推荐
 
@@ -521,15 +639,53 @@ class GreenAgent:
             if _v and not _is_ph(_v):
                 _llm_truly_available = True
                 break
+        if not _llm_truly_available:
+            try:
+                from llm.user_keys import has_key
+                _llm_truly_available = has_key(user_id)
+            except Exception:
+                pass
 
-        conversation_id = self._manage_conversation(user_id, conversation_id)
         conversation = self.active_conversations[conversation_id]
         store = getattr(self, "_dialogue_store", None)
         if store is None:
             store = self._dialogue_store = DialogueStateStore()
         state = store.load(user_id, conversation_id)
+        # 路由与回答使用同一份持久化消息;兼容升级前只存在 dialogue_state 的早返历史。
+        persisted_history = self._recent_conversation_history(conversation_id)
+        if persisted_history:
+            state["recent"] = persisted_history
         manager = getattr(self, "profile_manager", None)
+        from user_profile.conversation_facts import apply_explicit_profile_updates
+        update_step = trace.start("profile", "保存本轮明确提供的个人信息")
+        explicit_updates = {"updated_fields": [], "candidate_count": 0, "saved": True}
+        try:
+            if manager:
+                explicit_updates = apply_explicit_profile_updates(manager, user_id, message)
+                from user_profile.memory_bridge import sync_profile_memory
+                from memory.working import get_working_memory
+                sync_profile_memory(manager, user_id, explicit_updates,
+                                    working_memory=get_working_memory(),
+                                    long_term_memory=self.long_term_memory)
+            changed = explicit_updates.get("updated_fields") or []
+            trace.finish(update_step, {"summary": f"已保存 {len(changed)} 项明确的个人信息；摘要与图谱使用同一份记录。" if changed
+                         else "本轮没有需要保存的新个人信息。"},
+                         status="done" if changed else "skipped")
+        except Exception:
+            _log.exception("Explicit profile update failed")
+            explicit_updates["saved"] = False
+            trace.finish(update_step, {"summary": "个人信息保存失败，未宣称更新成功。"}, status="error")
+        profile_step = trace.start("profile", "读取已保存的用户画像")
         main_profile = manager.get_profile(user_id, refresh=True) if manager else {}
+        if manager and user_id != 'anonymous':
+            from user_profile.domains import profile_memory_context
+            from memory.working import get_working_memory
+            get_working_memory().set(user_id, 'profile.confirmed', profile_memory_context(main_profile),
+                                     agent_name='profile_read', importance=.5)
+        from agent.energy.personalization import profile_read_summary
+        from agent.energy.household_store import load_profile
+        stored_household = load_profile(user_id) if manager else None
+        trace.finish(profile_step, profile_read_summary(user_id, main_profile, stored_household))
         # Pass only relevant non-identifying fields, not the entire profile/wiki.
         summary = {"family_type": (main_profile.get("basic_info") or {}).get("family_type"),
                    "priority": ((main_profile.get("behavior_profile") or {}).get("home_energy_usage") or {}).get("priority")}
@@ -538,12 +694,14 @@ class GreenAgent:
         # ====== P14: profile_mining 在意图分类前触发(任何含画像线索的消息都挖掘) ======
         # 这样用户分享"我家在北京,3 口人"时,即使被分类为 inform 也能被捕捉到
         global_profile_mining_meta: dict = {"skipped": True}
+        mining_step = trace.start("profile", "检查本轮是否提供了新的画像信息")
         try:
             from agent.skills.profile_mining_skill import ProfileMiningSkill
             from agent.skills.skill import SkillContext
             mining_skill = ProfileMiningSkill()
             mining_result = mining_skill.execute(SkillContext(
                 user_id=user_id, message=message,
+                metadata={"candidate_only": True},
             ))
             if mining_result.success and mining_result.data:
                 d = mining_result.data
@@ -559,15 +717,59 @@ class GreenAgent:
                           d.get("extracted_count", 0), d.get("written_to_graph", 0))
         except Exception as e:
             _log.warning("[chat_enhanced] profile_mining 集成失败(降级): %s", e)
+        global_profile_mining_meta["confirmed_profile_updates"] = explicit_updates
+        global_profile_mining_meta["written_to_graph"] = len(explicit_updates.get("updated_fields") or [])
+        global_profile_mining_meta["extracted_count"] = max(global_profile_mining_meta.get("extracted_count", 0), explicit_updates.get("candidate_count", 0))
+        if global_profile_mining_meta["written_to_graph"]:
+            global_profile_mining_meta["skipped"] = False
+        trace.finish(mining_step, {"summary": f"提取了 {global_profile_mining_meta.get('extracted_count', 0)} 项候选画像信息；只有明确自述经统一入口保存。"},
+                     status="skipped" if global_profile_mining_meta.get("skipped", True) else "done")
 
-        interpreter = DemandInterpreter(self.intent_recognizer, getattr(self, "_understanding_model", None))
+        interpreter = DemandInterpreter(self.intent_recognizer, getattr(self, "_understanding_model", None), trace=trace)
+        intent_step = trace.start("intent", "理解当前请求与上下文")
         demand = interpreter.understand(message, state, summary, hints)
         intent_result = demand.intent_result()
         state = advance_state(state, demand, message)
         store.save(user_id, conversation_id, state)
         conversation.last_domain = intent_result.intent.value
-        trace.add("intent", "理解本轮需求", {"domain": demand.domain, "act": demand.act,
-                  "relation": demand.relation, "source": demand.source})
+        domain_label = {"energy": "家庭节能", "travel": "出行", "general": "当前话题"}.get(demand.domain, "当前话题")
+        action_label = {"plan": "制定方案", "update": "补充并更新方案", "explain": "回答知识问题",
+                        "clarify": "确认缺失信息", "cancel": "取消任务", "advise": "给出建议",
+                        "greet": "回应问候", "report": "记录行动"}.get(demand.act, "回答问题")
+        source_label = {'jev': 'Jev', 'model': '备用大模型', 'rules': '确定性规则'}.get(demand.source, demand.source)
+        trace.finish(intent_step, {"summary": f"本轮将针对{domain_label}{action_label}。识别来源：{source_label}。",
+                  "domain": demand.domain, "act": demand.act, "relation": demand.relation, "source": demand.source})
+        message_analysis, profile_updates = {}, {}
+        try:
+            message_analysis = self.dynamic_updater.analyze_message(
+                user_id, message, intent_result.intent.value, intent_result.entities
+            )
+    
+            profile_updates = self._apply_dynamic_updates(user_id, message_analysis)
+    
+            # P6.C: 画像有更新时清缓存(避免新画像用旧 LLM 响应)
+            if profile_updates:
+                try:
+                    from agent.cache import get_query_cache
+    
+                    cleared = get_query_cache().invalidate(user_id)
+                    if cleared > 0:
+                        import logging
+    
+                        logging.getLogger(__name__).info(
+                            "[GreenAgent] QueryCache.invalidate user=%s cleared=%d (因画像更新)",
+                            user_id,
+                            cleared,
+                        )
+                except Exception as e:
+                    import logging
+    
+                    logging.getLogger(__name__).warning(
+                        "[GreenAgent] QueryCache.invalidate 异常(非致命): %s", e
+                    )
+    
+        except Exception:
+            _log.exception('Topic learning failed; confirmed profile remains authoritative')
         if demand.act == "cancel" or demand.act == "clarify":
             # A domain label must never override cancellation or a clarification.
             reply = "已取消当前任务。你可以开始新的话题。" if demand.act == "cancel" else demand.question or "请补充一下你希望我做什么。"
@@ -592,12 +794,27 @@ class GreenAgent:
                 import re
                 if re.fullmatch(r"[一二三四五六七八九十两\d]+(?:个人|个|人|口)?[。\s]*", effective_message):
                     effective_message = re.sub(r"[个人口。\s]+$", "", effective_message) + "人"
-            # P14: 把全局 profile_mining_meta + llm 状态传给 _handle_energy_planning(供 HTML 报告用)
-            response = self._handle_energy_planning(
-                user_id, effective_message, conversation_id, intent_result,
-                profile_mining_meta=global_profile_mining_meta,
-                llm_truly_available=_llm_truly_available,
-            )
+            # P17:补数问卷进行中 → 逐项解析并回填;否则走正常规划
+            if state.get("energy_intake"):
+                response = self._handle_energy_intake_answer(
+                    user_id, effective_message, conversation_id, state, intent_result,
+                    trace, llm_truly_available=_llm_truly_available,
+                )
+            else:
+                # P14: 把全局 profile_mining_meta + llm 状态传给 _handle_energy_planning(供 HTML 报告用)
+                from agent.energy.intake import intake_auto_enabled
+                response = self._handle_energy_planning(
+                    user_id, effective_message, conversation_id, intent_result,
+                    profile_mining_meta=global_profile_mining_meta,
+                    llm_truly_available=_llm_truly_available,
+                    trace=trace,
+                    auto_intake=intake_auto_enabled(),
+                )
+                # 缺字段且自动补数开启 → 启动问卷,用第一问替换整段回复
+                _pi = getattr(response, "personalization_info", None) or {}
+                if _pi.get("should_intake"):
+                    intake_queue = _pi.get("intake_queue") or []
+                    response.message = self._start_energy_intake(user_id, state, intake_queue)
             from agent.energy.household_store import load_profile
             household = load_profile(user_id)
             state["expected_slot"] = "family_size" if not household or not household.family_size else "appliances" if not household.appliances else None
@@ -607,6 +824,15 @@ class GreenAgent:
             store.save(user_id, conversation_id, state)
             response.trace = trace.to_dict()
             return response
+        # 2026-10 内测:「根据我的画像推荐一个最适合我的低碳行动」这类"要一条日常小建议"
+        # 的请求,不能被当成家庭节能方案(energy_plan),也不能被当通用建议闲聊带过。
+        if demand.daily_action:
+            daily_response = self._handle_daily_action(
+                user_id, demand.message or message, conversation_id, trace=trace
+            )
+            state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": daily_response.message[:1500]}])[-6:]
+            store.save(user_id, conversation_id, state)
+            return daily_response
         message = demand.message
         # Explanations and concrete planning share the same routing in all engines.
         # ReAct 模式: LLM 自主选工具(USE_REACT=true 时),每步调用全程写进 trace,透明
@@ -615,12 +841,15 @@ class GreenAgent:
                 user_id, message, conversation_id, trace=trace, user_city=user_city,
                 user_location=user_location,
             )
+            react_response.recommendations = self._profile_recommendation_cards(user_id)
             state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": react_response.message[:1500]}])[-6:]
             store.save(user_id, conversation_id, state)
             return react_response
 
         if demand.act in ("advise", "greet") and self.use_langgraph and self.langgraph_agent:
+            graph_step = trace.start("llm", "运行 LangGraph 回答工作流")
             langgraph_response = self.langgraph_agent.chat(user_id, message, conversation_id)
+            trace.finish(graph_step, {"summary": "LangGraph 工作流已返回结果。"})
             state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": langgraph_response.message[:1500]}])[-6:]
             store.save(user_id, conversation_id, state)
             return EnhancedAgentResponse(
@@ -633,7 +862,7 @@ class GreenAgent:
                 profile_updates=langgraph_response.profile_updates,
                 timestamp=langgraph_response.timestamp,
                 personalization_info=langgraph_response.personalization_info,
-                recommendations=langgraph_response.recommendations,
+                recommendations=langgraph_response.recommendations or self._profile_recommendation_cards(user_id),
                 rag_context=langgraph_response.metadata.get("rag_context", ""),
                 tool_result=getattr(langgraph_response, "tool_result", None),  # P6.S.23
                 trace=trace.to_dict(),
@@ -659,6 +888,7 @@ class GreenAgent:
         # P6.S.10: 出行规划早返 — 直接走工具路径(对齐 chat() line 992-996 行为)
         # 不进 RAG,避免 LLM 拿到无关"出行"知识文档后瞎答
         if intent_result.intent == IntentType.TRAVEL_PLANNING:
+            travel_step = trace.start('travel_planning', '查询低碳出行方案')
             travel_resp = self._handle_travel_planning(
                 user_id,
                 message,
@@ -667,6 +897,8 @@ class GreenAgent:
                 user_city=user_city,
                 user_location=user_location,
             )
+            travel_output = getattr(travel_resp, 'tool_result', None)
+            trace.finish(travel_step, {'summary': self._summarize_travel_output(travel_output) if isinstance(travel_output, dict) else '出行查询已结束，请查看返回结果。'})
             state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": travel_resp.message[:1500]}])[-6:]
             if state.get("pending_tasks"):
                 travel_resp.message += "\n你还有家庭节能需求待处理，可以回复‘继续家庭节能’。"
@@ -689,7 +921,7 @@ class GreenAgent:
         # P6.S.23: 位置查询早返 — 调 best_location() 直接答 city,不让 LLM 瞎说
         if intent_result.intent == IntentType.LOCATION_QUERY:
             return self._handle_location_query(
-                user_id, message, conversation_id
+                user_id, message, conversation_id, user_location=user_location
             )
 
         # 检查是否配置了任何 API Key
@@ -734,12 +966,15 @@ class GreenAgent:
         rag_context = ""
         knowledge_refs = []
         rag_results = []
+        rag_step = None
         if not skip_rag and self.rag_enabled and self.rag_engine:
+            rag_step = trace.start("rag", "检索与本轮问题相关的知识")
             try:
                 rag_results = self.rag_engine.retrieve(message, top_k=5)
             except Exception as e:
                 _logger.warning(f"[GreenAgent] RAG 检索失败(降级为空): {e}")
                 rag_results = []
+                trace.finish(rag_step, {"summary": "知识检索暂时不可用，本轮不引用检索结果。"}, status="error")
         if rag_results:
             context_parts = []
             for i, r in enumerate(rag_results, 1):
@@ -759,43 +994,23 @@ class GreenAgent:
                 )
             rag_context = "\n\n".join(context_parts)
 
-        trace.add(
-            "rag", "检索知识库" if rag_results else "跳过知识库检索",
-            {"top_k": 5, "hits": len(rag_results)},
-            status="done" if rag_results else "skipped",
-        )
+        if rag_step is not None:
+            if trace.steps[rag_step]['status'] == 'running':
+                trace.finish(rag_step, {"summary": f"检索到 {len(rag_results)} 条相关资料。", "hits": len(rag_results)})
+        else:
+            trace.add("rag", "跳过知识库检索", {"summary": "当前请求或服务配置不需要知识检索。"}, status="skipped")
 
-        message_analysis = self.dynamic_updater.analyze_message(
-            user_id, message, intent_result.intent.value, intent_result.entities
-        )
-
-        profile_updates = self._apply_dynamic_updates(user_id, message_analysis)
-
-        # P6.C: 画像有更新时清缓存(避免新画像用旧 LLM 响应)
-        if profile_updates:
-            try:
-                from agent.cache import get_query_cache
-
-                cleared = get_query_cache().invalidate(user_id)
-                if cleared > 0:
-                    import logging
-
-                    logging.getLogger(__name__).info(
-                        "[GreenAgent] QueryCache.invalidate user=%s cleared=%d (因画像更新)",
-                        user_id,
-                        cleared,
-                    )
-            except Exception as e:
-                import logging
-
-                logging.getLogger(__name__).warning(
-                    "[GreenAgent] QueryCache.invalidate 异常(非致命): %s", e
-                )
+        # 2026-10 内测:本地知识库的存档日期可能停留在 2024 年,而用户问的是"最近有什么新动态"。
+        # 命中时效性信号、或本地召回为空/明显陈旧时,联网补一节「最新资讯(联网)」。
+        live_section = self._live_search_section(message, rag_results, intent_result, trace)
+        if live_section:
+            rag_context = f"{rag_context}\n\n{live_section}" if rag_context else live_section
 
         self.profile_manager.record_interaction(
             user_id, self._map_intent_to_interaction(intent_result)
         )
 
+        recall_step = trace.start("memory", "召回相关记忆")
         recent_memories = self._get_recent_memories(user_id)
         # P4-B.4: 真正的语义+时间召回,覆盖默认的"最近 3 条"
         try:
@@ -812,10 +1027,8 @@ class GreenAgent:
 
             logging.getLogger(__name__).warning("[GreenAgent] 记忆召回失败: %s", e)
 
-        conversation_history = self._compact_history(
-            self.short_term_memory.get_conversation_history(conversation_id)
-        )
-        trace.add("memory", "召回记忆", {"count": len(recent_memories)})
+        conversation_history = self._recent_conversation_history(conversation_id)
+        trace.finish(recall_step, {"summary": f"召回 {len(recent_memories)} 条相关记忆。", "count": len(recent_memories)})
 
         personalization_ctx = self.profile_manager.get_personalization_context(user_id)
         strategy = dict(self.profile_manager.get_suggestion_strategy(user_id))
@@ -834,6 +1047,7 @@ class GreenAgent:
             "profile_mining": global_profile_mining_meta,
         }
 
+        recommendation_step = trace.start("recommendations", "生成个性化推荐")
         recommendations = []
         # 放宽:知识查询 / 一般问题 / 建议 / 问候 都附上推荐,避免新用户拿 0 条推荐(P4-G e2e 修复)
         if intent_result.intent in [
@@ -853,7 +1067,7 @@ class GreenAgent:
                 }
                 for r in recs
             ]
-        trace.add("recommendations", "生成个性化推荐", {"count": len(recommendations)})
+        trace.finish(recommendation_step, {"summary": f"生成 {len(recommendations)} 项推荐。", "count": len(recommendations)})
 
         # 将 RAG 检索结果转换为 ResponseContext 格式
         retrieved_knowledge = []
@@ -907,7 +1121,9 @@ class GreenAgent:
         try:
             from agent.cache import get_query_cache
 
-            cached_response = get_query_cache().get(message, user_id, user_profile)
+            # 相同问题在不同上下文中不能复用旧答案。
+            cache_message = message if not conversation_history else message + "\n[对话上下文]\n" + json.dumps(conversation_history, ensure_ascii=False)
+            cached_response = get_query_cache().get(cache_message, user_id, user_profile)
         except Exception as e:
             import logging
 
@@ -922,14 +1138,14 @@ class GreenAgent:
         else:
             response_data = self._generate_personalized_response(
                 message, context, intent_result, rag_context, personalization_ctx, strategy,
-                trace=trace,
+                trace=trace, on_delta=on_delta,
             )
             # 写缓存(失败不致命)
             try:
                 from agent.cache import get_query_cache
 
                 get_query_cache().set(
-                    message,
+                    cache_message,
                     user_id,
                     user_profile,
                     response_data["message"],
@@ -944,7 +1160,6 @@ class GreenAgent:
 
         state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": response_data["message"][:1500]}])[-6:]
         store.save(user_id, conversation_id, state)
-        self._save_conversation(conversation_id, user_id, message, response_data["message"])
         self.profile_manager.update_conversation_count(user_id)
 
         # P4-B.1: 接入记忆整合器(短→长)
@@ -1042,15 +1257,17 @@ class GreenAgent:
         # /profile → 画像摘要
         if cmd == "profile":
             try:
-                profile = self.profile_manager.get_profile(user_id)
+                from user_profile.summary import build_profile_summary
+                profile = self.profile_manager.get_profile(user_id, refresh=True)
                 basic = profile.get("basic_info", {})
                 eco = profile.get("eco_profile", {})
+                fields = build_profile_summary(profile)["fields"]
                 lines = [
                     "👤 你的画像摘要：",
-                    f"- 地区: {basic.get('region') or '未填'}",
-                    f"- 年龄段: {basic.get('age_group') or '未填'}",
+                    f"- 地区: {fields['region']['display']}",
+                    f"- 年龄段: {fields['age_group']['display']}",
                     f"- 收入: {basic.get('income_level') or '未填'}",
-                    f"- 家庭: {basic.get('family_type') or '未填'}",
+                    f"- 家庭: {fields['family']['display']}",
                     f"- 行为阶段: {eco.get('behavior_stage') or '意向'}",
                     f"- 关注领域: {', '.join(eco.get('primary_interests') or []) or '未填'}",
                     f"- 已完成引导: {'是' if profile.get('onboarding_completed') else '否'}",
@@ -1136,9 +1353,21 @@ class GreenAgent:
                 trace.add("command", "调用技能", {"skill": name}, status="running")
                 from agent.skills.skill import SkillContext
 
-                ctx = SkillContext(user_id=user_id, metadata={"operation": "plan"})
+                ctx = SkillContext(
+                    user_id=user_id,
+                    message=message,
+                    metadata={
+                        "operation": "plan",
+                        "history": self._recent_conversation_history(conversation_id),
+                        "profile_manager": self.profile_manager,
+                    },
+                )
                 result = skill.execute(ctx)
-                out = result.data if result.success else str(result.error)
+                data = result.data
+                if isinstance(data, dict) and data.get("summary"):
+                    out = data["summary"]
+                else:
+                    out = data
                 trace.add("command", "技能执行结果", {"success": result.success}, status="done")
                 return _resp(f"🎯 /skill {name} 结果:\n\n{out}", ["/energy", "/skills"])
             except Exception as e:
@@ -1201,23 +1430,32 @@ class GreenAgent:
 
         # 知识库上下文(尽力而为)
         rag_context = ""
+        rag_step = None
+        rags = []
         try:
             if self.rag_enabled and self.rag_engine:
+                rag_step = trace.start("rag", "检索与本轮问题相关的知识")
                 rags = self.rag_engine.retrieve(message, top_k=5)
                 if rags:
                     rag_context = "\n\n".join(
                         f"[来源 {i}]: {r.get_summary()}" for i, r in enumerate(rags, 1)
                     )
-                    trace.add("rag", "检索知识库", {"hits": len(rags)})
+                    trace.finish(rag_step, {"summary": f"检索到 {len(rags)} 条相关资料。", "hits": len(rags)})
                 else:
-                    trace.add("rag", "知识库无命中", status="skipped")
+                    trace.finish(rag_step, {"summary": "未检索到相关资料，本轮不引用检索结果。", "hits": 0})
             else:
                 trace.add("rag", "跳过知识库检索", status="skipped")
         except Exception as e:
             import logging
 
             logging.getLogger(__name__).warning("[react] RAG 检索失败: %s", e)
-            trace.add("rag", "知识库检索失败", status="skipped")
+            if rag_step is not None:
+                trace.finish(rag_step, {"summary": "知识检索暂时不可用，本轮不引用检索结果。"}, status="error")
+
+        # 2026-10 内测:ReAct 路径同样补「最新资讯」,避免两条链路行为不一致。
+        live_section = self._live_search_section(message, rags, intent_result, trace)
+        if live_section:
+            rag_context = f"{rag_context}\n\n{live_section}" if rag_context else live_section
 
         react_instruction = self._react_system_prompt()
         messages = [
@@ -1225,11 +1463,13 @@ class GreenAgent:
         ]
         # 用户画像上下文(让 LLM 知道"这是谁")
         try:
-            basic = profile.get("basic_info", {})
+            from user_profile.summary import build_profile_summary
+            fields = build_profile_summary(profile)["fields"]
             eco = profile.get("eco_profile", {})
             prof_lines = [
-                f"用户地区: {basic.get('region') or '未知'}",
-                f"年龄段: {basic.get('age_group') or '未知'}",
+                f"用户地区: {fields['region']['display']}",
+                f"年龄段: {fields['age_group']['display']}",
+                f"家庭: {fields['family']['display']}",
                 f"行为阶段: {eco.get('behavior_stage') or '意向'}",
                 f"关注领域: {', '.join(eco.get('primary_interests') or []) or '无'}",
             ]
@@ -1262,13 +1502,19 @@ class GreenAgent:
                 messages.append({
                     "role": "system",
                     "content": ("[位置上下文] 当前用户定位: " + "、".join(loc_parts)
-                                + "。若用户问「我当前位置/我在哪/出发地」,直接用这个城市回答;"
-                                  "出行时 origin 可填'当前位置',系统用该坐标。"),
+                                + "。只有最近10分钟内的浏览器定位或用户选点才可作为当前出发点。"
+                                  "画像地区和IP推测只代表城市线索；默认北京不代表用户位置。"
+                                  "地址缺失时使用坐标并说明精度，不编造街道或家庭地址。"),
                 })
         except Exception:
             pass
+        from user_profile.domains import profile_memory_context
+        messages.append({'role': 'system', 'content': '[分域画像：确认事实与话题推测] ' +
+                         json.dumps(profile_memory_context(profile), ensure_ascii=False)})
         if rag_context:
             messages.append({"role": "system", "content": f"[参考知识]\n{rag_context}"})
+        history = self._recent_conversation_history(conversation_id)
+        messages.extend(history)
         messages.append({"role": "user", "content": message})
 
         llm = get_llm_client()
@@ -1276,11 +1522,7 @@ class GreenAgent:
 
         tool_names = get_registry().list_all()
         mcp_tool_count = sum(1 for n in tool_names if str(n).startswith("mcp_"))
-        trace.add(
-            "llm", "LLM 自主选择工具",
-            {"tools": len(tool_names), "mcp_tools": mcp_tool_count},
-            status="done",
-        )
+        trace.add("llm", "准备模型输入", {"summary": f"模型将结合画像、参考资料和最近 {len(history)} 条对话回答；可按需调用工具。"})
 
         result = run_react_loop(
             messages,
@@ -1290,37 +1532,18 @@ class GreenAgent:
             trace_id=new_trace_id(),
             ctx=tool_ctx,
             reflect=True,
+            trace=trace,
         )
 
         # 回填 travel_planning 工具输出为 tool_result(前端出行地图需要 origin/dest/routes/坐标)
         travel_tool_result = None
 
-        # 展示模型链式推理(DeepSeek R1 reasoner 的 reasoning_content)
-        for i, raz in enumerate(result.get("reasonings", []) or []):
-            if isinstance(raz, str) and raz.strip():
-                trace.add("llm", f"模型推理 #{i+1}", raz[:600], status="done")
-
-        # 每步工具调用写进 trace(透明,含中间输出)
+        # 工具执行过程已由循环实时发出;此处仅回填结构化地图结果。
         for tc in result.get("tool_calls", []):
             out = tc.get("output")
             # 取最后一次成功的 travel_planning 结构化数据作为 tool_result,供前端渲染地图
             if tc.get("name") == "travel_planning" and tc.get("success") and isinstance(out, dict):
                 travel_tool_result = out
-            # 构造 trace 展示串:出行工具显示"数据来源 + 线路",而非 150 字截断原始 dict
-            if tc.get("name") == "travel_planning" and tc.get("success") and isinstance(out, dict):
-                out_str = self._summarize_travel_output(out)
-            elif isinstance(out, str):
-                out_str = out[:150]
-            elif isinstance(out, dict):
-                out_str = str(out)[:150]
-            else:
-                out_str = ""
-            trace.add(
-                "tool", f"调用工具 {tc.get('name', '?')}",
-                {"success": tc.get("success"), "elapsed_ms": tc.get("elapsed_ms"),
-                 "result": out_str},
-                status="done" if tc.get("success") else "error",
-            )
         trace.add(
             "react", "ReAct 循环结束",
             {
@@ -1338,6 +1561,8 @@ class GreenAgent:
             suggestions=[],
             timestamp=get_current_datetime(),
             tool_result=travel_tool_result,
+            personalization_info={'model': {'success': bool(result.get('success')),
+                'error_code': result.get('error_code')}},
             trace=trace.to_dict(),
         )
 
@@ -1397,18 +1622,19 @@ class GreenAgent:
         return mapping.get(intent_result.intent, "question")
 
     def _handle_location_query(
-        self, user_id: str, message: str, conversation_id: str
+        self, user_id: str, message: str, conversation_id: str, user_location=None
     ) -> "EnhancedAgentResponse":
         """P6.S.23: 位置查询早返 — 调 best_location() 直接答 city,不让 LLM 瞎说
 
         三层 fallback: 浏览器定位 → IP 反查 → 画像默认 → 失败兜底
         """
-        from utils.geolocate import best_location
+        from utils.geolocate import best_location, normalize_browser_location
 
         get_current_datetime = _get_module("helpers")[1]
 
         try:
-            geo = best_location(handler=self, user_id=user_id)
+            geo = (normalize_browser_location(user_location) if user_location and
+                   user_location.get('source') == 'browser' else best_location(handler=self, user_id=user_id))
         except Exception as e:
             import logging
 
@@ -1435,11 +1661,18 @@ class GreenAgent:
                 "none": "无定位数据",
             }.get(source, source)
             region_suffix = f"({region})" if region and region != city else ""
-            msg = (
-                f"📍 你现在在 **{city}**{region_suffix}\n\n"
-                f"定位来源: {source_label}"
-                + (f" · 精度: {geo.accuracy or '城市级'}" if getattr(geo, "accuracy", None) else "")
-            )
+            if source == 'browser':
+                accuracy = f"约 ±{round(geo.accuracy_m)} 米" if geo.accuracy_m is not None else "设备未提供精度"
+                place = geo.detail or city
+                msg = f"📍 浏览器定位显示：**{place}**{region_suffix}\n\n精度：{accuracy}。"
+                if geo.error_code:
+                    msg += "\n地址解析或坐标转换暂不可用，可直接填写具体出发地点。"
+            else:
+                msg = "📍 还没有获得你的实时位置，请点击页面的「使用当前位置」并允许位置权限，或填写具体出发地点。"
+                if source == 'profile':
+                    msg += f"\n画像保存的常住地区为 **{city}**，它不能确定你此刻的位置。"
+                elif source != 'default':
+                    msg += f"\n网络只能推测城市为 **{city}**，不能确定街道或出发点。"
             location_dict = geo.to_dict() if hasattr(geo, "to_dict") else {"city": city, "region": region, "source": source}
 
         # P6.S.23: 即便没拿到 location,也要把意图正确写回对话,避免循环
@@ -1471,6 +1704,8 @@ class GreenAgent:
         self, user_id: str, message: str, conversation_id: str, intent_result,
         profile_mining_meta: Optional[dict] = None,
         llm_truly_available: bool = False,
+        trace=None,
+        auto_intake: bool = False,
     ) -> "EnhancedAgentResponse":
         """P12: 家庭节能规划 — 在聊天里识别并生成节水/节电/节气方案。
 
@@ -1486,12 +1721,14 @@ class GreenAgent:
         from agent.energy.planner import EnergyPlanner
         from agent.trace import Trace
 
-        trace = Trace()
-        trace.add("energy_planning", "识别为家庭节能规划", status="running")
+        if trace is None:
+            trace = Trace()
+        energy_step = trace.start("energy_planning", "合并家庭画像与本轮需求")
 
         from agent.energy.household_store import save_plan_variant
         from agent.energy.weekly import WeeklyEnergy
         from agent.energy.personalization import resolve_profile, remember_confirmed, describe_basis
+        from agent.energy.variants import quantified_fields
         profile, profile_sources = resolve_profile(user_id, self.profile_manager.get_profile(user_id, refresh=True), load_profile(user_id))
         hints = self._parse_household_hints(message)
         profile = self._merge_household_hints(profile, hints)
@@ -1532,15 +1769,50 @@ class GreenAgent:
             profile.delegation_level = get_delegation_level(user_id)
             profile_saved = remember_confirmed(self.profile_manager, user_id, profile, hints)
             save_profile(user_id, profile)
+        # ====== P17 节能补数问卷:缺字段时自动进入多轮收集 ======
+        if auto_intake:
+            from agent.energy.intake import compute_intake_queue
+            intake_queue = compute_intake_queue(profile)
+            if intake_queue:
+                trace.finish(energy_step, {"summary": f"画像缺少 {len(intake_queue)} 项可补充信息,进入多轮补数问卷。"})
+                trace.add("energy_planning", "进入补数问卷", {"queue": intake_queue})
+                return EnhancedAgentResponse(
+                    message="", conversation_id=conversation_id, intent="energy_planning",
+                    timestamp=get_current_datetime(), suggestions=[], recommendations=[],
+                    rag_context="",
+                    personalization_info={"should_intake": True, "intake_queue": intake_queue},
+                    knowledge_refs=[], profile_updates={}, trace=trace.to_dict())
         if plan.blocked:
             missing = []
             if not profile.family_size: missing.append("家里几个人？")
             if not profile.appliances: missing.append("有哪些主要设备？例如冰箱、电热水器或燃气灶。")
-            msg = "先了解一点你家的情况：" + " ".join(missing) if missing else "请检查提供的信息：" + str(plan.warning)
+            if missing:
+                msg = ("我会根据已保存的画像制定家庭节能方案。当前画像还缺少以下必要信息："
+                       + " ".join(missing))
+            else:
+                # 不再用一句笼统的"缺少账单"掩盖真实原因,而是按守卫码给出可执行的下一步。
+                warning = plan.warning or ""
+                guard_hints = {
+                    "GUARD_UNKNOWN_CITY": "你填写的地区暂未收录到城市电价表。请告诉我具体城市（如北京、上海、广州），"
+                                          "或补充每月电费/水费/燃气费。",
+                    "GUARD_ZERO_USAGE": "缺少有效的每月电费、水费或燃气费，暂时无法估算节能效果。请补充其中任意一项。",
+                    "GUARD_NO_APPLIANCES": "还没有记录主要家电设备。请告诉我家里有哪些设备，例如冰箱、电热水器或燃气灶。",
+                    "GUARD_EXTREME_VALUES": "部分家庭数值超出合理范围（人数、面积或账单）。请核对后重新告诉我。",
+                    "GUARD_MISSING_INFO": "请补充家庭人数，我才能更准确地安排方案。",
+                }
+                code = next((k for k in guard_hints if warning.startswith(k)), "")
+                msg = guard_hints.get(code) or (
+                    "目前还缺少有效的家庭用量或账单信息，暂时不能估算节能效果。"
+                    "请补充每月电费、水费或燃气费；如已填写，请检查数值。")
+            trace.finish(energy_step, {"summary": "已有画像缺少生成方案的必要信息，将只询问缺失字段。"})
+            trace.add("energy_planning", "确认缺失的家庭信息", {"summary": msg})
             return EnhancedAgentResponse(message=msg, conversation_id=conversation_id,
                 intent="energy_planning", timestamp=get_current_datetime(),
                 suggestions=["家里3人，有冰箱和电热水器，不用燃气"], recommendations=[],
-                rag_context="", personalization_info={"missing_fields": missing}, knowledge_refs=[], profile_updates={})
+                rag_context="", personalization_info={"missing_fields": missing}, knowledge_refs=[], profile_updates={}, trace=trace.to_dict())
+        historical_profile = any("历史" in source for source in profile_sources.values())
+        historical_note = "包含历史资料，需核对是否仍符合当前情况。" if historical_profile else ""
+        trace.finish(energy_step, {"summary": f"已基于已保存的家庭信息生成 {len(plan.actions)} 项候选行动。" + historical_note})
         plan.status = "draft"
         saved = save_plan_variant(user_id, plan, status="draft") if can_save else False
         card = planner.generate_today_card(plan)
@@ -1549,6 +1821,7 @@ class GreenAgent:
         llm_explanation = ""
         llm_follow_up: list = []
         llm_reasoner_meta: dict = {}
+        model_failure_info: dict = {}
 
         # P14 修复: 若无真实 LLM,直接告诉用户"AI 推理暂不可用",不假装
         if not llm_truly_available:
@@ -1591,18 +1864,22 @@ class GreenAgent:
                     #    超时/重试由 provider 客户端内部的 _call_openai_sdk 统一管(30s + 3 次退避),
                     #    不再额外套 8s 线程壳(会误杀 deepseek-reasoner 等慢推理模型)。
                     from agent.llm_reasoner import LLMClient as _ReasonerLLMClient
+                    history = self._recent_conversation_history(conversation_id)
                     class _Adapter(_ReasonerLLMClient):
                         def __init__(self, real):
                             self._real = real
                         def chat(self, system: str, user: str) -> str:
                             resp = self._real.chat([
                                 {"role": "system", "content": system},
+                                *history,
                                 {"role": "user", "content": user},
                             ])
                             # 配置/鉴权/网络错误 → 返回空串,让 reasoner 走 template fallback,
                             # 而不是把 "[错误] 调用失败..." 当作个性化解释展示给用户。
                             if getattr(resp, "error", None):
                                 _log.warning("[handle_energy_planning] LLM 返回错误: %s", resp.error)
+                                from agent.tool_dispatcher import _model_failure
+                                model_failure_info.update(_model_failure(resp.error))
                                 return ""
                             if hasattr(resp, "content"):
                                 return resp.content or ""
@@ -1610,6 +1887,8 @@ class GreenAgent:
 
                     reasoner = make_reasoner(llm_client=_Adapter(llm_client))
                     plan_dict = plan.to_dict()
+                    llm_step = trace.start("llm", "生成家庭节能方案的个性化解释",
+                        {"summary": f"结合已保存画像、行动依据和最近 {len(history)} 条对话生成建议。" + historical_note})
                     reason_result = reasoner.explain(
                         profile_section=built_ctx.profile_section,
                         knowledge_section=built_ctx.knowledge_section,
@@ -1627,6 +1906,7 @@ class GreenAgent:
                     )
 
                     if not reason_result.used_template_fallback and reason_result.explanation and not is_mock_response:
+                        trace.finish(llm_step, {"summary": "模型解释已生成，并已通过行动约束检查。"})
                         llm_explanation = reason_result.explanation
                         llm_follow_up = reason_result.follow_up_questions
                         llm_reasoner_meta = {
@@ -1638,19 +1918,26 @@ class GreenAgent:
                             "context_truncated": built_ctx.meta.get("truncated", False),
                         }
                     else:
+                        failure_summary = model_failure_info.get('content') or "模型解释未通过校验，使用有依据的规则方案。"
+                        trace.finish(llm_step, {"summary": failure_summary}, status="error" if model_failure_info else "skipped")
                         # LLM 真调用了但响应是 mock 兜底 → 不算真用
                         llm_reasoner_meta = {
                             "llm_used": False,
                             "llm_real": False,
-                            "reason": "客户端已连接,但 provider 返回 mock 兜底(可能 API key 无效或网络受限)",
+                            "reason": failure_summary,
+                            "error_code": model_failure_info.get('error_code'),
                             "llm_class": llm_client.__class__.__name__,
                         }
             except Exception as e:
                 _log.exception("[_handle_energy_planning] LLM 推理失败: %s", e)
                 llm_reasoner_meta = {"llm_used": False, "error": str(e)}
+                if "llm_step" in locals():
+                    trace.finish(llm_step, {"summary": "模型调用失败，保留规则方案并提示降级。"}, status="error")
 
         # ====== 组装聊天回复 ======
         lines = [describe_basis(profile)]
+        if historical_profile:
+            lines.append("部分家庭信息来自恢复的历史账号资料，本次先据此给出草案；请核对人数、设备和账单是否仍符合当前情况，有变化可直接告诉我。")
 
         # P13 Step 6: LLM 个性化解释(在方案明细之前)
         if llm_explanation:
@@ -1658,12 +1945,13 @@ class GreenAgent:
         elif not llm_truly_available:
             # 没 API key — 显式告知,不假装使用
             lines.append(
-                "\n⚠️ **AI 推理功能暂未启用**\n\n"
-                "  当前未在 .env 配置任何 LLM API Key(OPENAI_API_KEY / DEEPSEEK_API_KEY / MINIMAX_API_KEY 等)。\n"
-                "  本回复由模板生成,不含 LLM 个性化推理。\n"
-                "  配置 API Key 重启服务后即可启用 AI 个性化分析。"
+                "\n⚠️ 当前模型分析不可用，下面是根据已保存家庭信息生成的规则方案。"
+                "请在设置中检查模型配置。"
             )
         else:
+            if not llm_reasoner_meta.get('llm_used'):
+                reason = model_failure_info.get('content', '').removeprefix('本轮未生成有效回答。')
+                lines.append("\n⚠️ 模型个性化解释暂不可用。" + reason + "下面是根据已保存家庭信息生成的规则方案。")
             lines.append("先从一件容易执行的事开始。下面的数字是年度参考或按你提供的参数计算的估算，不是已经省下的费用。")
 
         lines.append(f"📋 方案 ID: `{plan.id}`（后续标记完成 / 调优都引用这个 ID）")
@@ -1678,7 +1966,7 @@ class GreenAgent:
         # 全部 actions(不再只展示前 3 个)
         lines.append(f"\n🎯 完整方案（{len(plan.actions)} 项):")
         for action in plan.actions:
-            estimate = (f"约 ¥{action.estimated_saving_cny}/年" if action.estimate_kind != "qualitative" else "暂不估算金额")
+            estimate = (f"约 ¥{action.estimated_saving_cny}/年" if "estimated_saving_cny" in quantified_fields(action.to_dict()) else "暂不估算金额")
             lines.append(f"· [{action.id}] {action.title}：{action.description}（{estimate}）")
             lines.append(f"  依据与假设：{action.estimate_note}")
             lines.append(f"  数据源: {action.source_ref[:120]}{'...' if len(action.source_ref) > 120 else ''}")
@@ -1715,7 +2003,7 @@ class GreenAgent:
 
         recs = []
         for action in plan.actions[:3]:
-            estimate = (f"约 ¥{action.estimated_saving_cny}/年" if action.estimate_kind != "qualitative" else "暂不估算金额")
+            estimate = (f"约 ¥{action.estimated_saving_cny}/年" if "estimated_saving_cny" in quantified_fields(action.to_dict()) else "暂不估算金额")
             recs.append({"action": action.title, "category": action.category,
                          "action_id": action.id,
                          "reason": action.description, "carbon_saving": "未实测",
@@ -1762,19 +2050,9 @@ class GreenAgent:
             by_date_dir.mkdir(parents=True, exist_ok=True)
             (by_date_dir / f"{user_id[:8]}_{report_filename}").write_text(html_content, encoding="utf-8")
 
-            # 协议自动探测:与 main.py 的 HTTPS 逻辑一致(certs/ 有证书或设了 SSL_CERT → https)
-            # 优先取 PUBLIC_BASE_URL(公网/隧道部署时设置),否则用 {scheme}://localhost:{port}
+            # 显式配置公网地址时用该地址;否则同源相对链接兼容局域网与 HTTPS 隧道。
             html_report_url = f"/api/reports/by-user/{user_id}/{now.year:04d}/{now.month:02d}/{report_filename}"
-            _scheme = "http"
-            try:
-                _certs_dir = Path(__file__).resolve().parent.parent.parent / "certs"
-                if os.environ.get("SSL_CERT") or (
-                    _certs_dir.exists() and any(p for p in _certs_dir.glob("*.pem") if "key" not in p.name)
-                ):
-                    _scheme = "https"
-            except Exception:
-                pass
-            base_url = (os.environ.get("PUBLIC_BASE_URL") or f"{_scheme}://localhost:{os.environ.get('PORT', '8000')}").rstrip("/")
+            base_url = (os.environ.get("PUBLIC_BASE_URL") or "").rstrip("/")
             html_report_full_url = f"{base_url}{html_report_url}"
             lines.append(
                 f"\n📊 **HTML 可视化报告**: {html_report_full_url}\n\n"
@@ -1797,7 +2075,126 @@ class GreenAgent:
                 "html_report_path": html_report_path,
                 "html_report_url": html_report_url,
             },
-            knowledge_refs=[], profile_updates={})
+            knowledge_refs=[], profile_updates={}, trace=trace.to_dict())
+
+    def _start_energy_intake(self, user_id: str, state: dict, queue: list) -> str:
+        """启动节能补数问卷:写入 state 队列,返回第一问文案。"""
+        state["energy_intake"] = {"queue": list(queue), "index": 0, "collected": {}}
+        from agent.energy.intake import ask_question
+        first = ask_question(queue[0])
+        total = len(queue)
+        return (
+            "为了把方案里「暂不估算」的部分算出来,我需要几个信息,一个个来:\n\n"
+            f"1/{total} {first}\n\n"
+            "（随时回复「跳过」或「够了」即可先用现有信息出方案。）"
+        )
+
+    def _handle_energy_intake_answer(
+        self, user_id: str, message: str, conversation_id: str, state: dict,
+        intent_result, trace, llm_truly_available: bool = False,
+    ) -> "EnhancedAgentResponse":
+        """逐项解析补数答案,回填画像;集齐或跳过则重出方案。"""
+        from utils.helpers import get_current_datetime
+        from agent.energy.intake import (
+            INTAKE_FIELDS, ask_question, is_skip_message, is_unknown_answer,
+            parse_field_answer,
+        )
+        from agent.energy.household_store import load_profile
+        from agent.energy.personalization import resolve_profile, remember_confirmed
+
+        intake = state.get("energy_intake") or {}
+        queue = list(intake.get("queue") or [])
+        index = int(intake.get("index", 0))
+        collected = dict(intake.get("collected") or {})
+
+        # 跳过 / 队列耗尽 → 直接用现有画像出方案(不再追问)
+        if is_skip_message(message) or index >= len(queue):
+            state.pop("energy_intake", None)
+            state["expected_slot"] = None
+            return self._handle_energy_planning(
+                user_id, message, conversation_id, intent_result,
+                llm_truly_available=llm_truly_available, trace=trace, auto_intake=False,
+            )
+
+        field = queue[index]
+        # 先整句解析,再字段级兜底
+        hints = self._parse_household_hints(message)
+        value = hints.get(field) if isinstance(hints, dict) else None
+        if value is None:
+            value = parse_field_answer(field, message)
+
+        # 用户明确说"不知道/不清楚" → 只跳过**当前这一项**,继续问后面的。
+        # 花洒流量、每月用气量这类参数很多人确实不知道,不能把人卡在同一题上;
+        # 跳过会被记进画像,重新出方案时同样不再重复追问。
+        # blocker 类(人数/电器)例外:它们决定方案能否生成,必须答到或显式说「跳过」。
+        if value is None and is_unknown_answer(message):
+            blockers = {f for f, _q, _e, kind in INTAKE_FIELDS if kind == "blocker"}
+            if field not in blockers:
+                self._remember_declined_intake_field(user_id, field)
+                collected[field] = None
+                return self._next_intake_response(
+                    user_id, conversation_id, state, queue, index + 1, collected,
+                    intent_result, trace, llm_truly_available, prefix="了解,这项先跳过。\n\n")
+
+        if value is None:
+            # 没解析出有效值 → 温和重问,不清场
+            return EnhancedAgentResponse(
+                message=f"抱歉,我没听清。{ask_question(field)}（回复「跳过」可先出方案）",
+                conversation_id=conversation_id, intent="energy_planning",
+                timestamp=get_current_datetime(), suggestions=[], recommendations=[],
+                rag_context="", personalization_info={"energy_intake_active": True},
+                knowledge_refs=[], profile_updates={}, trace=trace.to_dict())
+
+        # 写回画像(带来源溯源)
+        profile, _sources = resolve_profile(
+            user_id, self.profile_manager.get_profile(user_id, refresh=True), load_profile(user_id))
+        profile = self._merge_household_hints(profile, {field: value})
+        try:
+            remember_confirmed(self.profile_manager, user_id, profile, {field: value})
+        except Exception as e:
+            _log.warning("[_handle_energy_intake_answer] 写回 %s 失败(继续): %s", field, e)
+        collected[field] = value
+        return self._next_intake_response(
+            user_id, conversation_id, state, queue, index + 1, collected,
+            intent_result, trace, llm_truly_available, prefix="收到。\n\n")
+
+    def _remember_declined_intake_field(self, user_id: str, field: str) -> None:
+        """记住用户对某个补数字段答了"不知道",下次不再问。失败不影响本轮。"""
+        from agent.energy.household_store import load_profile, save_profile
+        from agent.energy.personalization import resolve_profile
+        try:
+            profile, _sources = resolve_profile(
+                user_id, self.profile_manager.get_profile(user_id, refresh=True), load_profile(user_id))
+            if field in (profile.declined_intake_fields or []):
+                return
+            profile.declined_intake_fields = list(profile.declined_intake_fields or []) + [field]
+            save_profile(user_id, profile)
+        except Exception as e:
+            _log.warning("[_remember_declined_intake_field] 记 %s 失败(继续): %s", field, e)
+
+    def _next_intake_response(
+        self, user_id: str, conversation_id: str, state: dict, queue: list, index: int,
+        collected: dict, intent_result, trace, llm_truly_available: bool, prefix: str = "",
+    ) -> "EnhancedAgentResponse":
+        """问卷推进到 index:还有下一项就返回下一问,否则收尾重出方案。"""
+        from utils.helpers import get_current_datetime
+        from agent.energy.intake import ask_question
+
+        if index < len(queue):
+            state["energy_intake"] = {"queue": queue, "index": index, "collected": collected}
+            total = len(queue)
+            return EnhancedAgentResponse(
+                message=f"{prefix}{index + 1}/{total} {ask_question(queue[index])}",
+                conversation_id=conversation_id, intent="energy_planning",
+                timestamp=get_current_datetime(), suggestions=[], recommendations=[],
+                rag_context="", personalization_info={"energy_intake_active": True},
+                knowledge_refs=[], profile_updates={}, trace=trace.to_dict())
+        state.pop("energy_intake", None)
+        state["expected_slot"] = None
+        return self._handle_energy_planning(
+            user_id, "", conversation_id, intent_result,
+            llm_truly_available=llm_truly_available, trace=trace, auto_intake=False,
+        )
 
     def _parse_household_hints(self, message: str) -> dict:
         """从用户消息里抽取家庭画像线索(city/人数/费用/电器) — 最佳努力"""
@@ -1883,6 +2280,20 @@ class GreenAgent:
             hints["uses_gas"] = True
         if re.search(r"空调.*?(\d{2})\s*度", msg):
             hints["ac_temp_setting"] = int(re.search(r"空调.*?(\d{2})\s*度", msg).group(1))
+        # P17 补数:面积 / 淋浴 / 水价(自由补数也能带上这些字段)
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:平|平米|平方米|㎡)", msg)
+        if m:
+            hints["home_size_sqm"] = float(m.group(1))
+        m = re.search(r"(?:淋浴|洗澡|冲凉)[^\d]{0,4}(\d+(?:\.\d+)?)\s*(?:分钟|分)", msg)
+        if m:
+            hints["shower_minutes"] = float(m.group(1))
+        m = re.search(r"(?:每周|一周|礼拜)[^\d]{0,4}(\d+(?:\.\d+)?)\s*(?:次|回)", msg)
+        if m:
+            hints["showers_per_person_week"] = float(m.group(1))
+        m = re.search(r"水价[^\d]{0,4}(\d+(?:\.\d+)?)", msg) or \
+            re.search(r"(\d+(?:\.\d+)?)\s*元\s*(?:一吨|每吨|/吨)", msg)
+        if m:
+            hints["water_price_per_m3"] = float(m.group(1))
         feedback_actions = {"washer_full_load": ("满桶洗衣", "满载洗衣"),
                             "water_bathing_shorter": ("缩短洗澡", "缩短淋浴"),
                             "ac_temp_up_1c": ("调高空调温度", "空调升温")}
@@ -1901,7 +2312,8 @@ class GreenAgent:
 
     def _merge_household_hints(self, profile, hints: dict):
         for key in ("city", "family_size", "monthly_electricity_bill", "monthly_water_bill",
-                    "monthly_gas_bill", "uses_gas", "priority", "ac_temp_setting"):
+                    "monthly_gas_bill", "uses_gas", "priority", "ac_temp_setting",
+                    "home_size_sqm", "shower_minutes", "showers_per_person_week", "water_price_per_m3"):
             if key in hints:
                 setattr(profile, key, hints[key])
         for key in ("already_doing", "excluded_actions"):
@@ -1929,33 +2341,23 @@ class GreenAgent:
                 return v
         return "还缺一些信息，"
 
+    def _profile_recommendation_cards(self, user_id):
+        try:
+            profile = self.profile_manager.get_profile(user_id, refresh=True)
+            recommendations = self.recommendation_engine.generate_recommendations(profile, count=2)
+            return [{'action': r.action, 'category': r.category, 'reason': r.reason,
+                     'carbon_saving': r.estimated_carbon_saving, 'examples': r.examples}
+                    for r in recommendations]
+        except Exception:
+            _log.exception('Personalized recommendation cards failed')
+            return []
+
     def _apply_dynamic_updates(self, user_id: str, analysis: Dict) -> Dict:
         """应用动态更新"""
         updates = {}
 
-        if analysis.get("detected_interests"):
-            top_interests = [i[0] for i in analysis["detected_interests"][:2]]
-            current = self.profile_manager.get_profile(user_id)
-            existing = current.get("eco_profile", {}).get("primary_interests", [])
-            new_interests = list(set(existing + top_interests))[:8]
-            self.profile_manager.update_eco_profile(user_id, {"primary_interests": new_interests})
-            updates["new_interests"] = top_interests
-
-        if analysis.get("knowledge_signals"):
-            signal = analysis["knowledge_signals"][0]
-            if signal.get("confidence", 0) > 0.5:
-                self.profile_manager.update_eco_profile(
-                    user_id, {"knowledge_level": signal.get("level", "intermediate")}
-                )
-                updates["knowledge_updated"] = signal.get("level")
-
-        if analysis.get("behavior_indicators"):
-            indicator = analysis["behavior_indicators"][0]
-            if indicator.get("confidence", 0) > 0.6:
-                self.profile_manager.update_eco_profile(
-                    user_id, {"behavior_stage": indicator.get("stage", "意向")}
-                )
-                updates["stage_changed"] = indicator.get("stage")
+        from user_profile.inferred_updates import apply_inferred_learning
+        updates.update(apply_inferred_learning(self.profile_manager, user_id, analysis))
 
         if analysis.get("action_reports"):
             for action in analysis["action_reports"]:
@@ -2008,8 +2410,12 @@ class GreenAgent:
         personalization: Dict,
         strategy: Dict,
         trace=None,
+        on_delta=None,
     ) -> Dict:
-        """生成个性化响应"""
+        """生成个性化响应
+
+        on_delta 非空时,LLM 回答走真 token 流(逐片回调),返回值仍是全文。
+        """
         IntentType = _get_module("intent")[1]
 
         knowledge_level = personalization.get("knowledge_level", "intermediate")
@@ -2018,6 +2424,7 @@ class GreenAgent:
         # 尝试使用LLM生成响应
         llm_response = None
         if self.use_llm and self.response_generator:
+            llm_step = trace.start("llm", "结合最近对话、画像和参考资料生成回答") if trace is not None else None
             try:
                 # P4-H: 注入工作记忆(per-user 跨 session 的 workspace)
                 working_memory_text = ""
@@ -2025,7 +2432,7 @@ class GreenAgent:
                     from memory.working import get_working_memory
 
                     wm = get_working_memory()
-                    working_memory_text = wm.snapshot_for_prompt(user_id)
+                    working_memory_text = wm.snapshot_for_prompt(context.user_profile.get("user_id", "anonymous"))
                 except Exception:
                     pass
                 llm_response = self.response_generator.generate_with_llm(
@@ -2033,13 +2440,16 @@ class GreenAgent:
                     context,
                     rag_context,
                     working_memory=working_memory_text,
+                    on_delta=on_delta,
                 )
             except Exception as e:
                 print(f"LLM生成失败，回退到模板: {e}")
+            if trace is not None:
+                degraded = not llm_response or "已回退到离线测试回复" in llm_response
+                trace.finish(llm_step, {"summary": "模型回答已生成。" if not degraded else "模型不可用，回答已降级。"},
+                             status="done" if not degraded else "error")
 
         if llm_response:
-            if trace is not None:
-                trace.add("llm", "调用大语言模型生成回答", status="done")
             return {"message": llm_response, "suggestions": [], "response_type": "llm_generated"}
 
         if trace is not None:
@@ -2124,6 +2534,64 @@ class GreenAgent:
         return ""
 
     # ========== 基础聊天 (保持向后兼容) ==========
+
+    def _handle_daily_action(self, user_id, message, conversation_id, trace=None):
+        """按画像挑**一条**今天就能做的日常低碳小行动(2026-10 内测反馈)。
+
+        与「家庭节能方案」严格区分:这里只给一条,数据来自
+        PersonalizedRecommendationEngine 的日常行动库(带难度/减碳量/理由),
+        不做设备清单评估、不出 HTML 报告、不启动补数问卷。
+        """
+        from utils.helpers import get_current_datetime
+
+        profile = {}
+        try:
+            profile = self.profile_manager.get_profile(user_id, refresh=True) or {}
+        except Exception:
+            _log.exception('daily_action: 读取画像失败,按通用画像推荐')
+
+        recommendations = []
+        try:
+            recommendations = self.recommendation_engine.generate_recommendations(
+                profile, context={"message": message}, count=1
+            )
+        except Exception:
+            _log.exception('daily_action: 推荐引擎调用失败')
+
+        def _done(reply, suggestions):
+            return EnhancedAgentResponse(
+                message=reply,
+                conversation_id=conversation_id,
+                intent="advice_request",
+                timestamp=get_current_datetime(),
+                suggestions=suggestions,
+                recommendations=self._profile_recommendation_cards(user_id),
+                personalization_info={"understanding": {"daily_action": True}},
+                trace=trace.to_dict() if trace is not None else [],
+            )
+
+        if not recommendations:
+            return _done(
+                "我这边暂时没能从你的画像里挑出合适的行动。你可以先说说更在意省电、省水还是出行,我再给你一条今天就能做的。",
+                ["帮我省电", "帮我省水", "出行怎么更低碳"],
+            )
+
+        top = recommendations[0]
+        lines = [f"🏅 最适合你的低碳行动：{top.action}", ""]
+        if top.reason:
+            lines.append(f"为什么适合你：{top.reason}")
+        meta = []
+        if top.difficulty:
+            meta.append(f"难度 {top.difficulty}")
+        if top.estimated_carbon_saving:
+            meta.append(f"约减碳 {top.estimated_carbon_saving}")
+        if meta:
+            lines.append("｜".join(meta))
+        if top.examples:
+            lines.append("可以这样做：" + "；".join(list(top.examples)[:2]))
+        lines.append("")
+        lines.append("想要更多就直接说「再来一条」,或者告诉我想按省电/省水/出行方向挑。")
+        return _done("\n".join(lines), ["再来一条", "换一个方向", "帮我做一份家庭节能方案"])
 
     def _handle_travel_planning(self, user_id, message, conversation_id, intent_result, user_city=None, user_location=None):
         """P6.S.3: 出行规划专用流程 — 调高德地图 + 天气 + 碳排对比
@@ -2572,15 +3040,134 @@ class GreenAgent:
 
     # ========== 辅助方法 ==========
 
-    def _manage_conversation(self, user_id: str, conversation_id: str = None) -> str:
-        """管理对话会话(委托给 ConversationStore 单例)"""
-        ctx = self.conversation_store.get_or_create(user_id, conversation_id)
+    def _manage_conversation(self, user_id: str, conversation_id: str = None,
+                             start_new: bool = False) -> str:
+        """管理对话会话(委托给 ConversationStore 单例)
+
+        start_new=True(且未显式指定 conversation_id)时强制开新会话,用于「+ 新对话」。
+        """
+        memory = getattr(self, "short_term_memory", None)
+        if memory is not None:
+            from agent.understanding import DialogueStateStore
+            store = getattr(self, "_dialogue_store", None)
+            if store is None:
+                store = self._dialogue_store = DialogueStateStore()
+            if not conversation_id and not start_new:
+                owned = [(cid, md) for cid, md in memory.metadata.items() if md.get("user_id") == user_id]
+                if owned:
+                    conversation_id = max(owned, key=lambda item: item[1].get("last_activity", ""))[0]
+                else:
+                    conversation_id = store.latest_conversation_id(user_id)
+            owner = memory.metadata.get(conversation_id, {}).get("user_id")
+            known = conversation_id in memory.metadata
+            if known and (owner != user_id) and not (owner is None and store.load(user_id, conversation_id)):
+                from agent.conversation_store import ConversationOwnershipError
+                raise ConversationOwnershipError("无权使用其他账号的对话")
+        ctx = (self.conversation_store.new_conversation(user_id) if start_new and not conversation_id
+               else self.conversation_store.get_or_create(user_id, conversation_id))
+        if memory is not None:
+            # 绑定会话归属:历史对话列表按 user_id 过滤,不绑定就永远列不出该会话(2026-10)
+            memory.set_conversation_user(ctx.conversation_id, user_id)
         return ctx.conversation_id
 
     def _retrieve_knowledge(self, query: str, intent_result) -> List[Dict]:
         """检索知识库"""
         results = self.knowledge_manager.search(query, top_k=3)
         return results
+
+    # ===== 2026-10 内测:联网最新资讯(修「抓取时间新、内容却是 2024 年的」)=====
+
+    # 命中这些词说明用户在问"现在/最近",本地存档答不了,值得联网一次。
+    _TIME_SENSITIVE_HINTS = (
+        "最新", "最近", "近期", "今年", "本月", "这个月", "这周", "当前", "现在",
+        "动态", "新闻", "进展", "新政策", "新政", "刚发布", "有没有新", "有什么新",
+    )
+    # 不同来源对"发布日期"的叫法不一致,挨个试。
+    _DATE_META_KEYS = ("published_at", "publish_date", "date", "published", "update_time")
+    # 本地资料超过这么久没更新,就认为"陈旧",联网兜底。
+    _STALE_AFTER_DAYS = 90.0
+    # 允许联网的意图:纯闲聊/反馈/行为上报不必花这次配额。
+    _LIVE_SEARCH_INTENTS = ("KNOWLEDGE_QUERY", "QUESTION", "ADVICE_REQUEST")
+
+    def _looks_time_sensitive(self, message: str) -> bool:
+        msg = message or ""
+        return any(hint in msg for hint in self._TIME_SENSITIVE_HINTS)
+
+    @classmethod
+    def _parse_loose_date(cls, raw):
+        """尽量从各种日期写法里解出 datetime;解不出返回 None(不猜)。"""
+        if not raw:
+            return None
+        text = str(raw).strip()[:32]
+        for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d",
+                    "%Y/%m/%d", "%Y年%m月%d日", "%Y-%m", "%Y"):
+            try:
+                return datetime.strptime(text[:len(fmt) + 2].strip(), fmt)
+            except ValueError:
+                continue
+        import re as _re
+        m = _re.search(r"(20\d{2})[-/年](\d{1,2})[-/月]?(\d{1,2})?", text)
+        if m:
+            try:
+                return datetime(int(m.group(1)), int(m.group(2)), int(m.group(3) or 1))
+            except ValueError:
+                return None
+        return None
+
+    @classmethod
+    def _latest_rag_age_days(cls, rag_results) -> Optional[float]:
+        """本地召回里最新一条资料的"发布至今"天数;一条都拿不到日期则 None。"""
+        newest = None
+        for r in rag_results or []:
+            meta = getattr(r, "metadata", None) or {}
+            for key in cls._DATE_META_KEYS:
+                dt = cls._parse_loose_date(meta.get(key))
+                if dt and (newest is None or dt > newest):
+                    newest = dt
+        if newest is None:
+            return None
+        return (datetime.now() - newest).total_seconds() / 86400.0
+
+    def _live_search_section(self, message: str, rag_results, intent_result, trace) -> str:
+        """需要时联网检索一次,返回可拼进 rag_context 的「最新资讯」小节(否则空串)。
+
+        失败/无 key 一律降级:不抛异常,也不编造条目。
+        """
+        if (os.environ.get("LIVE_SEARCH_ENABLED", "true").strip().lower()
+                in ("0", "false", "no", "off")):
+            return ""
+        intent_raw = getattr(intent_result, "intent", None)
+        intent_name = str(getattr(intent_raw, "name", None) or intent_raw or "").upper()
+        if not any(k in intent_name for k in self._LIVE_SEARCH_INTENTS):
+            return ""
+        age = self._latest_rag_age_days(rag_results)
+        stale = (not rag_results) or age is None or age > self._STALE_AFTER_DAYS
+        if not (self._looks_time_sensitive(message) or stale):
+            return ""
+
+        from agent.tools.extended import LiveSearchTool
+
+        if not LiveSearchTool.has_key():
+            # 没配 key 就明说,不让用户以为"这就是最新的"。
+            trace.add("live_search", "跳过联网检索(未配置 TAVILY_API_KEY)", status="skipped")
+            return ("[🌐 联网检索未启用] 本机未配置 TAVILY_API_KEY,"
+                    "以下内容全部来自本地知识库存档,可能不是最新,请以官方原文为准。")
+
+        step = trace.start("live_search", "联网检索最新资讯")
+        result = LiveSearchTool().execute(query=message, max_results=5, topic="news")
+        data = result.data if isinstance(result.data, dict) else {}
+        items = data.get("results") or []
+        if not items:
+            trace.finish(step, {"summary": result.error or "联网检索没有返回结果。"}, status="error")
+            return ""
+        lines = []
+        for i, item in enumerate(items, 1):
+            when = f"({item['published_date']})" if item.get("published_date") else ""
+            lines.append(f"[联网 {i}]{when} {item['title']}\n  {item['content'][:240]}\n  原文: {item['url']}")
+        trace.finish(step, {"summary": f"联网检索到 {len(items)} 条最新资讯。", "hits": len(items)})
+        return ("\n".join(lines)
+                + "\n\n[引用规则] 以上为联网实时结果,引述时必须带上「原文」链接和发布日期;"
+                  "拿不到日期就不要声称是最近发布的。")
 
     def _resolve_current_location(
         self, user_id: str, conversation_id: str = None, message: str = ""
@@ -2729,6 +3316,10 @@ class GreenAgent:
 
     def _save_conversation(self, conversation_id, user_id, user_message, assistant_message):
         """保存对话历史"""
+        md = self.short_term_memory.metadata.setdefault(conversation_id, {})
+        md["user_id"] = user_id
+        md.setdefault("message_count", 0)
+        md.setdefault("created_at", datetime.now().isoformat())
         self.short_term_memory.add_message(conversation_id, "user", user_message)
         self.short_term_memory.add_message(conversation_id, "assistant", assistant_message)
 
@@ -2736,19 +3327,64 @@ class GreenAgent:
         """获取对话历史"""
         return self.short_term_memory.get_conversation_history(conversation_id)
 
-    def _compact_history(self, history: List[Dict]) -> List[Dict]:
-        """P16: 按 token 预算压缩对话历史,防长对话爆窗。
+    def _recent_conversation_history(self, conversation_id: str, keep_turns: int = 3) -> List[Dict]:
+        """本轮要注入的对话历史:最近 N 轮原文 + 更早轮次的摘要素描。
 
-        仅做"保留最近轮次、折叠更早轮次"的纯逻辑截断;滚动摘要(需 LLM)
-        由调用方按 needs_summary 标志异步补做。失败回退为原历史(不阻塞主路径)。
+        2026-10 内测反馈:原来无条件灌最近 10 条(每条截 1500 字),既挤爆
+        ContextBudget.history(1600 token),又把早已翻篇的话题硬塞给模型。
+        改为:
+          - 最近 `keep_turns` 轮原文(默认 3 轮 = 6 条):保证代词、追问、
+            "再来一条"这类指代可解;
+          - 更早轮次折叠成一条无 LLM 的 system 摘要素描,不逐条灌原文;
+          - 长期事实仍由 `_recall_memories` 单独召回(见 _chat_enhanced_impl),
+            不在这里重复注入。
+        """
+        memory = getattr(self, "short_term_memory", None)
+        if memory is None or not conversation_id:
+            return []
+        keep_last_n = max(1, int(keep_turns)) * 2
+        history = memory.get_conversation_history(conversation_id, limit=max(40, keep_last_n))
+        messages = [{"role": m["role"], "content": str(m.get("content", ""))[:1500]}
+                    for m in history if m.get("role") in ("user", "assistant")]
+        return self._compact_history(messages, keep_last_n=keep_last_n)
+
+    def _compact_history(self, history: List[Dict], keep_last_n: int = 6) -> List[Dict]:
+        """P16/2026-10: 保留最近 keep_last_n 条原文,更早轮次折叠成摘要(含 token 预算)。
+
+        摘要为纯文本素描(每轮取问题头 60 字,不调 LLM),失败回退为原历史,
+        不阻塞主路径。摘要与其他内容一并受 `ContextBudget.history` 约束。
         """
         if not history:
             return history
         try:
-            from agent.context_compactor import compact_history, ContextBudget
+            from agent.context_compactor import ContextBudget, compact_history, estimate_tokens
 
-            budget = ContextBudget()
-            return compact_history(history, budget.history).kept
+            budget = ContextBudget().history
+            keep_last_n = max(1, min(keep_last_n, len(history)))
+            older = history[: len(history) - keep_last_n]
+
+            digest = ""
+            if older:
+                lines = []
+                for m in older:
+                    text = str(m.get("content", "") or "").replace("\n", " ").strip()
+                    if not text:
+                        continue
+                    lines.append(("用户: " if m.get("role") == "user" else "助手: ") + text[:60])
+                full = "\n".join(lines)
+                # 摘要最多占历史预算的 1/3,其余留给最近几轮原文
+                max_chars = max(200, (budget // 3) * 2)
+                digest = full[:max_chars] + ("\n…(更早内容已省略)" if len(full) > max_chars else "")
+
+            tail = history[-keep_last_n:]
+            compacted = compact_history(
+                tail, max(200, budget - estimate_tokens(digest)), keep_last_n=keep_last_n
+            )
+            if digest:
+                # 以 system 身份给出,避免模型把摘要当成用户刚说的话
+                return [{"role": "system",
+                         "content": "【早前对话摘要(按原顺序,仅供延续上下文,不要复述)】\n" + digest}] + compacted.kept
+            return compacted.kept
         except Exception:
             import logging
 
@@ -2757,7 +3393,7 @@ class GreenAgent:
 
     def get_user_profile(self, user_id: str) -> Dict[str, Any]:
         """获取用户画像"""
-        return self.profile_manager.get_profile(user_id)
+        return self.profile_manager.get_profile(user_id, refresh=True)
 
     def get_personalization_context(self, user_id: str) -> Dict[str, Any]:
         """获取个性化上下文"""
@@ -2820,10 +3456,10 @@ class GreenAgent:
                 stats["rag_enabled"] = True
                 stats["rag_stats"] = rag_stats
                 # P6.S.23: 主数字用 RAG 实际块数(150 doc),而不是 0 的内存 KB
-                stats["total_documents"] = (
-                    rag_stats.get("vector_store_count", 0)
-                    + rag_stats.get("bm25_doc_count", 0)
-                )
+                stats["total_documents"] = rag_stats.get("unique_chunk_count", max(
+                    rag_stats.get("vector_store_count", 0), rag_stats.get("bm25_doc_count", 0)
+                ))
+                stats["unique_chunk_count"] = stats["total_documents"]
             except Exception as e:
                 # Bug12: ChromaDB collection 丢失/异常时降级,不让 /api/knowledge/stats 500
                 import logging

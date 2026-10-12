@@ -196,6 +196,12 @@ CITY_TIER_PRICING: Dict[str, CityTierPricing] = {
     ),
 }
 
+# 粗略地理分区(onboarding 自由填写"地区"时可能出现)。这些不是城市,没有独立阶梯电价,
+# 节能方案应回退到全国平均档(default),而不是被 GUARD_UNKNOWN_CITY 拦截。
+COARSE_REGIONS: frozenset[str] = frozenset({
+    "华北", "东北", "华东", "华中", "华南", "西南", "西北", "港澳台",
+})
+
 
 def lookup_city_pricing(city: str) -> Optional[CityTierPricing]:
     """根据城市名查阶梯电价表
@@ -222,6 +228,21 @@ def lookup_city_pricing(city: str) -> Optional[CityTierPricing]:
     return None
 
 
+def city_display_name(city: str) -> str:
+    """把内部 city key 翻译成展示用中文名;default(全国平均档)→友好文案。"""
+    if not city:
+        return city
+    if city == 'default':
+        return '全国平均电价（未指定城市）'
+    pricing = CITY_TIER_PRICING.get(city)
+    if pricing:
+        name = next((alias for alias in pricing.city_aliases
+                     if len(alias) >= 2 and all('一' <= c <= '鿿' for c in alias)), None)
+        if name:
+            return name
+    return city
+
+
 # ========== 电器节能潜力表 ==========
 
 @dataclass
@@ -238,6 +259,14 @@ class ApplianceSaving:
     saving_co2_kg_per_action: float    # 每次 / 每年减排 kg
     when_to_do: str                    # "今天晚上"|"随时"
     source_ref: str                    # 数据来源
+    # 2026-10:这份年度基准量该按哪个家庭参数缩放。
+    # 空串 = 不缩放(基准量本来就与家庭规模无关,或缺少可缩放依据)。
+    # 取值见 planner._SCALE_DIMENSIONS:
+    #   "area"              户内面积(㎡)      → 空调类
+    #   "family_size"       常住人口          → 洗衣/热水类
+    #   "appliance_count"   已登记电器件数     → 待机类
+    #   "incandescent_count" 白炽灯数量        → 照明类
+    scales_with: str = ""
 
 
 # 关键:这是核心幻觉防火墙 — 数字 = 现有知识库 / 国标,不编造
@@ -255,6 +284,7 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         saving_co2_kg_per_action=40.0,
         when_to_do="今天晚上(调到 26°C)",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(空调温度调高1°C ~50kWh)",
+        scales_with="area",            # 基准量按 90㎡ 标定
     ),
     "ac_clean_filter": ApplianceSaving(
         appliance="空调",
@@ -283,6 +313,7 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         saving_co2_kg_per_action=80.0,
         when_to_do="下次采购时",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(LED替代白炽灯 ~100kWh)",
+        scales_with="incandescent_count",   # 原文标定的是 5 个白炽灯
     ),
 
     # === 待机功耗 ===
@@ -298,6 +329,7 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         saving_co2_kg_per_action=80.0,
         when_to_do="每天出门前",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(拔掉待机插头 ~100kWh)",
+        scales_with="appliance_count",      # 待机功耗随家中电器件数走
     ),
 
     # === 冰箱 ===
@@ -356,6 +388,7 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         saving_co2_kg_per_action=40.0,
         when_to_do="下次洗衣时",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(洗衣机满载 ~50kWh)",
+        scales_with="family_size",          # 基准量按 3 人家庭标定
     ),
 
     # === 节水族(国标 GB-T 18870-2011) ===

@@ -10,7 +10,7 @@ import re
 from agent.intent import IntentType
 
 from .demand import Demand, mode_is_shadow
-from .patterns import PLAN, domain_of, planning_intent
+from .patterns import PLAN, domain_of, is_daily_action_request, planning_intent
 from .state_machine import DialogStateMachine
 
 
@@ -49,28 +49,91 @@ class Router:
       4) 关键词兜底(LLM 不可用 / 超时)
     """
 
-    def __init__(self, recognizer, model=None):
+    def __init__(self, recognizer, model=None, trace=None):
         self.recognizer = recognizer
         self.model = model
         self.state_machine = DialogStateMachine()
+        self.trace = trace
+        self.jev_diagnostics = {}
+
+    def _skip_jev(self, outcome):
+        self.jev_diagnostics = {'outcome': outcome, 'latency_ms': 0, 'applied': False}
+        if self.trace is not None:
+            reasons = {'rules_mode': '当前为规则模式', 'mock_mode': '当前为离线测试模式',
+                'disabled': '配置未启用 Jev', 'deterministic_control': '当前为确定性控制、资料补充或历史追问',
+                'injected_model': '当前使用指定的分类器'}
+            self.trace.add('intent', 'Jev 意图增强', {'summary': '未调用：' + reasons.get(outcome, outcome) + '。'}, status='skipped')
+
+    def _jev(self, text, state, expected=None):
+        if os.getenv('UNDERSTANDING_MODE', 'hybrid').lower() == 'rules':
+            self._skip_jev('rules_mode')
+            return None
+        if os.getenv('LLM_MOCK', '').lower() in ('true', '1', 'yes', 'on'):
+            self._skip_jev('mock_mode')
+            return None
+        if os.getenv('JEV_ROUTING_MODE', 'off').lower() == 'off':
+            self._skip_jev('disabled')
+            return None
+        from .jev import propose
+        index = self.trace.start('intent', 'Jev 识别出行、家庭节能与绿色知识问答') if self.trace is not None else None
+        self.jev_diagnostics = {}
+        proposal = propose(text, state, on_result=lambda info: self.jev_diagnostics.update(info))
+        if proposal is not None and expected is not None:
+            # 不能让模型把明确规划请求重新变成通用澄清,也不能覆盖已知续接领域。
+            if (proposal.domain, proposal.act) != (expected.domain, expected.act):
+                self.jev_diagnostics['outcome'] = 'rule_conflict'
+                proposal = None
+            else:
+                proposal.message, proposal.relation, proposal.rule = expected.message, expected.relation, expected.rule
+        self.jev_diagnostics['applied'] = proposal is not None
+        if self.trace is not None:
+            info = self.jev_diagnostics
+            outcome = info.get('outcome', 'unavailable')
+            labels = {'energy_plan': '家庭节能规划', 'travel_plan': '低碳出行规划',
+                'green_knowledge_qa': '绿色知识问答', 'energy_update': '家庭资料更新',
+                'daily_action': '日常低碳小建议',
+                'explain': '问题解释', 'report': '行动报告', 'clarify': '需要澄清'}
+            if proposal is not None:
+                summary = '采用 Jev 判断：' + labels.get(info.get('choice'), proposal.domain)
+                confidence = info.get('confidence')
+                if isinstance(confidence, (int, float)):
+                    summary += f'，置信度 {confidence:.0%}'
+                status = 'done'
+            else:
+                summary = {'low_confidence': f"置信度 {info.get('confidence')} 未达到阈值 {info.get('threshold')}，使用备用识别。",
+                    'timeout': 'Jev 超时，使用备用识别。', 'connection_error': 'Jev 连接失败，使用备用识别。',
+                    'shadow': 'Jev 仅作观察，不改变本轮路由。',
+                    'rule_conflict': 'Jev 判断与明确请求不一致，保留确定性规则。',
+                    'http_402': 'Jev 账户额度不足，使用备用识别。'}.get(outcome, 'Jev 未返回可采用的判断，使用备用识别。')
+                status = 'error' if outcome.startswith('http_') or outcome in ('timeout', 'connection_error') else 'skipped'
+            self.trace.finish(index, {**info, 'summary': summary}, status=status)
+        return proposal
 
     def understand(self, text, state=None, profile=None, hints=None):
         state = state or {}
+        self.jev_diagnostics = {'outcome': 'not_requested', 'applied': False}
         active = state.get('active_domain', '')
         domain = domain_of(text)
 
         def result(act, intent, relation='new', **kw):
             return Demand(domain=kw.pop('domain', domain), act=act, intent=intent,
-                          relation=relation, evidence=text[:300], message=text, **kw)
+                          relation=relation, evidence=text[:300], message=text,
+                          routing=dict(self.jev_diagnostics), **kw)
 
         # 1) 确定性规则链(继续/取消/填槽 + 关键词前置)
         sm = self.state_machine.handle(text, state, hints, profile, recurse=self.understand)
         if sm is not None:
+            if sm.rule in ('explicit_plan', 'clarification_answer', 'green_knowledge') and self.model is None:
+                sm = self._jev(sm.message, state, expected=sm) or sm
+            else:
+                self._skip_jev('deterministic_control')
+            sm.routing = dict(self.jev_diagnostics)
             return sm
 
         # 2) 问候 / 位置查询(确定性、零成本、必对)
         legacy = self.recognizer.recognize(text)
         if legacy.intent in (IntentType.GREETING, IntentType.LOCATION_QUERY):
+            self._skip_jev('deterministic_control')
             return result('greet' if legacy.intent == IntentType.GREETING else 'explain', legacy.intent.value)
 
         # 3) LLM 主路由
@@ -80,17 +143,24 @@ class Router:
         if proposed:
             if proposed.act == 'update' and not hints:
                 return result('clarify', 'unknown', 'continue', domain='energy', question='你希望修改哪项家庭信息或节能建议？请具体说一下。')
+            proposed.routing = dict(self.jev_diagnostics)
             return proposed
 
         # 4) 关键词兜底(LLM 不可用 / 超时 / 低置信时走这里)
+        # 日常低碳小建议必须先于"节能规划"判断:它包含"低碳行动"这类词,
+        # 一旦被当成 energy_plan 就会生成整份家庭节能方案(2026-10 内测反馈)。
+        if is_daily_action_request(text):
+            return result('advise', 'advice_request', 'interrupt' if active else 'new', daily_action=True)
         if re.search(r'今天|昨天|已经|刚刚', text) and re.search(r'坐.*地铁|乘.*公交|骑.*车|步行|走路', text) and not re.search(r'想|打算|计划|明天', text):
             return result('report', 'action_report', 'interrupt' if active else 'new', domain='travel')
         if (domain == 'energy' or re.search(r'节能|省电|省水|省气|怎么省|如何省|怎么节|如何节', text)) and (re.search(PLAN, text) or text.strip() in ('节水', '节电', '家庭节能')):
-            return result('plan', 'energy_planning', 'continue' if active == domain else 'switch' if active else 'new')
+            return result('plan', 'energy_planning', 'continue' if active == 'energy' else 'switch' if active else 'new', domain='energy')
         if domain == 'travel':
             return result('plan', 'travel_planning', 'continue' if active == domain else 'switch' if active else 'new')
-        if re.search(r'这件事|那个|这个', text) and not active:
+        if re.fullmatch(r'\s*(?:这件事|那个|这个)(?:呢|怎么弄|怎么办|怎么做|怎么处理|怎么样|可以吗|好吗|是什么意思)?[?？。!！\s]*', text) and not active and not state.get('recent'):
             return result('clarify', 'unknown', question='你指的是哪件事？请补充一点背景。')
+        if legacy.intent == IntentType.UNKNOWN and re.search(r'[\u4e00-\u9fff]', text) and domain == 'general' and not re.fullmatch(r'[一二三四五六七八九十两\d]+(?:个人|个|人|口)?[。\s]*', text):
+            return result('advise', 'advice_request', 'continue' if state.get('recent') else 'new')
         if legacy.intent in (IntentType.ENERGY_PLANNING, IntentType.TRAVEL_PLANNING, IntentType.UNKNOWN):
             return result('clarify', 'unknown', question='你希望了解相关知识，还是根据你的情况制定方案？')
         return result('explain' if legacy.intent == IntentType.KNOWLEDGE_QUERY else 'advise' if legacy.intent == IntentType.ADVICE_REQUEST else 'feedback', legacy.intent.value)
@@ -98,13 +168,13 @@ class Router:
     def _model(self, text, state, profile):
         mode = os.getenv('UNDERSTANDING_MODE', 'hybrid').lower()
         if mode == 'rules':
+            self._skip_jev('rules_mode')
             return None
         try:
             # Injected models remain deterministic for tests and custom callers.
             # Global shadow mode must also avoid applying a Jev proposal.
             if self.model is None and os.getenv('LLM_MOCK', '').lower() not in ('true', '1', 'yes', 'on'):
-                from .jev import propose
-                proposal = propose(text, state)
+                proposal = self._jev(text, state)
                 if proposal is not None and not mode_is_shadow():
                     return proposal
             model = self.model

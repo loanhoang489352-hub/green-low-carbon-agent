@@ -149,7 +149,9 @@ class ResponseGenerator:
 
     def _get_llm_client(self):
         """获取LLM客户端（延迟初始化）"""
-        if self._llm_client is None and self._use_llm:
+        # Resolve the request's user context on every call. A shared response
+        # generator must not retain another account's client or a switched model.
+        if self._use_llm:
             try:
                 from llm import get_llm_client, build_chat_prompt
 
@@ -169,8 +171,13 @@ class ResponseGenerator:
         context: "ResponseContext",
         rag_context: str = "",
         working_memory: str = "",
+        on_delta=None,
     ) -> str:
         """使用LLM生成响应（增强版,P4-H: 支持 working_memory 注入）
+
+        2026-10:`on_delta(chunk)` 非空时走 `llm.chat_stream` 真 token 流 —
+        每收到一个增量片段就回调一次(供 SSE/polling 逐字推送),返回值仍是全文。
+        无 `on_delta` 时行为完全不变(一次性 chat)。
 
         P6.S.5: LLM_MOCK=true 时强制走 MockLLMClient(意图感知 mock),
         不调真实 API(避免 401 错误)
@@ -230,14 +237,26 @@ class ResponseGenerator:
                             "region": loc.get("region", ""),
                             "country": loc.get("country", "中国"),
                             "source": loc.get("source", "unknown"),
+                            "detail": loc.get("detail", ""),
+                            "accuracy_m": loc.get("accuracy_m"),
+                            "coordinate_system": loc.get("coordinate_system"),
+                            "acquired_at": loc.get("acquired_at"),
                         }
             except Exception:
                 pass
             messages = self._build_prompt(**kwargs)
+            if on_delta is not None and hasattr(llm, "chat_stream"):
+                return self._stream_with_llm(llm, messages, on_delta)
             response = llm.chat(messages)
-            if hasattr(response, "content"):
-                return response.content if hasattr(response, "content") else str(response)
-            return str(response)
+            content = response.content if hasattr(response, "content") else str(response)
+            # P17 fix: 网络/超时/限流等错误回退 Mock 时,给用户明确提示,
+            # 避免把离线兜底内容误当成真实模型回答(内测硬门槛:用户须知降级)
+            if getattr(response, "error", None) and content:
+                content = (
+                    "⚠️ 提醒:模型服务当前连接失败,已回退到离线测试回复。"
+                    "以下内容仅供参考,不保证事实准确。\n\n" + content
+                )
+            return content
         except Exception as e:
             import logging
 
@@ -246,6 +265,22 @@ class ResponseGenerator:
                 e,
             )
             return self.generate_response(user_input, context)["message"]
+
+    def _stream_with_llm(self, llm, messages, on_delta) -> str:
+        """真 token 流:逐片回调 on_delta,返回拼接后的全文(用于落库/历史)。
+
+        流式中途出错时,已下发的片段不回滚;把异常交给上层回退模板路径
+        (与一次性 chat 的错误语义一致)。
+        """
+        pieces = []
+        for piece in llm.chat_stream(messages):
+            if not piece:
+                continue
+            pieces.append(piece)
+            # 不包 try/except:on_delta 抛出的中止信号(agent.trace.JobCancelled)
+            # 必须一路上抛到 job worker,不能被兜底吞掉。
+            on_delta(piece)
+        return "".join(pieces)
 
     def generate_response(self, user_input: str, context: ResponseContext) -> Dict[str, Any]:
         """生成完整响应"""

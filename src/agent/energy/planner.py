@@ -44,6 +44,7 @@ from .policies import (
     lookup_city_pricing,
 )
 from .emission_factors import electricity_factor_for
+from .variants import annotate_action
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,43 @@ GUARD_UNKNOWN_CITY   = "GUARD_UNKNOWN_CITY"
 GUARD_ZERO_USAGE     = "GUARD_ZERO_USAGE"
 GUARD_NO_APPLIANCES  = "GUARD_NO_APPLIANCES"
 GUARD_EXTREME_VALUES = "GUARD_EXTREME_VALUES"
+
+
+# 只有**口径明确是"每年"**的基准量才允许折算成钱和碳。
+# 其余动作的 saving_kwh_per_action 是"每次做一次"的量(清洗一次滤网、修一次滴漏…),
+# 直接当年量会把数字放大好几倍且没有溯源依据 —— 宁可标"暂不估算",不编。
+_ANNUAL_BASELINE_ACTIONS = frozenset(
+    {"ac_temp_up_1c", "led_replace_incandescent", "unplug_standby", "washer_full_load"}
+)
+
+# 2026-10:年度基准量的缩放口径(修"同城同结果")。
+# 基准值仍来自知识库/国标(见 APPLIANCE_SAVINGS.source_ref),这里只按家庭参数**等比缩放**,
+# 不引入任何新的外部数字。每项 = 取值 + 标定基准 + 人类可读单位。
+_SCALE_DIMENSIONS: Dict[str, Dict] = {
+    "area": {
+        "label": "户内面积", "unit": "㎡", "baseline": 90.0,
+        "value": lambda p: p.home_size_sqm,
+    },
+    "family_size": {
+        "label": "常住人口", "unit": "人", "baseline": 3.0,
+        "value": lambda p: p.family_size,
+    },
+    "appliance_count": {
+        "label": "已登记电器", "unit": "件", "baseline": 6.0,
+        "value": lambda p: len(p.appliances or []),
+    },
+    "incandescent_count": {
+        "label": "白炽灯", "unit": "个", "baseline": 5.0,
+        # 画像目前只记"有没有",没记件数:有就按知识库标定的 5 个算。
+        "value": lambda p: getattr(p, "incandescent_count", None) or (5 if p.has_incandescent else None),
+    },
+}
+
+# 系数夹取范围:防止"2000㎡ 别墅"或脏数据把节省量放大到荒谬值。
+_SCALE_FACTOR_MIN, _SCALE_FACTOR_MAX = 0.2, 4.0
+
+# 年/月口径判别阈值:居民年用电量不可能只有几百 kWh。
+_ANNUAL_THRESHOLD_FLOOR = 600.0
 
 
 # 家庭画像 → 推荐 action_keys 的映射(每类至少 2 个)
@@ -226,6 +264,9 @@ class EnergyPlanner:
             action = self._action_from_template(ak, saving, profile, city_pricing)
             if ak == "water_bathing_shorter":
                 self._estimate_shower(action, profile)
+            details = annotate_action(action.to_dict(), profile.to_dict())
+            action.fit_reason = details["fit_reason"]
+            action.missing_information = details["missing_information"]
             actions.append(action)
         if profile.priority == "money":
             actions.sort(key=lambda a: (-a.estimated_saving_cny, a.difficulty, a.id))
@@ -255,6 +296,86 @@ class EnergyPlanner:
             status=PlanStatus.ACTIVE.value,
         )
 
+    def _tier_threshold_is_annual(self, city_pricing) -> bool:
+        """档位阈值写的是 kWh/年(北京 2520/4800)还是 kWh/月(广州 200/400)。
+
+        数据里没有显式字段,只能按量级判断:居民年用电量不会只有几百 kWh。
+        """
+        thresholds = []
+        for tier in city_pricing.tiers or []:
+            try:
+                thresholds.append(float(tier.kwh_threshold))
+            except (TypeError, ValueError):
+                continue
+        return bool(thresholds) and max(thresholds) > _ANNUAL_THRESHOLD_FLOOR
+
+    def _pick_electricity_tier(self, profile, city_pricing):
+        """按家庭月电费判断落在哪一档电价,不再永远用第一档。
+
+        返回 (unit_price_cny, tier, note)。缺月电费时回落第一档并注明——不猜。
+        """
+        if not city_pricing or not city_pricing.tiers:
+            return None, None, ""
+        tiers = city_pricing.tiers
+        bill = profile.monthly_electricity_bill
+        try:
+            bill_value = float(bill) if bill is not None else 0.0
+        except (TypeError, ValueError):
+            bill_value = 0.0
+        if bill_value <= 0:
+            return (tiers[0].unit_price_cny, tiers[0],
+                    f"未提供月电费，按第一档 {tiers[0].unit_price_cny} 元/kWh 计算")
+
+        annual = self._tier_threshold_is_annual(city_pricing)
+        chosen, price = tiers[0], tiers[0].unit_price_cny
+        # 月电费 ↔ 月用电量 ↔ 档位是互相依赖的,迭代几次即可收敛(通常一轮就够)。
+        for _ in range(4):
+            monthly_kwh = bill_value / price if price else 0.0
+            consumption = monthly_kwh * 12 if annual else monthly_kwh
+            picked = tiers[0]
+            for tier in tiers:
+                try:
+                    if consumption >= float(tier.kwh_threshold):
+                        picked = tier
+                except (TypeError, ValueError):
+                    continue
+            if picked is chosen:
+                break
+            chosen, price = picked, picked.unit_price_cny
+        return (chosen.unit_price_cny, chosen,
+                f"按月电费 {bill_value:g} 元估算落在 {chosen.tier}"
+                f"（{chosen.description}，{chosen.unit_price_cny} 元/kWh）")
+
+    def _scale_annual_kwh(self, action_key: str, saving, profile):
+        """把知识库的年度基准节电量按家庭参数等比缩放。
+
+        Returns:
+            (kwh, note)。缺参数时回落基准值(系数 1.0)并在 note 里说明,不猜。
+        """
+        base = float(saving.saving_kwh_per_action)
+        dimension = getattr(saving, "scales_with", "") or ""
+        rule = _SCALE_DIMENSIONS.get(dimension)
+        if not rule or base <= 0:
+            return base, ""
+        try:
+            raw = rule["value"](profile)
+        except Exception:
+            raw = None
+        if raw is None:
+            return base, f"{rule['label']}未知，按知识库基准量 {base:g} kWh/年 估算"
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return base, f"{rule['label']}无法解析，按知识库基准量 {base:g} kWh/年 估算"
+        if value <= 0:
+            return base, f"{rule['label']}为 0，按知识库基准量 {base:g} kWh/年 估算"
+        baseline = float(rule["baseline"])
+        factor = max(_SCALE_FACTOR_MIN, min(_SCALE_FACTOR_MAX, value / baseline))
+        return base * factor, (
+            f"按{rule['label']} {value:g}{rule['unit']} 缩放"
+            f"（基准 {baseline:g}{rule['unit']}，系数 {factor:.2f}）"
+        )
+
     def _action_from_template(self, action_key: str, saving, profile, city_pricing) -> EnergyAction:
         """从 APPLIANCE_SAVINGS 模板构造一个 EnergyAction
         不修改任何数值字段 — 数值 = 政策/标准溯源
@@ -274,8 +395,14 @@ class EnergyPlanner:
             "water_repair_drip": "确认存在滴漏后安排维修；未测流量和持续时间前不估算节省量。",
         }
         electricity_factor = electricity_factor_for(profile.city)
-        annual_kwh = float(saving.saving_kwh_per_action) if annual else 0.0
-        unit_price = city_pricing.tiers[0].unit_price_cny if city_pricing and city_pricing.tiers else None
+        annual_kwh = 0.0
+        unit_price = None
+        scale_note = ""
+        tier_note = ""
+        if annual:
+            # 基准量来自知识库,按家庭参数缩放 + 按实际月电费选档(2026-10:修"同城同结果")
+            annual_kwh, scale_note = self._scale_annual_kwh(action_key, saving, profile)
+            unit_price, _tier, tier_note = self._pick_electricity_tier(profile, city_pricing)
         annual_cny = annual_kwh * unit_price if unit_price is not None else 0.0
         annual_co2 = annual_kwh * electricity_factor.kg_co2_per_kwh
         source_ref = saving.source_ref
@@ -285,6 +412,8 @@ class EnergyPlanner:
                 f"({electricity_factor.reporting_year}年{electricity_factor.geography}电力平均因子"
                 f" {electricity_factor.kg_co2_per_kwh}kgCO2/kWh)"
             )
+            if city_pricing:
+                source_ref += f" + official:{city_pricing.source_ref}"
         return EnergyAction(
             id=action_key,  # action_id 直接用模板 key,稳定
             category=saving.category,
@@ -297,12 +426,22 @@ class EnergyPlanner:
             when_to_do=saving.when_to_do,
             source_ref=source_ref,
             estimate_period="year" if annual else "unknown",
-            estimate_kind="reference" if annual else "qualitative",
-            estimate_note=((f"节电量是知识库年度参考，未按你家设备功率和时长校准；费用按"
-                            f"{unit_price}元/kWh计算；减排按生态环境部、国家统计局发布的"
-                            f"{electricity_factor.reporting_year}年{electricity_factor.geography}因子"
-                            f"{electricity_factor.kg_co2_per_kwh}kgCO2/kWh计算。不是实测。") if annual
-                           else "旧模板缺少明确周期或可验证数值依据，不计算收益。"),
+            estimate_kind="calculated" if annual else "qualitative",
+            estimate_note=(
+                "；".join(part for part in (
+                    f"估算口径：知识库年度基准节电量 {saving.saving_kwh_per_action:g} kWh"
+                    + (f"，{scale_note}" if scale_note else "")
+                    + f"，得 {round(annual_kwh, 3)} kWh/年",
+                    f"费用按{unit_price}元/kWh计算，{tier_note}" if unit_price is not None
+                    else "未取得适用电价，不估算费用",
+                    f"减排按生态环境部、国家统计局发布的"
+                    f"{electricity_factor.reporting_year}年{electricity_factor.geography}因子"
+                    f"{electricity_factor.kg_co2_per_kwh}kgCO2/kWh计算",
+                    "以上均为**按家庭参数估算，不是实测**，实际以账单和电表为准",
+                ) if part) if annual else "旧模板缺少明确周期或可验证数值依据，不计算收益。"
+            ),
+            quantified_fields=(["estimated_saving_kwh", "estimated_saving_co2_kg"]
+                               + (["estimated_saving_cny"] if unit_price is not None else [])) if annual else [],
         )
 
     def _estimate_shower(self, action, profile):
@@ -320,8 +459,12 @@ class EnergyPlanner:
         action.estimated_saving_cny = round(water * price, 2)
         action.estimate_period = "year"
         action.estimate_kind = "calculated"
+        action.quantified_fields = ["estimated_saving_water_m3", "estimated_saving_cny"]
         action.source_ref = "profile:人数/实测流量/每周次数/水价 + formula:人数×缩短分钟×L/min×次数×52÷1000"
-        action.estimate_note = f"假设每次缩短{reduction:g}分钟且全年保持：{people:g}人×{reduction:g}分钟×{flow:g}L/min×{frequency:g}次/周×52÷1000；水价{price:g}元/m³。不推算热水能耗或减碳。"
+        action.estimate_note = (f"估算口径：假设每次缩短{reduction:g}分钟且全年保持：{people:g}人×"
+                                f"{reduction:g}分钟×{flow:g}L/min×{frequency:g}次/周×52÷1000；"
+                                f"水价{price:g}元/m³。按家庭参数估算，非实测；"
+                                f"不推算热水能耗或减碳。")
 
     # ========== 守卫(Guard)逻辑 ==========
 

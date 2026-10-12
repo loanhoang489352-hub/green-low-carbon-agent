@@ -296,6 +296,57 @@ class ShortTermMemory:
 
         return results[:limit]
 
+    def list_conversations(self, user_id: str, limit: int = 30) -> List[Dict]:
+        """列出某用户的会话(按最后活动时间降序),供「历史对话」侧栏使用。
+
+        2026-10 内测:UI/API 从来没有会话列表,用户无法查看/继续历史会话。
+        数据源是持久化的 conversation_meta(last_activity/message_count 已落库),
+        因此重启后仍可列出。
+        """
+        if not user_id:
+            return []
+        owned = [
+            (cid, md) for cid, md in self.metadata.items()
+            if md.get("user_id") == user_id
+        ]
+        owned.sort(key=lambda item: item[1].get("last_activity") or "", reverse=True)
+        out = []
+        for cid, md in owned[: max(1, int(limit))]:
+            out.append({
+                "conversation_id": cid,
+                "message_count": md.get("message_count", 0),
+                "created_at": md.get("created_at"),
+                "last_activity": md.get("last_activity"),
+                "preview": self.get_conversation_preview(cid),
+            })
+        return out
+
+    def get_conversation_preview(self, conversation_id: str, max_chars: int = 40) -> str:
+        """会话标题:优先取**第一条**用户消息(像标题),没有则退到最后一条。"""
+        messages = self._cache.get(conversation_id) or []
+        for m in messages:
+            if m.get("role") == "user" and str(m.get("content", "")).strip():
+                return str(m["content"]).strip().replace("\n", " ")[:max_chars]
+        if messages:
+            return str(messages[-1].get("content", "")).strip().replace("\n", " ")[:max_chars]
+        return ""
+
+    def set_conversation_user(self, conversation_id: str, user_id: str) -> None:
+        """绑定会话归属(幂等,仅写穿 meta)。
+
+        历史会话列表按 user_id 过滤,而 `add_message` 建 meta 时 user_id 为 None;
+        调用方(如 chat_enhanced)必须显式绑定,否则该会话在列表里永远见不到。
+        """
+        if not conversation_id or not user_id:
+            return
+        md = self.metadata.setdefault(conversation_id, {})
+        if md.get("user_id") == user_id:
+            return
+        md["user_id"] = user_id
+        md.setdefault("message_count", len(self._cache.get(conversation_id, [])))
+        md.setdefault("created_at", datetime.now().isoformat())
+        self._persist_meta(conversation_id)
+
     def delete_conversation(self, conversation_id: str) -> bool:
         """删除对话(内存 + DB 同步)"""
         if conversation_id in self._cache:

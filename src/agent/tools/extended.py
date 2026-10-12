@@ -82,16 +82,12 @@ class KnowledgeRetrievalTool(BaseTool):
             )
 
         try:
-            from rag.rag_engine import RAGEngine, RAGConfig
+            from rag.rag_engine import get_rag_engine
+            from paths import KNOWLEDGE_BASE_DIR
 
-            config = RAGConfig(
-                enabled=True,
-                provider="sentence-transformers",
-                persist_directory=str(Path(__file__).parent.parent.parent / "data" / "vector_db"),
-            )
-            rag_engine = RAGEngine(config)
-            project_root = Path(__file__).parent.parent.parent
-            rag_engine.initialize(str(project_root / "knowledge_base"))
+            rag_engine = get_rag_engine()
+            if not rag_engine.initialize(str(KNOWLEDGE_BASE_DIR)):
+                raise RuntimeError("知识库引擎未能初始化")
 
             results = rag_engine.retrieve(query, top_k=top_k)
 
@@ -126,187 +122,258 @@ class KnowledgeRetrievalTool(BaseTool):
             )
 
 
-# ============ B. 碳足迹查询统计工具 ============
+# ============ A2. 联网实时资讯工具(Tavily) ============
 
 
-class CarbonFootprintTool(BaseTool):
-    """碳足迹查询统计工具 — 查询用户累计碳减排数据"""
+class LiveSearchTool(BaseTool):
+    """联网搜索最新资讯 — 兜住本地知识库的时效性缺口(2026-10 内测)。
+
+    本地 KB 的存档日期可能是 2024 年,而用户问的是"最近有什么新政策/新动态"。
+    本工具走 Tavily Search API,返回**带真实 URL 和发布日期**的条目;
+    没配 key、超时、限流都返回结构化空结果 + error,绝不编造或回退到本地假数据。
+
+    配置:.env 里 TAVILY_API_KEY(免费额度 1000 次/月)。
+    """
+
+    # 外部网络调用 + 会消耗配额,按高风险工具对待。
+    risk = "high"
+
+    _ENDPOINT = "https://api.tavily.com/search"
+    # 这一步在聊天主链路上(模型回答前),所以超时要短:Tavily 正常 <1s,
+    # 失败就降级回本地 RAG,不值得让用户干等。2 次尝试 × 5s ≈ 最坏 10s。
+    _TIMEOUT_SECONDS = 5
 
     @property
     def name(self) -> str:
-        return "carbon_footprint_query"
+        return "live_search"
 
     @property
     def description(self) -> str:
-        return "查询用户的碳足迹统计，包括累计碳排放、减排量、分类对比、全国排名等。帮助用户了解自己的低碳生活成效。"
+        return (
+            "联网搜索**最新**的政策、新闻、动态,返回真实 URL 与发布日期。"
+            "适用于「最近有什么新政策」「最新动态」「今年/本月」等对时效性有要求的问题;"
+            "历史常识、方法论、本地知识库已有内容请用 knowledge_retrieval。"
+        )
 
     @property
     def parameters(self) -> List[Dict[str, Any]]:
         return [
-            {"name": "user_id", "type": "string", "description": "用户ID", "required": True},
             {
-                "name": "period",
+                "name": "query",
                 "type": "string",
-                "description": "统计周期：week/month/year/all，默认month",
-                "required": False,
-                "default": "month",
+                "description": "搜索关键词,建议包含主题 + 时间限定,如「绿色低碳 政策 2026」",
+                "required": True,
             },
             {
-                "name": "category",
-                "type": "string",
-                "description": "分类筛选：出行/用电/饮食/消费，默认全部",
+                "name": "max_results",
+                "type": "integer",
+                "description": "返回条数,默认 5,上限 10",
                 "required": False,
-                "default": "all",
+                "default": 5,
+            },
+            {
+                "name": "topic",
+                "type": "string",
+                "description": "general(默认)或 news(时效性新闻)",
+                "required": False,
+                "default": "general",
+            },
+            {
+                "name": "days",
+                "type": "integer",
+                "description": "只看最近 N 天(topic=news 时更有效),默认不限",
+                "required": False,
             },
         ]
 
+    @staticmethod
+    def has_key() -> bool:
+        return bool((os.environ.get("TAVILY_API_KEY") or "").strip())
+
     def execute(self, **kwargs) -> ToolResult:
         start = time.time()
+        query = (kwargs.get("query") or "").strip()
+        if not query:
+            return ToolResult(success=False, error="查询内容不能为空",
+                              execution_time=time.time() - start)
+
+        api_key = (os.environ.get("TAVILY_API_KEY") or "").strip()
+        if not api_key:
+            return ToolResult(
+                success=False,
+                data={"query": query, "results": [], "count": 0, "degraded": True},
+                error="未配置 TAVILY_API_KEY,本次未能联网检索最新资讯(已退回本地知识库)。",
+                execution_time=time.time() - start,
+            )
+
+        try:
+            max_results = int(kwargs.get("max_results") or 5)
+        except (TypeError, ValueError):
+            max_results = 5
+        max_results = max(1, min(max_results, 10))
+        topic = kwargs.get("topic") if kwargs.get("topic") in ("general", "news") else "general"
+
+        payload: Dict[str, Any] = {
+            "query": query,
+            "max_results": max_results,
+            "topic": topic,
+            # basic 每次 1 credit;advanced 翻倍,内测阶段没必要。
+            "search_depth": "basic",
+            "include_answer": False,
+        }
+        try:
+            days = int(kwargs.get("days") or 0)
+            if days > 0:
+                payload["days"] = days
+        except (TypeError, ValueError):
+            pass
+
+        try:
+            data = self._post_json(payload, api_key)
+        except Exception as exc:
+            _logger.warning("LiveSearch 调用失败: %s", exc)
+            return ToolResult(
+                success=False,
+                data={"query": query, "results": [], "count": 0, "degraded": True},
+                error=f"联网检索失败({exc.__class__.__name__}),已退回本地知识库。",
+                execution_time=time.time() - start,
+            )
+
+        results = []
+        for item in (data.get("results") or [])[:max_results]:
+            if not isinstance(item, dict):
+                continue
+            url = (item.get("url") or "").strip()
+            if not url:
+                # 没有可点开的原文链接就不算"最新资讯"证据,丢弃。
+                continue
+            results.append({
+                "title": (item.get("title") or "").strip(),
+                "url": url,
+                "content": (item.get("content") or "").strip()[:400],
+                "published_date": (item.get("published_date") or "").strip(),
+                "score": item.get("score"),
+            })
+
+        return ToolResult(
+            success=bool(results),
+            data={"query": query, "results": results, "count": len(results),
+                  "provider": "tavily", "topic": topic},
+            error=None if results else "联网检索没有返回可用结果。",
+            metadata={"source": "Tavily Search API"},
+            execution_time=time.time() - start,
+        )
+
+    @classmethod
+    def _post_json(cls, payload: Dict[str, Any], api_key: str, attempts: int = 2) -> Dict:
+        """POST 到搜索 API,带有限重试;失败抛异常交给调用方降级。"""
+        import urllib.request
+
+        last_error = None
+        insecure = os.environ.get("INSECURE_SKIP_VERIFY", "").lower() in {"1", "true", "yes"}
+        context = ssl._create_unverified_context() if insecure else None
+        body = json.dumps(payload).encode("utf-8")
+        for attempt in range(attempts):
+            try:
+                request = urllib.request.Request(
+                    cls._ENDPOINT,
+                    data=body,
+                    method="POST",
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {api_key}",
+                        "User-Agent": "green-agent/1.0",
+                    },
+                )
+                kwargs = {"timeout": cls._TIMEOUT_SECONDS}
+                if context is not None:
+                    kwargs["context"] = context
+                with urllib.request.urlopen(request, **kwargs) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except Exception as exc:
+                last_error = exc
+                if attempt + 1 < attempts:
+                    time.sleep(0.2 * (attempt + 1))
+        raise last_error or OSError("search provider request failed")
+
+
+# ============ B. 碳足迹查询统计工具 ============
+
+
+class CarbonBehaviorQuantificationTool(BaseTool):
+    """Calculate from sourced factors; does not register completion or grant points."""
+
+    @property
+    def name(self):
+        return "carbon_behavior_quantification"
+
+    @property
+    def description(self):
+        return ("量化行为碳排放或相对明确基线的避免排放。电量消耗用electricity_consumption，"
+                "节电用electricity；节电必须提供saved_kwh或baseline_kwh+actual_kwh，"
+                "以及baseline_description与period。缺依据返回未量化。不会保存行为或发积分。")
+
+    @property
+    def parameters(self):
+        return [
+            {"name": "behavior_type", "type": "string", "required": True,
+             "description": "electricity_consumption/electricity/walk/bike/bus/diet/consumption等"},
+            {"name": "amount", "type": "number", "required": True,
+             "description": "有限非负活动量，电力kWh、出行km；不能从打卡次数猜节电度数"},
+            {"name": "details", "type": "object", "required": False,
+             "description": "按用户明确提供的信息填写region、saved_kwh或baseline_kwh和actual_kwh、baseline_description、period。计划用evidence_level=planned；boundary=electricity_lifecycle指定生命周期。不得捏造基线或数据。"},
+        ]
+
+    def execute(self, **kwargs):
+        from carbon.accounting import quantify_behavior
+        started = time.time()
+        try:
+            result = quantify_behavior(kwargs.get("behavior_type", ""), kwargs.get("amount"),
+                                       kwargs.get("details"))
+            return ToolResult(success=True, data=result, execution_time=time.time()-started)
+        except (ValueError, TypeError) as exc:
+            return ToolResult(success=False, error=str(exc), execution_time=time.time()-started)
+
+
+class CarbonFootprintTool(BaseTool):
+    """Query the authenticated user's persistent, separately typed carbon records."""
+
+    @property
+    def name(self):
+        return "carbon_footprint_query"
+
+    @property
+    def description(self):
+        return "查询用户已记录活动与碳估算，按CO2/CO2e分开实际排放和相对基线的避免排放，展示未量化及历史口径不明记录。"
+
+    @property
+    def parameters(self):
+        return [
+            {"name": "user_id", "type": "string", "required": True, "description": "由当前会话身份提供"},
+            {"name": "period", "type": "string", "required": False, "default": "month",
+             "description": "week/month/year/all"},
+            {"name": "category", "type": "string", "required": False, "default": "all",
+             "description": "分类筛选，all表示全部"},
+        ]
+
+    def execute(self, **kwargs):
+        started = time.time()
         user_id = kwargs.get("user_id", "")
+        if not user_id:
+            return ToolResult(success=False, error="user_id不能为空")
         period = kwargs.get("period", "month")
         category = kwargs.get("category", "all")
-
-        if not user_id:
-            return ToolResult(
-                success=False, error="user_id不能为空", execution_time=time.time() - start
-            )
-
+        days = {"week": 7, "month": 30, "year": 365, "all": 9999}.get(period, 30)
         try:
-            from user_profile.behavior_tracker import get_tracker
-            from user_profile.carbon_footprint import CarbonFootprintCalculator
-
-            tracker = get_tracker()
-            calculator = CarbonFootprintCalculator()
-
-            # 解析周期
-            days_map = {"week": 7, "month": 30, "year": 365, "all": 9999}
-            days = days_map.get(period, 30)
-
-            # 获取月报告
-            report = calculator.get_monthly_report()
-
-            # 获取用户行为记录
-            breakdown = calculator.get_category_breakdown(days)
-
-            # 计算减排成就
-            total_reduction = calculator.get_total_reduction(days)
-            tree_equivalent = total_reduction / 21  # 吸收1kg CO2需要种21棵树
-
-            # 出行分类统计
-            travel_breakdown = {}
-            if category in ["all", "出行"]:
-                travel_breakdown = self._get_travel_stats(user_id, days)
-
-            # 饮食分类统计
-            diet_breakdown = {}
-            if category in ["all", "饮食"]:
-                diet_breakdown = self._get_diet_stats(user_id, days)
-
-            data = {
-                "user_id": user_id,
-                "period": period,
-                "total_emission_kg": report.get("总排放_kg_CO2", 0),
-                "total_reduction_kg": report.get("总减排_kg_CO2", 0),
-                "net_emission_kg": report.get("净排放_kg_CO2", 0),
-                "grade": report.get("评级", "N/A"),
-                "comparison": report.get("对比全国平均", "N/A"),
-                "category_breakdown": breakdown,
-                "travel_breakdown": travel_breakdown,
-                "diet_breakdown": diet_breakdown,
-                "achievements": {
-                    "total_reduction_kg": round(total_reduction, 2),
-                    "tree_equivalent": round(tree_equivalent, 1),
-                    "rank_percentile": self._calc_percentile(total_reduction),
-                },
-                "suggestions": calculator.get_suggestions(),
-            }
-
-            return ToolResult(success=True, data=data, execution_time=time.time() - start)
-
-        except Exception as e:
-            return ToolResult(
-                success=False, error=f"碳足迹查询失败: {str(e)}", execution_time=time.time() - start
-            )
-
-    def _get_travel_stats(self, user_id: str, days: int) -> Dict:
-        """获取出行分类统计"""
-        try:
-            import sqlite3
-            from datetime import datetime, timedelta
-
-            db_path = Path(__file__).parent.parent.parent / "data" / "behavior_tracker.db"
-            if not db_path.exists():
-                return {}
-
-            conn = sqlite3.connect(str(db_path))
-            c = conn.cursor()
-
-            cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
-            c.execute(
-                """
-                SELECT action, SUM(value) as total_km, SUM(carbon_kg) as total_carbon
-                FROM behaviors
-                WHERE user_id = ? AND category = '出行' AND date >= ?
-                GROUP BY action
-            """,
-                (user_id, cutoff),
-            )
-
-            results = {}
-            for row in c.fetchall():
-                results[row[0]] = {"distance_km": row[1], "carbon_kg": abs(row[2])}
-
-            conn.close()
-            return results
-        except Exception:
-            return {}
-
-    def _get_diet_stats(self, user_id: str, days: int) -> Dict:
-        """获取饮食分类统计"""
-        try:
-            import sqlite3
-            from datetime import datetime, timedelta
-
-            db_path = Path(__file__).parent.parent.parent / "data" / "behavior_tracker.db"
-            if not db_path.exists():
-                return {}
-
-            conn = sqlite3.connect(str(db_path))
-            c = conn.cursor()
-
-            cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
-            c.execute(
-                """
-                SELECT action, COUNT(*) as times, SUM(value) as total_kg
-                FROM behaviors
-                WHERE user_id = ? AND category = '饮食' AND date >= ?
-                GROUP BY action
-            """,
-                (user_id, cutoff),
-            )
-
-            results = {}
-            for row in c.fetchall():
-                results[row[0]] = {"times": row[1], "weight_kg": row[2]}
-
-            conn.close()
-            return results
-        except Exception:
-            return {}
-
-    def _calc_percentile(self, reduction_kg: float) -> str:
-        """计算减排量相当于全国前百分之多少"""
-        # 简化估算：月减排>10kg相当于全国前30%，>20kg前10%，>50kg前1%
-        if reduction_kg > 50:
-            return "前1%"
-        elif reduction_kg > 20:
-            return "前10%"
-        elif reduction_kg > 10:
-            return "前30%"
-        elif reduction_kg > 5:
-            return "前50%"
-        else:
-            return "后50%"
+            from user_profile.persistence import get_behavior_persistence
+            report = get_behavior_persistence().get_carbon_report(user_id, days, category=category)
+            data = {"user_id": user_id, "period": period, **report,
+                    "total_emission_kg": report["actual_emission_kg"].get("CO2"),
+                    "total_reduction_kg": report["avoided_emission_kg"].get("CO2"),
+                    "net_emission_kg": None, "grade": None, "comparison": None}
+            return ToolResult(success=True, data=data, execution_time=time.time()-started)
+        except Exception as exc:
+            return ToolResult(success=False, error=f"碳足迹查询失败: {exc}", execution_time=time.time()-started)
 
 
 # ============ C. 出行规划工具（高德真实路径 API） ============
@@ -323,12 +390,12 @@ class TravelPlanningTool(BaseTool):
     def description(self) -> str:
         return ("规划低碳出行方案，输入出发地和目的地，返回公交/地铁/骑行/自驾真实路线；"
                 "碳排仅在数据与核算边界可核验时展示，信息不足时明确标为不可核验。"
-                "出发地填'当前位置/我家/这里'时，系统会自动用用户实时定位坐标解析，无需用户再提供具体地址。")
+                "出发地填'当前位置/这里'时，仅使用已授权的有效浏览器定位；没有精确定位则需提供具体出发地点。家的地址不能由当前位置推断。")
 
     @property
     def parameters(self) -> List[Dict[str, Any]]:
         return [
-            {"name": "origin", "type": "string", "description": "出发地(可填'当前位置/我家/这里',系统自动用用户实时定位解析)", "required": True},
+            {"name": "origin", "type": "string", "description": "出发地(可填'当前位置/这里'，需有效授权定位；我家需具体地址)", "required": True},
             {"name": "destination", "type": "string", "description": "目的地", "required": True},
             {
                 "name": "mode",
@@ -359,6 +426,26 @@ class TravelPlanningTool(BaseTool):
                 success=False, error="出发地和目的地不能为空", execution_time=time.time() - start
             )
 
+        # A fallback city is useful to disambiguate a named destination, but is
+        # not evidence for a person's current departure point. "Home" also
+        # needs an explicit saved address; GPS only establishes current place.
+        current_aliases = ("当前位置", "当前地点", "这里", "这儿", "出发地", "出发", "current location", "here")
+        if origin.strip().lower() in ("我家", "家", "home"):
+            return ToolResult(success=False, error="请填写家的具体地址；当前位置与家庭地址可能不同。",
+                              data={"code": "HOME_ADDRESS_REQUIRED", "routes": []}, execution_time=time.time() - start)
+        if origin.strip().lower() in current_aliases:
+            from utils.geolocate import can_route_current_location, normalize_browser_location
+            if location.get("source") in ("browser", "gps"):
+                try:
+                    location = normalize_browser_location(location).to_dict()
+                except ValueError:
+                    location = {}
+            if not can_route_current_location(location):
+                return ToolResult(success=False,
+                    error="尚未获得可用于路线规划的当前位置。请点击“使用当前位置”授权定位，或填写具体出发地点；城市/IP定位只能确定大致城市。",
+                    data={"code": "PRECISE_LOCATION_REQUIRED", "routes": [], "location_source": location.get("source", "unknown")},
+                    execution_time=time.time() - start)
+
         # 解析 geocode 城市提示:city > location.city > 画像 region > 默认城市。
         # 用于消歧"国贸"这类无城市名的 POI,避免被 geocode 到远处(如新疆)。
         geocode_city = (city or "").strip()
@@ -374,8 +461,8 @@ class TravelPlanningTool(BaseTool):
                 geocode_city = ""
         if not geocode_city:
             geocode_city = _DEFAULT_CITY
-        # 记住用户真实定位(供"当前位置"起点、目的地距离校验用)
-        self._user_location = location or {}
+        # Keep the location request-local. Tool instances are shared by the
+        # registry; storing GPS on self can mix two users' concurrent routes.
 
         api_key = os.environ.get("GAODE_API_KEY", "")
         if not api_key:
@@ -391,7 +478,8 @@ class TravelPlanningTool(BaseTool):
                 execution_time=time.time() - start,
             )
         else:
-            result = self._gaode_route(origin, destination, api_key, geocode_city=geocode_city)
+            result = self._gaode_route(origin, destination, api_key, geocode_city=geocode_city,
+                                       user_location=location or {})
             if not result:
                 _logger.warning(
                     "TravelPlanning 高德查询失败 origin=%r destination=%r api_key_configured=%s",
@@ -447,7 +535,8 @@ class TravelPlanningTool(BaseTool):
         return ToolResult(success=True, data=result, execution_time=time.time() - start)
 
     def _gaode_route(
-        self, origin: str, destination: str, api_key: str, geocode_city: Optional[str] = None
+        self, origin: str, destination: str, api_key: str, geocode_city: Optional[str] = None,
+        user_location: Optional[Dict] = None,
     ) -> Optional[Dict]:
         """调用高德公交路线 API
 
@@ -471,12 +560,12 @@ class TravelPlanningTool(BaseTool):
                 except Exception:
                     return 0.0
 
-            user_loc = getattr(self, "_user_location", None) or {}
+            user_loc = user_location or {}
             u_lng = user_loc.get("lng")
             u_lat = user_loc.get("lat")
 
             # 起点是"当前位置/我家/这里/出发地"等 → 直接用用户真实坐标,不 geocode
-            origin_is_self = origin in ("当前位置", "我家", "这里", "出发地", "出发", "家", "home")
+            origin_is_self = origin.strip().lower() in ("当前位置", "当前地点", "这里", "这儿", "出发地", "出发", "current location", "here")
             if origin_is_self and u_lng and u_lat:
                 origin_coord = f"{u_lng},{u_lat}"
             else:
@@ -1032,235 +1121,88 @@ class TravelPlanningTool(BaseTool):
 
 
 class ReportExportTool(BaseTool):
-    """报告导出工具 — 生成 Markdown 格式低碳生活报告"""
-
     @property
-    def name(self) -> str:
+    def name(self):
         return "report_export"
 
     @property
-    def description(self) -> str:
-        return "为用户生成低碳生活报告（Markdown格式），包含碳足迹统计、减排成就、行为记录分析等内容，可用于分享或存档。"
+    def description(self):
+        return "导出用户已记录的低碳活动与碳估算报告，分别展示CO2/CO2e、实际/避免排放及依据。"
 
     @property
-    def parameters(self) -> List[Dict[str, Any]]:
-        return [
-            {"name": "user_id", "type": "string", "description": "用户ID", "required": True},
-            {
-                "name": "period",
-                "type": "string",
-                "description": "报告周期：week/month/year，默认month",
-                "required": False,
-                "default": "month",
-            },
-            {
-                "name": "include_achievements",
-                "type": "boolean",
-                "description": "是否包含成就徽章，默认True",
-                "required": False,
-                "default": True,
-            },
-        ]
+    def parameters(self):
+        return [{"name": "user_id", "type": "string", "required": True, "description": "当前会话用户"},
+                {"name": "period", "type": "string", "required": False, "default": "month",
+                 "description": "week/month/year"},
+                {"name": "include_achievements", "type": "boolean", "required": False, "default": True,
+                 "description": "兼容参数；报告不将积分当减排量"}]
 
-    def execute(self, **kwargs) -> ToolResult:
-        start = time.time()
+    def execute(self, **kwargs):
+        started = time.time()
         user_id = kwargs.get("user_id", "")
-        period = kwargs.get("period", "month")
-        include_achievements = kwargs.get("include_achievements", True)
-
         if not user_id:
-            return ToolResult(
-                success=False, error="user_id不能为空", execution_time=time.time() - start
-            )
-
+            return ToolResult(success=False, error="user_id不能为空")
+        period = kwargs.get("period", "month")
+        days = {"week": 7, "month": 30, "year": 365}.get(period, 30)
         try:
-            from user_profile.behavior_tracker import get_tracker
-            from user_profile.user_profile import UserProfileManager
+            from user_profile.persistence import get_behavior_persistence
+            from paths import REPORTS_DIR
+            import hashlib
+            report = get_behavior_persistence().get_carbon_report(user_id, days)
+            md = self._build_markdown(user_id, f"近{days}天", report)
+            REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+            identity = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:16]
+            filename = f"低碳报告_{identity}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+            filepath = REPORTS_DIR / filename
+            filepath.write_text(md, encoding="utf-8")
+            return ToolResult(success=True, data={
+                "user_id": user_id, "period": f"近{days}天", "filename": filename,
+                "filepath": str(filepath), "content_preview": md[:500], "summary": report,
+            }, execution_time=time.time()-started)
+        except Exception as exc:
+            return ToolResult(success=False, error=f"报告生成失败: {exc}", execution_time=time.time()-started)
 
-            tracker = get_tracker()
-            profile_mgr = UserProfileManager()
-            profile = profile_mgr.get_profile(user_id)
+    @staticmethod
+    def _build_markdown(user_id, period_label, report):
+        def format_amount(amount, gas):
+            return "未量化 / 无相应记录" if amount is None else f"{amount:.3f} kg{gas}"
 
-            # 获取数据
-            days_map = {"week": 7, "month": 30, "year": 365}
-            days = days_map.get(period, 30)
-            period_label = {"week": "近7天", "month": "近30天", "year": "近1年"}.get(
-                period, "近30天"
-            )
-
-            # 碳足迹
-            from user_profile.carbon_footprint import CarbonFootprintCalculator
-
-            calculator = CarbonFootprintCalculator()
-            report = calculator.get_monthly_report()
-            breakdown = calculator.get_category_breakdown(days)
-            total_reduction = calculator.get_total_reduction(days)
-
-            # 用户信息
-            basic_info = profile.get("basic_info", {}) if profile else {}
-            eco_profile = profile.get("eco_profile", {}) if profile else {}
-            knowledge_level = eco_profile.get("knowledge_level", "intermediate")
-            behavior_stage = eco_profile.get("behavior_stage", "意向")
-
-            # 成就
-            achievements = {}
-            if include_achievements:
-                try:
-                    ach = tracker.get_achievements(user_id)
-                    if isinstance(ach, dict):
-                        achievements = ach
-                except Exception:
-                    pass
-
-            # 生成 Markdown
-            md = self._build_markdown(
-                user_id=user_id,
-                period_label=period_label,
-                profile=profile,
-                report=report,
-                breakdown=breakdown,
-                total_reduction=total_reduction,
-                achievements=achievements,
-                knowledge_level=knowledge_level,
-                behavior_stage=behavior_stage,
-            )
-
-            # 保存文件
-            reports_dir = Path(__file__).parent.parent.parent / "data" / "reports"
-            reports_dir.mkdir(parents=True, exist_ok=True)
-            filename = f"低碳报告_{user_id}_{datetime.now().strftime('%Y%m%d')}.md"
-            filepath = reports_dir / filename
-
-            with open(filepath, "w", encoding="utf-8") as f:
-                f.write(md)
-
-            return ToolResult(
-                success=True,
-                data={
-                    "user_id": user_id,
-                    "period": period_label,
-                    "filename": filename,
-                    "filepath": str(filepath),
-                    "content_preview": md[:500],
-                    "summary": {
-                        "total_emission_kg": report.get("总排放_kg_CO2", 0),
-                        "total_reduction_kg": report.get("总减排_kg_CO2", 0),
-                        "grade": report.get("评级", "N/A"),
-                    },
-                },
-                execution_time=time.time() - start,
-            )
-
-        except Exception as e:
-            return ToolResult(
-                success=False, error=f"报告生成失败: {str(e)}", execution_time=time.time() - start
-            )
-
-    def _build_markdown(
-        self,
-        user_id: str,
-        period_label: str,
-        profile: Dict,
-        report: Dict,
-        breakdown: Dict,
-        total_reduction: float,
-        achievements: Dict,
-        knowledge_level: str,
-        behavior_stage: str,
-    ) -> str:
-        """构建 Markdown 报告内容"""
-
-        level_map = {"beginner": "入门", "intermediate": "了解", "advanced": "精通"}
-        level_cn = level_map.get(knowledge_level, "了解")
-
-        lines = [
-            "# 🌿 绿色低碳生活报告",
-            "",
-            f"**用户ID**: `{user_id}`",
-            f"**报告周期**: {period_label}",
-            f"**生成时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
-            "",
-            "---",
-            "",
-            "## 📊 碳足迹总览",
-            "",
-            "|指标 | 数值 |",
-            "|------|------|",
-            f"| 总排放 | {report.get('总排放_kg_CO2', 0):.1f} kg CO₂ |",
-            f"| 总减排 | {report.get('总减排_kg_CO2', 0):.1f} kg CO₂ |",
-            f"| 净排放 | {report.get('净排放_kg_CO2', 0):.1f} kg CO₂ |",
-            f"| 评级 | {report.get('评级', 'N/A')} |",
-            f"| 对比全国平均 | {report.get('对比全国平均', 'N/A')} |",
-            "",
-        ]
-
-        # 分类排放
-        if breakdown:
-            lines.extend(
-                [
-                    "## 📈分类排放统计",
-                    "",
-                    "| 类别 | 排放量(kg CO₂) |",
-                    "|------|----------------|",
-                ]
-            )
-            for cat, val in breakdown.items():
-                lines.append(f"| {cat} | {val:.1f} |")
-            lines.append("")
-
-        # 减排成就
-        if total_reduction > 0:
-            tree_equivalent = total_reduction / 21
-            lines.extend(
-                [
-                    "##🏆 减排成就",
-                    "",
-                    f"-累计减排 **{total_reduction:.1f} kg CO₂**",
-                    f"- 相当于种植 **{tree_equivalent:.1f} 棵树**（每年吸收量）",
-                    f"- 环保认知水平：{level_cn}",
-                    f"- 行为阶段：{behavior_stage}",
-                    "",
-                ]
-            )
-
-        # 用户画像
-        if profile:
-            basic = profile.get("basic_info", {})
-            if basic:
-                lines.extend(
-                    [
-                        "## 👤 用户画像",
-                        "",
-                        f"- 地区：{basic.get('region', '未知')}",
-                        f"- 年龄段：{basic.get('age_group', '未知')}",
-                        f"- 环保认知：{level_cn}",
-                        f"- 行为阶段：{behavior_stage}",
-                        "",
-                    ]
-                )
-
-        # 行为建议
-        suggestions = report.get("suggestions", [])
-        if suggestions:
-            lines.extend(
-                [
-                    "## 💡 改进建议",
-                    "",
-                ]
-            )
-            for s in suggestions[:3]:
-                action = s.get("action", "")
-                potential = s.get("减排潜力", "")
-                lines.append(f"- **{action}**：{potential}")
-            lines.append("")
-
-        lines.extend(
-            [
-                "---",
-                "",
-                "*本报告由绿色低碳智能体自动生成*",
-                f"*报告周期：{period_label}*",
-            ]
-        )
-
-        return "\n".join(lines)
+        lines = ["# 绿色低碳活动报告", "", f"统计周期：{period_label}",
+                 f"生成时间：{datetime.now().isoformat(timespec='minutes')}", "",
+                 "这是已记录活动的估算汇总，未覆盖全部生活足迹。", "",
+                 "## 碳估算", ""]
+        for gas in ("CO2", "CO2e"):
+            actual = report.get("actual_emission_kg", {}).get(gas)
+            avoided = report.get("avoided_emission_kg", {}).get(gas)
+            lines.extend([f"- 已记录实际排放（{gas}）：{format_amount(actual, gas)}",
+                          f"- 相对明确基线的避免排放（{gas}）：{format_amount(avoided, gas)}"])
+        for boundary, totals in report.get("boundary_breakdown", {}).items():
+            lines.extend(["", f"### 核算边界：{boundary}", ""])
+            for kind, label in (("actual_emission", "实际排放"), ("avoided_emission", "避免排放")):
+                for gas, amount in totals.get(kind, {}).items():
+                    if amount is not None:
+                        lines.append(f"- {label}：{format_amount(amount, gas)}")
+        if report.get("mixed_boundaries"):
+            lines.extend(["", "同一气体包含不同核算边界时，主合计留空，请查看各边界明细。"])
+        if report.get("planned_boundary_breakdown"):
+            lines.extend(["", "## 计划估算（未计入完成量）", ""])
+            for boundary, totals in report["planned_boundary_breakdown"].items():
+                for kind, values in totals.items():
+                    for gas, amount in values.items():
+                        if amount is not None:
+                            lines.append(f"- {boundary} / {kind}：{format_amount(amount, gas)}")
+        lines.extend(["", "各气体及系统边界分开统计；避免排放不抵扣实际排放。",
+                      "行为积分用于参与激励，以上估算不代表已核证碳信用。", "",
+                      f"未量化活动：{report.get('unquantified_count', 0)} 条",
+                      f"历史口径不明：{report.get('legacy_count', 0)} 条（保留原值，未纳入新核算）",
+                      "", "## 记录与依据", ""])
+        for entry in report.get("entries", []):
+            lines.append(f"- {entry.get('category', '')}：{entry.get('status', '')}，"
+                         f"{entry.get('record_kind', '')}，{entry.get('gas', '')}，"
+                         f"{entry.get('boundary', '')}")
+            metadata = entry.get("metadata") or {}
+            result = metadata.get("result") or metadata.get("quantification") or metadata
+            factor = result.get("factor") or {} if isinstance(result, dict) else {}
+            if isinstance(factor, dict) and factor.get("source_url"):
+                lines.append(f"  - 因子依据：{factor['source_url']}；数据年：{factor.get('reporting_year', '')}")
+        return "\n".join(lines) + "\n"

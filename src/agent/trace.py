@@ -14,8 +14,18 @@ step 取值: intent / rag / memory / recommendations / llm / tool / skill /
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
+from time import perf_counter
 from typing import Any, Callable, Dict, List, Optional
+
+
+class JobCancelled(BaseException):
+    """用户按了「停止」,本轮应立即中止。
+
+    刻意继承 **BaseException** 而不是 Exception:执行链上大量
+    `except Exception:` 兜底(降级到模板、回退 mock、清理缓存…)必须**不能**
+    吞掉中止信号;只有 `server.chat_jobs` 的 worker 显式捕获它。
+    """
 
 
 class Trace:
@@ -24,7 +34,12 @@ class Trace:
     def __init__(self, on_step: Optional[Callable[[Dict[str, Any]], None]] = None) -> None:
         self.steps: List[Dict[str, Any]] = []
         self._on_step = on_step
-        self._start_ts = datetime.utcnow()
+        self._start_ts = datetime.now(timezone.utc)
+        self._clock_start = perf_counter()
+        self._step_starts: Dict[int, float] = {}
+
+    def elapsed_ms(self) -> float:
+        return round((perf_counter() - self._clock_start) * 1000, 2)
 
     def _emit(self, entry: Dict[str, Any]) -> None:
         if self._on_step is not None:
@@ -36,14 +51,20 @@ class Trace:
     def add(self, step: str, label: str, detail: Any = None, status: str = "done") -> int:
         """记录一步并(若有回调)实时发出。返回该步索引(便于后续 update 改成 done)。"""
         entry: Dict[str, Any] = {
+            "id": len(self.steps),
             "step": step,
             "label": label,
             "status": status,
-            "ts": datetime.utcnow().isoformat() + "Z",
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "elapsed_ms": self.elapsed_ms(),
+            "duration_ms": None if status == "running" else 0.0,
+            "timing_kind": "span" if status == "running" else "event",
         }
         if detail is not None:
             entry["detail"] = detail
         self.steps.append(entry)
+        if status == "running":
+            self._step_starts[entry['id']] = perf_counter()
         self._emit(entry)
         return len(self.steps) - 1
 
@@ -54,7 +75,12 @@ class Trace:
     def finish(self, index: int, detail: Any = None, status: str = "done") -> None:
         """把第 index 步从 running 改为 done(并实时重发)。避免"永远思考中"。”"""
         if 0 <= index < len(self.steps):
-            self.steps[index]["status"] = status
+            entry = self.steps[index]
+            entry["status"] = status or entry["status"]
+            entry["elapsed_ms"] = self.elapsed_ms()
+            if index in self._step_starts and entry['status'] != 'running':
+                entry['duration_ms'] = round((perf_counter() - self._step_starts.pop(index)) * 1000, 2)
+                entry['finished_at'] = datetime.now(timezone.utc).isoformat()
             if detail is not None:
                 self.steps[index]["detail"] = detail
             self._emit(self.steps[index])

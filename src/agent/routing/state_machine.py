@@ -10,7 +10,10 @@ import re
 from typing import Optional
 
 from .demand import Demand
-from .patterns import ENERGY, TRAVEL, EXPLAIN, NEGATIVE_PLAN, domain_of, planning_intent
+from .patterns import (
+    DAILY_ACTION, ENERGY, TRAVEL, EXPLAIN, NEGATIVE_PLAN, PLAN, domain_of,
+    is_daily_action_request, is_green_knowledge_query, planning_intent,
+)
 
 
 class DialogStateMachine:
@@ -22,11 +25,13 @@ class DialogStateMachine:
 
     def handle(self, text, state=None, hints=None, profile=None, recurse=None) -> Optional[Demand]:
         state = state or {}
-        for fn in (self._cancel, self._resume_pending, self._continue_active,
-                   self._split_multi_request, self._weather_explain, self._explain_negative,
-                   self._hypothetical, self._continue_resume, self._fill_slot):
+        for fn in (self._cancel, self._conversation_reference, self._resume_pending, self._continue_active,
+                   self._split_multi_request, self._weather_explain, self._green_knowledge, self._explain_negative,
+                   self._hypothetical, self._daily_action, self._clarification_answer, self._explicit_plan,
+                   self._continue_resume, self._energy_intake_answer, self._fill_slot):
             demand = fn(text, state, hints, profile, recurse)
             if demand is not None:
+                demand.rule = fn.__name__.lstrip('_')
                 return demand
         return None
 
@@ -36,6 +41,18 @@ class DialogStateMachine:
         if re.fullmatch(r'\s*(取消|算了|不做了|停止|取消当前任务)[吧。！!\s]*', text):
             return Demand(domain=state.get('active_domain', '') or domain_of(text),
                           act='cancel', intent='feedback', relation='cancel',
+                          evidence=text[:300], message=text)
+        return None
+
+    def _conversation_reference(self, text, state, hints, profile, recurse):
+        # 记忆请求与历史追问交给带完整近期消息的回答分支。话题词(如“节能建议”)
+        # 不能把“我刚才的预算是多少”变成启动一项新的家庭规划任务。
+        instruction = re.search(r'请?记住|记一下|不要忘记|别忘记', text)
+        reference = re.search(r'刚才|之前|上次|前面|前几轮|你还记得|我说过|我提过', text)
+        inquiry = re.search(r'多少|什么|是否|吗|怎样|如何|哪|回顾|总结|重复', text)
+        if instruction or (reference and inquiry):
+            return Demand(domain='general', act='advise', intent='advice_request',
+                          relation='continue' if state.get('recent') else 'new',
                           evidence=text[:300], message=text)
         return None
 
@@ -71,6 +88,8 @@ class DialogStateMachine:
         return None
 
     def _split_multi_request(self, text, state, hints, profile, recurse):
+        if is_green_knowledge_query(text):
+            return None
         if re.search(ENERGY, text) and re.search(TRAVEL, text) and re.search(r'再|同时|然后|另外|以及|先', text):
             parts = re.split(r'[，,；;]|然后|再帮我|再看看|另外', text)
             tasks = []
@@ -93,6 +112,13 @@ class DialogStateMachine:
                           evidence=text[:300], message=text)
         return None
 
+    def _green_knowledge(self, text, state, hints, profile, recurse):
+        if is_green_knowledge_query(text):
+            return Demand(domain='general', act='explain', intent='knowledge_query',
+                          relation='interrupt' if state.get('active_domain', '') else 'new',
+                          evidence=text[:300], message=text)
+        return None
+
     def _explain_negative(self, text, state, hints, profile, recurse):
         if re.search(EXPLAIN, text) or re.search(r'二十四节气|什么.*节气|节气.*是什么', text) or re.search(NEGATIVE_PLAN, text):
             return Demand(domain=domain_of(text), act='explain', intent='knowledge_query',
@@ -107,12 +133,67 @@ class DialogStateMachine:
                           evidence=text[:300], message=text)
         return None
 
+    def _daily_action(self, text, state, hints, profile, recurse):
+        # 「根据我的画像推荐一个最适合我的低碳行动」= 单条日常小建议,
+        # 不是完整家庭节能方案(见 2026-10 内测反馈)。
+        # 判定细节(排除方案/计划/疑问句/出行)统一在 patterns.is_daily_action_request。
+        if not is_daily_action_request(text):
+            return None
+        active = state.get('active_domain', '')
+        return Demand(domain='general', act='advise', intent='advice_request',
+                      relation='interrupt' if active else 'new',
+                      evidence=text[:300], message=text, daily_action=True)
+
     def _continue_resume(self, text, state, hints, profile, recurse):
         active = state.get('active_domain', '')
         if re.search(r'继续(?:刚才|之前|上次)?(?:的)?(?:方案|计划|任务)?', text) and active:
             return Demand(domain=active, act='plan', intent=planning_intent(active),
                           relation='resume', evidence=text[:300], message=text)
         return None
+
+    def _clarification_answer(self, text, state, hints, profile, recurse):
+        previous = state.get('last_decision') or {}
+        if previous.get('act') != 'clarify' or previous.get('tasks'):
+            return None
+        domain = previous.get('domain')
+        if domain not in ('energy', 'travel') or domain_of(text) not in ('general', domain):
+            return None
+        if re.search(r'制定.*方案|做.*方案|按.*画像|根据.*(?:情况|画像).*方案|个性化方案', text):
+            return Demand(domain=domain, act='plan', intent=planning_intent(domain),
+                          relation='continue', evidence=text[:300],
+                          message=(previous.get('message') or '') + '\n用户确认：' + text)
+        if re.search(r'了解.*知识|知识.*咨询|先.*解释', text):
+            return Demand(domain=domain, act='explain', intent='knowledge_query',
+                          relation='continue', evidence=text[:300],
+                          message=(previous.get('message') or '') + '\n用户选择了解知识：' + text)
+        return None
+
+    def _explicit_plan(self, text, state, hints, profile, recurse):
+        # 明确规划请求在模型分类前执行,防模型失败后反复询问已经表达的意图。
+        domain = domain_of(text)
+        if domain == 'energy' and (re.search(PLAN, text) or text.strip() in ('节水', '节电', '家庭节能')):
+            active = state.get('active_domain')
+            return Demand(domain=domain, act='plan', intent='energy_planning',
+                          relation='continue' if active == domain else 'switch' if active else 'new',
+                          evidence=text[:300], message=text)
+        return None
+
+    def _energy_intake_answer(self, text, state, hints, profile, recurse):
+        # 节能补数问卷(P17)进行中:把任意非换话题的回答继续当作 energy/update,
+        # 交给 core._handle_energy_intake_answer 解析并写回画像。
+        # 换话题(天气/知识/假设/明确重新规划/继续)由前置规则先行拦截。
+        intake = state.get("energy_intake")
+        if not intake or state.get("active_domain", "") != "energy":
+            return None
+        # 换话题守卫(2026-10 内测):问卷进行中,明确的日常小建议/知识问答/出行/天气
+        # 不该被当成"补数回答"吞掉。这些前置规则已先试过,能到这里说明是它们未命中的
+        # 变体(如"给我一个今天就能完成的低碳小行动"被 intake 答成"空调开几度?")。
+        if re.search(DAILY_ACTION, text) or is_green_knowledge_query(text):
+            return None
+        if re.search(TRAVEL, text) or re.search(r'天气|气温|下雨|下雪', text):
+            return None
+        return Demand(domain="energy", act="update", intent="energy_planning",
+                      relation="continue", evidence=text[:300], message=text)
 
     def _fill_slot(self, text, state, hints, profile, recurse):
         active = state.get('active_domain', '')

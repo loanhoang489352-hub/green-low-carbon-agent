@@ -19,6 +19,12 @@ class Demand:
     source: str = 'rules'
     evidence: str = ''
     message: str = ''
+    rule: str = ''
+    routing: dict = field(default_factory=dict)
+    # 单条日常低碳小建议(「根据我的画像推荐一个最适合我的低碳行动」)。
+    # 与 energy_plan(完整家庭节能方案)区分:act 同为 explain/advise 类,
+    # 只能靠这个显式标记让下游选对处理器。
+    daily_action: bool = False
 
     def intent_result(self):
         return IntentResult(IntentType(self.intent), 0.0, [],
@@ -48,6 +54,12 @@ class DialogueStateStore:
         with closing(self._connect()) as conn:
             conn.execute('INSERT INTO dialogue_state(user_id,conversation_id,state) VALUES(?,?,?) ON CONFLICT(user_id,conversation_id) DO UPDATE SET state=excluded.state,updated_at=CURRENT_TIMESTAMP', (user_id, conversation_id, json.dumps(state, ensure_ascii=False)))
             conn.commit()
+
+    def latest_conversation_id(self, user_id):
+        from contextlib import closing
+        with closing(self._connect()) as conn:
+            row = conn.execute('SELECT conversation_id FROM dialogue_state WHERE user_id=? ORDER BY updated_at DESC, rowid DESC LIMIT 1', (user_id,)).fetchone()
+            return row[0] if row else None
 
 
 def advance_state(state, demand, text):

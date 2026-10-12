@@ -210,11 +210,17 @@ def test_recall_semantic_and_recent():
 
 
 def test_chat_enhanced_wires_consolidator():
-    """B.1 集成: chat_enhanced 末尾确实调了 consolidator"""
+    """B.1 集成: chat_enhanced 路径末尾确实调了 consolidator
+
+    `chat_enhanced` 现在只是入参归一化 + 落库的外壳,真正的编排在
+    `_chat_enhanced_impl`(会话管理/流式回调/中止都要在外壳才能透传)。
+    断言两段源码合起来看,不再把实现位置钉死在一个方法里。
+    """
     from agent.core import GreenAgent
     import inspect
 
-    src = inspect.getsource(GreenAgent.chat_enhanced)
+    src = inspect.getsource(GreenAgent.chat_enhanced) + inspect.getsource(
+        GreenAgent._chat_enhanced_impl)
     assert "get_consolidator" in src or "consolidator" in src, \
         "chat_enhanced 末尾未调 consolidator"
     assert "update_conversation_activity" in src, "未调 update_conversation_activity"
