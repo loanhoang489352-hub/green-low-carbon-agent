@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "scope": "foundation_contracts",
+  "label_status": "developer_synthetic_contract_not_independent_review",
+  "cases": [
+    {"case_id":"travel_city_change","engine":"core","outcome":"complete","checks":["same_task","city_changed","old_evidence_removed","new_public_evidence","saved_and_terminal"]},
+    {"case_id":"command_replay","engine":"core","outcome":"complete","checks":["same_result","no_new_model_or_tool","one_saved_turn","same_run","durable_command"]},
+    {"case_id":"energy_comfort","engine":"core","outcome":"complete","checks":["comfort_applied","plan_saved","card_order_matches","report_order_matches","no_verified_savings_claim"]},
+    {"case_id":"cancel_late","engine":"core","outcome":"cancelled","checks":["late_result_rejected","no_saved_turn","cancelled_journal","no_proposal_commit"]},
+    {"case_id":"restart_recovery","engine":"core","outcome":"complete","checks":["owned_result_read","same_presentation","no_business_reexecution","foreign_rejected","no_agent_initialization"]},
+    {"case_id":"unknown_routes","engine":"core","outcome":"partial","checks":["points_kept","no_invented_route","coverage_partial","no_total_claim","partial_journal"]},
+    {"case_id":"transport_equivalence","engine":"core_json_sse_jobs","outcome":"complete","checks":["same_plan_contract","all_saved","all_commands_readable","one_business_execution_each","sse_done_and_job_done"]},
+    {"case_id":"stale_selection","engine":"core","outcome":"complete","checks":["valid_choice_applied","duplicate_command_no_work","old_choice_not_applied","task_version_preserved","saved_and_terminal"]}
+  ]
+}

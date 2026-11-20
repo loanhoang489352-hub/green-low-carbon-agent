@@ -135,7 +135,8 @@ def test_off_shadow_no_mutation_and_stable_ties(monkeypatch):
     monkeypatch.setenv("JEV_ENERGY_RANKING_MODE", "active")
     out, applied = rank_actions(actions, HouseholdProfile("uid"), transport=_transport(choices))
     assert [a.id for a in out] == [a.id for a in actions]
-    assert not applied
+    # Validated equal scores preserve order, while applied metadata is retained.
+    assert applied
 
 
 def test_money_priority_skips_semantic_sort(monkeypatch):
@@ -181,7 +182,8 @@ def test_contrasting_confirmed_profiles_can_change_order(monkeypatch, appliances
         body = json.loads(request.content)
         facts = body["state"]["household"]
         assert facts["appliances"] == appliances
-        first = "a1" if appliances == ["空调"] else "a0"
+        # The AC case swaps the two inputs; the water case keeps baseline order.
+        first = "a1"
         ids = list(body["questions"])
         answers = {qid: _answer("poor" if qid == first else "neutral") for qid in ids}
         answers[first] = _answer("fit")

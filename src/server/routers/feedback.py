@@ -11,26 +11,45 @@ def register_feedback_routes(registry) -> None:
     from server.errors import APIError
     from server.identity import resolve_user_id
 
+    def message_id_from(data):
+        value = data.get("message_id")
+        if not isinstance(value, str) or not value.strip() or len(value) > 160:
+            raise APIError("BAD_REQUEST", "消息标识无效")
+        return value
+
     def feedback_submit(handler, data):
-        message_id = data.get("message_id")
+        message_id = message_id_from(data)
         feedback_type = data.get("type")
-        if not message_id or not feedback_type:
-            raise APIError("BAD_REQUEST", "message_id and type are required")
+        if feedback_type not in ("like", "dislike", "comment", "remove_like", "remove_dislike"):
+            raise APIError("BAD_REQUEST", "反馈类型无效")
+        for field, maximum in (("reason", 1000), ("comment", 4000), ("conversation_id", 160)):
+            value = data.get(field)
+            if value is not None and (not isinstance(value, str) or len(value) > maximum):
+                raise APIError("BAD_REQUEST", f"{field} 格式无效或过长")
         from main import get_feedback_manager
 
         fm = get_feedback_manager()
+        user_id = resolve_user_id(handler, data)
         result = fm.add_feedback(
             message_id=message_id,
-            user_id=resolve_user_id(handler, data),
+            user_id=user_id,
             conversation_id=data.get("conversation_id"),
             feedback_type=feedback_type,
             reason=data.get("reason"),
             comment=data.get("comment"),
         )
         if result.get("success"):
-            handler.send_json({"status": "success", "action": result.get("action")})
+            handler.send_json({"status": "success", "action": result.get("action"),
+                               "user_status": fm.check_user_feedback(message_id, user_id)})
         else:
             raise APIError("BAD_REQUEST", result.get("error", "Feedback failed"))
+
+    def feedback_status(handler, data):
+        """Only the caller's reactions; never expose other users' comments."""
+        message_id = message_id_from(data)
+        from main import get_feedback_manager
+        handler.send_json({"message_id": message_id, "user_status":
+            get_feedback_manager().check_user_feedback(message_id, resolve_user_id(handler, data))})
 
     def feedback_message(handler, data):
         message_id = data.get("message_id")
@@ -79,6 +98,10 @@ def register_feedback_routes(registry) -> None:
     # P6.A: feedback 全部需鉴权(写敏感读操作,P5-I 审计)
     registry.add_route(
         "POST", "/api/feedback", feedback_submit, auth_required=True, description="提交反馈"
+    )
+    registry.add_route(
+        "POST", "/api/feedback/status", feedback_status,
+        auth_required=True, description="当前用户的消息反馈状态"
     )
     registry.add_route(
         "POST",

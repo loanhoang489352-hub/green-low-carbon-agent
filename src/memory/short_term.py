@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from copy import deepcopy
+from contextlib import closing
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
@@ -38,8 +40,13 @@ class ShortTermMemory:
     """
 
     # 配置
-    MAX_CONVERSATION_LENGTH = 50  # 单个对话最大消息数
-    CONVERSATION_TTL_DAYS = 7  # 对话保留天数
+    MAX_CONVERSATION_LENGTH = 50  # 热缓存容量；完整归档不按消息条数截断
+    MAX_ARCHIVE_BYTES = 16 * 1024 * 1024  # 与现有只读历史展示容量一致
+    # 对话消息历史 = 管理后台「查看用户会话」读取的**持久化归档**,不是热缓存。
+    # 之前用 7 天 TTL,每 6 小时被 scheduler 清一遍,导致 /admin 只能看到最近 7 天、
+    # 且早于 7 天的会话被静默删除(而 dialogue_state 无 TTL 会残留,数量对不上)。
+    # 原文归档与热窗口独立，继续沿用现有180天保留/显式删除策略。
+    CONVERSATION_TTL_DAYS = 180  # 对话归档保留天数(工作记忆的热缓存另有 WORKING_MEMORY_SIZE 截断)
     WORKING_MEMORY_SIZE = 5  # 工作记忆大小(最近 N 轮)
 
     def __init__(self, db_path: Optional[str] = None):
@@ -60,6 +67,7 @@ class ShortTermMemory:
         self._cache: Dict[str, List[Dict]] = {}
         self.metadata: Dict[str, Dict] = {}  # 公共属性,scheduler 读
         self.working_memory: Dict[str, List[Dict]] = {}
+        self._write_lock = threading.RLock()
 
         self._init_db()
         self._load_from_db()
@@ -105,8 +113,8 @@ class ShortTermMemory:
             conn.row_factory = sqlite3.Row
             for row in conn.execute("SELECT conversation_id, payload FROM conversations"):
                 try:
-                    self._cache[row["conversation_id"]] = json.loads(row["payload"])
-                except (json.JSONDecodeError, TypeError):
+                    self._cache[row["conversation_id"]] = self._decode_archive(row["payload"])[-self.MAX_CONVERSATION_LENGTH:]
+                except (ValueError, TypeError, RecursionError):
                     continue
             for row in conn.execute(
                 "SELECT conversation_id, user_id, message_count, last_activity, created_at "
@@ -123,59 +131,92 @@ class ShortTermMemory:
             _logger.warning("[STM] 从 DB 加载失败,当作空 STM 处理: %s", e)
 
     def _persist_messages(self, cid: str) -> None:
-        """写穿:把 _cache[cid] 序列化到 conversations 表"""
-        try:
-            conn = self._get_conn()
-            conn.execute(
-                "INSERT OR REPLACE INTO conversations (conversation_id, payload, updated_at) "
-                "VALUES (?, ?, ?)",
-                (
-                    cid,
-                    json.dumps(self._cache.get(cid, []), ensure_ascii=False),
-                    datetime.now().isoformat(),
-                ),
-            )
-            conn.commit()
-            self._release(conn)
-        except Exception as e:
-            _logger.warning("[STM] 持久化 messages 失败 cid=%s: %s", cid, e)
+        """Compatibility refresh; a hot cache must never replace the archive."""
+        self._persist_both(cid, metadata=self.metadata.get(cid))
 
     def _persist_meta(self, cid: str) -> None:
-        """写穿:把 metadata[cid] 写入 conversation_meta 表"""
-        md = self.metadata.get(cid, {})
+        """Bind/refresh metadata without replacing durable messages."""
+        self._persist_both(cid, metadata=self.metadata.get(cid))
+
+    def _decode_archive(self, payload):
+        if not isinstance(payload, str) or len(payload.encode('utf-8')) > self.MAX_ARCHIVE_BYTES:
+            raise ValueError('invalid archive size')
+        value = json.loads(payload)
+        if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+            raise ValueError('invalid archive structure')
+        return value
+
+    def _persist_both(self, cid: str, *, messages=None, metadata=None) -> bool:
+        """Append to the current durable archive, then refresh the bounded cache.
+
+        The database write lock, not an instance's potentially stale cache, owns
+        the append and the ownership/count checks. ``messages=None`` is metadata
+        only; supplied messages are new additions, never a replacement window.
+        """
+        conn = None
         try:
             conn = self._get_conn()
-            conn.execute(
-                "INSERT OR REPLACE INTO conversation_meta "
-                "(conversation_id, user_id, message_count, last_activity, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (
-                    cid,
-                    md.get("user_id"),
-                    md.get("message_count", 0),
-                    md.get("last_activity"),
-                    md.get("created_at"),
-                ),
-            )
-            conn.commit()
-            self._release(conn)
+            with conn:
+                conn.execute('BEGIN IMMEDIATE')
+                row = conn.execute('SELECT payload FROM conversations WHERE conversation_id=?', (cid,)).fetchone()
+                old = self._decode_archive(row[0]) if row is not None else []
+                saved = conn.execute('SELECT user_id,message_count,last_activity,created_at '
+                                     'FROM conversation_meta WHERE conversation_id=?', (cid,)).fetchone()
+                incoming = metadata or {}
+                md = (dict(zip(('user_id', 'message_count', 'last_activity', 'created_at'), saved))
+                      if saved is not None else {})
+                owner = incoming.get('user_id')
+                if md.get('user_id') not in (None, '', owner) and owner not in (None, ''):
+                    raise ValueError('conversation ownership conflict')
+                md['user_id'] = md.get('user_id') or owner
+                count = md.get('message_count') or 0
+                if type(count) is not int or count < 0:
+                    raise ValueError('invalid archive count')
+                additions = messages or []
+                archive = [*old, *additions]
+                payload = json.dumps(archive, ensure_ascii=False, allow_nan=False)
+                if len(payload.encode('utf-8')) > self.MAX_ARCHIVE_BYTES:
+                    raise ValueError('archive capacity exceeded')
+                hot = deepcopy(archive[-self.MAX_CONVERSATION_LENGTH:])
+                working = hot[-self.WORKING_MEMORY_SIZE * 2:]
+                now = datetime.now().isoformat()
+                md['message_count'] = max(count, len(old)) + len(additions)
+                md['created_at'] = md.get('created_at') or now
+                md['last_activity'] = now if additions else md.get('last_activity') or now
+                conn.execute(
+                    "INSERT OR REPLACE INTO conversations (conversation_id, payload, updated_at) VALUES (?, ?, ?)",
+                    (cid, payload, now),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO conversation_meta "
+                    "(conversation_id, user_id, message_count, last_activity, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (cid, md.get("user_id"), md.get("message_count", 0), md.get("last_activity"), md.get("created_at")),
+                )
+            self._cache[cid] = hot
+            self.metadata[cid] = md
+            self.working_memory[cid] = working
+            return True
         except Exception as e:
-            _logger.warning("[STM] 持久化 meta 失败 cid=%s: %s", cid, e)
+            _logger.warning("[STM] 会话事务提交失败: %s", type(e).__name__)
+            return False
+        finally:
+            if conn is not None:
+                self._release(conn)
 
-    def _persist_both(self, cid: str) -> None:
-        """一次性写穿 messages + meta(顺序保证)"""
-        self._persist_messages(cid)
-        self._persist_meta(cid)
-
-    def _delete_from_db(self, cid: str) -> None:
+    def _delete_from_db(self, cid: str) -> bool:
+        conn = None
         try:
             conn = self._get_conn()
-            conn.execute("DELETE FROM conversations WHERE conversation_id = ?", (cid,))
-            conn.execute("DELETE FROM conversation_meta WHERE conversation_id = ?", (cid,))
-            conn.commit()
-            self._release(conn)
+            with conn:
+                conn.execute("DELETE FROM conversations WHERE conversation_id = ?", (cid,))
+                conn.execute("DELETE FROM conversation_meta WHERE conversation_id = ?", (cid,))
+            return True
         except Exception as e:
             _logger.warning("[STM] 删 DB 失败 cid=%s: %s", cid, e)
+            return False
+        finally:
+            if conn is not None:
+                self._release(conn)
 
     # ============================================================
     # 公共 API(签名与 P5-G 之前完全一致)
@@ -188,41 +229,96 @@ class ShortTermMemory:
         content: str,
         metadata: Optional[Dict] = None,
     ) -> bool:
-        """添加消息到对话"""
-        message = {
-            "role": role,
-            "content": content,
-            "timestamp": datetime.now().isoformat(),
-            "metadata": metadata or {},
-        }
+        """添加一条消息；失败返回False，未提交内容不进入已保存缓存。"""
+        return self.add_messages(conversation_id, [{"role": role, "content": content, "metadata": metadata or {}}])
 
-        # 1) 追加到内存缓存
-        self._cache.setdefault(conversation_id, []).append(message)
+    def add_messages(self, conversation_id: str, messages: List[Dict], user_id: str = None) -> bool:
+        """Atomically append a turn and its metadata; never report partial success."""
+        if not messages:
+            return True
+        with self._write_lock:
+            old_meta = self.metadata.get(conversation_id)
+            md = deepcopy(old_meta or {})
+            if user_id is not None:
+                if md.get("user_id") not in (None, "", user_id):
+                    return False
+                md["user_id"] = user_id
+            now = datetime.now().isoformat()
+            md.setdefault("created_at", now)
+            md.setdefault("user_id", None)
+            md["message_count"] = md.get("message_count", 0) + len(messages)
+            md["last_activity"] = now
+            try:
+                if not isinstance(messages, list) or any(
+                    not isinstance(item, dict) or not isinstance(item.get('role'), str)
+                    or not isinstance(item.get('content'), str) for item in messages
+                ):
+                    return False
+                additions = [{"role": item["role"], "content": item["content"],
+                              "timestamp": item.get("timestamp", now), "metadata": deepcopy(item.get("metadata") or {})}
+                             for item in messages]
+            except (TypeError, ValueError, RecursionError):
+                return False
+            return self._persist_both(conversation_id, messages=additions, metadata=md)
 
-        # 2) 限制对话长度
-        if len(self._cache[conversation_id]) > self.MAX_CONVERSATION_LENGTH:
-            self._cache[conversation_id] = self._cache[conversation_id][
-                -self.MAX_CONVERSATION_LENGTH :
-            ]
+    def attach_command_result(self, conversation_id, user_id, value) -> bool:
+        """Attach once to an owned archived assistant; never append another turn."""
+        conn = None
+        with self._write_lock:
+            try:
+                marker = {key: value[key] for key in ('command_id', 'claim_token', 'run_id')}
+                conn = self._get_conn()
+                with conn:
+                    conn.execute('BEGIN IMMEDIATE')
+                    row = conn.execute('SELECT c.payload FROM conversations c JOIN conversation_meta m ON m.conversation_id=c.conversation_id WHERE c.conversation_id=? AND m.user_id=?',
+                                       (conversation_id, str(user_id))).fetchone()
+                    if row is None:
+                        return False
+                    messages = self._decode_archive(row[0])
+                    matches = [item for item in messages if item.get('role') == 'assistant'
+                               and (item.get('metadata') or {}).get('command_marker') == marker]
+                    if (len(matches) != 1 or value['payload'].get('conversation_id') != conversation_id
+                            or value['payload'].get('message') != matches[0].get('content')):
+                        return False
+                    previous = matches[0]['metadata'].get('command_result')
+                    if previous is not None and previous != value:
+                        return False
+                    matches[0]['metadata']['command_result'] = deepcopy(value)
+                    payload = json.dumps(messages, ensure_ascii=False, allow_nan=False)
+                    if len(payload.encode('utf-8')) > self.MAX_ARCHIVE_BYTES:
+                        return False
+                    conn.execute('UPDATE conversations SET payload=? WHERE conversation_id=?',
+                                 (payload, conversation_id))
+                self._cache[conversation_id] = messages[-self.MAX_CONVERSATION_LENGTH:]
+                self._update_working_memory(conversation_id)
+                return True
+            except Exception as error:
+                _logger.warning('[STM] 命令产物保存失败: %s', type(error).__name__)
+                return False
+            finally:
+                if conn is not None:
+                    self._release(conn)
 
-        # 3) 更新工作记忆(派生)
-        self._update_working_memory(conversation_id)
-
-        # 4) 更新元数据
-        if conversation_id not in self.metadata:
-            self.metadata[conversation_id] = {
-                "created_at": datetime.now().isoformat(),
-                "message_count": 0,
-                "user_id": None,
-            }
-
-        self.metadata[conversation_id]["message_count"] += 1
-        self.metadata[conversation_id]["last_activity"] = datetime.now().isoformat()
-
-        # 5) 写穿 SQLite
-        self._persist_both(conversation_id)
-
-        return True
+    def read_command_result(self, conversation_id, user_id, marker):
+        """Read a committed owned artifact through the bounded read-only archive."""
+        try:
+            messages = self.get_archived_history(conversation_id, user_id=str(user_id))
+            matches = []
+            for item in messages:
+                if item.get('role') != 'assistant' or item.get('metadata') is None:
+                    continue
+                metadata = item['metadata']
+                if not isinstance(metadata, dict):
+                    raise ValueError('invalid command metadata')
+                if metadata.get('command_marker') == marker:
+                    matches.append(item)
+            if len(matches) != 1:
+                return None
+            artifact = matches[0]['metadata'].get('command_result')
+            return deepcopy(artifact) if isinstance(artifact, dict) else None
+        except Exception as error:
+            _logger.warning('[STM] 命令产物读取失败: %s', type(error).__name__)
+            return None
 
     def _update_working_memory(self, conversation_id: str) -> None:
         """更新工作记忆(派生自 _cache)"""
@@ -246,6 +342,35 @@ class ShortTermMemory:
     def get_working_memory(self, conversation_id: str) -> List[Dict]:
         """获取工作记忆(最近几轮对话的上下文)"""
         return self.working_memory.get(conversation_id, [])
+
+    def get_archived_history(self, conversation_id: str, *, user_id: str,
+                             offset: int = 0, limit: Optional[int] = None) -> List[Dict]:
+        """Read owned durable messages without writer/cache initialization or refresh.
+
+        Unknown and foreign conversations share a fixed failure. Archive failures
+        are explicit; silently falling back to a hot window would hide data loss.
+        """
+        if not isinstance(user_id, str) or not user_id:
+            raise ValueError('A conversation owner is required')
+        if (type(offset) is not int or offset < 0
+                or limit is not None and (type(limit) is not int or limit < 0)):
+            raise ValueError('Invalid history pagination')
+        if not self.db_path.is_file():
+            raise LookupError('Conversation history unavailable')
+        try:
+            with closing(sqlite3.connect(self.db_path.resolve().as_uri() + '?mode=ro', uri=True, timeout=2)) as conn:
+                conn.execute('PRAGMA query_only=ON')
+                row = conn.execute('SELECT CASE WHEN length(CAST(c.payload AS BLOB))<=? THEN c.payload END '
+                                   'FROM conversations c JOIN conversation_meta m '
+                                   'ON m.conversation_id=c.conversation_id '
+                                   'WHERE c.conversation_id=? AND m.user_id=?',
+                                   (self.MAX_ARCHIVE_BYTES, conversation_id, user_id)).fetchone()
+                if row is None:
+                    raise LookupError('Conversation history unavailable')
+                archive = self._decode_archive(row[0])
+                return archive[offset:] if limit is None else archive[offset:offset + limit]
+        except (sqlite3.Error, OSError, ValueError, TypeError, RecursionError):
+            raise RuntimeError('Conversation archive unavailable') from None
 
     def get_context_for_llm(self, conversation_id: str) -> str:
         """为 LLM 生成上下文字符串"""
@@ -323,7 +448,9 @@ class ShortTermMemory:
 
     def get_conversation_preview(self, conversation_id: str, max_chars: int = 40) -> str:
         """会话标题:优先取**第一条**用户消息(像标题),没有则退到最后一条。"""
-        messages = self._cache.get(conversation_id) or []
+        owner = (self.metadata.get(conversation_id) or {}).get('user_id')
+        messages = (self.get_archived_history(conversation_id, user_id=owner) if owner
+                    else self._cache.get(conversation_id) or [])
         for m in messages:
             if m.get("role") == "user" and str(m.get("content", "")).strip():
                 return str(m["content"]).strip().replace("\n", " ")[:max_chars]
@@ -331,54 +458,72 @@ class ShortTermMemory:
             return str(messages[-1].get("content", "")).strip().replace("\n", " ")[:max_chars]
         return ""
 
-    def set_conversation_user(self, conversation_id: str, user_id: str) -> None:
+    def set_conversation_user(self, conversation_id: str, user_id: str) -> bool:
         """绑定会话归属(幂等,仅写穿 meta)。
 
         历史会话列表按 user_id 过滤,而 `add_message` 建 meta 时 user_id 为 None;
         调用方(如 chat_enhanced)必须显式绑定,否则该会话在列表里永远见不到。
         """
         if not conversation_id or not user_id:
-            return
-        md = self.metadata.setdefault(conversation_id, {})
-        if md.get("user_id") == user_id:
-            return
-        md["user_id"] = user_id
-        md.setdefault("message_count", len(self._cache.get(conversation_id, [])))
-        md.setdefault("created_at", datetime.now().isoformat())
-        self._persist_meta(conversation_id)
+            return False
+        with self._write_lock:
+            md = deepcopy(self.metadata.get(conversation_id) or {})
+            if md.get("user_id") not in (None, "", user_id):
+                return False
+            md["user_id"] = user_id
+            md.setdefault("message_count", len(self._cache.get(conversation_id, [])))
+            md.setdefault("created_at", datetime.now().isoformat())
+            if not self._persist_both(conversation_id, metadata=md):
+                return False
+            return True
 
     def delete_conversation(self, conversation_id: str) -> bool:
         """删除对话(内存 + DB 同步)"""
-        if conversation_id in self._cache:
-            del self._cache[conversation_id]
-        if conversation_id in self.metadata:
-            del self.metadata[conversation_id]
-        if conversation_id in self.working_memory:
-            del self.working_memory[conversation_id]
-        self._delete_from_db(conversation_id)
-        return True
+        with self._write_lock:
+            if not self._delete_from_db(conversation_id):
+                return False
+            self._cache.pop(conversation_id, None)
+            self.metadata.pop(conversation_id, None)
+            self.working_memory.pop(conversation_id, None)
+            return True
 
     def cleanup_expired(self) -> int:
-        """清理过期的对话"""
-        now = datetime.now()
-        expired_threshold = now - timedelta(days=self.CONVERSATION_TTL_DAYS)
-        expired_ids = []
+        """Expire durable history without racing a newer instance's commit.
 
-        for conv_id, metadata in self.metadata.items():
-            last_activity = metadata.get("last_activity")
-            if not last_activity:
-                continue
+        Read and delete under the same database write lock. RAM timestamps are
+        only a local projection and may predate another writer's saved turn.
+        """
+        with self._write_lock:
+            conn = None
+            expired_ids = []
             try:
-                last = datetime.fromisoformat(last_activity)
-            except (ValueError, TypeError):
-                continue
-            if last < expired_threshold:
-                expired_ids.append(conv_id)
-
-        for conv_id in expired_ids:
-            self.delete_conversation(conv_id)
-
-        return len(expired_ids)
+                conn = self._get_conn()
+                with conn:
+                    conn.execute('BEGIN IMMEDIATE')
+                    expired_threshold = datetime.now() - timedelta(days=self.CONVERSATION_TTL_DAYS)
+                    rows = conn.execute('SELECT conversation_id, last_activity FROM conversation_meta').fetchall()
+                    for conv_id, last_activity in rows:
+                        if not isinstance(last_activity, str) or not last_activity:
+                            continue
+                        try:
+                            expired = datetime.fromisoformat(last_activity) < expired_threshold
+                        except (ValueError, TypeError):
+                            continue  # Unknown/ambiguous time is never evidence of expiry.
+                        if expired:
+                            conn.execute('DELETE FROM conversations WHERE conversation_id=?', (conv_id,))
+                            conn.execute('DELETE FROM conversation_meta WHERE conversation_id=?', (conv_id,))
+                            expired_ids.append(conv_id)
+            except Exception as error:
+                _logger.warning('[STM] 过期归档清理未提交: %s', type(error).__name__)
+                return 0
+            finally:
+                if conn is not None:
+                    self._release(conn)
+            for conv_id in expired_ids:
+                self._cache.pop(conv_id, None)
+                self.metadata.pop(conv_id, None)
+                self.working_memory.pop(conv_id, None)
+            return len(expired_ids)
 
     def get_stats(self) -> Dict[str, Any]:
         """获取统计信息"""

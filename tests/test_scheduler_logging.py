@@ -29,7 +29,7 @@ import pytest
 # ========== 1. scheduler cron 注册 ==========
 
 def test_scheduler_registers_all_cron_jobs():
-    """scheduler 启动后注册 5 个 job: daily_kb_update, memory_decay, consolidate_short_to_long, short_term_cleanup, working_memory_heartbeat"""
+    """scheduler 启动后注册全部 10 个 cron job(含 P5-F 后的 ocr/wiki/weekly 增量 + 失败点挖掘)"""
     from scheduler import start_scheduler, stop_scheduler, reset_scheduler
     reset_scheduler()
     sched = start_scheduler()
@@ -40,7 +40,12 @@ def test_scheduler_registers_all_cron_jobs():
         assert "consolidate_short_to_long" in job_ids, "缺 consolidate_short_to_long (P5-F 新增)"
         assert "short_term_cleanup" in job_ids, "缺 short_term_cleanup"
         assert "working_memory_heartbeat" in job_ids, "缺 working_memory_heartbeat"
-        assert len(job_ids) == 5, f"应有 5 个 job,实际 {len(job_ids)}: {job_ids}"
+        assert "ocr_incremental" in job_ids, "缺 ocr_incremental"
+        assert "profile_observation_wiki" in job_ids, "缺 profile_observation_wiki"
+        assert "profile_wiki_maintenance" in job_ids, "缺 profile_wiki_maintenance"
+        assert "weekly_kb_refresh" in job_ids, "缺 weekly_kb_refresh"
+        assert "mine_failures" in job_ids, "缺 mine_failures (失败点挖掘)"
+        assert len(job_ids) == 10, f"应有 10 个 job,实际 {len(job_ids)}: {job_ids}"
     finally:
         stop_scheduler(wait=False)
 

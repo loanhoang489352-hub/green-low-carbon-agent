@@ -1,0 +1,38 @@
+[
+  {
+    "repo": "vercel-labs/skills",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "Imbad0202/academic-research-skills",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "Imbad0202/academic-research-skills-codex",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "M1n-n9/paper-lifecycle",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "zLanqing/codex-claude-academic-skills",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "HuiyuanXie/academic-research-skills",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "jmf-enigma/or-ms-writing-skill",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "Kiterlin/anti-defensive-writing",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  },
+  {
+    "repo": "xiaofengShi/paper-reading-skill",
+    "error": "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get issuer certificate (_ssl.c:1010)>"
+  }
+]

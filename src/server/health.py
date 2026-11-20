@@ -56,25 +56,25 @@ def _check_user_profiles_db() -> Dict[str, Any]:
 def _check_vector_store() -> Dict[str, Any]:
     """ChromaDB / FAISS / InMemory 探活"""
     try:
-        # 延迟导入,避免未启用 RAG 时拖慢启动
-        from rag.rag_engine import get_rag_engine
+        # A probe observes existing state; importing the RAG module or calling
+        # its singleton factory can initialize models during a health request.
+        import sys
 
-        engine = get_rag_engine()
-        if engine is None or engine._vector_store is None:
+        module = sys.modules.get("rag.rag_engine")
+        engine = getattr(module, "_rag_engine_instance", None)
+        if engine is None:
+            return {"status": HealthStatus.OK, "detail": "vector store not initialized"}
+        if engine._vector_store is None:
             return {"status": HealthStatus.OK, "detail": "vector store not configured"}
 
         store = engine._vector_store
         # store 类型:ChromaVectorStore / FAISSVectorStore / InMemoryVectorStore
         store_type = type(store).__name__
-        # 优先用 count(),失败就退到 len(_collection._collection.get()['ids'])
-        try:
-            count = store.count() if hasattr(store, "count") else None
-            if count is None:
-                count = (
-                    len(store._collection.get()["ids"]) if hasattr(store, "_collection") else "?"
-                )
-        except Exception:
-            count = "?"
+        # Never fetch every vector/document just to show connection status.
+        counter = getattr(store, "count", None)
+        if not callable(counter):
+            return {"status": HealthStatus.DEGRADED, "detail": "vector store count unavailable"}
+        count = counter()
 
         return {
             "status": HealthStatus.OK,

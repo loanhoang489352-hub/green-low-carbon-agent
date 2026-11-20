@@ -430,59 +430,46 @@ class ProfileMiningSkill(Skill):
             from user_profile.user_profile import UserProfileManager
             from user_profile.profile_graph import UserProfileGraph, ProfileNode, ProfileEdge
             from agent.energy.household_store import save_profile
-            from agent.energy.models import HouseholdProfile
         except Exception as e:
             _log.warning("[profile_mining] 导入依赖失败: %s", e)
             return 0
 
         try:
             manager = UserProfileManager()
-            current = manager.get_profile(user_id) or {}
-            existing_graph_dict = current.get("graph") or {}
-            g = (UserProfileGraph.from_dict({"user_id": user_id, **existing_graph_dict})
-                 if existing_graph_dict else UserProfileGraph(user_id))
-
-            now = g._now if hasattr(g, "_now") else datetime.now().isoformat()
-            written = 0
-            extracted_dict = {}  # 用于同步到 households.db
-
-            for f in facts:
-                if f.field in ("appliances", "excluded_actions"):
-                    self._update_array_fact(g, f, now)
-                    extracted_dict[f.field] = f.value
-                    written += 1
-                    continue
-                try:
-                    g.add_household_fact(
-                        field_name=f.field,
-                        value=f.value,
-                        ontology_type=f.ontology_type,
-                        confidence=f.confidence,
-                        source=f.source,
-                    )
-                    extracted_dict[f.field] = f.value
-                    written += 1
-                except Exception as e:
-                    _log.warning("[profile_mining] write %s 失败: %s", f.field, e)
-
-            # 持久化 graph
-            current["graph"] = g.to_dict()
-            manager.update_profile(user_id, current)
+            result = {"written": 0}
+            def mutate(current):
+                existing_graph_dict = current.get("graph") or {}
+                g = (UserProfileGraph.from_dict({"user_id": user_id, **existing_graph_dict})
+                     if existing_graph_dict else UserProfileGraph(user_id))
+                now = datetime.now().isoformat()
+                for f in facts:
+                    if f.field in ("appliances", "excluded_actions"):
+                        self._update_array_fact(g, f, now)
+                        result["written"] += 1
+                        continue
+                    try:
+                        g.add_household_fact(field_name=f.field, value=f.value,
+                            ontology_type=f.ontology_type, confidence=f.confidence, source=f.source)
+                        result["written"] += 1
+                    except Exception as e:
+                        _log.warning("[profile_mining] write %s 失败: %s", f.field, e)
+                current["graph"] = g.to_dict()
+            if not manager.mutate_profile(user_id, mutate):
+                return 0
 
             # 同步到 households.db(供 _handle_energy_planning 读)
             try:
-                existing_household = save_profile.__self__ if hasattr(save_profile, "__self__") else None
-                # 用 UserProfileManager 暴露的 households API
                 from agent.energy.household_store import load_profile
-                hp_dict = load_profile(user_id).to_dict() if load_profile(user_id) else {"user_id": user_id}
-                hp_dict.update(extracted_dict)
-                hp_dict["user_id"] = user_id
-                hp = HouseholdProfile.from_dict(hp_dict)
+                from agent.energy.personalization import resolve_profile
+                # Candidates retain their provenance in the graph. They must not
+                # bypass canonical confirmation and become calculation inputs.
+                latest = manager.get_profile(user_id, refresh=True)
+                hp, _ = resolve_profile(user_id, latest, load_profile(user_id))
                 save_profile(user_id, hp)
             except Exception as e:
                 _log.warning("[profile_mining] 同步到 households.db 失败(降级): %s", e)
 
-            return written
+            return result["written"]
         except Exception as e:
             _log.exception("[profile_mining] _write_to_graph 整体失败: %s", e)
             return 0

@@ -185,7 +185,8 @@ class EnergyPlannerTool(BaseTool):
         # P12 修复:从 kwargs 读 user_id(原代码直接引用未定义变量导致 NameError)
         user_id = kwargs.get("user_id", "")
         save_plan = bool(kwargs.get("save_plan", False))
-        delegation_level = int(kwargs.get("delegation_level", 1) or 1)
+        raw_level = kwargs.get("delegation_level", 1)
+        delegation_level = int(1 if raw_level is None else raw_level)
 
         if not profile:
             return ToolResult(
@@ -215,14 +216,15 @@ class EnergyPlannerTool(BaseTool):
             decision = decide_for_write(delegation_level)
             persisted = False
 
-            # blocked plan 也存一份(审计 + history),但 status 强制 "blocked"
-            if plan.blocked:
+            # Even audit/history writes must obey preview/confirmation policy.
+            # A blocked result does not grant permission to persist it.
+            if plan.blocked and decision.should_persist:
                 try:
                     planner.save_plan(plan)
                     persisted = True
                 except Exception:
                     pass
-            else:
+            elif not plan.blocked:
                 # 0/1 自动落库 + 激活;2 仅生成 variant 不落;3 echo 不落
                 if decision.should_persist and (save_plan or delegation_level in (0, 1)):
                     try:

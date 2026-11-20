@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "space_revision": "kb-quality-draft-20261101-v1",
+  "status": "phase1_scope_approved_full_space_still_draft",
+  "enabled": false,
+  "objective": {
+    "priority": "quality_first",
+    "user_confirmed": true,
+    "primary": "required_evidence_group_completeness",
+    "correctness": "non_compensatory_gate",
+    "numeric_thresholds_approved": false
+  },
+  "baseline": {
+    "identity": "freeze_actual_runtime_after_readonly_source_inventory",
+    "production_parameters_modified": false
+  },
+  "axes": {
+    "chunker": {
+      "choices": [
+        "baseline_character_1200_150",
+        "token_structure"
+      ],
+      "token_structure": {
+        "size_fractions_of_effective_encoder_budget": [
+          0.5,
+          0.75,
+          1.0
+        ],
+        "overlap_fractions": [
+          0,
+          0.1,
+          0.2
+        ],
+        "budget_rule": "B=max_seq_length-special_tokens-title-prefix; measure with exact tokenizer"
+      }
+    },
+    "retrieval": {
+      "choices": [
+        "semantic",
+        "bm25",
+        "hybrid"
+      ],
+      "per_channel_candidates": [
+        10,
+        20,
+        40,
+        80
+      ],
+      "final_k": [
+        3,
+        5,
+        8
+      ]
+    },
+    "bm25": {
+      "active_when": "retrieval includes bm25",
+      "k1": [
+        0.8,
+        1.2,
+        1.5,
+        2.0
+      ],
+      "b": [
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    "fusion": {
+      "active_when": "hybrid",
+      "choices": [
+        "raw_baseline",
+        "rrf",
+        "query_normalized_weighted"
+      ],
+      "rrf_k": [
+        20,
+        60,
+        100
+      ],
+      "normalized_semantic_weight": [
+        0.25,
+        0.5,
+        0.75
+      ]
+    },
+    "reranker": {
+      "choices": [
+        "off",
+        "current_cached_only"
+      ],
+      "candidates": [
+        10,
+        20,
+        40
+      ],
+      "new_model_identity": "requires_separate_review"
+    },
+    "post_filter": {
+      "choices": [
+        "exact_baseline",
+        "disabled",
+        "dev_calibrated_per_score_branch"
+      ],
+      "new_numeric_thresholds": "pending_review"
+    },
+    "evidence_pack": {
+      "choices": [
+        "baseline_prefix_200_characters",
+        "question_support_spans",
+        "structure_with_conditions"
+      ],
+      "prompt_token_budget": [
+        1000,
+        2000,
+        4000
+      ]
+    }
+  },
+  "constraints": [
+    "final_k<=per_channel_candidates",
+    "rerank_candidates<=fusion_pool",
+    "token_overlap<size",
+    "embedding and reranker exact token windows observed",
+    "prompt_budget<=remaining_model_context",
+    "no raw-score threshold shared across score branches",
+    "RRF has no weighted-score axis",
+    "model change creates separate index",
+    "no production data or test answers in index",
+    "critical facts and source/authorization guards immutable"
+  ],
+  "search_policy": {
+    "algorithm": "constrained_random_then_successive_promotion_then_local_refinement",
+    "adaptive_bounds_expansion": false,
+    "seed_required": true,
+    "query_family_split_required": true,
+    "dev_fractions": [
+      0.25,
+      0.5,
+      1
+    ],
+    "suggested_survival_fraction": 0.25,
+    "validation_peeking": "finite reviewed candidate list only",
+    "test": "one frozen acceptance pass",
+    "query_family_split_ratios": [
+      0.6,
+      0.2,
+      0.2
+    ]
+  },
+  "draft_budget": {
+    "index_variants": 24,
+    "dev_trials": 80,
+    "wall_hours": 4,
+    "query_timeout_seconds": 2,
+    "concurrency": 1,
+    "disk_GB": 10,
+    "additional_RSS_GB": 4,
+    "approved": true
+  },
+  "approved_external_budget": {
+    "generation_requests": 0,
+    "judge_requests": 0,
+    "old_four_requests_reusable": false
+  },
+  "unimplemented": [
+    "evidence-group scorer",
+    "source-anchor mapping",
+    "parameter adapters",
+    "trial ledger",
+    "actual dynamic search runner"
+  ],
+  "automatic_production_promotion": false,
+  "approval": {
+    "record": "docs/operations/kb-approval-results-2026-11-01.md",
+    "date": "2026-11-01",
+    "user_reply": "全部都接受",
+    "approved_rows": [
+      "K1",
+      "K2",
+      "K3",
+      "K4"
+    ],
+    "scope": "phase1_only_as_exact_approval_table",
+    "labels_approved": false,
+    "production_promotion_approved": false
+  },
+  "phase1_axes": {
+    "chunker": {
+      "choices": [
+        "baseline_character_1200_150",
+        "token_structure"
+      ],
+      "token_structure": {
+        "size_fractions_of_effective_encoder_budget": [
+          0.5,
+          0.75,
+          1.0
+        ],
+        "overlap_fractions": [
+          0,
+          0.1,
+          0.2
+        ],
+        "budget_rule": "B=max_seq_length-special_tokens-title-prefix; measure with exact tokenizer"
+      }
+    },
+    "retrieval": {
+      "choices": [
+        "semantic",
+        "bm25",
+        "hybrid"
+      ],
+      "per_channel_candidates": [
+        10,
+        20,
+        40,
+        80
+      ],
+      "final_k": [
+        3,
+        5,
+        8
+      ]
+    },
+    "fusion": {
+      "choices": [
+        "raw_baseline",
+        "rrf"
+      ],
+      "rrf_k": [
+        20,
+        60,
+        100
+      ],
+      "rrf_post_filter": "no_raw_score_threshold"
+    },
+    "fixed": [
+      "current_cached_embedding",
+      "baseline_bm25",
+      "baseline_reranker",
+      "baseline_evidence_pack"
+    ]
+  }
+}

@@ -103,6 +103,27 @@ data/logs/
 # 项目研究资料已纳入版本管理
 nul
 
+# 第三方技能仓库快照(只读参考:含完整 fixtures、嵌套 .git,292MB,不入仓)
+docs/research/thesis-draft-20261029/skill-sources/
+docs/research/thesis-draft-20261029/skill-exports/
+
+# 第三方学术技能包(外部仓库快照,含大量示例/fixtures,>120MB,不入仓)
+.agents/skills/paper-reading/
+.agents/skills/academic-research-suite/
+.agents/skills/academic-diagram/
+.agents/skills/sci-select/
+.agents/skills/scientific-toolkit-skill/
+.agents/skills/office-academic-skill/
+
+# 运维证据快照(机器生成的验收 XML/JSON/diff,93MB;结论见 docs/operations/*.md)
+docs/operations/evidence/
+
+# 测试运行产物(可再生)
+tests/.artifacts/
+
+# 论文渲染产物与临时脚本(可由 build_artifacts.py 再生成)
+output/
+
 # 公网部署脚本产物(P6 一键公网启动)
 # 顶层 logs/ = start_public.bat 运行日志;data/logs/ 另由 data/logs/ 规则单独管控
 logs/

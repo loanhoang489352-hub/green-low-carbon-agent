@@ -1,0 +1,11 @@
+# 第64轮：Run与命令回执同库终态封存
+
+2026-11-14，A03续作。现状：STM消息与公开回执在short_term库原子提交，Run.finish和CommandLedger.complete虽然在同一个dialogue_state库，仍分两次事务；二者之间进程退出可能遗留done Run/claimed命令。
+
+本轮只改commands/run_context/run_journal：stage从已保存且核验的STM结果取得SHA，缓存当前claim、请求摘要、owner、user/cid/run及同库来源；最终正常done/partial/waiting_user检查通过后，Run.finish在一个BEGIN IMMEDIATE中严格匹配上述绑定并同时更新Run与command。更新前检查持久取消，commit前再检查合作预算/本地取消；任一语句或检查失败关闭连接回滚两项。旧命令complete仍支持历史与重放，无command的finish保持兼容，不增加schema或自动重放。
+
+正常/partial/waiting/无command，SQLite触发器第二写失败的真实rollback、错误owner/claim/hash/请求/run/cid、取消及预算失败、缺stage/重复封存为测试重点。保存修前红和最终结果。隔离本轮TEMP/DATA_DIR，禁止外网/生产库；不启停或部署，不改core及其他并行工作。回退为本轮源文件前副本；已生成的旧合法表可读，不能整体回退到不理解Run的旧执行器。
+
+范围边界：本轮原子性仅dialogue_state单库，不宣称STM与journal跨库原子。STM已保存而最终事务未提交仍按58轮interrupted/saved_response且completion_verified=false，不从正文自动补成功；自然人收益、真实模型与地图调用均无。
+
+首相关回归中loop8/9两旧用例以拦截后置complete构造done/claimed窗口；新正常路径已不产生该窗口。保留旧恢复覆盖时显式用合成SQL构造历史claimed/result_hash NULL，并保留全部原恢复断言；另新增实际chat拦截后置hook用例证明双终态已封存。独立before源运行该新行为用例获得真实旧缺口反例。重放complete在状态/hash已一致时只读返回，避免重复更新updated_at；旧claimed恢复仍执行原CAS更新。

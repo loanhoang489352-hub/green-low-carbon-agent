@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="15.2cm" height="11.4000cm" viewBox="0 0 1200 900">
+<rect width="1200" height="100%" fill="white"/>
+<rect x="35" y="28" width="46" height="46" rx="4" fill="#193E53" stroke="#193E53" stroke-width="1.6"/>
+<text x="58" y="51.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="600" fill="#FFFFFF">03</text>
+<text x="99" y="51.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="31" font-weight="600" fill="#193E53">三层记忆与主画像的协同组织</text>
+<text x="99" y="91.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">会话状态、当前任务和确认事实分别管理，按范围选择上下文</text>
+<rect x="35" y="145" width="1130" height="385" rx="14" fill="#EDF2F6" stroke="#EDF2F6" stroke-width="1.6"/>
+<text x="58" y="179.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#193E53">记忆通道</text>
+<rect x="61" y="268" width="172" height="75" rx="37.5" fill="#FFFFFF" stroke="#193E53" stroke-width="1.6"/>
+<text x="147.0" y="305.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="400" fill="#193E53">当前输入</text>
+<text x="148" y="375.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">账户 / 会话</text>
+<path d="M 337 234 C 337 216.66666666666666 691 216.66666666666666 691 234 L 691 298 C 691 315.3333333333333 337 315.3333333333333 337 298 Z" fill="#FFFFFF" stroke="#193E53" stroke-width="1.7"/>
+<path d="M 337 234 C 337 250.9 691 250.9 691 234" fill="none" stroke="#193E53" stroke-width="1.2"/>
+<text x="514.0" y="270.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">短期记忆</text>
+<text x="514.0" y="297.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">会话消息 · SQLite</text>
+<path d="M 337 334 C 337 316.6666666666667 691 316.6666666666667 691 334 L 691 398 C 691 415.3333333333333 337 415.3333333333333 337 398 Z" fill="#FFFFFF" stroke="#193E53" stroke-width="1.7"/>
+<path d="M 337 334 C 337 350.9 691 350.9 691 334" fill="none" stroke="#193E53" stroke-width="1.2"/>
+<text x="514.0" y="370.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">工作记忆</text>
+<text x="514.0" y="397.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">任务状态 · JSON快照</text>
+<path d="M 337 434 C 337 416.6666666666667 691 416.6666666666667 691 434 L 691 498 C 691 515.3333333333334 337 515.3333333333334 337 498 Z" fill="#FFFFFF" stroke="#193E53" stroke-width="1.7"/>
+<path d="M 337 434 C 337 450.9 691 450.9 691 434" fill="none" stroke="#193E53" stroke-width="1.2"/>
+<text x="514.0" y="470.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">长期记忆</text>
+<text x="514.0" y="497.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">持久偏好 · 语义召回</text>
+<polyline points="233,305 285,305 285,260 337,260" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="337.00,260.00 326.00,255.50 326.00,264.50" fill="#193E53"/>
+<polyline points="514,311 514,321" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="514.00,321.00 518.50,310.00 509.50,310.00" fill="#193E53"/>
+<polyline points="514,411 514,421" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="514.00,421.00 518.50,410.00 509.50,410.00" fill="#193E53"/>
+<text x="716" y="311.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">按条件整合</text>
+<polyline points="691,260 861,260" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="861.00,260.00 850.00,255.50 850.00,264.50" fill="#193E53"/>
+<polyline points="691,360 861,360" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="861.00,360.00 850.00,355.50 850.00,364.50" fill="#193E53"/>
+<polyline points="691,460 861,460" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="861.00,460.00 850.00,455.50 850.00,464.50" fill="#193E53"/>
+<rect x="861" y="221" width="271" height="277" rx="10" fill="#FFFFFF" stroke="#193E53" stroke-width="1.6"/>
+<text x="996" y="265.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#193E53">级联召回与选择</text>
+<text x="996" y="312.15" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">账户 / 会话 / 任务</text>
+<text x="996" y="349.85" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">相关性与有效状态</text>
+<text x="996" y="427.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">预算与省略标记</text>
+<rect x="35" y="571" width="1130" height="203" rx="14" fill="#EDF4F2" stroke="#EDF4F2" stroke-width="1.6"/>
+<text x="58" y="606.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#226958">事实通道</text>
+<polyline points="147,343 147,653 297,653" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="297.00,653.00 286.00,648.50 286.00,657.50" fill="#226958"/>
+<text x="164" y="550.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#226958">明确更新</text>
+<path d="M 298 648 C 298 630.6666666666666 637 630.6666666666666 637 648 L 637 717 C 637 734.3333333333334 298 734.3333333333334 298 717 Z" fill="#FFFFFF" stroke="#226958" stroke-width="1.7"/>
+<path d="M 298 648 C 298 664.9 637 664.9 637 648" fill="none" stroke="#226958" stroke-width="1.2"/>
+<text x="467.5" y="687.25" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#226958">确认事实主画像</text>
+<text x="467.5" y="715.75" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">SQLite · 来源 / 状态 / 修订</text>
+<polyline points="637,683 714,683" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="714.00,683.00 703.00,678.50 703.00,687.50" fill="#226958"/>
+<rect x="718" y="635" width="413" height="95" rx="8" fill="#FFFFFF" stroke="#226958" stroke-width="1.6"/>
+<text x="925" y="665.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#226958">图谱投影与私人 Wiki</text>
+<text x="925" y="704.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#5F747D">关联表示 / 异步派生摘要</text>
+<polyline points="468,730 468,803 856,803 856,833" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="856.00,833.00 860.50,822.00 851.50,822.00" fill="#226958"/>
+<text x="468" y="777.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#226958">确认事实直接投影</text>
+<polyline points="1131,683 1181,683 1181,534 1079,534 1079,498" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="1079.00,498.00 1074.50,509.00 1083.50,509.00" fill="#226958"/>
+<rect x="620" y="834" width="515" height="52" rx="8" fill="#EDF2F6" stroke="#193E53" stroke-width="1.6"/>
+<text x="877" y="860.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="600" fill="#193E53">ContextPack：范围、证据字段与预算</text>
+<polyline points="1132,360 1190,360 1190,860 1141,860" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="1141.00,860.00 1152.00,864.50 1152.00,855.50" fill="#193E53"/>
+</svg>

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="930" viewBox="0 0 840 930" role="img" aria-labelledby="title desc">
+<title id="title">绿色低碳智能体当前架构，2026年10月22日</title>
+<desc id="desc">带业务守卫的混合式单体服务。图为模块依赖，不表示每条路径消费相同记忆。详细状态及代码证据另见审查报告。</desc>
+<rect width="840" height="930" fill="#ffffff"/>
+<style>text{font-family:Microsoft YaHei,Noto Sans CJK SC,sans-serif;fill:#172d25}.secondary{fill:#53665e;font-size:12px}</style>
+<text x="40" y="35" font-size="23" font-weight="600">绿色低碳智能体 · 当前架构</text>
+<text x="40" y="58" class="secondary">2026-10-22只读核查 · 实线：主要依赖；虚线：条件路径</text>
+<g transform="translate(40,78)"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="#8b9e94"/></marker></defs>
+<path d="M380 68V99" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M380 163V196" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M380 260V294" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M380 364V394H97V425" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M380 394H285V425" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M380 394H473V425" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M97 502V545H191V565" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M285 502V526H191V565" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M473 502V545H567V565" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M191 647V708" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M567 647V708" fill="none" stroke="#8b9e94" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M380 394H661V425" fill="none" stroke="#8b9e94" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<rect x="260" y="12" width="240" height="56" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="380.0" y="35" text-anchor="middle" font-size="14">Web 客户端</text>
+<text x="380.0" y="56" text-anchor="middle" font-size="14" class="secondary">聊天 / 画像 Wiki / 地图 / 笔记</text>
+<rect x="90" y="99" width="580" height="64" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="380.0" y="122" text-anchor="middle" font-size="14">固定域名 → Cloudflare 隧道 → 本机 HTTP</text>
+<text x="380.0" y="143" text-anchor="middle" font-size="14" class="secondary">路由鉴权 / 限流 / 代理信任 / 请求边界</text>
+<rect x="150" y="196" width="460" height="64" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="380.0" y="219" text-anchor="middle" font-size="14">后台聊天任务池 + 轮询</text>
+<text x="380.0" y="240" text-anchor="middle" font-size="14" class="secondary">默认 8 worker / 16 pending；每账号互斥</text>
+<rect x="180" y="294" width="400" height="70" rx="5" fill="#e9f5ee" stroke="#c6d2cb"/>
+<text x="380.0" y="317" text-anchor="middle" font-size="14">GreenAgent：规则 + Jev / LLM 需求分流</text>
+<text x="380.0" y="338" text-anchor="middle" font-size="14" class="secondary">明确事实同步提交；任务按账号与会话保存</text>
+<rect x="10" y="425" width="175" height="77" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="97.5" y="448" text-anchor="middle" font-size="14">确定性业务</text>
+<text x="97.5" y="469" text-anchor="middle" font-size="14" class="secondary">家庭节能 / 日常行动</text>
+<text x="97.5" y="488" text-anchor="middle" font-size="14" class="secondary">公式、因子与业务守卫</text>
+<rect x="198" y="425" width="175" height="77" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="285.5" y="448" text-anchor="middle" font-size="14">出行分流</text>
+<text x="285.5" y="469" text-anchor="middle" font-size="14" class="secondary">精确导航 / 一般行程</text>
+<text x="285.5" y="488" text-anchor="middle" font-size="14" class="secondary">高德工具 / 有界建议</text>
+<rect x="386" y="425" width="175" height="77" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="473.5" y="448" text-anchor="middle" font-size="14">一般建议：ReAct</text>
+<text x="473.5" y="469" text-anchor="middle" font-size="14" class="secondary">模型选工具循环</text>
+<text x="473.5" y="488" text-anchor="middle" font-size="14" class="secondary">当前先于 LangGraph</text>
+<rect x="574" y="425" width="175" height="77" rx="5" fill="#f6f9f7" stroke="#c6d2cb" stroke-dasharray="5 4"/>
+<text x="661.5" y="448" text-anchor="middle" font-size="14">可选 LangGraph</text>
+<text x="661.5" y="469" text-anchor="middle" font-size="14" class="secondary">StateGraph 已构造</text>
+<text x="661.5" y="488" text-anchor="middle" font-size="14" class="secondary">同类入口被前置分支遮蔽</text>
+<rect x="10" y="565" width="363" height="82" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="191.5" y="588" text-anchor="middle" font-size="14">用户数据服务</text>
+<text x="191.5" y="609" text-anchor="middle" font-size="14" class="secondary">短期 / 工作 / 长期记忆；会话任务</text>
+<text x="191.5" y="628" text-anchor="middle" font-size="14" class="secondary">SQLite确认画像 → 图投影 / 私人Wiki</text>
+<rect x="386" y="565" width="363" height="82" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="567.5" y="588" text-anchor="middle" font-size="14">公共知识与更新</text>
+<text x="567.5" y="609" text-anchor="middle" font-size="14" class="secondary">来源 → Markdown → Chroma + BM25</text>
+<text x="567.5" y="628" text-anchor="middle" font-size="14" class="secondary">条件BGE精排；当前公共索引835块</text>
+<rect x="10" y="708" width="363" height="75" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="191.5" y="731" text-anchor="middle" font-size="14">统一模型 Client / 工具注册表</text>
+<text x="191.5" y="752" text-anchor="middle" font-size="14" class="secondary">按账号模型上下文；搜索、天气、路线等</text>
+<text x="191.5" y="771" text-anchor="middle" font-size="14" class="secondary">各入口的上下文与权限合同尚未完全统一</text>
+<rect x="386" y="708" width="363" height="75" rx="5" fill="#f6f9f7" stroke="#c6d2cb"/>
+<text x="567.5" y="731" text-anchor="middle" font-size="14">追踪、回执、日志与反馈</text>
+<text x="567.5" y="752" text-anchor="middle" font-size="14" class="secondary">本轮结果 → 任务轮询 → 页面</text>
+<text x="567.5" y="771" text-anchor="middle" font-size="14" class="secondary">已有工程回归；语义质量需独立评测</text>
+<text x="12" y="811" class="secondary">模块依赖简图；并非每轮执行全部模块，各分支的上下文合同尚未完全一致。</text></g>
+<text x="40" y="922" class="secondary">来源：受管release源码、脱敏状态统计及合成探针。未进行负载或总体质量评测。</text></svg>

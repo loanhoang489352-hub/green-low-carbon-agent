@@ -1,0 +1,9 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict');const out=path.resolve(__dirname,'../.dev-run/sdk-theory-skills-stream-20261115'),source=fs.readFileSync(path.join(out,'map-init-relay-candidate.js'),'utf8');const helper=source.slice(source.indexOf('    async function ensureInitRelay'),source.indexOf('    var _amapLoader'));
+function load(workers,secure=true){const global={location:{origin:'https://relay.test'},isSecureContext:secure,navigator:{serviceWorker:workers}};const box={global,URL,Date,Promise,setTimeout,clearTimeout};vm.runInNewContext(helper+'; this.ensure=ensureInitRelay;',box);return box.ensure;}
+(async()=>{const checks=[];let calls=0;const own={scriptURL:'https://relay.test/amap-init-worker.js?v=1'};
+assert.equal(await load({getRegistration:()=>{throw Error('must not call')}})({init_relay:false}),false);checks.push('No registration while flag off');
+assert.equal(await load({getRegistration:async()=>({active:{scriptURL:'https://relay.test/other-worker.js'}}),register:async()=>calls++})({init_relay:true}),false);assert.equal(calls,0);checks.push('Existing unrelated worker not replaced');
+assert.equal(await load({getRegistration:async()=>({active:own}),controller:own,register:async()=>calls++})({init_relay:true}),true);assert.equal(calls,0);checks.push('Owned active worker reused');
+assert.equal(await load({getRegistration:async()=>null,register:async()=>{throw Error('synthetic')}})({init_relay:true}),false);checks.push('Registration failure keeps original SDK path');
+assert.equal(await load({},false)({init_relay:true}),false);checks.push('Insecure or unsupported context skipped');
+fs.writeFileSync(path.join(out,'relay-loader-result.json'),JSON.stringify({passed:checks.length,checks},null,2));console.log(JSON.stringify({passed:checks.length,checks}));})().catch(e=>{console.error(e);process.exitCode=1;});

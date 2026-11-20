@@ -37,6 +37,10 @@ class DelegationLevel(int, Enum):
     ECHO_ONLY = 3           # 只看不存
 
 
+class DelegationReadError(RuntimeError):
+    """The stored permission could not be read; callers must fail closed."""
+
+
 # 反向映射:数字 → 字符串(i18n 用)
 LEVEL_LABELS = {
     0: "全自动",
@@ -131,8 +135,12 @@ def _get_conn() -> sqlite3.Connection:
     return get_connection(str(HOUSEHOLDS_DB))
 
 
-def get_delegation_level(user_id: str) -> int:
-    """从 DB 读用户的委托级别;若无则默认 1
+def get_delegation_level(user_id: str, *, strict: bool = False) -> int:
+    """从 DB 读用户的委托级别;若未配置则默认1。
+
+    strict=True用于执行权限边界：数据库失败/无效存储值抛
+    DelegationReadError，不能把读取失败误作用户授权默认自动写入。
+    默认strict=False保留原API的兼容降级。
 
     Args:
         user_id: 用户 ID
@@ -152,12 +160,21 @@ def get_delegation_level(user_id: str) -> int:
                 # P12.2 fix: 不能用 `or 1`,level=0 时会被当成 None
                 if val is None:
                     return 1
-                return int(val)
+                level = int(val)
+                if strict and (level not in (0, 1, 2, 3)
+                               or isinstance(val, (bool, bytes))
+                               or isinstance(val, float) and not val.is_integer()):
+                    raise ValueError("invalid stored delegation level")
+                return level
             except (TypeError, ValueError):
+                if strict:
+                    raise
                 return 1
         return 1
     except Exception as e:
         logger.warning("[Delegation] get_level 失败 user_id=%s: %s", user_id, e)
+        if strict:
+            raise DelegationReadError("无法读取有效的用户委托权限") from e
         return 1
 
 
@@ -251,6 +268,7 @@ def parse_level_from_natural_language(text: str) -> Optional[int]:
 
 __all__ = [
     "DelegationLevel",
+    "DelegationReadError",
     "DelegationDecision",
     "LEVEL_LABELS",
     "should_ask_confirmation",

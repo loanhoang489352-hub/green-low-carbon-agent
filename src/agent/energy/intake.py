@@ -15,10 +15,12 @@ import os
 import re
 from typing import Optional
 
+from user_profile.quantities import has_water_price_unit, parse_monthly_bill, parse_water_price
+
 # (field, question, example, kind) 顺序即提问顺序:硬阻断优先,量化增益次之。
 INTAKE_FIELDS = (
     ("family_size", "家里一共几口人？", "3口人", "blocker"),
-    ("appliances", "家里有哪些主要家电？", "空调、冰箱、电热水器、洗衣机", "blocker"),
+    ("appliances", "你家正在使用哪些电器？", "空调、冰箱、电热水器、洗衣机", "blocker"),
     ("monthly_electricity_bill", "每月电费大概多少元？", "200元", "basis"),
     ("city", "你在哪个城市？不同城市电价不同", "北京", "basis"),
     ("home_size_sqm", "房子大概多少平米？", "90平", "quantify"),
@@ -81,6 +83,7 @@ def compute_intake_queue(profile) -> list:
     city_known = _city_known(city)
     has_ac = any("空调" in (a or "") for a in (profile.appliances or []))
     declined = set(getattr(profile, "declined_intake_fields", None) or [])
+    answer_states = getattr(profile, "intake_answers", None) or {}
     queue = []
     if profile.family_size is None:
         queue.append("family_size")
@@ -104,6 +107,9 @@ def compute_intake_queue(profile) -> list:
         queue.append("showers_per_person_week")
     if profile.water_price_per_m3 is None:
         queue.append("water_price_per_m3")
+    # Explicitly declining a question applies across sessions. Missing facts
+    # remain missing; the planner may still explain why a precise value is absent.
+    queue = [f for f in queue if (answer_states.get(f) or {}).get('status') not in ('unknown', 'skipped')]
     if not declined:
         return queue
     # 用户答过"不知道"的项不再重复追问。blocker 类(人数/电器)除外 ——
@@ -202,7 +208,210 @@ def parse_field_answer(field: str, text: str):
     return None
 
 
+_QUESTION_CUES = re.compile(r"[？?]|吗|是否|是不是|有没有|能不能|为什么|为何|怎么|如何|多少|"
+                            r"什么意思|解释|没听懂|第\s*(?:\d+|[一二三四五六七八九十]+)\s*[条项步点个]")
+_NONFACT_CUES = re.compile(r"假如|假设|如果|比如|例如|建议|应该")
+_NUMBER = r"\d+(?:\.\d+)?"
+_COUNT = r"(?:\d+|[一二三四五六七八九十两])"
+_BARE_VALUES = {
+    'family_size': _COUNT + r"\s*(?:口人|个人|人|口)?",
+    'home_size_sqm': _NUMBER + r"\s*(?:平方米|平米|平|㎡)?",
+    'monthly_electricity_bill': _NUMBER + r"\s*(?:元|块钱|块)?",
+    'monthly_water_bill': _NUMBER + r"\s*(?:元|块钱|块)?",
+    'monthly_gas_bill': _NUMBER + r"\s*(?:元|块钱|块)?",
+    'water_price_per_m3': _NUMBER + r"\s*(?:元|块)?(?:\s*(?:每吨|一吨|/吨|/立方米|每立方米))?",
+    'ac_temp_setting': _NUMBER + r"\s*(?:度|℃)?",
+    'shower_minutes': _NUMBER + r"\s*(?:分钟|分)?",
+    'shower_flow_lpm': r"(?:每分钟\s*)?" + _NUMBER + r"\s*(?:升|[lL])?(?:\s*(?:/|每)\s*(?:分钟|分|min))?",
+    'showers_per_person_week': _NUMBER + r"\s*(?:次|回)?",
+}
+_FIELD_CUES = {
+    'family_size': r"家庭人数|人数|家里|我家|家中|一共|总共",
+    'home_size_sqm': r"住房面积|房屋面积|面积|房子|住房",
+    'monthly_electricity_bill': r"电费", 'monthly_water_bill': r"水费",
+    'monthly_gas_bill': r"燃气费|煤气费", 'water_price_per_m3': r"水价|每吨|每立方米|每方|元/吨|元/立方米|元/方",
+    'ac_temp_setting': r"空调|设定温度", 'shower_minutes': r"淋浴|洗澡|冲凉",
+    'shower_flow_lpm': r"花洒|淋浴流量|流量|出水量",
+    'showers_per_person_week': r"每周|一周|礼拜|每人每周",
+    'uses_gas': r"燃气|煤气", 'appliances': r"电器|家电", 'city': r"城市|住在|家在",
+}
+_UNIT_VALUES = {
+    'family_size': _COUNT + r"\s*(?:口人|个人|人|口)",
+    'home_size_sqm': _NUMBER + r"\s*(?:平方米|平米|平|㎡)",
+    'monthly_electricity_bill': _NUMBER + r"\s*(?:元|块钱|块)",
+    'monthly_water_bill': _NUMBER + r"\s*(?:元|块钱|块)",
+    'monthly_gas_bill': _NUMBER + r"\s*(?:元|块钱|块)",
+    'water_price_per_m3': _NUMBER + r"\s*(?:元|块)(?:\s*(?:每吨|一吨|/吨|/立方米|每立方米))?",
+    'ac_temp_setting': _NUMBER + r"\s*(?:度|℃)",
+    'shower_minutes': _NUMBER + r"\s*(?:分钟|分)",
+    'shower_flow_lpm': _NUMBER + r"\s*(?:升|[lL])(?:\s*(?:/|每)\s*(?:分钟|分|min))?",
+    'showers_per_person_week': _NUMBER + r"\s*(?:次|回)",
+}
+
+
+def is_intake_question(text: str) -> bool:
+    """Meta questions and numbered recommendations are never measured answers."""
+    return bool(_QUESTION_CUES.search(text or '') or _NONFACT_CUES.search(text or ''))
+
+
+def intake_reply_control(field: str, text: str):
+    """Return skip/unknown only for a compatible response, never another field."""
+    t = (text or '').strip()
+    if not t or is_intake_question(t):
+        return None
+    if is_skip_message(t):
+        return 'skip'
+    if is_unknown_answer(t):
+        mentioned = [name for name, cue in _FIELD_CUES.items() if re.search(cue, t)]
+        if mentioned and field not in mentioned:
+            return None
+        return 'unknown'
+    return None
+
+
+def strict_intake_answer(field: str, text: str, hints=None):
+    """Interpret only this slot's bare value or explicitly qualified clause.
+
+    Broad parse_field_answer is retained for legacy independent callers. This
+    boundary prevents a recommendation number or another field's number from
+    being written as the currently requested measurement.
+    """
+    t = (text or '').strip()
+    if not t or is_intake_question(t) or is_skip_message(t) or is_unknown_answer(t):
+        return None
+    hints = hints if isinstance(hints, dict) else {}
+    if field == 'water_price_per_m3':
+        return parse_water_price(t, allow_bare=True)
+    if field in ('monthly_electricity_bill', 'monthly_water_bill', 'monthly_gas_bill'):
+        return parse_monthly_bill(t, field, allow_bare=True)
+    filler = r"(?:大约|大概|差不多|约|目前|一般|通常|是|为|有|一共|总共|流量|出水|每分钟|\s|：|:)*"
+    suffix = r"(?:左右|上下|吧)?[。！!\s]*"
+    if field in _BARE_VALUES:
+        bare = _BARE_VALUES[field]
+        # Match only numbers after this field's cue; never the first number in
+        # an unrelated clause such as '我家4人，花洒每分钟8升'.
+        for clause in re.split(r"[，,；;。\n]", t):
+            cue = re.search(_FIELD_CUES[field], clause)
+            if cue:
+                tail = clause[cue.end():]
+                match = re.search(r"(?<![\d.+\-一二三四五六七八九十两])" + _UNIT_VALUES[field], tail)
+                if match:
+                    return parse_field_answer(field, match.group(0))
+                match = re.fullmatch(filler + '(' + bare + ')' + suffix, tail)
+                if match:
+                    return parse_field_answer(field, match.group(1))
+        match = re.fullmatch(filler + '(' + bare + ')' + suffix, t)
+        return parse_field_answer(field, match.group(1)) if match else None
+    if field == 'uses_gas':
+        if re.fullmatch(r"(?:我家|家里|家中)?(?:用|有|是|对|不用|没有|不烧|否|无)(?:燃气|煤气|燃气灶|燃气热水器)?[。！!\s]*", t):
+            return parse_field_answer(field, t)
+        return None
+    if field == 'city':
+        if re.fullmatch(r"(?:我家在|我住在|家在|住在|我在|所在城市是|城市是)?[A-Za-z\u4e00-\u9fff]{2,20}[。！!\s]*", t):
+            return parse_field_answer(field, t)
+        return None
+    if field == 'appliances':
+        devices = hints.get('appliances')
+        if isinstance(devices, list) and devices:
+            return devices
+        known = ('燃气热水器', '电热水器', '热水器', '空调', '冰箱', '洗衣机',
+                 '洗碗机', '燃气灶', '电饭煲', '烘干机', '电暖器', '电视', '灯')
+        found = [name for name in known if name in t and not (name == '热水器' and any(n in t for n in ('燃气热水器', '电热水器')))]
+        rest = t
+        for name in known:
+            rest = rest.replace(name, '')
+        rest = re.sub(r"我家|家里|家中|目前|现在|正在|使用|电器|家电|有|是|为|的|[、和与及\s，,。：:]", '', rest)
+        return found if found and not rest else None
+    return None
+
+
+def parse_intake_patch(text: str, current_field: str, hints=None) -> dict:
+    """Accept all labelled answers in a reply, but a bare value only for its slot.
+
+    Question wording supplies the period for a bare bill answer, not for a
+    differently labelled bill. Third-party/historical/hypothetical clauses do
+    not become household measurements merely because an intake is active.
+    """
+    from user_profile.domain_mining import extract_household_patch
+    if re.search(r'假如|假设|如果|比如|例如|要是', text or ''):
+        return {}
+    patch = extract_household_patch(text)
+    candidates = {field: [value] for field, value in patch.items()}
+    hints = hints or {}
+    blocked = re.compile(r'假如|假设|如果|比如|例如|朋友|同事|邻居|别人|他家|她家|以前|曾经|去年|前年|建议|应该|可能|也许|还是|或者|或是|或|负')
+    foreign_context = False
+    for clause in re.split(r'[，,；;。\n]', text or ''):
+        if re.search(r'朋友|同事|邻居|别人|他家|她家|以前|曾经|去年|前年', clause):
+            foreign_context = True
+        elif re.match(r'\s*(?:我家|我们家|家里|家中)(?:现在|目前)?', clause):
+            foreign_context = False
+        if foreign_context:
+            continue
+        if blocked.search(clause) or is_intake_question(clause):
+            continue
+        if re.search(r'不是|并非|没到|不到|不满|不少于|至少|至多|以上|以下|到\d|至\d', clause):
+            continue
+        for field, cue in _FIELD_CUES.items():
+            if not re.search(cue, clause):
+                continue
+            if field.startswith('monthly_'):
+                if re.search(r'每年|一年|年度|年费|每季|季度|每周|每天|两月|两个月|双月', clause):
+                    continue
+                if field != current_field and not re.search(r'每月|每个月|月[电水]|月燃气|月煤气|一月|一个月', clause):
+                    continue
+            if field == 'water_price_per_m3' and field != current_field and not has_water_price_unit(clause):
+                continue
+            value = strict_intake_answer(field, clause, hints)
+            if value is not None:
+                candidates.setdefault(field, []).append(value)
+    # No cue: a response like '218元' inherits only the question it answers.
+    if current_field and not blocked.search(text or ''):
+        if not any(re.search(cue, text or '') for cue in _FIELD_CUES.values()):
+            value = strict_intake_answer(current_field, text, hints)
+            if value is not None:
+                candidates.setdefault(current_field, []).append(value)
+    # A reply containing two different amounts is not an instruction to take
+    # whichever clause happened to be parsed last. Other clear fields survive.
+    from .personalization import normalize_appliances
+    for field, values in candidates.items():
+        if field == 'appliances':
+            candidates[field] = [normalize_appliances(value) for value in values]
+    patch = {field: values[0] for field, values in candidates.items()
+             if all(type(value) is type(values[0]) and value == values[0] for value in values)}
+    return patch
+
+
+def contextual_energy_correction(message, state, *, user_id, conversation_id):
+    """A unit-labelled correction belongs only to the bound active energy task.
+
+    No inference from naked numbers, old sessions or a task's replayed goal.
+    The caller persists the typed patch with ``source_text=message`` so normal
+    measurement metadata retains estimated/per_m3 and the actual user source.
+    """
+    if (not isinstance(message, str) or not isinstance(state, dict)
+            or not user_id or user_id == 'anonymous' or not conversation_id
+            or state.get('active_domain') != 'energy'):
+        return {}
+    tasks = state.get('task_envelopes') or {}
+    envelope = tasks.get('energy') if isinstance(tasks, dict) else None
+    if (not isinstance(envelope, dict) or envelope.get('status') != 'active'
+            or envelope.get('user_id') != str(user_id)
+            or envelope.get('conversation_id') != str(conversation_id)
+            or envelope.get('domain', 'energy') != 'energy'
+            or not envelope.get('task_id') or not envelope.get('goal')):
+        return {}
+    if (not has_water_price_unit(message) or is_intake_question(message)
+            or re.search(r'假若|要是|假如|如果|假设|比如|例如|他家|她家|朋友|同事|邻居|别人|父母家|爸妈家|'
+                         r'听说|据说|以前|之前|过去|去年|前年|曾经|不是|并非|可能|也许|不确定|不知道', message)):
+        return {}
+    patch = parse_intake_patch(message, 'water_price_per_m3')
+    return ({'water_price_per_m3': patch['water_price_per_m3']}
+            if 'water_price_per_m3' in patch else {})
+
+
 __all__ = [
     "INTAKE_FIELDS", "intake_auto_enabled", "is_skip_message", "is_unknown_answer",
-    "ask_question", "compute_intake_queue", "parse_field_answer",
+    "ask_question", "compute_intake_queue", "parse_field_answer", "strict_intake_answer",
+    "is_intake_question", "intake_reply_control",
+    "parse_intake_patch", "contextual_energy_correction",
 ]

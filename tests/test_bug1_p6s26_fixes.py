@@ -22,21 +22,26 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 # ---------------------------------------------------------------------------
 # 1. 距离/时长精度(round 到 1 位小数)
 # ---------------------------------------------------------------------------
-def test_distance_uses_round_one_decimal():
-    """distance_km 必须 round 到 1 位小数,不再 // 1000 丢精度"""
-    content = (PROJECT_ROOT / "src/agent/tools/extended.py").read_text(encoding="utf-8")
-    # 公交路线距离计算
-    assert "round(float(t.get(\"distance\", 0)) / 1000, 1)" in content, (
-        "P6.S.26 fix: 公交路线 distance_km 必须 round(float/1000, 1),不能再用 // 1000"
-    )
-    # 骑行路线距离计算
-    assert "round(float(p.get(\"distance\", 0)) / 1000, 1)" in content, (
-        "骑行路线 distance_km 也必须 round(float/1000, 1)"
-    )
-    # 时长同步
-    assert "round(float(t.get(\"duration\", 0)) / 60, 1)" in content, (
-        "duration_min 也必须 round(float/60, 1)"
-    )
+def test_distance_uses_round_one_decimal(monkeypatch):
+    """Actual provider parsing retains sub-km distances and sub-minute time."""
+    from agent.tools.extended import TravelPlanningTool
+    tool = TravelPlanningTool()
+    monkeypatch.setenv("GAODE_API_KEY", "synthetic-key")
+    monkeypatch.setattr(tool, "_gaode_geocode", lambda *a, **k: "116.30,39.90")
+    monkeypatch.setattr(tool, "_gaode_simple_route", lambda *a, **k: None)
+    monkeypatch.setattr(tool, "_fetch_weather_at", lambda *a: None)
+    def provider(url):
+        path = {"distance": "800", "duration": "90", "segments": [], "steps": []}
+        if "transit/" in url:
+            return {"status": "1", "route": {"transits": [path]}}
+        return {"errcode": 0, "data": {"paths": [path]}}
+    monkeypatch.setattr(tool, "_read_json", provider)
+    result = tool.execute(origin="合成起点", destination="合成终点", city="北京")
+    assert result.success, result.error
+    routes = {route["type"]: route for route in result.data["routes"]}
+    for mode in ("公交+地铁", "骑行"):
+        assert routes[mode]["distance_km"] == 0.8
+        assert routes[mode]["duration_min"] == 1.5
 
 
 def test_distance_precision_smoke():
@@ -109,27 +114,30 @@ def test_frontend_weather_escapes_html():
 # 4. 失败时 tool_result.error 透传
 # ---------------------------------------------------------------------------
 def test_core_travel_failure_propagates_error():
-    """core.py 出行失败时必须把 error 写入 tool_result"""
-    content = (PROJECT_ROOT / "src/agent/core.py").read_text(encoding="utf-8")
+    """出行失败时必须把 error 写入 tool_result"""
+    content = (PROJECT_ROOT / "src/agent/travel/route_handler.py").read_text(encoding="utf-8")
     # 失败分支的 tool_result dict 必须含 error 字段
     # P6.S.26 fix: 兼容两种写法("error": result.error / "error": error_text)
     failure_block_match = re.search(
-        r"if not result\.success:.*?timestamp=",
+        r"if not work\.success:.*?suggestions=",
         content, re.DOTALL,
     )
-    assert failure_block_match, "core.py 找不到出行失败分支"
+    assert failure_block_match, "route_handler.py 找不到出行失败分支"
     block = failure_block_match.group(0)
     assert (
         '"error": result.error' in block
         or '"error": error_text' in block
-    ), "失败分支 tool_result 必须包含 error 字段(result.error 或 error_text)"
+        or '"error": detail' in block
+        or "'error': detail" in block
+        or "'error': error_text" in block
+    ), "失败分支 tool_result 必须包含 error 字段(result.error / error_text / detail)"
 
 
 def test_core_travel_failure_error_category():
     """失败时必须区分 missing_api_key vs no_route"""
-    content = (PROJECT_ROOT / "src/agent/core.py").read_text(encoding="utf-8")
+    content = (PROJECT_ROOT / "src/agent/travel/route_handler.py").read_text(encoding="utf-8")
     assert "error_category" in content, (
-        "core.py 必须有 error_category 字段区分失败原因"
+        "route_handler.py 必须有 error_category 字段区分失败原因"
     )
     assert "missing_api_key" in content, (
         "GAODE_API_KEY 缺失时必须标 error_category=missing_api_key"

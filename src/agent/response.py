@@ -18,6 +18,9 @@ from typing import Dict, List, Any
 from dataclasses import dataclass
 import os
 import random
+import logging
+
+_log = logging.getLogger(__name__)
 from pathlib import Path
 
 # 添加项目路径
@@ -36,6 +39,11 @@ class ResponseContext:
     retrieved_knowledge: List[Dict]
     recent_memories: List[str]
     intent_type: str
+    wiki_context: Dict[str, Any] = None
+    conversation_id: str = None
+    task_context: Dict[str, Any] = None
+    user_id: str = None
+    application_instructions: str = ""
 
 
 class ResponseGenerator:
@@ -155,15 +163,15 @@ class ResponseGenerator:
             try:
                 from llm import get_llm_client, build_chat_prompt
 
-                self._llm_client = get_llm_client()
+                client = get_llm_client()
+                self._llm_client = client  # Compatibility only; never read it back for this request.
                 self._build_prompt = build_chat_prompt
+                return client
             except ImportError as e:
-                print(f"LLM模块未安装，将使用模板生成: {e}")
-                self._use_llm = False
+                _log.warning("LLM模块未安装，将使用模板生成: %s", type(e).__name__)
             except Exception as e:
-                print(f"LLM模块初始化失败: {e}")
-                self._use_llm = False
-        return self._llm_client
+                _log.warning("LLM模块初始化失败: %s", type(e).__name__)
+        return None
 
     def generate_with_llm(
         self,
@@ -222,7 +230,14 @@ class ResponseGenerator:
                 "user_message": user_input,
                 "user_profile": context.user_profile,
                 "rag_context": rag_context,
+                "retrieved_knowledge": context.retrieved_knowledge,
                 "conversation_history": context.conversation_history,
+                "wiki_context": getattr(context, "wiki_context", None),
+                "recent_memories": context.recent_memories,
+                "task_context": getattr(context, "task_context", None),
+                "conversation_id": getattr(context, "conversation_id", None),
+                "user_id": getattr(context, "user_id", None),
+                "application_instructions": getattr(context, "application_instructions", ""),
             }
             if working_memory:
                 kwargs["working_memory"] = working_memory

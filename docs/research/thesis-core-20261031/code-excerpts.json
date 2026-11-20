@@ -1,0 +1,38 @@
+[
+  {
+    "id": "A-1",
+    "frozen_date": "2026-10-30",
+    "source": "src/agent/context_pack.py",
+    "start_line": 137,
+    "end_line": 154,
+    "file_sha256": "b34996abf1f10f59afc0c55fbd49079b8caca3f9d537f526f531dee081c5987b",
+    "excerpt_sha256": "53f971c19749142d58b2c5a4a419e087e2bde11d337670af0a25446cbf0cf9e0",
+    "lines": 18,
+    "excerpt_file": "A-1.py",
+    "excerpt": "def _fit_profile_facts(value, quota, envelope, render):\n    \"\"\"Keep each value/evidence record whole, or omit that whole field.\n\n    A compact profile must not retain a bare value while dropping its same-level\n    fact_evidence. Unknown/skipped and estimates are selected before exact facts;\n    selected records retain every original property without numeric rewriting.\n    \"\"\"\n    candidates = []\n    for domain, fields in value.get(\"fact_evidence\", {}).items():\n        if not isinstance(fields, dict):\n            continue\n        for field, fact in fields.items():\n            if isinstance(fact, dict) and {\"value\", \"status\", \"source\"}.issubset(fact):\n                candidates.append((domain, field, fact))\n    priority = {\"unknown\": 0, \"skipped\": 0, \"estimated\": 1, \"confirmed\": 2}\n    candidates.sort(key=lambda item: priority.get(item[2].get(\"status\"), 3))\n    projected = {\"fact_evidence\": {}, \"intake_answers\": {},\n                 \"fields_total\": len(candidates), \"omitted_fields\": len(candidates)}\n"
+  },
+  {
+    "id": "A-2",
+    "frozen_date": "2026-10-30",
+    "source": "src/agent/context_pack.py",
+    "start_line": 117,
+    "end_line": 124,
+    "file_sha256": "b34996abf1f10f59afc0c55fbd49079b8caca3f9d537f526f531dee081c5987b",
+    "excerpt_sha256": "284d3f1135106334c1332d87e86afb169098c1183caae5f685408769d6a2f7d7",
+    "lines": 8,
+    "excerpt_file": "A-2.py",
+    "excerpt": "def _scope_matches(value, user_id, conversation_id, *, conversation=False):\n    if not isinstance(value, Mapping):\n        return True\n    owner = value.get(\"user_id\")\n    if owner is not None and str(owner) != user_id:\n        return False\n    scope = value.get(\"conversation_id\")\n    return not (conversation and scope is not None and str(scope) != conversation_id)\n"
+  },
+  {
+    "id": "A-5",
+    "frozen_date": "2026-10-30",
+    "source": "src/user_profile/learning_store.py",
+    "start_line": 25,
+    "end_line": 34,
+    "file_sha256": "e479686f6fb89113efa1535eb1b5f39eadeeff88421fa345a15d49e044ae77e4",
+    "excerpt_sha256": "4d675dc9b9335ade5cb15e6aa305e77eeaac0c3545c6528cb23dbae6f779ba3c",
+    "lines": 10,
+    "excerpt_file": "A-5.py",
+    "excerpt": "    def adjust(self, user_id, interest_id, delta):\n        conn = self._connection()\n        now = datetime.now(timezone.utc).isoformat()\n        with conn:\n            conn.execute(\"\"\"INSERT INTO profile_interest_learning VALUES(?,?,?,1,?)\n                ON CONFLICT(user_id,interest_id) DO UPDATE SET\n                score=MAX(0,MIN(1,profile_interest_learning.score+?)),\n                observations=profile_interest_learning.observations+1, updated_at=excluded.updated_at\"\"\",\n                (user_id, interest_id, max(0, min(1, delta)), now, delta))\n        return dict(conn.execute(\"SELECT interest_id,score FROM profile_interest_learning WHERE user_id=?\", (user_id,)))\n"
+  }
+]

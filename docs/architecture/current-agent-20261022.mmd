@@ -1,0 +1,45 @@
+flowchart TB
+  WEB[Web客户端：聊天 / 地图 / 画像Wiki / 笔记]
+  EDGE[greenagent.top / Cloudflare named tunnel]
+  API[本机HTTP：路由 / 鉴权 / 代理信任 / 限流]
+  JOB[后台聊天池与轮询：默认8 worker + 16 pending<br/>账号互斥；进程内job状态]
+  CORE[GreenAgent.chat_enhanced<br/>会话 / 明确事实提交 / 需求理解 / 业务分流]
+  ENERGY[家庭节能与日常行动<br/>确定性措施、公式、因子和GUARD]
+  TRAVEL[出行：精确导航与一般行程分流]
+  REACT[一般建议/问候：ReAct模型选工具]
+  GRAPH[可选LangGraph<br/>已构造；同类请求被前置ReAct遮蔽]
+  QA[其它知识解释/普通生成路径]
+  MODEL[按账号配置的统一LLM Client]
+  TOOLS[工具与技能注册表<br/>高德 / 天气 / 搜索 / 受信任插件 / MCP适配]
+  MEMORY[记忆与状态<br/>会话SQLite / 工作快照 / 长期SQLite / 任务包]
+  PROFILE[主画像SQLite JSON + 图投影<br/>字段证据 / 约数 / 来源与修订]
+  WIKI[私人分域Markdown Wiki<br/>独立检索 / 受控更正 / 后台模型总结]
+  RAG[公共混合检索<br/>Chroma + BM25 / 条件BGE精排]
+  SYNC[APScheduler知识同步<br/>来源抓取 / 哈希 / 政策SQLite与Markdown]
+  FACTOR[碳因子注册表 + 静态设备/电价规则]
+  TRACE[本轮trace / 日志 / 模型指标 / 用户反馈]
+  WEB --> EDGE --> API --> JOB --> CORE
+  CORE --> ENERGY
+  CORE --> TRAVEL
+  CORE --> REACT
+  CORE --> QA
+  CORE -.条件路径.-> GRAPH
+  CORE <--> PROFILE
+  CORE <--> MEMORY
+  PROFILE --> WIKI
+  WIKI -.选取相关页.-> MODEL
+  FACTOR --> ENERGY
+  ENERGY -.解释.-> MODEL
+  TRAVEL --> TOOLS
+  TRAVEL -.一般行程.-> MODEL
+  REACT --> MODEL
+  REACT --> TOOLS
+  QA --> MODEL
+  GRAPH --> MODEL
+  SYNC --> RAG
+  RAG --> REACT
+  RAG --> QA
+  MODEL --> TRACE
+  TOOLS --> TRACE
+  TRACE --> JOB
+  JOB --> WEB

@@ -9,7 +9,9 @@ import json
 import logging
 import os
 import sys
-from http.server import BaseHTTPRequestHandler
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -30,6 +32,72 @@ if str(SRC_DIR) not in sys.path:
 
 MAX_BODY_SIZE = 2_000_000
 DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000"
+
+
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Cap accepted request threads independently of expensive chat workers."""
+
+    daemon_threads = True
+    block_on_close = False
+    request_queue_size = 64
+
+    def __init__(self, server_address, handler, *, max_request_threads=None, **kwargs):
+        if max_request_threads is None:
+            try:
+                max_request_threads = int(os.environ.get("HTTP_MAX_REQUEST_THREADS", "64"))
+            except ValueError:
+                max_request_threads = 64
+        self.max_request_threads = max(1, min(int(max_request_threads), 512))
+        self._request_slots = threading.BoundedSemaphore(self.max_request_threads)
+        super().__init__(server_address, handler, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            # Reject without creating another thread or parsing an unbounded
+            # request body. A stalled client must not block the accept loop.
+            payload = '{"ok":false,"error":{"code":"DEPENDENCY_DOWN","message":"服务繁忙，请稍后重试。","status":503,"retry_after":2}}'.encode("utf-8")
+            try:
+                request.settimeout(0.1)
+                # Closing a Windows socket with unread request bytes can reset
+                # TCP before the client sees the 503. Drain at most a header's
+                # worth, with a short deadline; never wait for a large body.
+                received = b""
+                deadline = time.monotonic() + 0.1
+                while len(received) < 8192 and b"\r\n\r\n" not in received:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    request.settimeout(remaining)
+                    chunk = request.recv(8192 - len(received))
+                    if not chunk:
+                        break
+                    received += chunk
+                request.settimeout(0.1)
+                headers = ("HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\n"
+                           "Connection: close\r\nRetry-After: 2\r\n"
+                           f"Content-Length: {len(payload)}\r\n\r\n").encode("ascii")
+                request.sendall(headers + payload)
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
+
+    def shutdown(self):
+        from server.chat_jobs import get_chat_job_store
+        get_chat_job_store().shutdown(wait=False)
+        super().shutdown()
 
 
 def _is_rate_limit_enabled() -> bool:
@@ -53,11 +121,15 @@ def _public_gateway_blocks(method: str, path: str) -> bool:
         return True
     internal = (
         "/api/metrics", "/api/tools-skills", "/api/mcp", "/api/tools",
-        "/api/skills", "/api/plugins", "/api/plugin", "/api/admin", "/api/debug",
+        "/api/plugins", "/api/plugin", "/api/debug",
         "/api/jev/status", "/api/agent/react", "/api/knowledge/reload",
         "/api/feedback/negative", "/api/feedback/stats", "/api/feedback/message",
     )
     if any(path == prefix or path.startswith(prefix + "/") for prefix in internal):
+        return True
+    if path.startswith("/api/skills") and method.upper() != "GET":
+        # 技能市场的写操作会引入外部代码(装包=执行第三方代码):
+        # 公网实例只开放只读目录,安装/卸载只在本地或管理侧执行。
         return True
     # Policy refresh writes shared knowledge and is a developer operation.
     return method.upper() != "GET" and (path == "/api/policy" or path.startswith("/api/policy/"))
@@ -94,6 +166,10 @@ def _audit_action_for(path: str) -> str:
         return "knowledge.reload"
     if path.startswith("/api/memory"):
         return "memory.read"
+    if path.startswith("/api/admin/users/") and path.endswith("/deactivate"):
+        return "admin.user.deactivate"
+    if path.startswith("/api/admin/conversations/") and path.endswith("/delete"):
+        return "admin.conversation.delete"
     return f"endpoint.{path.strip('/').replace('/', '.')}"
 
 
@@ -107,6 +183,8 @@ _AUDITED_PATHS = (
     "/api/onboarding",
     "/api/policy/sync",
     "/api/knowledge/reload",
+    "/api/admin/users/",          # P17: 管理员停用/恢复账号(POST)
+    "/api/admin/conversations/",  # P17: 管理员删除对话(POST)
 )
 
 
@@ -126,6 +204,14 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
 
     project_root = PROJECT_ROOT
 
+    def setup(self):
+        try:
+            timeout = float(os.environ.get("HTTP_REQUEST_TIMEOUT_SECONDS", "15"))
+        except ValueError:
+            timeout = 15.0
+        self.request.settimeout(max(1.0, min(timeout, 120.0)))
+        super().setup()
+
     def _cors_origin(self) -> str:
         allowed = os.environ.get("CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
         origins = [o.strip() for o in allowed.split(",") if o.strip()]
@@ -136,6 +222,10 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
     def send_json(self, data, status: int = 200) -> None:
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if status in (429, 503) and isinstance(data, dict):
+            error = data.get("error") if isinstance(data.get("error"), dict) else {}
+            retry_after = error.get("retry_after", data.get("retry_after", 2))
+            self.send_header("Retry-After", str(retry_after))
         # 任务 7 阶段 4: 禁 API 缓存(否则浏览器会缓存 /api/pet/* 旧响应)
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
@@ -291,6 +381,28 @@ class RoutedRequestHandler(BaseHTTPRequestHandler):
                 self.send_json(ae.to_dict(), status=ae.status)
                 return
             self.current_user = identity
+
+        # P17: 管理员路由 — 需 is_admin 角色(管理后台)。identity 为 None 说明
+        # 要么 auth 未启用(测试态),要么已在上面的 auth 块被拦截;这里一律拒绝。
+        if route.admin_required:
+            if not identity or not identity.get("is_admin"):
+                try:
+                    from server.middleware.audit import record_audit
+
+                    record_audit(
+                        action="admin.forbidden",
+                        target=f"{method} {path}",
+                        ip=resolve_client_ip(self),
+                        user_agent=self.headers.get("User-Agent")
+                        if hasattr(self, "headers")
+                        else None,
+                        status_code=403,
+                    )
+                except Exception:
+                    pass
+                ae = APIError("FORBIDDEN", "需要管理员权限")
+                self.send_json(ae.to_dict(), status=ae.status)
+                return
 
         # These public endpoints can also accept a token. Anonymous report links
         # remain shareable, while authenticated callers receive an owner check.
@@ -602,6 +714,37 @@ def _register_all_tools_and_skills() -> None:
         import logging
 
         logging.getLogger(__name__).warning("[P6.S.15] tools/skills 注册失败(非致命): %s", e)
+
+    # 技能市场:加载已安装的技能包(装完即生效,不用重启)
+    try:
+        from skill_market import store as market_store
+        from skill_market.loader import get_package_loader
+
+        market_store.init_schema()
+        market_result = get_package_loader().apply_all()
+        logging.getLogger(__name__).info(
+            "[skill-market] 已加载技能包: loaded=%s errors=%s",
+            market_result.get("loaded") or [],
+            market_result.get("errors") or [],
+        )
+    except Exception as e:
+        import logging
+
+        logging.getLogger(__name__).warning("[skill-market] 技能包加载失败(非致命): %s", e)
+
+    # 上一进程遗留的流式运行标记为 interrupted(可续写,不丢半截正文)
+    try:
+        from server.stream_runs import mark_orphaned_runs_interrupted
+
+        orphaned = mark_orphaned_runs_interrupted()
+        if orphaned:
+            logging.getLogger(__name__).info(
+                "[stream-runs] %d 个中断运行已标记为可续写", orphaned
+            )
+    except Exception as e:
+        import logging
+
+        logging.getLogger(__name__).warning("[stream-runs] 孤儿运行标记失败(非致命): %s", e)
 
 
 def _start_mcp_registry() -> None:

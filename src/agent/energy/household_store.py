@@ -103,6 +103,7 @@ def save_plan_variant(
     blocked plan 也存(status 强制 "blocked",警告字段保留在 plan_json 里)
     """
     try:
+        payload = json.dumps(plan.to_dict(), ensure_ascii=False)
         conn = _get_conn()
         # blocked plan 强制 status="blocked"(不允许被外部覆盖)
         if getattr(plan, "blocked", False):
@@ -125,7 +126,7 @@ def save_plan_variant(
                 plan.id,
                 user_id,
                 variant_id,
-                json.dumps(plan.to_dict(), ensure_ascii=False),
+                payload,
                 effective_status,
                 plan.created_at,
             ),
@@ -151,6 +152,10 @@ def load_plan(plan_id: str) -> Optional[EnergyPlan]:
         # 兼容旧 plan_json:backfill warning/blocked
         warning = data.get("warning")
         blocked = bool(data.get("blocked", False))
+        from .constraint_application import optional_application
+        application = optional_application(data.get('constraint_application'))
+        if application is not None and not application['plan_id'] == data['id'] == plan_id:
+            application = None
         return EnergyPlan(
             id=data["id"],
             user_id=data.get("user_id", row["user_id"]),
@@ -162,10 +167,22 @@ def load_plan(plan_id: str) -> Optional[EnergyPlan]:
             status=row["status"],
             warning=warning,
             blocked=blocked,
+            constraint_application=application,
         )
     except Exception as e:
         logger.exception("[household_store] load_plan 失败: %s", e)
         return None
+
+
+def load_owned_plan(user_id: str, plan_id: str) -> Optional[EnergyPlan]:
+    """Verify owner in the canonical row, not a client or JSON owner claim."""
+    conn = _get_conn()
+    row = conn.execute('SELECT user_id FROM household_plans WHERE plan_id=? AND user_id=?',
+                       (plan_id, user_id)).fetchone()
+    if row is None:
+        return None
+    plan = load_plan(plan_id)
+    return plan if plan is not None and plan.user_id == user_id else None
 
 
 def get_active_plan(user_id: str) -> Optional[EnergyPlan]:
@@ -225,6 +242,7 @@ __all__ = [
     "load_profile",
     "save_plan_variant",
     "load_plan",
+    "load_owned_plan",
     "get_active_plan",
     "list_plans",
     "set_plan_status",

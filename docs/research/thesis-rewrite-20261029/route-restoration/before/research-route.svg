@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="730" viewBox="0 0 1320 730">
+<rect width="100%" height="100%" fill="white"/>
+<rect x="45" y="40" width="365" height="110" rx="4" fill="#edf5ef" stroke="#50715c" stroke-width="1.5"/>
+<text x="227.5" y="95.0" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="30" fill="#18251f">领域知识问题</text>
+<polyline points="227,150 227,255" fill="none" stroke="#496455" stroke-width="2"/>
+<polygon points="227,255 221.78041359066523,244.19463477176788 232.21958640933477,244.19463477176788" fill="#496455"/>
+<rect x="45" y="255" width="365" height="155" rx="4" fill="#eaf0f7" stroke="#50715c" stroke-width="1.5"/>
+<text x="227.5" y="312.925" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="27" fill="#18251f">多源资料 / 来源治理</text>
+<text x="227.5" y="352.075" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="27" fill="#18251f">混合召回 / 可选重排</text>
+<polyline points="227,410 227,515" fill="none" stroke="#496455" stroke-width="2"/>
+<polygon points="227,515 221.78041359066523,504.1946347717679 232.21958640933477,504.1946347717679" fill="#496455"/>
+<rect x="45" y="515" width="365" height="125" rx="4" fill="#faf5e9" stroke="#50715c" stroke-width="1.5"/>
+<text x="227.5" y="577.5" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="26" fill="#18251f">证据传递与数值守卫</text>
+<rect x="475" y="40" width="365" height="110" rx="4" fill="#edf5ef" stroke="#50715c" stroke-width="1.5"/>
+<text x="657.5" y="95.0" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="30" fill="#18251f">消费者偏好问题</text>
+<polyline points="657,150 657,255" fill="none" stroke="#496455" stroke-width="2"/>
+<polygon points="657,255 651.7804135906653,244.19463477176788 662.2195864093347,244.19463477176788" fill="#496455"/>
+<rect x="475" y="255" width="365" height="155" rx="4" fill="#eaf0f7" stroke="#50715c" stroke-width="1.5"/>
+<text x="657.5" y="312.925" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="27" fill="#18251f">事实 / 兴趣 / 任务</text>
+<text x="657.5" y="352.075" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="27" fill="#18251f">三层记忆 / 可修正画像</text>
+<polyline points="657,410 657,515" fill="none" stroke="#496455" stroke-width="2"/>
+<polygon points="657,515 651.7804135906653,504.1946347717679 662.2195864093347,504.1946347717679" fill="#496455"/>
+<rect x="475" y="515" width="365" height="125" rx="4" fill="#faf5e9" stroke="#50715c" stroke-width="1.5"/>
+<text x="657.5" y="577.5" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="26" fill="#18251f">状态保持与跨账户隔离</text>
+<rect x="905" y="40" width="365" height="110" rx="4" fill="#edf5ef" stroke="#50715c" stroke-width="1.5"/>
+<text x="1087.5" y="95.0" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="30" fill="#18251f">行为支持问题</text>
+<polyline points="1087,150 1087,255" fill="none" stroke="#496455" stroke-width="2"/>
+<polygon points="1087,255 1081.7804135906651,244.19463477176788 1092.2195864093349,244.19463477176788" fill="#496455"/>
+<rect x="905" y="255" width="365" height="155" rx="4" fill="#eaf0f7" stroke="#50715c" stroke-width="1.5"/>
+<text x="1087.5" y="312.925" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="27" fill="#18251f">五阶段配置</text>
+<text x="1087.5" y="352.075" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="27" fill="#18251f">现实约束 / 差异化表达</text>
+<polyline points="1087,410 1087,515" fill="none" stroke="#496455" stroke-width="2"/>
+<polygon points="1087,515 1081.7804135906651,504.1946347717679 1092.2195864093349,504.1946347717679" fill="#496455"/>
+<rect x="905" y="515" width="365" height="125" rx="4" fill="#faf5e9" stroke="#50715c" stroke-width="1.5"/>
+<text x="1087.5" y="577.5" dominant-baseline="middle" text-anchor="middle" font-family="Microsoft YaHei,SimSun,sans-serif" font-size="26" fill="#18251f">阶段提示与建议探针</text>
+</svg>

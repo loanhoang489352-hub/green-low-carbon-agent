@@ -5,7 +5,10 @@
 """
 
 from db.connection import get_connection  # P6.P.2: 用池替裸 connect
+from contextlib import closing
+from copy import deepcopy
 import json
+import sqlite3
 from typing import Dict, List, Any, Optional
 from pathlib import Path
 from datetime import datetime
@@ -270,7 +273,7 @@ class UserProfileManager:
 
             cursor.execute(
                 """
-                INSERT OR REPLACE INTO user_profiles
+                INSERT OR IGNORE INTO user_profiles
                 (user_id, profile_data, created_at, updated_at)
                 VALUES (?, ?, ?, ?)
             """,
@@ -285,39 +288,79 @@ class UserProfileManager:
             del self._profile_cache[user_id]
 
     def get_profile(self, user_id: str, refresh: bool = False) -> Dict[str, Any]:
-        """获取用户画像；refresh 用于需要读取其他入口最新修改的流程。"""
-        if refresh:
-            self._profile_cache.pop(user_id, None)
-        if user_id in self._profile_cache:
-            return self._profile_cache[user_id]
+        """Read current facts across manager instances; callers receive an owned copy.
 
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        try:
-            cursor.execute("SELECT profile_data FROM user_profiles WHERE user_id = ?", (user_id,))
-            row = cursor.fetchone()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if row is None:
-            self.create_profile(user_id)
-            return self.get_profile(user_id)
-
-        profile = json.loads(row[0])
-
-        # P4-C.1: 兜底 — 老数据可能没有 graph 字段
-        if "graph" not in profile or not profile["graph"]:
+        ``refresh`` remains compatible. An indefinite Python cache is unsafe when
+        Wiki confirmation or another manager writes the same account.
+        """
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            conn.execute("PRAGMA busy_timeout=5000")
+            row = conn.execute("SELECT profile_data FROM user_profiles WHERE user_id=?", (user_id,)).fetchone()
+            if row is None:
+                self.create_profile(user_id)
+                return self.get_profile(user_id)
+            profile = json.loads(row[0])
+        if not profile.get("graph"):
             from user_profile.profile_graph import UserProfileGraph
-
             profile["graph"] = UserProfileGraph(user_id).to_dict()
+        self._profile_cache[user_id] = deepcopy(profile)
+        return deepcopy(profile)
 
-        # Refresh the queryable projection from legacy profile fields as needed.
+    def mutate_profile(self, user_id: str, mutator) -> bool:
+        """Apply one local operation to fresh facts in a short SQLite transaction.
+
+        Never run network/model calls from ``mutator``. Other processes and Wiki
+        confirmations serialize through SQLite, rather than a per-instance lock.
+        """
         from user_profile.graph_store import SQLiteGraphStore
-        with conn:
-            profile["graph"] = SQLiteGraphStore(conn).sync(user_id, profile)
-        self._profile_cache[user_id] = profile
-        return profile
+        with closing(sqlite3.connect(str(self.db_path), timeout=5)) as conn:
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute("SELECT profile_data,last_interaction,conversation_count FROM user_profiles WHERE user_id=?", (user_id,)).fetchone()
+                now = datetime.now().isoformat()
+                if row is None:
+                    profile = self._get_default_profile(user_id)
+                    profile.update({"created_at": now, "updated_at": now})
+                    conn.execute("INSERT OR IGNORE INTO user_profiles(user_id,profile_data,created_at,updated_at) VALUES(?,?,?,?)",
+                                 (user_id, json.dumps(profile, ensure_ascii=False), now, now))
+                else:
+                    profile = json.loads(row[0])
+                previous_count = (profile.get("statistics") or {}).get("total_conversations", 0)
+                if row is not None and isinstance(row[2], int):
+                    previous_count = previous_count if isinstance(previous_count, (int, float)) else 0
+                    profile.setdefault("statistics", {})["total_conversations"] = max(int(previous_count), row[2])
+                changed = mutator(profile)
+                if changed is False:
+                    conn.rollback()
+                    return True
+                if isinstance(changed, dict):
+                    profile = changed
+                profile["user_id"] = user_id
+                profile["updated_at"] = datetime.now().isoformat()
+                self._trim_profile(profile)
+                profile["graph"] = SQLiteGraphStore(conn).sync(user_id, profile)
+                count = (profile.get("statistics") or {}).get("total_conversations", 0)
+                count = int(count) if isinstance(count, (int, float)) and not isinstance(count, bool) else 0
+                conn.execute("UPDATE user_profiles SET profile_data=?,updated_at=?,last_interaction=?,conversation_count=? WHERE user_id=?",
+                             (json.dumps(profile, ensure_ascii=False, allow_nan=False), profile["updated_at"],
+                              profile.get("last_interaction", row[1] if row else None), count, user_id))
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+            finally:
+                self._profile_cache.pop(user_id, None)
+        return True
+
+    @staticmethod
+    def _merge_patch(target, updates):
+        """Patch fields, preserving siblings; lists and explicit clears replace."""
+        for key, value in updates.items():
+            if isinstance(value, dict) and isinstance(target.get(key), dict):
+                UserProfileManager._merge_patch(target[key], value)
+            else:
+                target[key] = deepcopy(value)
 
     def _trim_profile(self, profile: Dict[str, Any]) -> None:
         """防止画像无限膨胀:对随对话无限增长的列表/统计字段做上限裁剪。
@@ -340,103 +383,50 @@ class UserProfileManager:
                 bh[k] = v[-20:]
 
     def update_profile(self, user_id: str, updates: Dict[str, Any]) -> bool:
-        """更新用户画像"""
-        from copy import deepcopy
-        profile = deepcopy(self.get_profile(user_id, refresh=True))
-
-        for key, value in updates.items():
-            if isinstance(value, dict) and key in profile:
-                profile[key].update(value)
-            else:
-                profile[key] = value
-
-        # 防膨胀:裁剪会无限增长的历史/统计字段
-        self._trim_profile(profile)
-
-        profile["updated_at"] = datetime.now().isoformat()
-
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        with conn:
-            from user_profile.graph_store import SQLiteGraphStore
-            profile["graph"] = SQLiteGraphStore(conn).sync(user_id, profile)
-
-            cursor.execute(
-                """
-                UPDATE user_profiles
-                SET profile_data = ?, updated_at = ?
-                WHERE user_id = ?
-            """,
-                (json.dumps(profile, ensure_ascii=False), profile["updated_at"], user_id),
-            )
-
-            success = cursor.rowcount > 0
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return success
+        """Apply an explicit field patch, never an unrelated old profile snapshot."""
+        if not isinstance(updates, dict):
+            raise ValueError("profile updates must be an object")
+        patch = deepcopy(updates)
+        patch.pop("user_id", None)
+        return self.mutate_profile(user_id, lambda profile: self._merge_patch(profile, patch))
 
     def update_basic_info(self, user_id: str, basic_info: Dict[str, Any]) -> bool:
         """更新基础信息并推断画像"""
-        from copy import deepcopy
-        profile = deepcopy(self.get_profile(user_id, refresh=True))
+        def mutate(profile):
 
-        # Explicit form corrections must supersede earlier chat values.
-        usage = profile.setdefault("behavior_profile", {}).setdefault("home_energy_usage", {})
-        evidence = usage.setdefault("_evidence", {})
-        form_changes = {}
-        if "family_type" in basic_info:
-            family = str(basic_info["family_type"])
-            form_changes["family_size"] = int(family) if family in ("1", "2", "3", "4") else None
-        if "region" in basic_info:
-            form_changes["city"] = basic_info["region"]
-        for field, value in form_changes.items():
-            usage[field] = value
-            evidence[field] = {"source": "user_form", "value": value,
-                               "confirmed_at": datetime.now().isoformat()}
+            # Explicit form corrections must supersede earlier chat values.
+            usage = profile.setdefault("behavior_profile", {}).setdefault("home_energy_usage", {})
+            evidence = usage.setdefault("_evidence", {})
+            form_changes = {}
+            if "family_type" in basic_info:
+                family = str(basic_info["family_type"])
+                form_changes["family_size"] = int(family) if family in ("1", "2", "3", "4") else None
+            if "region" in basic_info:
+                form_changes["city"] = basic_info["region"]
+            for field, value in form_changes.items():
+                usage[field] = value
+                evidence[field] = {"source": "user_form", "value": value,
+                                   "confirmed_at": datetime.now().isoformat()}
 
-        current_basic = profile.get("basic_info", {})
-        current_basic.update(basic_info)
-        for field, value in basic_info.items():
-            if not field.startswith("_"):
-                current_basic.setdefault("_evidence", {})[field] = {
-                    "source": "user_form", "status": "confirmed", "confidence": 1.0,
-                    "value": value, "confirmed_at": datetime.now().isoformat()}
+            current_basic = profile.get("basic_info", {})
+            current_basic.update(basic_info)
+            for field, value in basic_info.items():
+                if not field.startswith("_"):
+                    current_basic.setdefault("_evidence", {})[field] = {
+                        "source": "user_form", "status": "confirmed", "confidence": 1.0,
+                        "value": value, "confirmed_at": datetime.now().isoformat()}
 
-        inferred = self._infer_from_basic_info(current_basic)
+            inferred = self._infer_from_basic_info(current_basic)
 
-        profile["basic_info"] = current_basic
-        profile["communication_style"] = inferred.get(
-            "communication_style", profile.get("communication_style")
-        )
-        profile["preferences"].update(inferred.get("preferences", {}))
-
-        profile["updated_at"] = datetime.now().isoformat()
-
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        with conn:
-            from user_profile.graph_store import SQLiteGraphStore
-            profile["graph"] = SQLiteGraphStore(conn).sync(user_id, profile)
-
-            cursor.execute(
-                """
-                UPDATE user_profiles
-                SET profile_data = ?, updated_at = ?
-                WHERE user_id = ?
-            """,
-                (json.dumps(profile, ensure_ascii=False), profile["updated_at"], user_id),
+            profile["basic_info"] = current_basic
+            profile["communication_style"] = inferred.get(
+                "communication_style", profile.get("communication_style")
             )
+            profile["preferences"].update(inferred.get("preferences", {}))
 
-            success = cursor.rowcount > 0
+            profile["updated_at"] = datetime.now().isoformat()
 
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return success
+        return self.mutate_profile(user_id, mutate)
 
     def _infer_from_basic_info(self, basic_info: Dict) -> Dict[str, Any]:
         """根据基础信息推断画像"""
@@ -456,41 +446,20 @@ class UserProfileManager:
 
     def update_eco_profile(self, user_id: str, eco_updates: Dict[str, Any]) -> bool:
         """更新环保画像"""
-        profile = self.get_profile(user_id)
+        def mutate(profile):
 
-        eco_profile = profile.get("eco_profile", {})
-        eco_profile.update(eco_updates)
+            eco_profile = profile.get("eco_profile", {})
+            eco_profile.update(eco_updates)
 
-        profile["eco_profile"] = eco_profile
-        profile["updated_at"] = datetime.now().isoformat()
+            profile["eco_profile"] = eco_profile
+            profile["updated_at"] = datetime.now().isoformat()
 
-        # P4-C.2: 同步到画像图谱
-        profile["graph"] = self._sync_profile_to_graph(profile, eco_updates)
-        # 防膨胀:动作/历史字段设上限
-        self._trim_profile(profile)
+            # P4-C.2: 同步到画像图谱
+            profile["graph"] = self._sync_profile_to_graph(profile, eco_updates)
+            # 防膨胀:动作/历史字段设上限
+            self._trim_profile(profile)
 
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            UPDATE user_profiles
-            SET profile_data = ?, updated_at = ?
-            WHERE user_id = ?
-        """,
-            (json.dumps(profile, ensure_ascii=False), profile["updated_at"], user_id),
-        )
-
-        success = cursor.rowcount > 0
-        try:
-            conn.commit()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return success
+        return self.mutate_profile(user_id, mutate)
 
     def _sync_profile_to_graph(
         self, profile: Dict[str, Any], eco_updates: Dict[str, Any]
@@ -541,40 +510,19 @@ class UserProfileManager:
 
     def update_behavior_profile(self, user_id: str, behavior_updates: Dict[str, Any]) -> bool:
         """更新行为画像"""
-        profile = self.get_profile(user_id)
+        def mutate(profile):
 
-        behavior_profile = profile.get("behavior_profile", {})
-        for key, value in behavior_updates.items():
-            if isinstance(value, dict) and key in behavior_profile:
-                behavior_profile[key].update(value)
-            else:
-                behavior_profile[key] = value
+            behavior_profile = profile.get("behavior_profile", {})
+            for key, value in behavior_updates.items():
+                if isinstance(value, dict) and key in behavior_profile:
+                    behavior_profile[key].update(value)
+                else:
+                    behavior_profile[key] = value
 
-        profile["behavior_profile"] = behavior_profile
-        profile["updated_at"] = datetime.now().isoformat()
+            profile["behavior_profile"] = behavior_profile
+            profile["updated_at"] = datetime.now().isoformat()
 
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            UPDATE user_profiles
-            SET profile_data = ?, updated_at = ?
-            WHERE user_id = ?
-        """,
-            (json.dumps(profile, ensure_ascii=False), profile["updated_at"], user_id),
-        )
-
-        success = cursor.rowcount > 0
-        try:
-            conn.commit()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return success
+        return self.mutate_profile(user_id, mutate)
 
     def update_preference_learning(
         self,
@@ -585,194 +533,116 @@ class UserProfileManager:
         topic: str = None,
     ) -> bool:
         """更新偏好学习数据"""
-        profile = self.get_profile(user_id)
+        def mutate(profile):
 
-        pref_learning = profile.get(
-            "preference_learning",
-            {
-                "confirmed_interests": [],
-                "inferred_interests": [],
-                "rejected_topics": [],
-                "learning_confidence": {},
-            },
-        )
+            pref_learning = profile.get(
+                "preference_learning",
+                {
+                    "confirmed_interests": [],
+                    "inferred_interests": [],
+                    "rejected_topics": [],
+                    "learning_confidence": {},
+                },
+            )
 
-        if interest is not None:
-            if accepted:
-                if interest not in pref_learning["confirmed_interests"]:
-                    pref_learning["confirmed_interests"].append(interest)
-                if interest in pref_learning["inferred_interests"]:
-                    pref_learning["inferred_interests"].remove(interest)
-            else:
-                if interest not in pref_learning["inferred_interests"]:
-                    pref_learning["inferred_interests"].append(interest)
+            if interest is not None:
+                if accepted:
+                    if interest not in pref_learning["confirmed_interests"]:
+                        pref_learning["confirmed_interests"].append(interest)
+                    if interest in pref_learning["inferred_interests"]:
+                        pref_learning["inferred_interests"].remove(interest)
+                else:
+                    if interest not in pref_learning["inferred_interests"]:
+                        pref_learning["inferred_interests"].append(interest)
 
-        if action is not None and accepted:
-            eco_profile = profile.get("eco_profile", {})
-            completed = eco_profile.get("completed_actions", [])
-            if action not in completed:
-                completed.append(action)
-            eco_profile["completed_actions"] = completed
-            profile["eco_profile"] = eco_profile
+            if action is not None and accepted:
+                eco_profile = profile.get("eco_profile", {})
+                completed = eco_profile.get("completed_actions", [])
+                if action not in completed:
+                    completed.append(action)
+                eco_profile["completed_actions"] = completed
+                profile["eco_profile"] = eco_profile
 
-        if topic is not None and accepted is False:
-            rejected = pref_learning.get("rejected_topics", [])
-            if topic not in rejected:
-                rejected.append(topic)
-            pref_learning["rejected_topics"] = rejected
+            if topic is not None and accepted is False:
+                rejected = pref_learning.get("rejected_topics", [])
+                if topic not in rejected:
+                    rejected.append(topic)
+                pref_learning["rejected_topics"] = rejected
 
-        profile["preference_learning"] = pref_learning
-        profile["updated_at"] = datetime.now().isoformat()
+            profile["preference_learning"] = pref_learning
+            profile["updated_at"] = datetime.now().isoformat()
 
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            UPDATE user_profiles
-            SET profile_data = ?, updated_at = ?
-            WHERE user_id = ?
-        """,
-            (json.dumps(profile, ensure_ascii=False), profile["updated_at"], user_id),
-        )
-
-        success = cursor.rowcount > 0
-        try:
-            conn.commit()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return success
+        return self.mutate_profile(user_id, mutate)
 
     def record_interaction(self, user_id: str, interaction_type: str, details: Dict = None) -> bool:
         """记录交互用于统计"""
-        profile = self.get_profile(user_id)
+        def mutate(profile):
 
-        stats = profile.get(
-            "statistics",
-            {
-                "total_conversations": 0,
-                "total_messages": 0,
-                "questions_asked": 0,
-                "actions_reported": 0,
-                "feedback_given": 0,
-                "suggestions_accepted": 0,
-                "suggestions_rejected": 0,
-                "topic_interactions": {},
-            },
-        )
+            stats = profile.get(
+                "statistics",
+                {
+                    "total_conversations": 0,
+                    "total_messages": 0,
+                    "questions_asked": 0,
+                    "actions_reported": 0,
+                    "feedback_given": 0,
+                    "suggestions_accepted": 0,
+                    "suggestions_rejected": 0,
+                    "topic_interactions": {},
+                },
+            )
 
-        stats["total_messages"] = stats.get("total_messages", 0) + 1
+            stats["total_messages"] = stats.get("total_messages", 0) + 1
 
-        if interaction_type == "question":
-            stats["questions_asked"] = stats.get("questions_asked", 0) + 1
-        elif interaction_type == "action":
-            stats["actions_reported"] = stats.get("actions_reported", 0) + 1
-        elif interaction_type == "feedback":
-            stats["feedback_given"] = stats.get("feedback_given", 0) + 1
-        elif interaction_type == "accept":
-            stats["suggestions_accepted"] = stats.get("suggestions_accepted", 0) + 1
-        elif interaction_type == "reject":
-            stats["suggestions_rejected"] = stats.get("suggestions_rejected", 0) + 1
+            if interaction_type == "question":
+                stats["questions_asked"] = stats.get("questions_asked", 0) + 1
+            elif interaction_type == "action":
+                stats["actions_reported"] = stats.get("actions_reported", 0) + 1
+            elif interaction_type == "feedback":
+                stats["feedback_given"] = stats.get("feedback_given", 0) + 1
+            elif interaction_type == "accept":
+                stats["suggestions_accepted"] = stats.get("suggestions_accepted", 0) + 1
+            elif interaction_type == "reject":
+                stats["suggestions_rejected"] = stats.get("suggestions_rejected", 0) + 1
 
-        if details and "topic" in details:
-            topic = details["topic"]
-            topic_stats = stats.get("topic_interactions", {})
-            topic_stats[topic] = topic_stats.get(topic, 0) + 1
-            stats["topic_interactions"] = topic_stats
+            if details and "topic" in details:
+                topic = details["topic"]
+                topic_stats = stats.get("topic_interactions", {})
+                topic_stats[topic] = topic_stats.get(topic, 0) + 1
+                stats["topic_interactions"] = topic_stats
 
-        profile["statistics"] = stats
-        profile["last_interaction"] = datetime.now().isoformat()
-        profile["updated_at"] = datetime.now().isoformat()
+            profile["statistics"] = stats
+            profile["last_interaction"] = datetime.now().isoformat()
+            profile["updated_at"] = datetime.now().isoformat()
 
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            UPDATE user_profiles
-            SET profile_data = ?, updated_at = ?, last_interaction = ?
-            WHERE user_id = ?
-        """,
-            (
-                json.dumps(profile, ensure_ascii=False),
-                profile["updated_at"],
-                profile["last_interaction"],
-                user_id,
-            ),
-        )
-
-        success = cursor.rowcount > 0
-        try:
-            conn.commit()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return success
+        return self.mutate_profile(user_id, mutate)
 
     def update_conversation_count(self, user_id: str):
         """更新对话计数"""
-        conn = get_connection(str(self.db_path))
-        # P6.P.2: 池已设 busy_timeout + WAL,无需再设
-        cursor = conn.cursor()
-        try:
-            cursor.execute(
-                """
-                UPDATE user_profiles
-                SET conversation_count = conversation_count + 1,
-                    updated_at = ?
-                WHERE user_id = ?
-            """,
-                (datetime.now().isoformat(), user_id),
-            )
-
-            profile = self.get_profile(user_id)
+        def mutate(profile):
             stats = profile.get("statistics", {})
             stats["total_conversations"] = stats.get("total_conversations", 0) + 1
             profile["statistics"] = stats
-
-            cursor.execute(
-                """
-                UPDATE user_profiles
-                SET profile_data = ?
-                WHERE user_id = ?
-            """,
-                (json.dumps(profile, ensure_ascii=False), user_id),
-            )
-
-            conn.commit()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
+        self.mutate_profile(user_id, mutate)
 
     def adjust_behavior_stage(self, user_id: str, direction: str = "up") -> Optional[str]:
         """调整行为阶段"""
-        profile = self.get_profile(user_id)
-        current = profile.get("eco_profile", {}).get("behavior_stage", "意向")
-
-        stages = self.BEHAVIOR_STAGES
-        idx = stages.index(current) if current in stages else 1
-
-        if direction == "up" and idx < len(stages) - 1:
-            idx += 1
-        elif direction == "down" and idx > 0:
-            idx -= 1
-
-        new_stage = stages[idx]
-
-        if new_stage != current:
-            self.update_eco_profile(user_id, {"behavior_stage": new_stage})
-            return new_stage
-
-        return None
+        result = {"stage": None}
+        def mutate(profile):
+            eco = profile.setdefault("eco_profile", {})
+            current = eco.get("behavior_stage", "意向")
+            stages = self.BEHAVIOR_STAGES
+            idx = stages.index(current) if current in stages else 1
+            if direction == "up" and idx < len(stages) - 1:
+                idx += 1
+            elif direction == "down" and idx > 0:
+                idx -= 1
+            if stages[idx] == current:
+                return False
+            result["stage"] = eco["behavior_stage"] = stages[idx]
+            profile["graph"] = self._sync_profile_to_graph(profile, {"behavior_stage": stages[idx]})
+        self.mutate_profile(user_id, mutate)
+        return result["stage"]
 
     def get_suggestion_strategy(self, user_id: str) -> Dict[str, Any]:
         """获取建议策略"""
@@ -875,6 +745,11 @@ class UserProfileManager:
         profile_summary = build_profile_summary(profile)
         from user_profile.domains import build_domain_summary, profile_memory_context
         from user_profile.feedback_preferences import normalized_feedback_preferences
+        from user_profile.theory_profile import projection as theory_projection
+        theory_summary=theory_projection(profile)
+        # Source excerpts stay in the owner-only review API, not every chat's metadata.
+        for target in theory_summary.get('targets',[]):
+            target.pop('events',None)
 
         return {
             "user_id": user_id,
@@ -882,6 +757,7 @@ class UserProfileManager:
             "profile_summary": profile_summary,
             "domain_summary": build_domain_summary(profile),
             "profile_memory": profile_memory_context(profile),
+            "theory_profile": theory_summary,
             "feedback_preferences": normalized_feedback_preferences(eco.get("feedback_preferences")),
             "household_summary": household_summary,
             "knowledge_level": eco.get("knowledge_level", "intermediate"),
@@ -1048,68 +924,47 @@ class UserProfileManager:
 
     def complete_onboarding(self, user_id: str, answers: Dict[str, Any]) -> bool:
         """完成引导流程"""
-        profile = self.get_profile(user_id)
+        def mutate(profile):
 
-        basic_info = {
-            "age_group": answers.get("age_group"),
-            "gender": answers.get("gender"),
-            "region": answers.get("region"),
-            "family_type": answers.get("family_type"),
-            "income_level": answers.get("income_level"),
-        }
+            basic_info = {
+                "age_group": answers.get("age_group"),
+                "gender": answers.get("gender"),
+                "region": answers.get("region"),
+                "family_type": answers.get("family_type"),
+                "income_level": answers.get("income_level"),
+            }
 
-        region_category = None
-        for cat_name, cities in self.REGION_CATEGORIES.items():
-            if answers.get("region") in cities:
-                region_category = cat_name
-                break
-        if region_category is None and answers.get("region"):
-            region_category = "其他"
-        basic_info["region_category"] = region_category
+            region_category = None
+            for cat_name, cities in self.REGION_CATEGORIES.items():
+                if answers.get("region") in cities:
+                    region_category = cat_name
+                    break
+            if region_category is None and answers.get("region"):
+                region_category = "其他"
+            basic_info["region_category"] = region_category
 
-        eco_profile = {
-            "knowledge_level": self._map_knowledge_level(answers.get("eco_knowledge")),
-            "behavior_stage": answers.get("behavior_stage", "意向"),
-            "primary_interests": answers.get("primary_interests", []),
-            "awareness_level": answers.get("eco_knowledge", "medium"),
-        }
+            eco_profile = {
+                "knowledge_level": self._map_knowledge_level(answers.get("eco_knowledge")),
+                "behavior_stage": answers.get("behavior_stage", "意向"),
+                "primary_interests": answers.get("primary_interests", []),
+                "awareness_level": answers.get("eco_knowledge", "medium"),
+            }
 
-        inferred = self._infer_from_basic_info(basic_info)
+            inferred = self._infer_from_basic_info(basic_info)
 
-        profile["basic_info"] = basic_info
-        profile["eco_profile"] = {**profile.get("eco_profile", {}), **eco_profile}
-        profile["communication_style"] = inferred.get("communication_style", "balanced")
-        profile["preferences"] = {
-            **profile.get("preferences", {}),
-            **inferred.get("preferences", {}),
-        }
-        profile["onboarding_completed"] = True
-        profile["onboarding_dismissed"] = False
-        profile["onboarding_step"] = 8
-        profile["updated_at"] = datetime.now().isoformat()
+            profile["basic_info"] = basic_info
+            profile["eco_profile"] = {**profile.get("eco_profile", {}), **eco_profile}
+            profile["communication_style"] = inferred.get("communication_style", "balanced")
+            profile["preferences"] = {
+                **profile.get("preferences", {}),
+                **inferred.get("preferences", {}),
+            }
+            profile["onboarding_completed"] = True
+            profile["onboarding_dismissed"] = False
+            profile["onboarding_step"] = 8
+            profile["updated_at"] = datetime.now().isoformat()
 
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            UPDATE user_profiles
-            SET profile_data = ?, updated_at = ?
-            WHERE user_id = ?
-        """,
-            (json.dumps(profile, ensure_ascii=False), profile["updated_at"], user_id),
-        )
-
-        success = cursor.rowcount > 0
-        try:
-            conn.commit()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return success
+        return self.mutate_profile(user_id, mutate)
 
     def _map_knowledge_level(self, level: str) -> str:
         mapping = {"low": "beginner", "medium": "intermediate", "high": "advanced"}
@@ -1160,39 +1015,19 @@ class UserProfileManager:
         Returns:
             增加后的字段值(若字段不存在则初始化为 delta)
         """
-        profile = self.get_profile(user_id)
-        stats = profile.get("statistics", {})
-        if not isinstance(stats, dict):
-            stats = {}
-        current = stats.get(stat, 0)
-        if not isinstance(current, (int, float)):
-            current = 0
-        new_value = int(current) + delta
-        stats[stat] = new_value
-        profile["statistics"] = stats
-        # 顶层镜像(兼容直接 profile["questions_asked"] 的读取路径,如 test_agent.py)
-        profile[stat] = new_value
-        profile["updated_at"] = datetime.now().isoformat()
-
-        conn = get_connection(str(self.db_path))
-        cursor = conn.cursor()
-        try:
-            cursor.execute(
-                """
-                UPDATE user_profiles
-                SET profile_data = ?, updated_at = ?
-                WHERE user_id = ?
-            """,
-                (json.dumps(profile, ensure_ascii=False), profile["updated_at"], user_id),
-            )
-            conn.commit()
-        finally:
-            pass  # conn 池 60s TTL 自动关
-
-        if user_id in self._profile_cache:
-            del self._profile_cache[user_id]
-
-        return new_value
+        result = {"value": 0}
+        def mutate(profile):
+            stats = profile.get("statistics", {})
+            if not isinstance(stats, dict):
+                stats = {}
+            current = stats.get(stat, 0)
+            if not isinstance(current, (int, float)):
+                current = 0
+            result["value"] = stats[stat] = int(current) + delta
+            profile["statistics"] = stats
+            profile[stat] = result["value"]  # Compatibility mirror.
+        self.mutate_profile(user_id, mutate)
+        return result["value"]
 
     def get_stats(self) -> Dict[str, Any]:
         """获取统计信息"""

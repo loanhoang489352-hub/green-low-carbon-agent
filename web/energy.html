@@ -254,6 +254,7 @@
                     <button class="primary" id="genPlanBtn">生成方案</button>
                 </div>
                 <div id="planResult" class="hidden"></div>
+                <div id="jointWaterRoot"></div>
             </div>
         </section>
 
@@ -287,6 +288,7 @@
     </div>
 </div>
 
+<script src="/joint-water.js?v=20261115.68"></script>
 <script>
 (function(){
 "use strict";
@@ -303,6 +305,8 @@ var APPLIANCE_CHOICES = [
 ];
 var STORAGE = {token:"green_energy_token", user:"green_energy_user"};
 var state = {token:"", userId:"", username:"", usernameLogin:"", appSelected:[], tab:"profile"};
+var jointWater = window.GreenJointWater ? window.GreenJointWater.mount(document.getElementById('jointWaterRoot')) : null;
+var energyPlanRequestSerial = 0;
 
 function $(id){ return document.getElementById(id); }
 
@@ -315,6 +319,7 @@ function req(method, path, body){
     if (body !== undefined && body !== null) opts.body = JSON.stringify(body);
     return fetch(API + path, opts).then(function(r){
         if (r.status === 401 && state.token && path.indexOf("/auth/login") !== 0){
+            if (jointWater) jointWater.clear();
             // token 失效 → 清状态回登录
             state.token=""; state.userId=""; state.username="";
             localStorage.removeItem("green_agent_session_id");
@@ -402,6 +407,7 @@ function refreshAllInitial(){
 }
 
 $("logoutBtn").addEventListener("click", function(){
+    energyPlanRequestSerial++; if (jointWater) jointWater.clear();
     var sid = state.token;
     if (sid) req("POST", "/auth/logout", {session_id: sid});
     state.token = ""; state.userId = ""; state.username = "";
@@ -417,6 +423,7 @@ $("logoutBtn").addEventListener("click", function(){
 /* ========== 委托级别 ========== */
 $("delegationSel").addEventListener("change", function(){
     var lv = Number($("delegationSel").value);
+    if (jointWater) jointWater.setContext({token:state.token,userId:state.userId,planId:state.planId,level:lv});
     req("POST", "/household/delegation", {new_level: lv}).then(function(res){
         if (res.json && res.json.ok){ showNotice("ok", "已设为「" + (res.json.label || lv) + "」"); }
         else showNotice("warn", "设置失败：" + (res.json.message || ""));
@@ -558,7 +565,14 @@ $("genPlanBtn").addEventListener("click", function(){ genPlan(true); });
 
 function genPlan(showInfo){
     var p = collectProfile();
-    return req("POST", "/energy/plan", {profile: p}).then(renderPlanResponse);
+    return requestEnergyPlan({profile:p});
+}
+function requestEnergyPlan(payload){
+    var serial=++energyPlanRequestSerial,token=state.token,user=state.userId;
+    state.planId=null;if(jointWater)jointWater.clear();
+    return req("POST", "/energy/plan", payload).then(function(res){
+        if(serial===energyPlanRequestSerial&&token===state.token&&user===state.userId)renderPlanResponse(res);
+    });
 }
 
 function renderPlanResponse(res){
@@ -575,7 +589,7 @@ function renderPlanResponse(res){
             (j.variants||[]).map(function(v,i){
                 return '<div class="variant" data-vi="'+i+'"><h4>'+safe(v.title)+'</h4><p class="muted">'+safe(v.description)+'</p><ul class="vaction">'+
                     (v.actions||[]).map(function(a){ return '<li>'+safe(a.title)+'</li>'; }).join("")+
-                    '</ul><div class="total-bar"><div class="stat"><b>¥'+safe(v.total_estimated_saving_cny)+'</b>年度参考</div></div></div>';
+                    '</ul><div class="total-bar"><div class="stat"><b>'+safe(planSavingLabel(v.saving_summary, 'annual_saving_cny', '¥', '', v.actions))+'</b>年度参考金额</div></div></div>';
             }).join("") + '</div>';
         box.querySelectorAll(".variant").forEach(function(el){
             el.addEventListener("click", function(){
@@ -584,20 +598,21 @@ function renderPlanResponse(res){
                 var vi = parseInt(el.getAttribute("data-vi"),10);
                 var chosen = (j.variants||[])[vi];
                 if (chosen && chosen.actions && chosen.actions.length){
-                    req("POST", "/energy/plan", {profile:collectProfile(),variant_id:chosen.variant_id}).then(renderPlanResponse);
+                    requestEnergyPlan({profile:collectProfile(),variant_id:chosen.variant_id});
                 }
             });
         });
         return;
     }
     if (j.echo_only){
-        box.innerHTML = '<div class="notice warn">（级别3）仅查看，未保存</div>' + renderPlanHtml((j.plan&&j.plan.actions)||[], j.plan&&j.plan.total_estimated_saving_cny, j.plan&&j.plan.total_estimated_saving_co2_kg);
+        box.innerHTML = '<div class="notice warn">（级别3）仅查看，未保存</div>' + renderPlanHtml((j.plan&&j.plan.actions)||[], j.plan&&j.plan.total_estimated_saving_cny, j.plan&&j.plan.total_estimated_saving_co2_kg, j.plan&&j.plan.saving_summary, j.plan&&j.plan.id);
         if (j.today_card) renderTodayInto(box, j.today_card);
         return;
     }
     var plan = j.plan || {};
     state.planId = plan.id;
-    box.innerHTML = renderPlanHtml(plan.actions, plan.total_estimated_saving_cny, plan.total_estimated_saving_co2_kg) +
+    if(jointWater&&j.persisted===true)jointWater.setContext({token:state.token,userId:state.userId,planId:plan.id,level:Number($("delegationSel").value)});
+    box.innerHTML = renderPlanHtml(plan.actions, plan.total_estimated_saving_cny, plan.total_estimated_saving_co2_kg, plan.saving_summary, plan.id) +
         (j.status ? '<p class="muted">状态：' + safe(j.status) + (j.confirmation_required ? "（待你激活）":"（已激活）") + '</p>' : "");
     if (plan.id && plan.actions && plan.actions.length){
         box.insertAdjacentHTML("beforeend", '<p>选1—3件开始本周行动：</p>' + plan.actions.map(function(a,i){
@@ -614,14 +629,27 @@ function renderPlanResponse(res){
     if (j.today_card) renderTodayInto($("todayResult"), j.today_card);
 }
 
-function renderPlanHtml(actions, totalCny, totalCo2){
+function planSavingLabel(summary, field, prefix, suffix, actions){
+    if (!Array.isArray(actions) || actions.length !== 1 || !summary || typeof summary !== 'object' || Array.isArray(summary) || summary.action_count !== 1) return '暂不合计';
+    var assessment = summary.combination_assessment;
+    if (!assessment || typeof assessment !== 'object' || Array.isArray(assessment) || assessment.schema_version !== 1 || assessment.action_count !== 1) return '暂不合计';
+    var metricField = {annual_saving_cny:'estimated_saving_cny', annual_saving_co2_kg:'estimated_saving_co2_kg'}[field];
+    var metrics = assessment.metrics;
+    var metric = metrics && typeof metrics === 'object' && !Array.isArray(metrics) ? metrics[metricField] : null;
+    var action = actions[0];
+    if (!metric || typeof metric !== 'object' || Array.isArray(metric) || metric.status !== 'single_action_reference' || metric.quantified_count !== 1 || metric.unknown_count !== 0 || !action || typeof action !== 'object' || Array.isArray(action)) return '暂不合计';
+    var value = summary[field];
+    var actionValue = action[metricField];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || typeof actionValue !== 'number' || !Number.isFinite(actionValue) || actionValue < 0 || value !== metric.combined_value || value !== actionValue) return '暂不合计';
+    return prefix + value.toFixed(1) + suffix;
+}
+
+function renderPlanHtml(actions, totalCny, totalCo2, savingSummary, planId){
     actions = actions || [];
     if (!actions.length) return '<p class="muted">当前条件下没有适用的新行动。可以保持已有习惯，或补充设备信息。</p>';
-    var sumCny = totalCny != null ? totalCny : actions.reduce(function(s,a){return s+(+a.estimated_saving_cny||0);},0);
-    var sumCo2 = totalCo2 != null ? totalCo2 : actions.reduce(function(s,a){return s+(+a.estimated_saving_co2_kg||0);},0);
     var catMn = {electricity:"节电", water:"节水", gas:"节气"};
-    var html = '<div class="total-bar"><div class="stat"><b>¥' + (+sumCny).toFixed(1) + '</b>年度参考省</div>' +
-        '<div class="stat"><b>' + (+sumCo2).toFixed(1) + ' kg</b>年度参考减 CO₂</div>' +
+    var html = '<div class="total-bar"><div class="stat"><b>' + safe(planSavingLabel(savingSummary, 'annual_saving_cny', '¥', '', actions)) + '</b>年度参考金额</div>' +
+        '<div class="stat"><b>' + safe(planSavingLabel(savingSummary, 'annual_saving_co2_kg', '', ' kg', actions)) + '</b>年度参考减 CO₂</div>' +
         '<div class="stat"><b>' + actions.length + '</b>项行动</div></div>';
     actions.forEach(function(a){
         var c = catMn[a.category] || a.category;
@@ -636,9 +664,9 @@ function renderPlanHtml(actions, totalCny, totalCo2){
             '<span>'+(a.estimated_saving_co2_kg? safe(a.estimated_saving_co2_kg)+" kg CO₂":"")+'</span>' +
             '<span>⏰ '+safe(a.when_to_do)+'</span></div>' +
             '<div class="complete-bar">' +
-            '<button class="full" data-act="'+safe(a.id)+'" data-plan="'+safe(a.id)+'" onclick="markComplete(event,\'full\')">✔ 全做</button>' +
-            '<button class="partial" data-act="'+safe(a.id)+'" onclick="markComplete(event,\'partial\')">◐ 部分</button>' +
-            '<button class="none" data-act="'+safe(a.id)+'" onclick="markComplete(event,\'none\')">✘ 未做</button>' +
+            '<button class="full" data-act="'+safe(a.id)+'" data-plan="'+safe(planId||'')+'" onclick="markComplete(event,\'full\')">✔ 全做</button>' +
+            '<button class="partial" data-act="'+safe(a.id)+'" data-plan="'+safe(planId||'')+'" onclick="markComplete(event,\'partial\')">◐ 部分</button>' +
+            '<button class="none" data-act="'+safe(a.id)+'" data-plan="'+safe(planId||'')+'" onclick="markComplete(event,\'none\')">✘ 未做</button>' +
             '</div>' +
             (a.source_ref? '<div class="source">来源：'+safe(a.source_ref)+'</div>':"") +
             '</div>';
@@ -646,13 +674,33 @@ function renderPlanHtml(actions, totalCny, totalCo2){
     return html;
 }
 
+function weeklyFeedbackPayload(week, actionId, level, barrier, actionDate){
+    if (!week || !Array.isArray(week.actions) || week.actions.filter(function(a){return a.id===actionId;}).length!==1 || week.selection_status==='invalid') throw Error('请先核对本周行动');
+    var payload={week_id:week.week_id, action_id:actionId, level:level, barrier:barrier};
+    if (actionDate) payload.action_date=actionDate;
+    var selection=week.weekly_selection;
+    if (week.selection_status==='linked' || selection){
+        if (!selection || selection.schema_version!==1 || selection.week_id!==week.week_id || selection.plan_id!==week.plan_id || !Array.isArray(selection.action_refs) || selection.action_refs.length!==week.actions.length) throw Error('本周行动关联暂时无法核对');
+        var index=week.actions.findIndex(function(a){return a.id===actionId;}), ref=selection.action_refs[index];
+        var keys=['schema_version','week_id','plan_id','instance_id','action_id','selected_position','source_position','action_sha256','actions_sha256'];
+        if (!ref || typeof ref!=='object' || Array.isArray(ref) || Object.keys(ref).length!==keys.length || !keys.every(function(k){return Object.prototype.hasOwnProperty.call(ref,k);}) || ref.schema_version!==1 || ref.week_id!==week.week_id || ref.plan_id!==week.plan_id || ref.action_id!==actionId || ref.selected_position!==index+1 || !Number.isInteger(ref.source_position) || ref.source_position<1 || ref.source_position>selection.source_action_count || !/^action-[0-9a-f]{32}$/.test(ref.instance_id) || !/^[0-9a-f]{64}$/.test(ref.action_sha256) || !/^[0-9a-f]{64}$/.test(ref.actions_sha256) || ref.actions_sha256!==selection.actions_sha256) throw Error('本周行动关联暂时无法核对');
+        payload.action_ref=JSON.parse(JSON.stringify(ref));
+    }
+    return payload;
+}
+
 window.markComplete = function(ev, level){
     ev.stopPropagation();
     var actionId = ev.currentTarget.getAttribute("data-act");
+    var planId = ev.currentTarget.getAttribute("data-plan");
     req("GET", "/energy/week").then(function(res){
         var week=(res.json||{}).week;
         if(!week){showNotice("warn","先选择开始一周行动");return;}
-        return req("POST", "/energy/week/feedback", {week_id:week.week_id,action_id:actionId,level:level,barrier:"none"}).then(function(r){
+        if(!planId || planId!==week.plan_id){showNotice("warn","此卡片与本周方案不同，请在一周行动中核对后记录");loadWeek();return;}
+        var payload;
+        try { payload=weeklyFeedbackPayload(week,actionId,level,"none"); }
+        catch(error){showNotice("warn",error.message);return;}
+        return req("POST", "/energy/week/feedback", payload).then(function(r){
             if(r.json && r.json.ok){showNotice("ok","执行情况已记录；可在一周行动中补充困难原因");loadWeek();}
             else showNotice("warn",(r.json||{}).message||"记录失败");
         });
@@ -678,9 +726,9 @@ function renderTodayInto(box, card){
             '<div class="head"><span class="title">'+safe(a.title)+'</span><span class="badge diff'+(a.difficulty||1)+'">难度'+(a.difficulty||1)+'</span></div>' +
             '<div class="meta"><span>⏰ '+safe(a.when_to_do)+'</span><span class="saving">年度参考见方案</span></div>' +
             '<div class="complete-bar">' +
-            '<button class="full" data-act="'+safe(a.id)+'" onclick="markComplete(event,\'full\')">✔ 全做</button>' +
-            '<button class="partial" data-act="'+safe(a.id)+'" onclick="markComplete(event,\'partial\')">◐ 部分</button>' +
-            '<button class="none" data-act="'+safe(a.id)+'" onclick="markComplete(event,\'none\')">✘ 未做</button></div></div>';
+            '<button class="full" data-act="'+safe(a.id)+'" data-plan="'+safe(card.plan_id||'')+'" onclick="markComplete(event,\'full\')">✔ 全做</button>' +
+            '<button class="partial" data-act="'+safe(a.id)+'" data-plan="'+safe(card.plan_id||'')+'" onclick="markComplete(event,\'partial\')">◐ 部分</button>' +
+            '<button class="none" data-act="'+safe(a.id)+'" data-plan="'+safe(card.plan_id||'')+'" onclick="markComplete(event,\'none\')">✘ 未做</button></div></div>';
     });
     html += '</div>';
     if (card.reminder) html += '<div class="today-card" style="margin-top:10px;background:rgba(245,158,11,0.15);color:#92400e;">⚠️ 提醒：'+safe(card.reminder)+'</div>';
@@ -760,6 +808,7 @@ function loadWeek(){
         var heading = document.createElement("h3"); heading.textContent = "一周节能行动"; box.appendChild(heading);
         if (!week){ var p=document.createElement("p"); p.textContent="先在方案页选1—3件行动开始。"; box.appendChild(p); return; }
         var summary=document.createElement("p"); summary.textContent=week.start_date+" 至 "+week.end_date+" · "+week.summary; box.appendChild(summary);
+        if(week.selection_status==='invalid'){var warning=document.createElement('p');warning.textContent='本周行动关联暂时无法核对，已保留原记录；暂不能新增反馈。';box.appendChild(warning);}
         week.actions.forEach(function(a){
             var row=document.createElement("div"); row.className="action-item";
             var title=document.createElement("strong"); title.textContent=a.title; row.appendChild(title);
@@ -774,7 +823,12 @@ function loadWeek(){
             var previous=week.entries.find(function(e){return e.action_id===a.id && e.date===dateInput.value;});
             if(previous){level.value=previous.level;reason.value=previous.barrier;}
             var save=document.createElement("button"); save.textContent="保存反馈"; save.className="secondary";
-            save.onclick=function(){save.disabled=true;req("POST","/energy/week/feedback",{week_id:week.week_id, action_id:a.id, level:level.value, barrier:reason.value, action_date:dateInput.value}).then(function(r){
+            save.disabled=week.selection_status==='invalid';
+            save.onclick=function(){
+                var payload;
+                try {payload=weeklyFeedbackPayload(week,a.id,level.value,reason.value,dateInput.value);}
+                catch(error){showNotice('warn',error.message);return;}
+                save.disabled=true;req("POST","/energy/week/feedback",payload).then(function(r){
                 if(!r.json || !r.json.ok){showNotice("warn",(r.json||{}).message||"保存失败");return;}
                 loadWeek();
             }).catch(function(){showNotice("warn","网络异常，请重试");}).finally(function(){save.disabled=false;});};

@@ -33,9 +33,14 @@ BEHAVIOR_TRACKER_DB: Path = DATA_DIR / "behavior_tracker.db"
 ENERGY_ACTIONS_DB: Path = DATA_DIR / "energy_actions.db"  # P12.1: 节能行动 & streak
 HOUSEHOLDS_DB: Path = DATA_DIR / "households.db"  # P12.2: 家庭画像 + 节能方案
 REPORTS_DIR: Path = DATA_DIR / "reports"  # P14: HTML 报告目录
+SKILL_MARKET_DB: Path = DATA_DIR / "skill_market.db"  # 技能市场:安装记录
+SKILL_MARKET_DIR: Path = DATA_DIR / "skill_market"  # 技能市场:已安装技能包
+SKILL_MARKET_TMP: Path = SKILL_MARKET_DIR / "tmp"  # 技能市场:安装临时目录
+SKILL_MARKET_CACHE: Path = SKILL_MARKET_DIR / "cache"  # 技能市场:远程目录缓存
 
 
 def ensure_data_dirs() -> None:
     """确保所有数据目录存在"""
-    for d in (DATA_DIR, VECTOR_DB_DIR, LOG_DIR, KNOWLEDGE_BASE_DIR):
+    for d in (DATA_DIR, VECTOR_DB_DIR, LOG_DIR, KNOWLEDGE_BASE_DIR,
+              SKILL_MARKET_DIR, SKILL_MARKET_TMP, SKILL_MARKET_CACHE):
         d.mkdir(parents=True, exist_ok=True)

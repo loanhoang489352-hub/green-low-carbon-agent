@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .energy.variants import annotate_action, build_variant_plans, quantified_fields, summarize_actions
+from .energy.response import format_estimate_range
 
 _log = logging.getLogger(__name__)
 
@@ -54,22 +55,13 @@ def build_variants(plan_dict: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]
 
 
 def build_chart_data(variants: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
-    """Chart.js 饼图:当前 variant 按 category(电/水/气)聚合节省"""
-    by_category: Dict[str, float] = {"electricity": 0.0, "water": 0.0, "gas": 0.0}
-    for a in variants.get("easy", []):
-        cat = a.get("category", "electricity")
-        cny = a.get("estimated_saving_cny") or 0.0
-        if cat in by_category:
-            by_category[cat] += cny
+    """Use the same combination guard; missing joint totals remain chart gaps."""
+    rows = _build_savings_rows(variants.get("easy", []))
     return {
         "labels": ["电", "水", "气"],
         "datasets": [{
-            "label": "年度节省(元)",
-            "data": [
-                round(by_category["electricity"], 2),
-                round(by_category["water"], 2),
-                round(by_category["gas"], 2),
-            ],
+            "label": "年度参考（组合未核算时留空）",
+            "data": [round(row['amount'], 2) if row['amount'] is not None else None for row in rows],
             "backgroundColor": ["#10b981", "#3b82f6", "#f59e0b"],
             "borderWidth": 2,
             "borderColor": "#ffffff",
@@ -132,17 +124,24 @@ def _annual_value(action: Dict[str, Any], field_name: str) -> Optional[float]:
 
 
 def _annual_cny(action: Dict[str, Any]) -> str:
+    interval = format_estimate_range((action.get('estimate_details') or {}).get('saving_cny_range'))
+    if interval:
+        return f"情景 ¥{interval}/年"
     value = _annual_value(action, "estimated_saving_cny")
     return f"¥{value:.0f}/年" if value is not None else "暂不估算金额"
 
 
 def _annual_co2(action: Dict[str, Any]) -> str:
+    interval = format_estimate_range((action.get('estimate_details') or {}).get('carbon_kg_range'))
+    if interval:
+        return f"情景 {interval} kgCO₂/年"
     value = _annual_value(action, "estimated_saving_co2_kg")
     return f"{value:.1f} kgCO₂/年" if value is not None else "暂不估算减排"
 
 
 def _build_savings_rows(actions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     rows = []
+    total = summarize_actions(actions)['annual_saving_cny']
     for category, label, color in (
         ("electricity", "电", "#10b981"),
         ("water", "水", "#3b82f6"),
@@ -151,11 +150,11 @@ def _build_savings_rows(actions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         relevant = [a for a in actions if a.get("category") == category]
         known = [value for a in relevant if (value := _annual_value(a, "estimated_saving_cny")) is not None]
         rows.append({"category": category, "label": label, "color": color,
-                     "amount": sum(known), "action_count": len(relevant),
+                     "amount": sum(known) if total is not None and known else None, "action_count": len(relevant),
                      "known_count": len(known), "unknown_count": len(relevant) - len(known)})
-    maximum = max((row["amount"] for row in rows), default=0)
+    maximum = max((row["amount"] for row in rows if row["amount"] is not None), default=0)
     for row in rows:
-        row["percent"] = round(row["amount"] / maximum * 100) if maximum > 0 else 0
+        row["percent"] = round(row["amount"] / maximum * 100) if maximum > 0 and row['amount'] is not None else 0
     return rows
 
 
@@ -177,6 +176,7 @@ class HTMLReporter:
         self.env.filters["truncate_text"] = lambda s, n=120: (s[:n] + "...") if isinstance(s, str) and len(s) > n else s
         self.env.filters["annual_cny"] = _annual_cny
         self.env.filters["annual_co2"] = _annual_co2
+        self.env.filters["estimate_range"] = format_estimate_range
 
     def render_energy_plan(self,
                            *,
@@ -193,7 +193,8 @@ class HTMLReporter:
                            anti_hallu_passed: bool = True,
                            profile_field_count: int = 0) -> str:
         """渲染节能方案 HTML 报告"""
-        variant_plans = plan.get("variant_plans") or build_variant_plans(plan, profile)
+        variant_plans = {name: dict(value, summary=summarize_actions(value['actions']))
+                         for name, value in (plan.get("variant_plans") or build_variant_plans(plan, profile)).items()}
         variants = {name: variant_plans[name]["actions"] for name in ("easy", "money", "carbon")}
         full_actions = [annotate_action(action, profile) for action in plan.get("actions", [])]
         full_summary = summarize_actions(full_actions)
@@ -223,6 +224,7 @@ class HTMLReporter:
             "user_alias": user_id[:8] if user_id else "guest",
             # 画像
             "profile": display_profile,
+            "household_energy_estimate": plan.get("household_energy_estimate"),
             "profile_field_count": profile_field_count or len(profile_sources),
             "field_cards": field_cards,
             "profile_sources": profile_sources,
@@ -243,10 +245,16 @@ class HTMLReporter:
             "total_actions": len(plan.get("actions", [])),
             # chart
             "chart_rows": chart_rows,
-            "chart_has_estimates": any(row["known_count"] for row in chart_rows),
+            "chart_has_estimates": any(row["amount"] is not None for row in chart_rows),
             "category_counts": category_counts,
             # LLM
-            "llm_explanation": llm_explanation or "(未启用 LLM 推理 / 已回退到模板)",
+            "llm_explanation": llm_explanation or "\n".join(
+                f"{action.get('title', '')}：{action.get('fit_reason') or action.get('description', '')}"
+                for action in plan.get('actions', [])[:3]
+            ) or "当前缺少可用于个性化建议的家庭信息，可补充正在使用的设备与大致用量。",
+            "llm_status_note": "已结合家庭画像生成个性化分析" if (llm_meta or {}).get("llm_real")
+                else ("以下为已确认家庭信息对应的行动依据。" if (llm_meta or {}).get("reason") == "optional_explanation_disabled"
+                      else "模型补充分析暂不可用，以下为已确认家庭信息对应的行动依据。"),
             "llm_follow_up": llm_follow_up or [],
             "llm_meta": llm_meta or {},
             # Obsidian

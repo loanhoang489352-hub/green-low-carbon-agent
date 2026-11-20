@@ -80,6 +80,8 @@ class HouseholdProfile:
     # 用户明确答过"不知道"的补数字段。这些字段不再计入问卷队列 ——
     # 否则每次重新出方案都会把同一题再问一遍(2026-10 内测)。
     declined_intake_fields: List[str] = field(default_factory=list)
+    # Answer-state metadata is separate from measured household facts.
+    intake_answers: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -122,6 +124,7 @@ class EnergyAction:
     fit_reason: str = ""
     missing_information: List[str] = field(default_factory=list)
     quantified_fields: List[str] = field(default_factory=list)
+    estimate_details: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -144,6 +147,7 @@ class EnergyPlan:
     status: str  # "draft"|"active"|"completed"|"blocked"
     warning: Optional[str] = None
     blocked: bool = False
+    constraint_application: dict | None = None
 
     def to_dict(self) -> dict:
         result = {
@@ -158,11 +162,21 @@ class EnergyPlan:
             "warning": self.warning,
             "blocked": self.blocked,
             "estimate_period": "year",
-            "estimate_note": "年度参考潜力，不是实测收益；不同措施可能重叠，不承诺合计收益。",
+            "estimate_note": "单项年度参考不等于组合收益；组合尚无分摊基线时暂不合计，不是实测或净收益。",
+            "totals_basis": "legacy_independent_action_reference_sum_not_combined_savings",
         }
         from .variants import build_variant_plans, summarize_actions
         result["variant_plans"] = build_variant_plans(result)
         result["saving_summary"] = summarize_actions(result["actions"])
+        from .estimation import household_electricity_scenario
+        result["household_energy_estimate"] = household_electricity_scenario(self.profile_snapshot)
+        if self.constraint_application is not None:
+            from copy import deepcopy
+            from .constraint_application import normalize_application
+            application = normalize_application(self.constraint_application)
+            if application['plan_id'] is None or application['plan_id'] != self.id:
+                raise ValueError('household application belongs to another plan')
+            result['constraint_application'] = deepcopy(application)
         return result
 
 

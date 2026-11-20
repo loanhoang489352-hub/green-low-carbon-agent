@@ -8,7 +8,7 @@ import re
 from user_profile.conversation_facts import (
     _CLAUSE_SPLIT, _HISTORICAL, _HYPOTHETICAL, _INTRO, _QUESTION, _QUOTED, _UNCERTAIN,
 )
-from user_profile.domains import get_section
+from user_profile.quantities import parse_monthly_bill, parse_water_price
 
 
 INTEREST_TERMS = {
@@ -20,8 +20,42 @@ INTEREST_TERMS = {
 }
 _APPLIANCES = {"空调": "ac", "冰箱": "fridge", "洗衣机": "washer",
                "电热水器": "electric_water_heater", "燃气热水器": "gas_water_heater",
-               "热水器": "water_heater", "洗碗机": "dishwasher", "LED灯": "led_lights"}
+               "热水器": "water_heater", "洗碗机": "dishwasher", "LED灯": "led_lights",
+               "燃气灶": "gas_stove", "电饭煲": "电饭煲", "烘干机": "烘干机",
+               "电视": "电视", "电暖器": "电暖器", "微波炉": "微波炉", "电磁炉": "电磁炉"}
 _PERSONAL = re.compile(r"^(?:我家|我们家|家里|家中|我的|我(?:平时|每天|通常|一般|现在|目前|习惯|一直|主要|经常|每月|每个月)*)")
+_AMBIGUOUS = re.compile(r"还是|或者|或是|可能|也许|不确定|记不清|\d\s*(?:到|至|[-~～])\s*\d")
+_APPROX = re.compile(r"大概|大约|差不多|约|左右|上下")
+_QUANTITY_PREFIX = r"(?:是|为|有|大概|大约|约|差不多|一般|平均|[：:\s])*"
+_PERIODS = {'monthly_electricity_bill': 'month', 'monthly_water_bill': 'month',
+            'monthly_gas_bill': 'month', 'shower_minutes': 'per_shower',
+            'shower_flow_lpm': 'minute', 'showers_per_person_week': 'week_per_person',
+            'water_price_per_m3': 'per_m3', 'commute_distance_km': 'one_way'}
+_MEASUREMENT_CUES = {'monthly_electricity_bill': '电费', 'monthly_water_bill': '水费',
+    'monthly_gas_bill': '燃气费|煤气费', 'home_size_sqm': '面积|住房|房子',
+    'ac_temp_setting': '空调', 'shower_minutes': '淋浴|洗澡|冲凉',
+    'shower_flow_lpm': '花洒|流量', 'showers_per_person_week': '每周|一周',
+    'water_price_per_m3': '水价|每吨|每立方米|每方', 'commute_distance_km': '单程|通勤距离'}
+
+
+def measurement_metadata(message: str, field: str) -> dict:
+    """Describe a user-given measurement, never turn an assumption into a fact."""
+    parts = _CLAUSE_SPLIT.split(_QUOTED.sub(' ', message or ''))
+    cue = _MEASUREMENT_CUES.get(field)
+    relevant = [part for part in parts if cue and re.search(cue, part)]
+    text = ' '.join(relevant) if relevant else (message or '')
+    estimated = field in _MEASUREMENT_CUES and bool(_APPROX.search(text))
+    return {'estimated': estimated, 'status': 'estimated' if estimated else 'confirmed',
+            **({'period': _PERIODS[field]} if field in _PERIODS else {})}
+
+
+def extract_household_patch(message: str) -> dict:
+    """Safe, explicit household fields; bare slot values need a slot interpreter."""
+    from user_profile.conversation_facts import parse_explicit_profile_updates
+    patch = deepcopy(parse_explicit_profile_updates(message)['home_energy_usage'])
+    patch.update({item['field']: deepcopy(item['value']) for item in extract_domain_facts(message)
+                  if item['section'] == 'behavior_profile.home_energy_usage'})
+    return patch
 
 
 def extract_domain_facts(message: str) -> list[dict]:
@@ -29,18 +63,27 @@ def extract_domain_facts(message: str) -> list[dict]:
         return []
     found = []
     def add(path, field, value, clause):
-        found.append({"section": path, "field": field, "value": value, "evidence": clause[:180]})
+        # Approximation is meaningful for a quantity, not uncertain ownership or a mode.
+        if _APPROX.search(clause) and type(value) not in (int, float):
+            return
+        found.append({"section": path, "field": field, "value": value, "evidence": clause[:180],
+                      "metadata": measurement_metadata(clause, field)})
     household_context = False
     for raw in _CLAUSE_SPLIT.split(_QUOTED.sub(" ", message)):
         clause = _INTRO.sub("", raw.strip()).strip()
+        if re.search(r'朋友|同事|邻居|他家|她家|父母家|爸妈家', clause):
+            household_context = False
+            continue
         if re.match(r"^(?:我家|我们家|家里|家中)", clause):
             household_context = True
-        elif household_context and re.match(r"^(?:有|已有|使用|房子|住房|面积|月电费|每月|月水费|月燃气费|空调|[\d一二三四五六七八九十两]+\s*[口个])", clause):
+        elif household_context and re.match(r"^(?:有|已有|使用|不用|不使用|房子|住房|面积|月电费|电费|水费|燃气费|煤气费|每月|月水费|月燃气费|空调|淋浴|洗澡|每次|花洒|每人|每周|水价|[\d一二三四五六七八九十两]+\s*[口个])", clause):
             clause = "我家" + clause
         elif re.match(r"^(?:他|她|他们|别人|朋友|同事)", clause):
             household_context = False
         if (not clause or _QUESTION.search(clause) or _HISTORICAL.search(clause)
-                or _UNCERTAIN.search(clause) or not _PERSONAL.match(clause)):
+                or _AMBIGUOUS.search(clause) or not _PERSONAL.match(clause)):
+            if _HISTORICAL.search(clause) or _AMBIGUOUS.search(clause) or _QUESTION.search(clause):
+                household_context = False
             continue
         # Exclusions are explicit preferences, rather than negative ownership.
         if re.match(r"^我(?:现在|目前)?(?:不想|不要|不愿|不喜欢)", clause):
@@ -52,7 +95,13 @@ def extract_domain_facts(message: str) -> list[dict]:
                 if phrase in clause:
                     add("behavior_profile.home_energy_usage", "excluded_actions", [action], clause)
             continue
-        if re.search(r"不是|并非|没有|没住|不在|不住|不吃|不感兴趣|不喜欢|不关注|别人的|听说|据说|朋友|同事", clause):
+        if re.fullmatch(r"(?:我家|我们家|家里|家中)(?:现在|目前)?(?:不用|不使用|没有)燃气[了。\s]*", clause):
+            add('behavior_profile.home_energy_usage', 'uses_gas', False, clause)
+            continue
+        if re.fullmatch(r"(?:我家|我们家|家里|家中)(?:现在|目前)?(?:用|使用|有)燃气[了。\s]*", clause):
+            add('behavior_profile.home_energy_usage', 'uses_gas', True, clause)
+            continue
+        if re.search(r"不是|并非|没有|不用|不使用|未使用|没用|没装|未安装|尚未|没买|不买|没住|不在|不住|不吃|不感兴趣|不喜欢|不关注|不知道|不清楚|别人的|听说|据说|朋友|同事|建议|应该|打算|准备|计划|将要|即将|想买|要买", clause):
             continue
         if re.match(r"^我(?:最|更|特别|一直|主要)?(?:关注|喜欢|对)", clause):
             interests = [key for key, terms in INTEREST_TERMS.items() if any(term in clause for term in terms)]
@@ -66,7 +115,7 @@ def extract_domain_facts(message: str) -> list[dict]:
             selected = {mode for term, mode in modes if term in clause}
             if len(selected) == 1:
                 add("behavior_profile.travel_habits", "commute_mode", selected.pop(), clause)
-            distance = re.search(r"(?:单程|通勤距离)(?:是|为|有)?\s*(\d+(?:\.\d+)?)\s*(?:公里|千米|km)", clause)
+            distance = re.search(r"(?:单程|通勤距离)" + _QUANTITY_PREFIX + r"(\d+(?:\.\d+)?)\s*(?:公里|千米|km)", clause)
             if distance and 0 < float(distance[1]) <= 200:
                 add("behavior_profile.travel_habits", "commute_distance_km", float(distance[1]), clause)
         if re.match(r"^我(?:平时|一直|主要|通常)?(?:吃素|是素食者|选择素食|习惯素食)", clause):
@@ -74,12 +123,15 @@ def extract_domain_facts(message: str) -> list[dict]:
         if re.match(r"^我(?:更|主要|平时|优先|倾向于|喜欢|更喜欢)*(?:购买|买|选择)二手", clause):
             add("behavior_profile.consumption_habits", "purchase_preference", "secondhand", clause)
         if re.match(r"^我(?:希望|想要|喜欢|更喜欢|偏好)", clause) and re.search(r"回答|回复|解释", clause):
-            if re.search(r"简短|简洁|精简|短一点", clause):
+            from user_profile.theory_profile import mentions as behavior_mentions
+            if behavior_mentions(clause):
+                pass  # A target-specific ELM preference must not overwrite global response style.
+            elif re.search(r"简短|简洁|精简|短一点", clause):
                 add("preferences", "response_length", "short", clause)
             elif re.search(r"详细|展开|细一点", clause):
                 add("preferences", "response_length", "long", clause)
         if re.match(r"^(?:我家|我们家|家里|家中|我的房子)", clause):
-            area = re.search(r"(?:房子|住房|面积)(?:是|为|有)?\s*(\d+(?:\.\d+)?)\s*(?:平米|平方米|㎡)", clause)
+            area = re.search(r"(?:房子|住房|面积)" + _QUANTITY_PREFIX + r"(\d+(?:\.\d+)?)\s*(?:平米|平方米|㎡|平)", clause)
             if area and 5 <= float(area[1]) <= 1000:
                 add("behavior_profile.home_energy_usage", "home_size_sqm", float(area[1]), clause)
             if re.search(r"(?:有|已有|使用|安装了|装了)", clause):
@@ -89,14 +141,30 @@ def extract_domain_facts(message: str) -> list[dict]:
                         appliances.append(key)
                 if appliances:
                     add("behavior_profile.home_energy_usage", "appliances", appliances, clause)
+                    if any(key in appliances for key in ('gas_stove', 'gas_water_heater')):
+                        add('behavior_profile.home_energy_usage', 'uses_gas', True, clause)
         for label, field in (("电费", "monthly_electricity_bill"), ("水费", "monthly_water_bill"),
                               ("燃气费", "monthly_gas_bill")):
-            bill = re.search(r"(?:每月|每个月|月)\s*" + label + r"(?:是|为|有)?\s*(\d+(?:\.\d+)?)\s*[元块]", clause)
-            if bill and re.match(r"^(?:我家|我们家|家里|家中|我的|我每月|我每个月)", clause) and 0 <= float(bill[1]) <= 100000:
-                add("behavior_profile.home_energy_usage", field, float(bill[1]), clause)
-        temp = re.search(r"空调(?:平时|一般|通常|设定|设置|开|设|调到|温度是|温度为)*\s*(\d+)\s*度", clause)
+            bill = parse_monthly_bill(clause, field)
+            monthly = bool(re.search(r"每月|每个月|月(?:电费|水费|燃气费|煤气费)|元\s*/\s*月", clause))
+            if (bill is not None and monthly and re.match(r'^(?:我家|我们家|家里|家中|我的|我每月|我每个月)', clause)
+                    and not re.search(r"每年|全年|一年|年度|每两月|每两个月", clause)):
+                add("behavior_profile.home_energy_usage", field, bill, clause)
+        temp = re.search(r"空调(?:平时|一般|通常|设定|设置|开|设|调到|温度是|温度为)*" + _QUANTITY_PREFIX + r"(\d+)\s*度", clause)
         if temp and re.match(r"^(?:我家|我们家|家里|家中|我的空调)", clause) and 16 <= int(temp[1]) <= 32:
             add("behavior_profile.home_energy_usage", "ac_temp_setting", int(temp[1]), clause)
+        if re.match(r'^(?:我家|我们家|家里|家中|我的)', clause):
+            water_price = parse_water_price(clause)
+            if water_price is not None:
+                add('behavior_profile.home_energy_usage', 'water_price_per_m3', water_price, clause)
+            measurements = (
+                ('shower_minutes', r'(?:淋浴|洗澡|冲凉)(?:每次)?' + _QUANTITY_PREFIX + r'(\d+(?:\.\d+)?)\s*(?:分钟|分)', 0, 120),
+                ('shower_flow_lpm', r'(?:花洒|淋浴流量)(?:每分钟|流量|出水量)*' + _QUANTITY_PREFIX + r'(\d+(?:\.\d+)?)\s*(?:升|[Ll])', 0, 50),
+                ('showers_per_person_week', r'(?:每人)?(?:每周|一周)(?:洗澡|淋浴)?' + _QUANTITY_PREFIX + r'(\d+(?:\.\d+)?)\s*次', 0, 21))
+            for field, pattern, low, high in measurements:
+                match = re.search(pattern, clause)
+                if match and low < float(match[1]) <= high:
+                    add('behavior_profile.home_energy_usage', field, float(match[1]), clause)
     # Conflicting scalar evidence in a turn remains unresolved. Array facts merge.
     grouped = {}
     for item in found:
@@ -126,11 +194,16 @@ def merge_domain_facts(profile: dict, facts: list[dict], source="chat_explicit")
             existing_values = list(target.get(field) or []) if source != "user_form" else []
             value = list(dict.fromkeys(existing_values + value))[:30]
         old_evidence = (target.get("_evidence") or {}).get(field) or {}
-        if target.get(field) == value and old_evidence.get("value") == value and old_evidence.get("source") == source:
+        metadata = fact.get('metadata') or {}
+        status = metadata.get('status', 'confirmed')
+        if (target.get(field) == value and old_evidence.get("value") == value and old_evidence.get("source") == source
+                and old_evidence.get('status', 'confirmed') == status
+                and old_evidence.get('period') == metadata.get('period')):
             continue
         target[field] = value
         target.setdefault("_evidence", {})[field] = {
-            "source": source, "status": "confirmed", "confidence": 1.0,
+            "source": source, "status": status, "estimated": bool(metadata.get('estimated')),
+            **({'period': metadata['period']} if metadata.get('period') else {}), "confidence": 1.0,
             "value": deepcopy(value), "confirmed_at": now,
             "evidence": fact.get("evidence", "")[:180],
         }

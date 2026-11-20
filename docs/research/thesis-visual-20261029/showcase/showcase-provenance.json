@@ -1,0 +1,111 @@
+{
+  "date": "2026-10-29",
+  "actual_frontend": true,
+  "synthetic_api": true,
+  "llm_calls": 0,
+  "external_network_calls": 0,
+  "script_sha256": "fd5b94c0994d287861592d4038c7f1872a06ee9d42f091b52af0c56079e1ff00",
+  "viewport": [
+    1280,
+    960
+  ],
+  "device_scale": 1.5,
+  "api_paths": [
+    "/api/knowledge/stats",
+    "/api/health",
+    "/api/auth/check",
+    "/api/personalization/paper-synthetic-user",
+    "/api/profile/paper-synthetic-user",
+    "/api/profile/wiki/status",
+    "/api/profile/wiki/graph",
+    "/api/chat/capabilities",
+    "/api/chat/stream-trace",
+    "/api/feedback/status",
+    "/api/profile/wiki/pages",
+    "/api/profile/wiki/page"
+  ],
+  "images": [
+    {
+      "file": "showcase-chat.png",
+      "sha256": "0f077ae5025bcd30ed370fed1530e791146836d6015b12fad049f13e05dfddcf"
+    },
+    {
+      "file": "showcase-graph.png",
+      "sha256": "230a28a4a32312a593e8013af6e4c8f57ea04fe2c562eda39bd69f857fa4f1e3"
+    },
+    {
+      "file": "showcase-profile.png",
+      "sha256": "e6c12a81f23692be4c0fdc59ceddd73167bb878d2f0979ac968ce771dad8feeb"
+    },
+    {
+      "file": "showcase-welcome.png",
+      "sha256": "efbd6f4ddbc28dfda15553dba44df8df75d7a36bb03ff8d41df1b46e3d7d3926"
+    }
+  ],
+  "frontend_sources": [
+    {
+      "path": "web/admin.css",
+      "sha256": "768c3db3e5cdbc612b42d609310093b6643073d00393663a03664698e99c0ea6"
+    },
+    {
+      "path": "web/admin.html",
+      "sha256": "af5daf0d788f4b2e95d01fb5e1576e2808e39dc2cb30838141eccd2db3beeefd"
+    },
+    {
+      "path": "web/admin.js",
+      "sha256": "0d198fe60e769ff064e7f568367e8fb03648e1b9ebc48bac6c6443a120df49b4"
+    },
+    {
+      "path": "web/beta-features.css",
+      "sha256": "913b8f05154e03423853ae18e20e1d497db37e4988ba543430662a35099008a3"
+    },
+    {
+      "path": "web/beta-features.js",
+      "sha256": "9f320dde4fe7c36239a252608ae627d6c01bbc411cd1d4ce96f2ac46756223bd"
+    },
+    {
+      "path": "web/chat-experience.css",
+      "sha256": "c048c31ae2c733b4a9e5442ade18235b3cb06eb3558eb913c716e8bfc45641b4"
+    },
+    {
+      "path": "web/chat-notes.js",
+      "sha256": "d5ec2f967495f9415cd95dc8458a46434443c8a420b08ac7f5e923d531f4bf1f"
+    },
+    {
+      "path": "web/energy.html",
+      "sha256": "13fa9d9894a8b247e8be72a94ac76a5317c29e8a807b983e3dd2d0416965465f"
+    },
+    {
+      "path": "web/i18n.js",
+      "sha256": "b88bf500645a36bde697492d41845d5b03087897e50ace9bd03802d32015d1f0"
+    },
+    {
+      "path": "web/index.html",
+      "sha256": "48712b0c9a36fd0d397a698a30f2587bc115ec69d182b9dac458bb91597fd9b7"
+    },
+    {
+      "path": "web/pet-companion.css",
+      "sha256": "090733a20e2b60f2c58a44b6d73699cd2f6ba61b5b53a5dde6f92e62b2ee0665"
+    },
+    {
+      "path": "web/pet-companion.js",
+      "sha256": "6f1a784024f48574e67646c8c5a4795c5d37743669a0d2f13d5fef875c1e9f86"
+    },
+    {
+      "path": "web/profile-graph.js",
+      "sha256": "4102d65dcf5d55daceeb9e36d36616f83adfb25c489b63533ffd5a4a2f23d665"
+    },
+    {
+      "path": "web/profile-wiki.css",
+      "sha256": "0c889d820e8210357d1ad28f7269c7d8e9204f50ed407f659a480eb1942a30f7"
+    },
+    {
+      "path": "web/profile-wiki.js",
+      "sha256": "887b517dc83baa93e25ebf9362b377b53e94613b4128e3c12a39d94fdd9b1ca0"
+    },
+    {
+      "path": "web/travel-map.js",
+      "sha256": "7099551ce7dcb312e06a99e207aa0b8d92a891e66626200e685501b1a7b13b77"
+    }
+  ]
+}

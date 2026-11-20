@@ -1,0 +1,196 @@
+[
+  {
+    "repo": "Imbad0202/academic-research-skills",
+    "sha": "b8d050f24f2e1c465c4410eace8634ea3af15930",
+    "skills": [
+      "academic-paper-reviewer/SKILL.md",
+      "academic-paper/SKILL.md",
+      "academic-pipeline/SKILL.md",
+      "deep-research/SKILL.md",
+      "sr-screener/SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\Imbad0202__academic-research-skills"
+  },
+  {
+    "repo": "Imbad0202/academic-research-skills-codex",
+    "sha": "a1556557887f345aac99bdc6027e008e91fef236",
+    "skills": [
+      "plugins/ars-codex/skills/academic-research-suite/SKILL.md",
+      "skills/academic-research-suite/SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\Imbad0202__academic-research-skills-codex"
+  },
+  {
+    "repo": "M1n-n9/paper-lifecycle",
+    "sha": "da8a231892963b37fbb6d09e49ad5c3f7db22958",
+    "skills": [
+      "rebuttal-response/SKILL.md",
+      "review-revision/SKILL.md"
+    ],
+    "licenses": [],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\M1n-n9__paper-lifecycle"
+  },
+  {
+    "repo": "zLanqing/codex-claude-academic-skills",
+    "sha": "7ed6377f0efb6a38951b48ef03b19d996e454b1f",
+    "skills": [
+      "office-academic-skill/SKILL.md",
+      "research-writing-skill/SKILL.md",
+      "scientific-toolkit-skill/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/astropy/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/citation-management/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/exploratory-data-analysis/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/literature-review/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/matlab/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/matplotlib/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/networkx/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/paper-lookup/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/pdf/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/pymatgen/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/pymoo/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/qutip/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/scientific-visualization/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/scikit-learn/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/seaborn/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/simpy/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/statistical-analysis/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/statsmodels/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/sympy/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/timesfm-forecasting/SKILL.md",
+      "scientific-toolkit-skill/references/scientific-skills/xlsx/SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\zLanqing__codex-claude-academic-skills"
+  },
+  {
+    "repo": "HuiyuanXie/academic-research-skills",
+    "sha": "5bb97963f8cc869f691dd57a190200ba0623b7e1",
+    "skills": [
+      ".claude/skills/arxiv-paper-watcher-digest-zh/SKILL.md",
+      ".claude/skills/notes-to-paper-section-zh/SKILL.md",
+      ".claude/skills/paper-digest-zh/SKILL.md",
+      ".codex/skills/arxiv-paper-watcher-digest/SKILL.md",
+      ".codex/skills/notes-to-paper-section/SKILL.md",
+      ".codex/skills/paper-digest/SKILL.md"
+    ],
+    "licenses": [],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\HuiyuanXie__academic-research-skills"
+  },
+  {
+    "repo": "jmf-enigma/or-ms-writing-skill",
+    "sha": "51af4a7e693676595c32025fee3405348f535e6e",
+    "skills": [
+      "SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\jmf-enigma__or-ms-writing-skill"
+  },
+  {
+    "repo": "Kiterlin/anti-defensive-writing",
+    "sha": "f516147d017a3fe43ae99192cb89d8261b0c8679",
+    "skills": [
+      "SKILL.md",
+      "skill/anti-defensive-writing/SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\Kiterlin__anti-defensive-writing"
+  },
+  {
+    "repo": "xiaofengShi/paper-reading-skill",
+    "sha": "61a6333f891c5cb6a8085945fe921bae9094913e",
+    "skills": [
+      "SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\xiaofengShi__paper-reading-skill"
+  },
+  {
+    "repo": "Yila-AI/awesome-research-skills",
+    "sha": "9457733ecf6dbef4cad8debf2e58cc3bbd378e79",
+    "skills": [
+      "skills/academic-humanizer/SKILL.md",
+      "skills/research-presentation/SKILL.md",
+      "skills/sci-ssci-polishing/SKILL.md",
+      "skills/science-research-writing/SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\Yila-AI__awesome-research-skills"
+  },
+  {
+    "repo": "EvoScientist/EvoSkills",
+    "sha": "4889c2270af5f9a7658bb6a6709bf37040902006",
+    "skills": [
+      "skills/academic-slides/SKILL.md",
+      "skills/evo-memory/SKILL.md",
+      "skills/evomath-tao/SKILL.md",
+      "skills/experiment-craft/SKILL.md",
+      "skills/experiment-iterative-coder/SKILL.md",
+      "skills/experiment-pipeline/SKILL.md",
+      "skills/nano-banana/SKILL.md",
+      "skills/paper-figures/SKILL.md",
+      "skills/paper-graph/SKILL.md",
+      "skills/paper-navigator/SKILL.md",
+      "skills/paper-planning/SKILL.md",
+      "skills/paper-rebuttal/SKILL.md",
+      "skills/paper-review/SKILL.md",
+      "skills/paper-writing/SKILL.md",
+      "skills/research-ideation/SKILL.md",
+      "skills/research-survey/SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\EvoScientist__EvoSkills"
+  },
+  {
+    "repo": "plbbl/academic-diagram-skill",
+    "sha": "501efb0208bf865897079fa05844c249f0736077",
+    "skills": [
+      "SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\plbbl__academic-diagram-skill"
+  },
+  {
+    "repo": "xiaofei03/chinese-word-pro",
+    "sha": "953163cfc96a381b4fe1f614c5c08eb4228a42f1",
+    "skills": [
+      "SKILL.md"
+    ],
+    "licenses": [],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\xiaofei03__chinese-word-pro"
+  },
+  {
+    "repo": "keros68/sci-select",
+    "sha": "e9ccef1c6fa5ea834cd5c61cef5740632b830652",
+    "skills": [
+      "SKILL.md"
+    ],
+    "licenses": [
+      "LICENSE"
+    ],
+    "local": "D:\\green-agent\\docs\\research\\thesis-draft-20261029\\skill-sources\\keros68__sci-select"
+  },
+  {
+    "repo": "Lylll9436/Paper-Polish-Workflow-skill",
+    "error": "fatal: unable to access 'https://github.com/Lylll9436/Paper-Polish-Workflow-skill.git/': schannel: failed to receive handshake, SSL/TLS connection failed\nfatal: could not fetch 9e2f869d5b2629b44898ce3a05d501e38ef5c713 from promisor remote\n"
+  }
+]

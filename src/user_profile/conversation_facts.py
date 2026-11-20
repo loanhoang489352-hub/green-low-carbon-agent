@@ -8,8 +8,11 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone
+import logging
 import re
 from typing import Any
+
+_log = logging.getLogger(__name__)
 
 
 _HYPOTHETICAL = re.compile(r"如果|假如|假设|假若|要是|倘若|例如|比如|举例|示例|样例|模拟|扮演")
@@ -41,8 +44,23 @@ _RESIDENCE = re.compile(
 )
 _PREFERENCE = re.compile(
     r"^(?:我(?:现在|目前)?(?:想|希望|更想|更希望|更重视|更看重|更关注|倾向于|选择|偏好)\s*"
-    r"(?:优先)?(?P<personal>省钱|省电费|省水费|降低开支|舒适|舒服|少折腾|方便|简单)"
-    r"|(?P<direct>省钱|舒适|少折腾)优先)"
+    r"(?:优先)?(?:保持)?(?P<personal>省钱|省电费|省水费|降低开支|舒适|舒服|少折腾|省事|方便|简单)"
+    r"|(?:保持)?(?P<direct>省钱|舒适|舒服|少折腾|省事|方便|简单)优先)"
+)
+_PRIORITY_SHORTCUT = re.compile(
+    r"^(?:家庭节能建议|家庭节能方案|节能建议|节能方案)\s*"
+    r"(?:保持)?(?P<shortcut>省钱|舒适|舒服|少折腾|省事|方便|简单)优先$"
+)
+_PRIORITY_VALUE = {
+    "省钱": "money", "省电费": "money", "省水费": "money", "降低开支": "money",
+    "舒适": "comfort", "舒服": "comfort", "少折腾": "easy", "省事": "easy",
+    "方便": "easy", "简单": "easy",
+}
+_PRIORITY_TERMS = re.compile("|".join(map(re.escape, _PRIORITY_VALUE)))
+_PRIORITY_REJECT = re.compile(
+    r"不要|别(?:再|以|把|按|给|用|将)?|不需要|不采用|不必|不再|不优先|不以|不能|"
+    r"并不|未必|不想|不愿|不考虑|不是|并非|没有|不在|还是|或者|或是|或|可能|也许|"
+    r"大概|大约|左右|朋友|同事|邻居|他家|她家|父母家|爸妈家|他说|她说|别人|按钮|示例"
 )
 _QUOTED = re.compile(r'“[^”]*”|「[^」]*」|『[^』]*』|"[^"\n]*"|\'[^\'\n]*\'')
 _CLAUSE_SPLIT = re.compile(r"[，,。；;\n]+|(?<=[！？!?])")
@@ -111,6 +129,34 @@ def _only_value(values: list[Any]) -> Any | None:
     return unique[0] if len(unique) == 1 else None
 
 
+def extract_priority_preference(message: str) -> str | None:
+    """One explicit priority shared by profile facts and task constraints.
+
+    The exact suggestions emitted by energy chat are user choices when sent
+    back as a message. Mentioning, quoting, negating or asking about a choice
+    is not a choice. Conflicting categories remain unresolved instead of
+    choosing the first keyword. This function never writes a profile.
+    """
+    if not isinstance(message, str) or not message.strip() or _HYPOTHETICAL.search(message):
+        return None
+    priorities = []
+    for raw in _CLAUSE_SPLIT.split(_QUOTED.sub(" ", message)):
+        clause = _INTRO.sub("", raw.strip()).strip()
+        if (not clause or _QUESTION.search(clause) or _HISTORICAL.search(clause)
+                or _PRIORITY_REJECT.search(clause)):
+            continue
+        match = _PRIORITY_SHORTCUT.fullmatch(clause) or _PREFERENCE.match(clause)
+        if not match:
+            continue
+        categories = {_PRIORITY_VALUE[token] for token in _PRIORITY_TERMS.findall(clause)}
+        if len(categories) != 1:
+            # Do not accept an earlier positive clause if this same message
+            # contains a recognized but conflicting choice.
+            return None
+        priorities.append(categories.pop())
+    return _only_value(priorities)
+
+
 def parse_explicit_profile_updates(message: str) -> dict[str, dict[str, Any]]:
     """Return only explicitly stated current family, residence, age and priority."""
     empty = {"basic_info": {}, "home_energy_usage": {}}
@@ -118,7 +164,7 @@ def parse_explicit_profile_updates(message: str) -> dict[str, dict[str, Any]]:
         return empty
     # Quoted examples and another person's reported words are not self reports.
     text = _QUOTED.sub(" ", message)
-    family_values, regions, ages, priorities = [], [], [], []
+    family_values, regions, ages = [], [], []
     household_context = False
     for raw_clause in _CLAUSE_SPLIT.split(text):
         clause = _INTRO.sub("", raw_clause.strip()).strip()
@@ -138,6 +184,14 @@ def parse_explicit_profile_updates(message: str) -> dict[str, dict[str, Any]]:
             number = _integer(family.group("number"))
             if number is not None and 1 <= number <= 20:
                 family_values.append(number)
+                # Compact current self-report: "我家3人住北京". Reuse the
+                # residence validator rather than treating any city mention as home.
+                tail = clause[family.end():].strip()
+                residence = re.fullmatch(r'(?:住在|住|在)([\u4e00-\u9fff]{2,16})', tail)
+                if residence:
+                    compact_region = _region('我住在' + residence[1])
+                    if compact_region:
+                        regions.append(compact_region)
         region = _region(clause)
         if region:
             regions.append(region)
@@ -154,11 +208,6 @@ def parse_explicit_profile_updates(message: str) -> dict[str, dict[str, Any]]:
                     ages.append(next(group for limit, group in (
                         (25, "18-25"), (35, "26-35"), (45, "36-45"),
                         (55, "46-55"), (120, "56+")) if number <= limit))
-        preference = _PREFERENCE.match(clause)
-        if preference and not re.search(r"还是|或者|(?:^|\s)或(?:\s|$)", clause):
-            value = preference.group("personal") or preference.group("direct")
-            priorities.append("money" if value in ("省钱", "省电费", "省水费", "降低开支")
-                              else "comfort" if value in ("舒适", "舒服") else "easy")
     basic, usage = empty["basic_info"], empty["home_energy_usage"]
     family = _only_value(family_values)
     if family is not None:
@@ -170,7 +219,7 @@ def parse_explicit_profile_updates(message: str) -> dict[str, dict[str, Any]]:
     age = _only_value(ages)
     if age is not None:
         basic["age_group"] = age
-    priority = _only_value(priorities)
+    priority = extract_priority_preference(message)
     if priority is not None:
         usage["priority"] = priority
     return empty
@@ -180,64 +229,89 @@ def apply_explicit_profile_updates(manager, user_id: str, message: str) -> dict[
     """Write changed canonical values once; manager projects them to its graph."""
     from user_profile.domain_mining import extract_domain_facts, merge_domain_facts
     from user_profile.domains import profile_memory_context
+    from user_profile.theory_profile import mine as mine_theory, merge as merge_theory
     parsed = parse_explicit_profile_updates(message)
     domain_facts = extract_domain_facts(message)
+    theory_events = mine_theory(message)
     groups: dict[str, list[tuple[str, str, Any]]] = {}
     for key, value in parsed["home_energy_usage"].items():
         groups.setdefault(key, []).append(("usage", key, value))
     aliases = {"family_type": "family_size", "region": "city"}
     for key, value in parsed["basic_info"].items():
         groups.setdefault(aliases.get(key, key), []).append(("basic", key, value))
-    result = {"updated_fields": [], "saved": False,
-              "candidate_count": len(groups) + len(domain_facts), "skill": "profile_mining", "version": "2.0.0"}
-    if (not groups and not domain_facts) or manager is None or not user_id or user_id == "anonymous":
+    result = {"updated_fields": [], "saved": False, "status": "unchanged", "revision": "",
+              "candidate_count": len(groups) + len(domain_facts) + len(theory_events), "skill": "profile_mining", "version": "2.2.0"}
+    if (not groups and not domain_facts and not theory_events) or manager is None or not user_id or user_id == "anonymous":
+        if manager is not None and user_id and user_id != 'anonymous':
+            result['revision'] = manager.get_profile(user_id, refresh=True).get('updated_at', '')
         return result
-    current = manager.get_profile(user_id, refresh=True) or {}
-    basic = deepcopy(current.get("basic_info") or {})
-    behavior = current.get("behavior_profile") or {}
-    usage = deepcopy(behavior.get("home_energy_usage") or {})
-    sections = {"basic": basic, "usage": usage}
+    def mutate(current):
+        basic = deepcopy(current.get("basic_info") or {})
+        behavior = current.get("behavior_profile") or {}
+        usage = deepcopy(behavior.get("home_energy_usage") or {})
+        sections = {"basic": basic, "usage": usage}
 
-    def already_confirmed(section: str, key: str, value: Any) -> bool:
-        evidence = sections[section].get("_evidence") or {}
-        item = evidence.get(key) or {}
-        return (item.get("value") == value
-                and item.get("source") in ("chat_explicit", "user_form")
-                and item.get("status") not in ("unconfirmed", "inferred", "rejected", "pending"))
+        def already_confirmed(section: str, key: str, value: Any) -> bool:
+            evidence = sections[section].get("_evidence") or {}
+            item = evidence.get(key) or {}
+            return (item.get("value") == value
+                    and item.get("source") in ("chat_explicit", "user_form")
+                    and item.get("status") not in ("unconfirmed", "inferred", "rejected", "pending"))
 
-    changed = [field for field, targets in groups.items()
-               if any(sections[section].get(key) != value
-                      or not already_confirmed(section, key, value)
-                      for section, key, value in targets)]
-    now = datetime.now(timezone.utc).isoformat()
-    changed_sections = set()
-    for field in changed:
-        for section, key, value in groups[field]:
-            target = sections[section]
-            target[key] = deepcopy(value)
-            evidence = target.setdefault("_evidence", {})
-            evidence[key] = {"source": "chat_explicit", "status": "confirmed",
-                             "confidence": 1.0, "value": deepcopy(value), "confirmed_at": now}
-            changed_sections.add(section)
-    updates = {}
-    if "basic" in changed_sections:
-        updates["basic_info"] = basic
-    if "usage" in changed_sections:
-        updates["behavior_profile"] = {"home_energy_usage": usage}
-    # Assemble all domains before writing, so the JSON and graph projection are
-    # committed together even when the turn supplies several types of facts.
-    for section, fields in updates.items():
-        if isinstance(fields, dict):
-            current.setdefault(section, {}).update(fields)
-        else:
-            current[section] = fields
-    merged, domain_changed = merge_domain_facts(current, domain_facts)
-    if not changed and not domain_changed:
-        return result
-    updates = {key: value for key, value in merged.items() if key != "graph"}
-    result["saved"] = bool(manager.update_profile(user_id, updates))
-    if not result["saved"]:
+        changed = [field for field, targets in groups.items()
+                   if any(sections[section].get(key) != value
+                          or not already_confirmed(section, key, value)
+                          for section, key, value in targets)]
+        now = datetime.now(timezone.utc).isoformat()
+        changed_sections = set()
+        for field in changed:
+            for section, key, value in groups[field]:
+                target = sections[section]
+                target[key] = deepcopy(value)
+                evidence = target.setdefault("_evidence", {})
+                evidence[key] = {"source": "chat_explicit", "status": "confirmed",
+                                 "confidence": 1.0, "value": deepcopy(value), "confirmed_at": now}
+                changed_sections.add(section)
+        updates = {}
+        if "basic" in changed_sections:
+            updates["basic_info"] = basic
+        if "usage" in changed_sections:
+            updates["behavior_profile"] = {"home_energy_usage": usage}
+        # Assemble all domains before writing, so the JSON and graph projection are
+        # committed together even when the turn supplies several types of facts.
+        for section, fields in updates.items():
+            if isinstance(fields, dict):
+                current.setdefault(section, {}).update(fields)
+            else:
+                current[section] = fields
+        merged, domain_changed = merge_domain_facts(current, domain_facts)
+        theory_changed=[]
+        if theory_events:
+            merged, theory_changed = merge_theory(merged, theory_events)
+        if not changed and not domain_changed and not theory_changed:
+            return False
+        result["updated_fields"] = changed + domain_changed + (['theory_profile'] if theory_changed else [])
+        return merged
+
+    if not manager.mutate_profile(user_id, mutate):
         raise RuntimeError("显式画像更新未能保存")
-    result["updated_fields"] = changed + domain_changed
-    result["memory_snapshot"] = profile_memory_context(manager.get_profile(user_id, refresh=True))
+    # This receipt describes the canonical transaction. Revision readback and
+    # memory snapshots are optional post-commit projections: their failure
+    # cannot retroactively turn a committed fact into an uncommitted one.
+    result["saved"] = bool(result["updated_fields"])
+    result['status'] = 'saved' if result['saved'] else 'unchanged'
+    try:
+        current_profile = manager.get_profile(user_id, refresh=True)
+        result['revision'] = current_profile.get('updated_at', '')
+    except Exception as error:
+        _log.warning('Committed profile revision read unavailable: %s', type(error).__name__)
+        result.setdefault('projection_errors', []).append('revision_read_unavailable')
+        return result
+    if not result["saved"]:
+        return result
+    try:
+        result["memory_snapshot"] = profile_memory_context(current_profile)
+    except Exception as error:
+        _log.warning('Committed profile memory snapshot unavailable: %s', type(error).__name__)
+        result.setdefault('projection_errors', []).append('memory_snapshot_unavailable')
     return result

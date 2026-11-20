@@ -1,0 +1,32 @@
+{
+  "han_characters": 21972,
+  "characters": 36110,
+  "references": 22,
+  "equations": 13,
+  "figures": 3,
+  "docx_paragraphs": 341,
+  "citation_keys": [
+    "ipcc2023",
+    "statecouncil2021",
+    "white2019",
+    "wang2022",
+    "lewis2020",
+    "gao2023",
+    "es2024",
+    "park2023",
+    "packer2023",
+    "salemi2024",
+    "wu2025",
+    "chhikara2025",
+    "yao2023",
+    "peffers2007",
+    "prochaska1997",
+    "ajzen1991",
+    "petty1986",
+    "robertson2009",
+    "karpukhin2020",
+    "liu2024",
+    "reimers2019",
+    "ipmvp2018"
+  ]
+}

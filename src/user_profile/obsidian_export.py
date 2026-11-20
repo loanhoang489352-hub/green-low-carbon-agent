@@ -222,6 +222,10 @@ def sync_configured_wiki():
             return None
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         if config.get("enabled"):
+            if config.get("mode") == "llm_wiki":
+                from user_profile.wiki_store import get_wiki_store
+                store = get_wiki_store(config_path=CONFIG_PATH)
+                return store.refresh_all() if store is not None else None
             return export_wiki(config["destination"])
     except Exception:
         log.exception("Profile observation wiki sync failed")

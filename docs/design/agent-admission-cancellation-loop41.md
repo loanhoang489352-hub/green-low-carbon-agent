@@ -1,0 +1,39 @@
+# 第41轮：重载后的接收阶段取消与claim竞争
+
+日期：2026-11-04，Asia/Shanghai。A03，承接第40轮；D1具体维护同意仍未回复，本轮不维护/部署或重复催问。
+
+续接：2026-11-05。D1已在11月4日获批上线，后续连接启动顺序三行修复也已静态上线；以上待答描述仅为初始设计历史。此次恢复原第41轮实施，使用post-connection-fix-rebase.json指定的有效web基线与其余七源before，保留旧快照及两个原失败反例；不重试旧被阻断的额外监听进程族操作。新增取消只在合成库验收，未授权整包发布。
+
+首次51项关联为50通过1失败：原第40轮隐私断言禁止响应任何位置包含job_id，新受控停止引用有意新增该opaque locator。迁移仅该合同：先严格断言新增引用恰为schema_version/原command_id/当前owner的job_id，再在去掉这一明确字段的其余完整响应上保留原job_id/摘要/user/epoch禁止断言；其他旧断言不放宽。保留原测试源及失败XML，不将协议新增误写为旧测试全未改。
+
+扩大用例时一次86项非HTTP专项为85通过1失败：新退出子进程使用隔离TMP，而该测试父端未设置同一lease目录，证明只能为unknown，按合同返回requested而非exited。修正仅测试目录并在操作前断言真实OS证明为exited；不让产品把unknown改成退出、不放宽取消回执语义，保留失败材料。
+
+累计候选验证期间的路径审查发现：持久取消守卫会在普通JSON入口首次claim时抛JobCancelled（BaseException），原JSON包装器未映射它，可能断开HTTP而无结构错误。增加针对“同编号同载荷、已取消”的JSON适配反例，包装器将该异常转为409/CONFLICT、reason_code=COMMAND_CANCELLED；SSE已有取消事件与jobs已有cancelled路径保持。先保留当前候选完整结果，再验证并重建最终候选，不混用旧源测试。旧编号不同摘要仍按原冲突处理，新明确回合可用新编号。
+
+终结前同样检查本job持久意图：兼容的自定义工作函数可能尚未建立canonical而返回，若仅开工前检查，已受理的停止仍可能发布迟到成功结果。增加该反例，结果发布前与既有内存取消一同核对，丢弃迟到输出且等真实worker退出再ack/回收；不回滚已经发生的业务写入，也不宣称杀死SDK。实际领域路径在claim后仍交回原Run取消协议。
+
+## 问题及选择
+
+第40轮已支持凭页面保存的command_id查询排队/定位期间接收状态，但恢复面板仅有conversation_id+run_id的停止协议；Run尚未建立时不能停止。现有进程内job.cancel仅凭job_id，页面重载不保留它。直接把接收记录标cancelled会伪造worker退出；仅写一个标记、不与command claim串行，又可能让取消先确认后仍开始业务。
+
+新增独立接收取消意图表，仍不保存请求/GPS/答案。新接收关联初始化时幂等建表；冷GET/POST不创建库或schema。认证GET只对唯一完整、仍pending的关联提供schema_version/command_id/job_id短引用与是否已请求取消；旧schema、歧义、终态及canonical command路径保持，不猜测目标。
+
+显式POST `/api/agent/admission/cancel` 仅接受command_id/job_id，owner来自鉴权。BEGIN IMMEDIATE下重查唯一关联及canonical command：无canonical且接收pending时幂等保存意图；canonical已出现返回transitioned，不写错误阶段的取消，不宣称停止。真实lease证明退出时只报告not_pending/interrupted，不改历史。terminal cancelled且已有意图才acknowledged；requested只表示意图落盘，底层传输停止保持null、已提交产物回滚false。
+
+`CommandLedger.claim` 的同库BEGIN IMMEDIATE内，仅在原canonical记录不存在时检查此前接收取消：相同请求摘要命中则JobCancelled且不insert/不进入agent；同编号异摘要冲突；损坏关联失败关闭。已有canonical结果/重放保持。这使取消与首次claim互斥；取消不需要假造一个Run。跨入口显式重用已取消编号也不能偷偷重新执行，新明确回合须新编号。
+
+job worker在等槽位及真实开始前检查本job的持久意图；未开始的业务不调用，真实worker退出时才保存cancelled并释放容量。排队仍占账户/容量，不在请求停止时提前回收；已开始的定位SDK不能强杀，返回后首次claim守卫阻止领域执行。取消在claim之后则用原Run协议，不能用接收意图冒充全轮取消。
+
+## 页面合同
+
+同时将chat-commands.js静态资源版本由20261103.35更新为20261105.41，防新页面仍使用旧缓存helper；旧helper缺能力时仍隐藏新停止入口，不能按未知格式误发POST。此变更与HTML恢复区/新helper一起作为未来发布依赖，不能只上线一半。
+
+继续只保存owner+command_id。新增短引用严格验证/比较与回执验证；恢复按钮复用现有停止按钮，引用仅在内存。点击先GET复核同一目标、身份与epoch，再POST一次；双击、换账号/新回合、错目标、旧helper、丢回执、已请求停止均不额外执行或重试。若已转为canonical，提示重新核对并使用现有Run目标，不自动重放业务。requested显示等待边界确认，不声称底层调用被杀死。
+
+## 验证与边界
+
+先保留修前反例，再用临时SQLite、真实worker/Event与两个进程的取消/claim竞争证明：取消先提交→零业务/无canonical；claim先提交→transitioned/无错写意图。覆盖认证HTTP、只读不建库、旧schema、别人的/歧义/损坏引用、幂等、终态、存储失败不执行、容量不提前释放、阻塞定位返回后不进入agent、原Run取消/已完成回放，以及原生JS DOM中的用户操作与身份竞争。实际release限定候选重建，相关回归和基础任务门禁；不调用真实模型/地图或重试被阻断浏览器。
+
+仅补接收阶段取消，未实现可执行队列恢复、完整跨库交付/保留删除；canonical交接需要重新核对，不冒称所有时点一次点击都能停止。生产不迁移/部署。回退恢复本轮限定源与新增模块接线，意图表保留；有未acknowledged意图时不能启用不读该表的旧执行器重放旧编号。未来发布需前序owner/command/job依赖闭包、具体受管维护及备份/回退验证。
+
+用户在基线执行后批准D1，先交付该发布。本轮未实现的两项红测试源码暂存到`.dev-run/architecture-loop41/pending_test_admission_cancellation_loop41.py`，保留原失败XML/日志和SHA，不把未实现接口留作默认发现的测试。恢复本轮实施时先核对该暂存与before八源，再复制回原测试路径；不修改旧测试断言。后续候选以D1已更新的实际release为基线。

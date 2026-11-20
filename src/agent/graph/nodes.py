@@ -82,25 +82,15 @@ class AgentNodes:
         message = state["message"]
         intent_result = self._intent_recognizer.recognize(message)
 
-        # P4-B.2: 短期记忆写入(用户消息)
-        try:
-            from memory.short_term import get_short_term_memory
-
-            stm = get_short_term_memory()
-            stm.add_message(
-                conversation_id=state.get("conversation_id", ""),
-                role="user",
-                content=message,
-                metadata={"intent": intent_result.intent.value},
-            )
-        except Exception:
-            pass  # 短期记忆失败不应阻塞主流程
+        # Current input already belongs to graph state. Commit the complete turn
+        # in generate_response, so a failed assistant write cannot leave half a turn.
 
         return {
             "intent": intent_result.intent.value,
             "intent_type": intent_result.intent.value,
             "intent_confidence": intent_result.confidence,
             "metadata": {
+                **(state.get("metadata") or {}),
                 "entities": intent_result.entities,
                 "context": intent_result.context,
                 "suggested_response_type": intent_result.suggested_response_type,
@@ -381,15 +371,14 @@ class AgentNodes:
         }
         """
         try:
-            eco = profile.get("eco_profile", {}) or {}
             from user_profile.inferred_updates import apply_inferred_learning
             apply_inferred_learning(self._profile_manager, user_id, updates)
             # 行为报告 → 同步到画像图谱(P4-G)
             action_reports = updates.get("action_reports") or []
-            action_history: List[Dict[str, Any]] = list(eco.get("action_history") or [])
+            new_actions: List[Dict[str, Any]] = []
             for act in action_reports:
                 if isinstance(act, dict):
-                    action_history.append(
+                    new_actions.append(
                         {
                             "action": act.get("action", ""),
                             "carbon_saved": act.get("carbon_saved"),
@@ -400,16 +389,17 @@ class AgentNodes:
                         }
                     )
                 elif isinstance(act, str):
-                    action_history.append({"action": act, "carbon_saved": None})
-            if action_history:
-                eco["action_history"] = action_history
-                profile["eco_profile"] = eco
-
-            if action_reports:
-                self._profile_manager.update_eco_profile(
-                    user_id,
-                    profile.get("eco_profile", {}),
-                )
+                    new_actions.append({"action": act, "carbon_saved": None})
+            if new_actions:
+                def append_actions(current):
+                    eco = current.setdefault("eco_profile", {})
+                    eco["action_history"] = list(eco.get("action_history") or []) + new_actions
+                if not self._profile_manager.mutate_profile(user_id, append_actions):
+                    raise RuntimeError("action_history_save_failed")
+            latest = self._profile_manager.get_profile(user_id, refresh=True)
+            if isinstance(latest, dict):
+                profile.clear()
+                profile.update(latest)
         except Exception as e:
             import logging
 
@@ -470,13 +460,21 @@ class AgentNodes:
 
         try:
             from agent.response import ResponseContext
+            from user_profile.wiki_context import prepare_wiki_context
+            from agent.context_compactor import prepare_history
+            from agent.cache.query_cache import build_cache_profile, model_cache_identity
+            wiki = prepare_wiki_context(user_id, message, profile)
+            history = prepare_history(state.get("messages", []), current_user_message=message)
 
             context = ResponseContext(
                 user_profile=profile,
-                conversation_history=state.get("messages", []),
+                conversation_history=history,
                 retrieved_knowledge=state.get("rag_results", []),
                 recent_memories=state.get("memory_hints", []),
                 intent_type=intent_type,
+                wiki_context=wiki,
+                conversation_id=state.get("conversation_id"),
+                user_id=user_id,
             )
 
             # P4-H: 注入工作记忆到 LLM prompt
@@ -485,9 +483,28 @@ class AgentNodes:
                 from memory.working import get_working_memory
 
                 wm = get_working_memory()
-                working_memory_text = wm.snapshot_for_prompt(user_id)
+                working_memory_text = wm.snapshot_for_prompt(
+                    user_id, conversation_id=state.get("conversation_id"))
             except Exception:
                 pass
+
+            task_state = (state.get("metadata") or {}).get("task_state")
+            try:
+                from agent.routing import DialogueStateStore, task_prompt_message
+                if task_state is None and user_id and state.get("conversation_id"):
+                    task_state = DialogueStateStore().load(user_id, state["conversation_id"])
+                task_context = task_prompt_message(
+                    task_state or {}, (task_state or {}).get("active_domain", ""),
+                    user_id=user_id, conversation_id=state.get("conversation_id"))
+                context.task_context = task_context
+            except Exception:
+                pass
+
+            cache_profile = build_cache_profile(profile, history=history,
+                task_state=task_state,
+                model=model_cache_identity(user_id), conversation_id=state.get("conversation_id"),
+                wiki_fingerprint=wiki.get("fingerprint", ""), rag_context=rag_context,
+                working_memory=working_memory_text)
 
             # P6.D: Query Cache 命中时复用 message + suggestions,跳过 LLM 调用
             # 后续 rag_context 拼接、STM 写入、consolidation 仍跑(因画像变)
@@ -495,7 +512,7 @@ class AgentNodes:
             try:
                 from agent.cache import get_query_cache
 
-                cached_response = get_query_cache().get(message, user_id, profile)
+                cached_response = get_query_cache().get(message, user_id, cache_profile)
             except Exception as e:
                 import logging
 
@@ -510,7 +527,6 @@ class AgentNodes:
                 if (
                     self._response_generator
                     and self._response_generator._use_llm
-                    and working_memory_text
                 ):
                     # 走 LLM 路径,带 working memory
                     response_text = self._response_generator.generate_with_llm(
@@ -535,7 +551,7 @@ class AgentNodes:
                     get_query_cache().set(
                         message,
                         user_id,
-                        profile,
+                        cache_profile,
                         response_text,
                         final_suggestions,
                     )
@@ -553,17 +569,18 @@ class AgentNodes:
             if rag_context and intent_type == "knowledge_query":
                 response_text += f"\n\n[KB] 参考资料：\n{rag_context[:300]}..."
 
-            # P4-B.2: 短期记忆写入(助手回复)
+            # Commit both roles together, including standalone LangGraph calls.
+            saved = False
+            from agent.conversation_commit import conversation_writes_deferred
+            deferred = conversation_writes_deferred(user_id, state.get("conversation_id", ""))
             try:
                 from memory.short_term import get_short_term_memory
 
                 stm = get_short_term_memory()
-                stm.add_message(
-                    conversation_id=state.get("conversation_id", ""),
-                    role="assistant",
-                    content=response_text,
-                    metadata={"intent": intent_type},
-                )
+                saved = not deferred and stm.add_messages(state.get("conversation_id", ""), [
+                    {"role": "user", "content": message, "metadata": {"intent": intent_type}},
+                    {"role": "assistant", "content": response_text, "metadata": {"intent": intent_type}},
+                ], user_id=user_id)
             except Exception:
                 pass
 
@@ -582,6 +599,8 @@ class AgentNodes:
 
             return {
                 "response_message": response_text,
+                "personalization_info": {**(state.get("personalization_info") or {}),
+                    "conversation_commit": {"status": "deferred" if deferred else "saved" if saved else "failed", "saved": bool(saved)}},
                 "suggestions": suggestions or response.get("suggestions", []),
                 "messages": [
                     {

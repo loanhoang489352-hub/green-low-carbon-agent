@@ -1,0 +1,22 @@
+{
+  "name": "low-carbon-travel",
+  "version": "1.4.0",
+  "description": "规划与比较真实多方式绿色出行，保留碳排依据与缺失边界，交付可预览和下载的 HTML 计划。",
+  "author": "green-agent",
+  "license": "MIT",
+  "category": "travel",
+  "homepage": "https://github.com/green-agent/green-agent/tree/main/skills/low-carbon-travel",
+  "entry": "skill.py",
+  "when_to_use": "出行 / 通勤 / 公共交通 / 碳排放 / 公交 / 地铁 / 骑行 / 打车 / 天气 / 路线 / 出门 / 上班 / 上学 / 交通 / 自驾 / 拼车 / 高铁 / 飞机 / 电动车 / 单车 / 步行 / 徒步 / 公里 / 怎么去 / 最环保 / 最省碳 / 最绿色 / transit / commute / travel / carbon / route / weather / bike / cycle / drive / subway / bus / taxi / car / vehicle / emission / footprint / eco / low-carbon / train / flight / km / mile / ride",
+  "requires_tools": [
+    "travel_planning"
+  ],
+  "permissions": [],
+  "tags": [
+    "travel",
+    "carbon",
+    "low-carbon",
+    "低碳",
+    "出行"
+  ]
+}

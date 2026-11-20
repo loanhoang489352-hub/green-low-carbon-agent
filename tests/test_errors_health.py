@@ -416,7 +416,8 @@ def test_e2e_chat_no_message_returns_400():
         assert handler.last_status == 400
         body_json = json.loads(handler.last_body.decode("utf-8"))
         assert body_json["error"]["code"] == "BAD_REQUEST"
-        assert "Message is required" in body_json["error"]["message"]
+        # The active guarded chat entry rejects missing input before model setup.
+        assert body_json["error"]["message"] == "请输入消息。"
     finally:
         mgr.logout(session_id)
 

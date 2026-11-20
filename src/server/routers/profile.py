@@ -5,6 +5,8 @@
 
 def register_profile_routes(registry) -> None:
     """注册画像相关路由"""
+    from server.routers.theory_profile import register_theory_profile_routes
+    register_theory_profile_routes(registry)
 
     from server.errors import APIError
 
@@ -62,23 +64,13 @@ def register_profile_routes(registry) -> None:
 
     def conversation_get(handler):
         # /api/conversation/{conv_id}  (GET)
-        parts = handler.path.strip("/").split("/")
-        conv_id = parts[-1] if len(parts) >= 3 else None
-        if not conv_id:
-            raise APIError("BAD_REQUEST", "conversation_id required")
+        from urllib.parse import unquote, urlparse
+        from server.conversation_archive import read_history
+
+        parts = urlparse(handler.path).path.strip("/").split("/")
+        conv_id = parts[-1] if len(parts) == 3 else None
         current = getattr(handler, "current_user", None) or {}
-        if not current.get("user_id"):
-            raise APIError("UNAUTHORIZED", "需要登录")
-        try:
-            store = handler.agent.conversation_store
-            ctx = store.get(conv_id) if hasattr(store, "get") else None
-            if ctx is not None and ctx.user_id != current["user_id"]:
-                raise APIError("FORBIDDEN", "无权访问该对话")
-        except APIError:
-            raise
-        except Exception:
-            pass
-        history = handler.agent.get_conversation_history(conv_id)
+        history = read_history(current.get('user_id'), unquote(conv_id) if conv_id is not None else None)
         handler.send_json({"history": history})
 
     # P5-D 鉴权强制落地: profile/personalization/stats 全部需鉴权

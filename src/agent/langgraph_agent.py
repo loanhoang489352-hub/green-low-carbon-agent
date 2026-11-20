@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Dict, List, Any
 from dataclasses import dataclass, field
 from datetime import datetime
+from asyncio import CancelledError
+import logging
 
 script_path = Path(__file__).resolve()
 project_root = script_path.parent.parent.parent
@@ -20,6 +22,15 @@ from user_profile.user_profile import UserProfileManager
 from user_profile.dynamic_updater import get_profile_updater
 from memory.short_term import get_short_term_memory
 from memory.long_term import LongTermMemory
+from agent.trace import JobCancelled
+from agent.tool_runtime import RuntimeLimit
+
+
+class GraphExecutionError(RuntimeError):
+    code = 'GRAPH_EXECUTION_FAILED'
+
+    def __init__(self):
+        super().__init__('回答工作流暂时无法完成，请稍后重试。')
 
 
 @dataclass
@@ -120,18 +131,11 @@ class LangGraphAgent:
             result = self.graph.invoke(state, config=config)
 
             return self._build_response(result, conversation_id)
-        except Exception as e:
-            print(f"LangGraph 执行错误: {e}")
-            import traceback
-
-            traceback.print_exc()
-            return LangGraphResponse(
-                message=f"抱歉，处理您的请求时出现错误: {str(e)}",
-                conversation_id=conversation_id,
-                intent="error",
-                timestamp=datetime.now().isoformat(),
-                metadata={"error": str(e)},
-            )
+        except (JobCancelled, CancelledError, RuntimeLimit):
+            raise
+        except Exception as error:
+            logging.getLogger(__name__).warning('Graph execution failed: %s', type(error).__name__)
+            raise GraphExecutionError() from None
 
     def chat_stream(self, user_id: str, message: str, conversation_id: str = None):
         """

@@ -1,0 +1,44 @@
+const fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const root=process.env.SCENIC_ROOT||path.resolve(__dirname,'..'),out=process.env.SCENIC_OUT||path.join(root,'.dev-run/scenic-repair-20261115/ui');
+fs.mkdirSync(out,{recursive:true});
+const route={type:'公交+地铁',distance_km:15,duration_min:45,cost_yuan:3,carbon_kg:null,polyline:'116.35,39.9;116.37,39.91;116.4,39.92',steps:['乘坐合成公共交通到景区']};
+const data={request_kind:'itinerary',destination:'合成景区',itinerary:{schema_version:1,task_id:'synthetic-task',task_version:2,destination_status:'verified',trip_scope:'unspecified',trip_date:'2026-12-01',schedule:[{title:'出发前',description:'核实官方开放与预约'},{title:'景区游览',description:'依据官方游览线路，不编造内部道路'}],days:[{day:1,city:'北京市',places:[{id:'synthetic-poi',name:'合成景区',lng:116.4,lat:39.92,status:'verified',coordinate_system:'gcj02',source:'合成提供商',provenance:'user_constraint'}],legs:[]}],arrival_plan:{request_kind:'route',origin:'合成起点',destination:'合成景区',status:'verified',routes:[route,{...route,type:'自驾',duration_min:35}],recommended:route},coverage:{partial:true},missing_fields:[]}};
+const checks=[];
+(async()=>{const browser=await chromium.launch({channel:'msedge',headless:true});try{for(const width of [1280,390]){
+ const context=await browser.newContext({viewport:{width,height:950},acceptDownloads:true});
+ await context.addInitScript(()=>{if(window!==window.top)return;localStorage.setItem('green_agent_session_id','synthetic');localStorage.setItem('green_agent_user_id','synthetic');});
+ const page=await context.newPage(),errors=[],external=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!=='https://scenic.test'){external.push(u.hostname);return r.abort();}
+  if(u.pathname==='/travel-report.js')return r.fulfill({path:path.join(root,'skills/low-carbon-travel/assets/report.js'),contentType:'application/javascript'});
+  if(!u.pathname.startsWith('/api/')){const p=path.join(root,'web',u.pathname==='/'?'index.html':path.basename(u.pathname));return fs.existsSync(p)?r.fulfill({path:p}):r.fulfill({status:404,body:''});}
+  let json={};if(u.pathname==='/api/auth/check')json={valid:true,user_id:'synthetic',username:'合成测试'};
+  else if(u.pathname==='/api/chat/capabilities')json={transport:'polling',runs:true};
+  else if(u.pathname==='/api/health')json={status:'ok'};
+  return r.fulfill({json});});
+ await page.goto('https://scenic.test');await page.waitForFunction(()=>!!window.TravelReport && typeof addMessage==='function');
+ await page.evaluate(d=>addMessage('assistant','合成景区与到达计划',[],[],[],d),data);
+ const card=page.locator('.itinerary-card').first(),report=page.locator('.travel-report').first();await card.waitFor();await report.waitFor();
+ assert.match(await card.innerText(),/你指定的目的地/);assert.match(await card.innerText(),/单程到达/);
+ await card.getByRole('button',{name:/自驾 · 35分钟/}).click();assert.equal(await card.locator('.itinerary-option:not([hidden]) strong').first().innerText(),'自驾');
+ checks.push({width,name:'Destination and arrival route cards with switch'});
+ const frame=report.frameLocator('iframe');await frame.getByRole('heading',{name:'游玩范围与日期'}).waitFor();
+ assert.match(await frame.locator('body').innerText(),/2026-12-01/);assert.match(await frame.locator('body').innerText(),/单程到达交通/);
+ assert.equal(await report.locator('iframe').getAttribute('sandbox'),'');checks.push({width,name:'Scoped date, schedule and arrival HTML preview'});
+ await report.getByRole('button',{name:'展开阅读'}).click();const dialog=page.getByRole('dialog',{name:'完整出行计划'});await dialog.waitFor();
+ assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+ checks.push({width,name:'Expand and close with responsive layout'});
+ const downloadPromise=page.waitForEvent('download');await report.getByRole('button',{name:'下载 HTML'}).click();await (await downloadPromise).saveAs(path.join(out,'scenic-'+width+'.html'));
+ checks.push({width,name:'Standalone downloadable HTML'});
+ const ambiguous=structuredClone(data);ambiguous.itinerary.destination_status='ambiguous';ambiguous.itinerary.days[0].places=[];ambiguous.itinerary.arrival_plan={status:'not_requested',routes:[]};ambiguous.itinerary.days[0].requested_places=['合成景区'];
+ ambiguous.itinerary.days[0].unresolved_places=[{name:'合成景区',place_index:1,status:'ambiguous',candidate_alternatives:[{id:'synthetic-a',name:'合成景区',city:'甲城市',address:'合成公共地址'},{id:'synthetic-b',name:'合成景区',city:'乙城市',address:'合成公共地址'}]}];
+ await page.evaluate(d=>{window.submitPlanAction=(text,action)=>window.scenicAction=action;addMessage('assistant','请选择具体公共地点',[],[],[],d);},ambiguous);
+ const last=page.locator('.itinerary-card').last();await last.getByRole('button',{name:/甲城市/}).click();
+ assert.deepEqual(await page.evaluate(()=>window.scenicAction),{type:'travel_place',task_id:'synthetic-task',task_version:2,day:1,place_index:1,poi_id:'synthetic-a'});
+ checks.push({width,name:'Ambiguous candidate identity, city and bound action'});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);assert.deepEqual(errors,[]);
+ checks.push({width,name:'No page exceptions or horizontal overflow'});
+ await page.screenshot({path:path.join(out,'scenic-'+width+'.png'),fullPage:true,animations:'disabled'});
+ await context.close();
+ }fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({passed:checks.length,checks,real_external_requests:0},null,2));console.log(JSON.stringify({passed:checks.length,real_external_requests:0}));
+ }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

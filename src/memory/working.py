@@ -186,6 +186,7 @@ class _UserWorkspace:
         agent_name: Optional[str] = None,
         importance: float = 0.5,
         overwrite: bool = True,
+        conversation_id: Optional[str] = None,
     ) -> bool:
         """设置 workspace key,带同名覆盖检测
 
@@ -222,6 +223,7 @@ class _UserWorkspace:
                 "updated_at": datetime.now().isoformat(),
                 "accessed_at": datetime.now().isoformat(),
                 "access_count": existing.get("access_count", 0) if existing else 0,
+                "conversation_id": str(conversation_id) if conversation_id else None,
             }
             self.task_log.append(
                 {
@@ -378,9 +380,11 @@ class WorkingMemory:
         value: Any,
         agent_name: Optional[str] = None,
         importance: float = 0.5,
+        conversation_id: Optional[str] = None,
     ) -> bool:
         ws = self._get_workspace(user_id)
-        ok = ws.set(key, value, agent_name=agent_name, importance=importance)
+        ok = ws.set(key, value, agent_name=agent_name, importance=importance,
+                    conversation_id=conversation_id)
         # 容量保护:超过 WORKSPACE_MAX_KEYS 触发 LRU 清理
         if ws.size() > WORKSPACE_MAX_KEYS:
             self._lru_evict(user_id, target=WORKSPACE_MAX_KEYS)
@@ -403,7 +407,7 @@ class WorkingMemory:
         """整 workspace dict 快照(给 LLM prompt / 调试用)"""
         return self._get_workspace(user_id).to_dict()
 
-    def snapshot_for_prompt(self, user_id: str) -> str:
+    def snapshot_for_prompt(self, user_id: str, *, conversation_id: Optional[str] = None) -> str:
         """生成给 LLM 用的工作记忆 prompt 片段(简洁形式)
 
         格式:
@@ -412,9 +416,23 @@ class WorkingMemory:
             - active_goal: {"title": "这周减塑", "progress": 0.3} (planner, 重要性 0.50)
         """
         ws = self._get_workspace(user_id)
+        def visible(key, entry):
+            # Confirmed user facts are shared; transient goals/focus require an
+            # explicit same-session binding. Legacy unscoped current_focus must
+            # not become a new conversation's task instruction.
+            scope = entry.get('conversation_id')
+            if key.startswith('conversation_focus:'):
+                key_scope = key.partition(':')[2]
+                return bool(conversation_id and key_scope == str(conversation_id)
+                            and (not scope or scope == str(conversation_id)))
+            transient = (key in {'current_focus', 'current_task', 'active_goal', 'pending_tasks'}
+                         or key.startswith(('task.', 'task_', 'active_task')))
+            if scope or transient:
+                return bool(conversation_id and scope == str(conversation_id))
+            return True
         with ws._lock:
             items = sorted(
-                ws.scope.items(),
+                ((key, entry) for key, entry in ws.scope.items() if visible(key, entry)),
                 key=lambda kv: (kv[1].get("importance", 0.5), kv[1].get("updated_at", "")),
                 reverse=True,
             )

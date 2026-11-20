@@ -98,7 +98,8 @@ SYSTEM_PROMPT_TEMPLATE = """你是一个专业的绿色低碳智能助手，名�
 1. 使用友好、鼓励的语气
 2. 根据用户认知水平调整解释深度
 3. 每条建议尽量具体可执行
-4. 可以适当引用数据和事实"""
+4. 数据只引用工具或知识库，注明来源和估算条件，不编造数字
+5. 默认先用1-2句给结论，再给最多3条建议，约150-350字；用标题、列表、简表组织，用户要求详细时再展开"""
 
 
 def build_system_prompt(personalization_ctx: Dict[str, Any]) -> str:
@@ -119,6 +120,7 @@ def build_system_prompt(personalization_ctx: Dict[str, Any]) -> str:
     tone = personalization_ctx.get("tone", "positive")
     example_focus = personalization_ctx.get("example_focus", "similar_people")
 
+    from agent.behavior import behavior_guardrails
     return SYSTEM_PROMPT_TEMPLATE.format(
         knowledge_level=knowledge_level,
         behavior_stage=behavior_stage,
@@ -129,7 +131,7 @@ def build_system_prompt(personalization_ctx: Dict[str, Any]) -> str:
         action_complexity=action_complexity,
         tone=tone,
         example_focus=example_focus,
-    )
+    ) + behavior_guardrails()
 
 
 def build_conversation_prompt(
@@ -153,9 +155,8 @@ def build_conversation_prompt(
 
     # 对话历史
     if conversation_history:
-        for msg in conversation_history[-6:]:  # 最近3轮对话
-            role = "assistant" if msg.get("role") == "assistant" else "user"
-            messages.append({"role": role, "content": msg.get("content", "")})
+        from agent.context_compactor import prepare_history
+        messages.extend(prepare_history(conversation_history, current_user_message=user_message))
 
     # RAG 上下文
     if rag_context:

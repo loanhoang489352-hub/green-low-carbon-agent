@@ -142,7 +142,8 @@ class TestCancel:
 
         return ChatJobStore()
 
-    def test_cancel_reports_cancelled_and_unblocks_next_turn(self):
+    def test_cancel_reports_cancelled_and_releases_only_after_worker_exit(self):
+        from server.errors import APIError
         store = self._store()
         started = threading.Event()
         release = threading.Event()
@@ -158,10 +159,23 @@ class TestCancel:
         assert store.cancel("alice", job_id) is True
         # 不等 worker 退出,立刻对客户端呈现"已停止"
         assert store.poll("alice", job_id)["status"] == "cancelled"
-        # 已中止的 job 不该再挡住用户发下一条
-        second = store.start("alice", lambda emit, on_delta, cancel_event: {"message": "ok"})
+        # A signal cannot interrupt the provider's blocking call. Keep this
+        # account reserved until real work exits, avoiding overlapping writes.
+        try:
+            with pytest.raises(APIError):
+                store.start("alice", lambda emit: {"message": "too early"})
+        finally:
+            release.set()
+        deadline = time.monotonic() + 2
+        while True:
+            try:
+                second = store.start("alice", lambda emit: {"message": "ok"})
+                break
+            except APIError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.01)
         assert second != job_id
-        release.set()
 
     def test_cancel_is_owner_scoped(self):
         from server.errors import APIError

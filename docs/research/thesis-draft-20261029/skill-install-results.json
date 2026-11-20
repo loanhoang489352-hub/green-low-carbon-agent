@@ -1,0 +1,210 @@
+[
+  {
+    "repo": "Imbad0202/academic-research-skills-codex",
+    "path": "skills/academic-research-suite",
+    "name": "academic-research-suite",
+    "sha": "a1556557887f345aac99bdc6027e008e91fef236",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\academic-research-suite",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "M1n-n9/paper-lifecycle",
+    "path": "review-revision",
+    "name": "review-revision",
+    "sha": "da8a231892963b37fbb6d09e49ad5c3f7db22958",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\review-revision",
+    "license_files": []
+  },
+  {
+    "repo": "M1n-n9/paper-lifecycle",
+    "path": "rebuttal-response",
+    "name": "rebuttal-response",
+    "sha": "da8a231892963b37fbb6d09e49ad5c3f7db22958",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\rebuttal-response",
+    "license_files": []
+  },
+  {
+    "repo": "zLanqing/codex-claude-academic-skills",
+    "path": "research-writing-skill",
+    "name": "research-writing-skill",
+    "sha": "7ed6377f0efb6a38951b48ef03b19d996e454b1f",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\research-writing-skill",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "zLanqing/codex-claude-academic-skills",
+    "path": "office-academic-skill",
+    "name": "office-academic-skill",
+    "sha": "7ed6377f0efb6a38951b48ef03b19d996e454b1f",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\office-academic-skill",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "zLanqing/codex-claude-academic-skills",
+    "path": "scientific-toolkit-skill",
+    "name": "scientific-toolkit-skill",
+    "sha": "7ed6377f0efb6a38951b48ef03b19d996e454b1f",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\scientific-toolkit-skill",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "HuiyuanXie/academic-research-skills",
+    "path": ".codex/skills/paper-digest",
+    "name": "paper-digest",
+    "sha": "5bb97963f8cc869f691dd57a190200ba0623b7e1",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\paper-digest",
+    "license_files": []
+  },
+  {
+    "repo": "HuiyuanXie/academic-research-skills",
+    "path": ".codex/skills/notes-to-paper-section",
+    "name": "notes-to-paper-section",
+    "sha": "5bb97963f8cc869f691dd57a190200ba0623b7e1",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\notes-to-paper-section",
+    "license_files": []
+  },
+  {
+    "repo": "HuiyuanXie/academic-research-skills",
+    "path": ".codex/skills/arxiv-paper-watcher-digest",
+    "name": "arxiv-paper-watcher-digest",
+    "sha": "5bb97963f8cc869f691dd57a190200ba0623b7e1",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\arxiv-paper-watcher-digest",
+    "license_files": []
+  },
+  {
+    "repo": "jmf-enigma/or-ms-writing-skill",
+    "path": ".",
+    "name": "or-ms-writing",
+    "sha": "51af4a7e693676595c32025fee3405348f535e6e",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\or-ms-writing",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "Kiterlin/anti-defensive-writing",
+    "path": "skill/anti-defensive-writing",
+    "name": "anti-defensive-writing",
+    "sha": "f516147d017a3fe43ae99192cb89d8261b0c8679",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\anti-defensive-writing",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "xiaofengShi/paper-reading-skill",
+    "path": ".",
+    "name": "paper-reading",
+    "sha": "61a6333f891c5cb6a8085945fe921bae9094913e",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\paper-reading",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "Yila-AI/awesome-research-skills",
+    "path": "skills/science-research-writing",
+    "name": "science-research-writing",
+    "sha": "9457733ecf6dbef4cad8debf2e58cc3bbd378e79",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\science-research-writing",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "Yila-AI/awesome-research-skills",
+    "path": "skills/academic-humanizer",
+    "name": "academic-humanizer",
+    "sha": "9457733ecf6dbef4cad8debf2e58cc3bbd378e79",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\academic-humanizer",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "Yila-AI/awesome-research-skills",
+    "path": "skills/sci-ssci-polishing",
+    "name": "sci-ssci-polishing",
+    "sha": "9457733ecf6dbef4cad8debf2e58cc3bbd378e79",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\sci-ssci-polishing",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "EvoScientist/EvoSkills",
+    "path": "skills/paper-writing",
+    "name": "paper-writing",
+    "sha": "4889c2270af5f9a7658bb6a6709bf37040902006",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\paper-writing",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "EvoScientist/EvoSkills",
+    "path": "skills/paper-review",
+    "name": "paper-review",
+    "sha": "4889c2270af5f9a7658bb6a6709bf37040902006",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\paper-review",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "plbbl/academic-diagram-skill",
+    "path": ".",
+    "name": "academic-diagram",
+    "sha": "501efb0208bf865897079fa05844c249f0736077",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\academic-diagram",
+    "license_files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "repo": "xiaofei03/chinese-word-pro",
+    "path": ".",
+    "name": "chinese-word-pro",
+    "sha": "953163cfc96a381b4fe1f614c5c08eb4228a42f1",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\chinese-word-pro",
+    "license_files": []
+  },
+  {
+    "repo": "keros68/sci-select",
+    "path": ".",
+    "name": "sci-select",
+    "sha": "e9ccef1c6fa5ea834cd5c61cef5740632b830652",
+    "status": "installed",
+    "dest": "D:\\green-agent\\.agents\\skills\\sci-select",
+    "license_files": [
+      "LICENSE"
+    ]
+  }
+]

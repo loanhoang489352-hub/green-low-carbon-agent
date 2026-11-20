@@ -35,7 +35,8 @@ class SQLiteGraphStore:
         for key in facts:
             ev = evidence.get(key) or {}
             if ev.get('value') == usage[key] and ev.get('source') in ('chat_explicit', 'user_form'):
-                facts[key] = (usage[key], ev['source'], 'confirmed')
+                facts[key] = (usage[key], ev['source'],
+                              'estimated' if ev.get('status') == 'estimated' else 'confirmed')
             elif ev.get('value') == usage[key] and ev.get('source') == 'legacy_account_recovery':
                 facts[key] = (usage[key], ev['source'], 'unconfirmed')
         basic = profile.get('basic_info') or {}
@@ -63,7 +64,8 @@ class SQLiteGraphStore:
             for i in obsolete:
                 nodes.pop(i)
             graph['edges'] = [e for e in graph['edges'] if e['target'] not in obsolete]
-            nodes[nid] = dict(node_id=nid,node_type='demographic_fact' if key == 'age_group' else 'household_fact',properties=dict(field=key,value=value,source=source,status=status),created_at=now,updated_at=now)
+            nodes[nid] = dict(node_id=nid,node_type='demographic_fact' if key == 'age_group' else 'household_fact',properties=dict(field=key,value=value,source=source,status=status,
+                estimated=status == 'estimated',period=(evidence.get(key) or {}).get('period')),created_at=now,updated_at=now)
             graph['edges'].append(dict(source='user_'+user_id,target=nid,relation_type='HAS_HOUSEHOLD_FACT',weight=1.0,properties={},created_at=now))
         # Every domain is queryable through the same user-scoped projection.
         # The domain view reads canonical JSON and labels legacy/default values
@@ -86,7 +88,8 @@ class SQLiteGraphStore:
                 nid = 'profile_' + domain + '_' + item['field']
                 nodes[nid] = dict(node_id=nid,node_type='profile_fact',
                     properties=dict(domain=domain,field=item['field'],path=item['path'],value=item['value'],
-                                    source=item['source'],status=item['status'],confidence=item['confidence']),
+                                    source=item['source'],status=item['status'],confidence=item['confidence'],
+                                    estimated=item.get('estimated', False),period=item.get('period')),
                     created_at=now,updated_at=item['updated_at'] or now)
                 graph['edges'].append(dict(source='user_'+user_id,target=nid,
                     relation_type='HAS_PROFILE_FACT',weight=1.0 if item['status'] == 'confirmed' else .4,

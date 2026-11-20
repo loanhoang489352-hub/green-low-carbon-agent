@@ -10,6 +10,7 @@ import re
 from typing import Optional
 
 from .demand import Demand
+from .task_context import task_message
 from .patterns import (
     DAILY_ACTION, ENERGY, TRAVEL, EXPLAIN, NEGATIVE_PLAN, PLAN, domain_of,
     is_daily_action_request, is_green_knowledge_query, planning_intent,
@@ -26,8 +27,10 @@ class DialogStateMachine:
     def handle(self, text, state=None, hints=None, profile=None, recurse=None) -> Optional[Demand]:
         state = state or {}
         for fn in (self._cancel, self._conversation_reference, self._resume_pending, self._continue_active,
+                   self._intake_opt_in,
                    self._split_multi_request, self._weather_explain, self._green_knowledge, self._explain_negative,
-                   self._hypothetical, self._daily_action, self._clarification_answer, self._explicit_plan,
+                   self._hypothetical, self._daily_action, self._clarification_answer, self._travel_intake_answer,
+                   self._itinerary_request, self._explicit_plan,
                    self._continue_resume, self._energy_intake_answer, self._fill_slot):
             demand = fn(text, state, hints, profile, recurse)
             if demand is not None:
@@ -79,12 +82,51 @@ class DialogStateMachine:
             return None
         if re.search(r'继续.*(?:节能|出行)', text):
             wanted = 'energy' if '节能' in text else 'travel'
-            previous = (state.get('last_requests') or {}).get(wanted)
+            previous = task_message(state, wanted)
             if previous or state.get('active_domain', '') == wanted:
                 return Demand(domain=wanted, act='plan', intent=planning_intent(wanted),
                               relation='resume',
-                              message='请按当前画像继续家庭节能规划' if wanted == 'energy' else previous or text,
+                              message=previous or text,
                               evidence=text[:300])
+        return None
+
+    def _intake_opt_in(self, text, state, hints, profile, recurse):
+        if re.fullmatch(r'\s*(?:请|我想|我要|帮我)?(?:继续)?(?:补充|完善|细化)(?:一下)?'
+                        r'(?:精算信息|精细估算信息|量化信息|节能参数|家庭信息|节能信息)[。！!\s]*', text):
+            return Demand(domain='energy', act='update', intent='energy_planning',
+                          relation='continue', evidence=text[:300], message=text)
+        return None
+
+    def _travel_intake_answer(self, text, state, hints, profile, recurse):
+        """出行澄清问卷进行中:这一句是某个槽位的答案,不是新行程。
+
+        只认本问卷当前待答的槽位;反问句放行给知识问答,换话题(天气/取消)由前置规则先拦截;
+        解析不出槽位也留在出行域,由问卷自己决定重问还是停止追问。
+        """
+        intake = state.get('travel_intake')
+        if not isinstance(intake, dict) or state.get('active_domain') != 'travel':
+            return None
+        if state.get('intake_paused'):
+            return None
+        queue = [field for field in (intake.get('queue') or []) if isinstance(field, str)]
+        if not queue:
+            return None
+        from agent.travel.intake import is_intake_question, is_skip_message
+        if is_intake_question(text):
+            return Demand(domain='general', act='explain', intent='knowledge_query',
+                          relation='interrupt', evidence=text[:300], message=text)
+        if is_skip_message(text):
+            return Demand(domain='travel', act='update', intent='travel_planning',
+                          relation='continue', evidence=text[:300], message=text)
+        return Demand(domain='travel', act='update', intent='travel_planning',
+                      relation='continue', evidence=text[:300], message=text)
+
+    def _itinerary_request(self, text, state, hints, profile, recurse):
+        from agent.travel.request import parse_travel_request
+        if parse_travel_request(text).kind == 'itinerary':
+            return Demand(domain='travel', act='plan', intent='travel_planning',
+                          relation='switch' if state.get('active_domain') not in ('', None, 'travel') else 'new',
+                          evidence=text[:300], message=text, rule='itinerary_request')
         return None
 
     def _split_multi_request(self, text, state, hints, profile, recurse):
@@ -148,7 +190,7 @@ class DialogStateMachine:
         active = state.get('active_domain', '')
         if re.search(r'继续(?:刚才|之前|上次)?(?:的)?(?:方案|计划|任务)?', text) and active:
             return Demand(domain=active, act='plan', intent=planning_intent(active),
-                          relation='resume', evidence=text[:300], message=text)
+                          relation='resume', evidence=text[:300], message=task_message(state, active, text))
         return None
 
     def _clarification_answer(self, text, state, hints, profile, recurse):
@@ -158,7 +200,7 @@ class DialogStateMachine:
         domain = previous.get('domain')
         if domain not in ('energy', 'travel') or domain_of(text) not in ('general', domain):
             return None
-        if re.search(r'制定.*方案|做.*方案|按.*画像|根据.*(?:情况|画像).*方案|个性化方案', text):
+        if re.search(r'制定.*方案|定制|做.*方案|按.*画像|根据.*(?:情况|画像).*方案|个性化方案', text) or re.fullmatch(r'\s*(?:要|做|选)?(?:方案|计划|规划)[吧。!！\s]*', text):
             return Demand(domain=domain, act='plan', intent=planning_intent(domain),
                           relation='continue', evidence=text[:300],
                           message=(previous.get('message') or '') + '\n用户确认：' + text)
@@ -185,6 +227,8 @@ class DialogStateMachine:
         intake = state.get("energy_intake")
         if not intake or state.get("active_domain", "") != "energy":
             return None
+        if state.get('intake_paused'):
+            return None
         # 换话题守卫(2026-10 内测):问卷进行中,明确的日常小建议/知识问答/出行/天气
         # 不该被当成"补数回答"吞掉。这些前置规则已先试过,能到这里说明是它们未命中的
         # 变体(如"给我一个今天就能完成的低碳小行动"被 intake 答成"空调开几度?")。
@@ -192,12 +236,27 @@ class DialogStateMachine:
             return None
         if re.search(TRAVEL, text) or re.search(r'天气|气温|下雨|下雪', text):
             return None
+        # A pending questionnaire does not own arbitrary new chat. Only a
+        # valid answer, an explicit skip/unknown, or field-qualified update
+        # can consume its next slot.
+        from agent.energy.intake import strict_intake_answer, intake_reply_control, is_intake_question
+        queue = intake.get('queue') or []
+        index = intake.get('index', 0)
+        field = queue[index] if isinstance(index, int) and 0 <= index < len(queue) else None
+        if is_intake_question(text):
+            return Demand(domain='general', act='explain', intent='knowledge_query',
+                          relation='interrupt', evidence=text[:300], message=text)
+        if not (hints or intake_reply_control(field, text)
+                or field and strict_intake_answer(field, text, hints) is not None):
+            return None
         return Demand(domain="energy", act="update", intent="energy_planning",
                       relation="continue", evidence=text[:300], message=text)
 
     def _fill_slot(self, text, state, hints, profile, recurse):
         active = state.get('active_domain', '')
         expected = state.get('expected_slot')
+        if state.get('intake_paused'):
+            return None
         if active == 'energy' and expected == 'family_size' and re.fullmatch(r'[一二三四五六七八九十两\d]+(?:个人|个|人|口)?[。\s]*', text):
             return Demand(domain='energy', act='update', intent='energy_planning',
                           relation='continue', evidence=text[:300], message=text)

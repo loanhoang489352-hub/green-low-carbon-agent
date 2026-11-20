@@ -7,6 +7,8 @@ import os
 import re
 import urllib.parse
 import urllib.request
+import urllib.error
+import time
 
 
 def _js_credentials():
@@ -16,13 +18,43 @@ def _js_credentials():
 
 def map_config(handler):
     key, security = _js_credentials()
-    enabled = bool(key and security and not key.startswith("__SET_ME__") and not security.startswith("__SET_ME__"))
+    configured = bool(key and security and not key.startswith("__SET_ME__") and not security.startswith("__SET_ME__"))
+    enabled = configured and os.environ.get("AMAP_JS_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
     # A JS API key is a public browser credential; the security code remains on
     # the server and is injected only into the fixed AMap upstream proxy.
     handler.send_json({"ok": True, "interactive": enabled, "js_key": key if enabled else "",
-                       "version": "2.0", "service_host": "/_AMapService",
+                       "version": "2.0", "service_host": "/_AMapService", "init_relay": enabled,
+                       "js_configured": configured,
                        "static_map_available": bool(os.environ.get("GAODE_API_KEY")),
-                       "code": "OK" if enabled else "MAP_JS_NOT_CONFIGURED"})
+                       "code": "OK" if enabled else "MAP_JS_DISABLED" if configured else "MAP_JS_NOT_CONFIGURED"})
+
+
+def sdk_init_proxy(handler):
+    """One fixed public SDK metadata resource, without client credentials/data."""
+    key, security = _js_credentials()
+    if not key or not security:
+        handler.send_json({'ok': False, 'code': 'MAP_JS_NOT_CONFIGURED'}, status=503)
+        return
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    try:
+        request = urllib.request.Request(
+            'https://jsapi.amap.com/web/init?' + urllib.parse.urlencode({'key': key}),
+            headers={'User-Agent': 'green-agent/2.0', 'Referer': 'https://greenagent.top/'})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        with opener.open(request, timeout=8) as response:
+            data = response.read(65537)
+        if len(data) > 65536:
+            raise ValueError('SDK metadata too large')
+        payload = json.loads(data)
+        if not isinstance(payload, dict) or not all(k in payload for k in ('icon', 'tile', 'style')):
+            raise ValueError('SDK metadata unavailable')
+        _send_bytes(handler, json.dumps({k: payload[k] for k in ('icon','tile','style')},ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+    except Exception:
+        handler.send_json({'ok': False, 'code': 'MAP_INIT_UPSTREAM_UNAVAILABLE'}, status=502)
 
 
 def resolve_location(handler, data):
@@ -33,9 +65,16 @@ def resolve_location(handler, data):
         handler.send_json({"ok": False, "code": str(exc), "error": "位置无效或已过期，请重新获取当前位置。"}, status=400)
         return
     handler._browser_location = location
-    handler.send_json({"ok": True, "location": location, "stored": False,
-                       "warning": ("地址反查暂不可用，已保留坐标。" if location["error_code"] == "REVERSE_GEOCODE_UNAVAILABLE" else
-                                   "坐标转换暂不可用，请填写具体出发地点。" if location["error_code"] else "")})
+    error_code = location.get("error_code", "")
+    if error_code == "COORDINATE_CONVERSION_FAILED" and location.get("city"):
+        warning = "已获得坐标，地址来自免费反查（地图坐标转换暂不可用），可能略有偏差。"
+    elif error_code == "REVERSE_GEOCODE_UNAVAILABLE":
+        warning = "地址反查暂不可用，已保留坐标。"
+    elif error_code:
+        warning = "坐标转换暂不可用，请填写具体出发地点。"
+    else:
+        warning = ""
+    handler.send_json({"ok": True, "location": location, "stored": False, "warning": warning})
 
 
 def _send_bytes(handler, data, ctype):
@@ -72,10 +111,21 @@ def js_service_proxy(handler):
         return
     query.extend([("key", key), ("jscode", security)])
     host = "https://webapi.amap.com" if suffix.startswith("/v4/map/styles") else "https://restapi.amap.com"
+    # Preserve the first-party Referer for JS key domain restrictions. Never
+    # forward arbitrary credentials/cookies or caller-supplied upstream hosts.
+    headers = {"User-Agent": "green-agent/2.0"}
+    incoming = getattr(handler, "headers", {})
+    referer = incoming.get("Referer", "")
+    if referer:
+        ref = urllib.parse.urlsplit(referer)
+        public_host = incoming.get("Host", "").split(":")[0]
+        if ref.scheme in ("http", "https") and ref.hostname == public_host and not ref.username and not ref.password:
+            headers["Referer"] = urllib.parse.urlunsplit((ref.scheme, ref.netloc, "/", "", ""))
     try:
         request = urllib.request.Request(host + suffix + "?" + urllib.parse.urlencode(query),
-                                         headers={"User-Agent": "green-agent/2.0"})
-        with urllib.request.urlopen(request, timeout=5) as response:
+                                         headers=headers)
+        from utils.amap_http import urlopen as amap_urlopen
+        with amap_urlopen(request, timeout=5) as response:
             data = response.read(8 * 1024 * 1024 + 1)
             ctype = response.headers.get("Content-Type", "application/octet-stream")
         if len(data) > 8 * 1024 * 1024:
@@ -125,6 +175,7 @@ def build_staticmap_parameters(query):
 
 def staticmap(handler):
     """Proxy restapi.amap.com/v3/staticmap using server-only GAODE_API_KEY."""
+    from utils.amap_http import urlopen as amap_urlopen
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query)
     try:
         params = build_staticmap_parameters(query)
@@ -139,9 +190,19 @@ def staticmap(handler):
                                      urllib.parse.urlencode({**params, "key": key}),
                                      headers={"User-Agent": "green-agent/2.0"})
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
-            data = response.read(8 * 1024 * 1024 + 1)
-            ctype = response.headers.get("Content-Type", "").lower()
+        for attempt in range(2):
+            try:
+                with amap_urlopen(request, timeout=4) as response:
+                    data = response.read(8 * 1024 * 1024 + 1)
+                    ctype = response.headers.get("Content-Type", "").lower()
+                break
+            except urllib.error.HTTPError as exc:
+                if attempt or exc.code not in (429, 500, 502, 503, 504):
+                    raise
+            except (TimeoutError, urllib.error.URLError, ConnectionError, OSError):
+                if attempt:
+                    raise
+            time.sleep(0.1)
         if not ctype.startswith("image/") or len(data) > 8 * 1024 * 1024:
             handler.send_json({"ok": False, "code": "MAP_PROVIDER_ERROR", "provider_code": _provider_code(data),
                                "error": "地图底图暂不可用，已保留路线示意图。"}, status=502)
@@ -154,5 +215,6 @@ def staticmap(handler):
 
 def register_map_routes(registry):
     registry.add_route("GET", "/api/map/config", map_config, auth_required=False, description="地图浏览器配置")
+    registry.add_route("GET", "/api/map/sdk-init", sdk_init_proxy, auth_required=False, description="固定高德SDK初始化配置中转")
     registry.add_route("POST", "/api/location/resolve", resolve_location, auth_required=False, description="用户主动GPS坐标转换及地址反查")
     registry.add_route("GET", "^/_AMapService/", js_service_proxy, auth_required=False, description="高德JS安全密钥服务端代理")

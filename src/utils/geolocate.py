@@ -26,6 +26,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import urllib.request
 import urllib.parse
+import urllib.error
 
 _logger = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ class GeoInfo:
     acquired_at: Optional[float] = None  # 浏览器时间戳，毫秒
     precision: str = "city"  # exact/approximate/city/unavailable
     error_code: str = ""
+    provider_code: str = ""  # Safe diagnostic only; never an upstream URL/key.
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -70,6 +72,7 @@ class GeoInfo:
             "acquired_at": self.acquired_at,
             "precision": self.precision,
             "error_code": self.error_code,
+            "provider_code": self.provider_code,
         }
 
 
@@ -82,18 +85,88 @@ def _valid_coordinate(lat, lng) -> bool:
 
 
 def _amap_json(endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
-    """Fixed upstream only. Never include a key/coordinate URL in log messages."""
+    """Retry one transient failure within the browser's nine-second deadline.
+
+    Conversion is required before routing. An upstream outage must not turn
+    WGS84 into a claimed GCJ02 point. Address enrichment is optional and has a
+    shorter budget so a retry does not leave the location button waiting.
+    """
+    from utils.amap_http import urlopen as amap_urlopen
     key = os.environ.get("GAODE_API_KEY", "").strip()
     if not key or key.startswith("__SET_ME__"):
         return {"status": "0", "infocode": "PROVIDER_NOT_CONFIGURED"}
     query = urllib.parse.urlencode({**params, "key": key, "output": "json"})
     req = urllib.request.Request("https://restapi.amap.com" + endpoint + "?" + query,
                                  headers={"User-Agent": "green-agent/2.0"})
+    attempts = 2 if endpoint.endswith("/coordinate/convert") else 1
+    timeout = 3 if attempts == 2 else 2
+    result = {"status": "0", "infocode": "PROVIDER_UNAVAILABLE"}
+    for attempt in range(attempts):
+        try:
+            with amap_urlopen(req, timeout=timeout) as response:
+                result = json.loads(response.read(1024 * 1024).decode("utf-8"))
+            if not isinstance(result, dict):
+                result = {"status": "0", "infocode": "PROVIDER_INVALID_RESPONSE"}
+            # Authentication, platform/domain restrictions and daily quotas
+            # are not transient. Repeating them wastes both time and quota.
+            if str(result.get("status")) == "1" or str(result.get("infocode")) not in ("10004", "10015", "10016"):
+                return result
+        except urllib.error.HTTPError as exc:
+            result = {"status": "0", "infocode": "PROVIDER_HTTP_ERROR"}
+            if exc.code not in (429, 500, 502, 503, 504):
+                return result
+        except (TimeoutError, urllib.error.URLError, ConnectionError, OSError):
+            result = {"status": "0", "infocode": "PROVIDER_UNAVAILABLE"}
+        except (ValueError, UnicodeError):
+            result = {"status": "0", "infocode": "PROVIDER_INVALID_RESPONSE"}
+        if attempt + 1 < attempts:
+            time.sleep(0.1)
+    return result
+
+
+def _reverse_geocode_wgs84(lat: float, lng: float) -> Optional[Dict[str, str]]:
+    """免费逆地理兜底（不依赖高德）：坐标 → 城市/地址。
+
+    高德 REST 不可用（超时 / 10009 / 无 key）时，用免 key 的 HTTPS 服务反查，
+    至少落一个可用城市/地址，避免「使用当前位置」只剩原始经纬度。
+    只返回文本字段，永不改写坐标系统（坐标仍保持 wgs84，不冒充 gcj02）。
+    """
+    if not _valid_coordinate(lat, lng):
+        return None
+    # 1) BigDataCloud：免 key、HTTPS、国内可达、CORS 友好
     try:
-        with urllib.request.urlopen(req, timeout=4) as response:
-            return json.loads(response.read(1024 * 1024).decode("utf-8"))
+        url = (f"https://api.bigdatacloud.net/data/reverse-geocode-client"
+               f"?latitude={lat:.6f}&longitude={lng:.6f}&localityLanguage=zh")
+        req = urllib.request.Request(url, headers={"User-Agent": "green-agent/2.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        if isinstance(data, dict) and (data.get("city") or data.get("locality") or data.get("principalSubdivision")):
+            return {
+                "city": str(data.get("city") or data.get("locality") or "")[:100],
+                "region": str(data.get("principalSubdivision") or "")[:100],
+                "country": str(data.get("countryName") or "中国")[:100],
+                "detail": str(data.get("locality") or "")[:300],
+            }
     except Exception:
-        return {"status": "0", "infocode": "PROVIDER_UNAVAILABLE"}
+        pass
+    # 2) Nominatim（OpenStreetMap，免 key）
+    try:
+        url = (f"https://nominatim.openstreetmap.org/reverse"
+               f"?lat={lat:.6f}&lon={lng:.6f}&format=json&accept-language=zh")
+        req = urllib.request.Request(url, headers={"User-Agent": "green-agent/2.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        address = (data or {}).get("address") or {}
+        if isinstance(address, dict) and (address.get("city") or address.get("town") or address.get("province")):
+            return {
+                "city": str(address.get("city") or address.get("town") or address.get("county") or "")[:100],
+                "region": str(address.get("province") or address.get("state") or "")[:100],
+                "country": str(address.get("country") or "中国")[:100],
+                "detail": str(data.get("display_name") or "")[:300],
+            }
+    except Exception:
+        pass
+    return None
 
 
 def normalize_browser_location(data: Dict[str, Any], enrich: bool = False) -> GeoInfo:
@@ -145,19 +218,32 @@ def normalize_browser_location(data: Dict[str, Any], enrich: bool = False) -> Ge
             geo.lng, geo.lat, geo.coordinate_system = c_lng, c_lat, "gcj02"
         except (ValueError, TypeError):
             geo.error_code = "COORDINATE_CONVERSION_FAILED"
-    if enrich and geo.coordinate_system == "gcj02":
-        address = _amap_json("/v3/geocode/regeo", {"location": f"{geo.lng:.6f},{geo.lat:.6f}",
-                                                   "radius": 200, "extensions": "base"})
-        regeo = address.get("regeocode") or {}
-        component = regeo.get("addressComponent") or {}
-        if str(address.get("status")) == "1" and isinstance(component, dict):
-            city = component.get("city") or component.get("province") or ""
-            geo.city = str(city)[:100] if isinstance(city, str) else geo.city
-            geo.region = str(component.get("province") or geo.region)[:100]
-            geo.country = str(component.get("country") or geo.country)[:100]
-            geo.detail = str(regeo.get("formatted_address") or geo.detail)[:300]
-        elif not geo.error_code:
-            geo.error_code = "REVERSE_GEOCODE_UNAVAILABLE"
+            code = str(converted.get("infocode", "PROVIDER_INVALID_RESPONSE"))
+            geo.provider_code = code if code.isascii() and code.replace("_", "").isalnum() and len(code) <= 60 else "PROVIDER_INVALID_RESPONSE"
+    if enrich:
+        if geo.coordinate_system == "gcj02":
+            address = _amap_json("/v3/geocode/regeo", {"location": f"{geo.lng:.6f},{geo.lat:.6f}",
+                                                       "radius": 200, "extensions": "base"})
+            regeo = address.get("regeocode") or {}
+            component = regeo.get("addressComponent") or {}
+            if str(address.get("status")) == "1" and isinstance(component, dict):
+                city = component.get("city") or component.get("province") or ""
+                geo.city = str(city)[:100] if isinstance(city, str) else geo.city
+                geo.region = str(component.get("province") or geo.region)[:100]
+                geo.country = str(component.get("country") or geo.country)[:100]
+                geo.detail = str(regeo.get("formatted_address") or geo.detail)[:300]
+            elif not geo.error_code:
+                geo.error_code = "REVERSE_GEOCODE_UNAVAILABLE"
+        else:
+            # 转换失败仍是 wgs84：用免费逆地理兜底，避免「使用当前位置」只剩原始坐标。
+            # 保留 COORDINATE_CONVERSION_FAILED 以标示坐标系统仍是 wgs84（不冒充 gcj02）。
+            fallback = _reverse_geocode_wgs84(geo.lat, geo.lng)
+            if fallback:
+                geo.city = fallback.get("city") or geo.city
+                geo.region = fallback.get("region") or geo.region
+                geo.country = fallback.get("country") or geo.country
+                geo.detail = fallback.get("detail") or geo.detail
+                geo.precision = "approximate"
     return geo
 
 

@@ -41,7 +41,7 @@
         <div class="flex items-center gap-3 mb-2">
           <h1 class="text-3xl font-bold">个性化节能方案</h1>
           <span class="badge bg-white/20 text-white">⚡ {{ total_actions }} 项行动</span>
-          <span class="badge bg-white/20 text-white">💰 {% if full_summary.annual_saving_cny is not none %}已可估算部分参考 ¥{{ "%.0f"|format(full_summary.annual_saving_cny) }}/年{% else %}金额待补充信息{% endif %}</span>
+          <span class="badge bg-white/20 text-white">💰 {% if full_summary.annual_saving_cny is not none %}单项参考 ¥{{ "%.0f"|format(full_summary.annual_saving_cny) }}/年{% else %}组合金额暂不合计{% endif %}</span>
         </div>
         <p class="text-white/80 text-sm mb-1">
           👤 {{ user_alias }} ·
@@ -63,6 +63,7 @@
         <div class="text-3xl">💡</div>
         <div class="flex-1">
           <div class="text-xs font-semibold text-emerald-700 mb-2">家庭情况与行动建议</div>
+          <p class="text-xs text-gray-500 mb-3">{{ llm_status_note }}</p>
           <p class="text-gray-800 leading-relaxed whitespace-pre-wrap">{{ llm_explanation }}</p>
           {% if llm_meta.confidence %}
           <div class="flex items-center gap-2 mt-3 text-xs text-gray-500">
@@ -83,6 +84,33 @@
 
 <!-- ====================== MAIN BODY ====================== -->
 <div class="max-w-5xl mx-auto px-6 py-8 space-y-8" id="energy-report">
+
+  {% if household_energy_estimate %}
+  {% set e = household_energy_estimate %}
+  <section class="bg-white rounded-2xl p-6 shadow-sm border border-emerald-100" aria-label="家庭用电碳排粗估">
+    <h2 class="text-xl font-bold text-gray-900 mb-3">家庭用电碳排粗估</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="rounded-xl bg-emerald-50 p-4">
+        <p class="text-sm text-gray-600">按月电费与登记电价估算的用电排放</p>
+        <p class="text-2xl font-bold text-emerald-800 mt-2">{{ e.emission_kg_range|estimate_range }} <span class="text-sm">kgCO₂/月</span></p>
+        <p class="text-xs text-gray-500 mt-2">对应用电量 {{ e.electricity_kwh_range|estimate_range }} kWh/月</p>
+      </div>
+      <div class="rounded-xl bg-teal-50 p-4">
+        <p class="text-sm text-gray-600">如果用电降低5%～10%的目标情景</p>
+        <p class="text-2xl font-bold text-teal-800 mt-2">{{ e.saving_target_kg_range|estimate_range }} <span class="text-sm">kgCO₂/月</span></p>
+        <p class="text-xs text-gray-500 mt-2">目标假设，不是已实现减排，不与下方行动估算相加。</p>
+      </div>
+    </div>
+    <p class="text-sm text-gray-600 mt-3">{{ e.note }}</p>
+    <details class="mt-3 text-sm text-gray-600">
+      <summary class="cursor-pointer">查看计算公式、因子与假设</summary>
+      <p class="mt-3">{{ e.formula }}</p>
+      <p class="mt-2">电力因子：{{ e.factor.reporting_year }}年 · {{ e.factor.geography }} · {{ e.factor.value }} {{ e.factor.factor_unit }}。
+        <a class="text-emerald-700 underline" href="{{ e.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
+      <ul class="list-disc pl-5 mt-2 space-y-1">{% for assumption in e.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+    </details>
+  </section>
+  {% endif %}
 
   <!-- =========== 画像字段卡片 =========== -->
   <section>
@@ -144,11 +172,11 @@
           <div class="text-xs text-emerald-700 mt-1">
             共 <span class="font-bold">{{ summary.action_count }}</span> 项重点行动 ·
             {% if summary.annual_saving_cny is not none %}
-            已可估算项参考 ¥{{ "%.0f"|format(summary.annual_saving_cny) }}/年
-            {% else %}金额暂不估算{% endif %} ·
+            单项参考 ¥{{ "%.0f"|format(summary.annual_saving_cny) }}/年
+            {% else %}组合金额暂不合计{% endif %} ·
             {% if summary.annual_saving_co2_kg is not none %}
-            已可估算项参考 {{ "%.1f"|format(summary.annual_saving_co2_kg) }} kgCO₂/年
-            {% else %}减排暂不估算{% endif %}
+            单项参考 {{ "%.1f"|format(summary.annual_saving_co2_kg) }} kgCO₂/年
+            {% else %}组合减排暂不合计{% endif %}
           </div>
           <p class="text-xs text-emerald-700 mt-2">选择理由：{{ variant.rationale }}</p>
           {% if variant.distinction_note %}<p class="text-xs text-amber-800 mt-2">{{ variant.distinction_note }}</p>{% endif %}
@@ -201,6 +229,18 @@
                   <div class="mt-1 p-3 bg-gray-50 rounded font-mono text-gray-600 break-all"
                        >{{ a.source_ref }}</div>
                   <div class="mt-1 text-gray-400 italic">{{ a.estimate_note }}</div>
+                  {% if a.estimate_details %}
+                  <div class="mt-2 text-gray-600">
+                    {% if a.estimate_details.water_m3_range %}<p>年节水情景：{{ a.estimate_details.water_m3_range|estimate_range }} m³。</p>{% endif %}
+                    <p class="mt-1">{{ a.estimate_details.formula }}</p>
+                    {% if a.estimate_details.heating_formula %}<p class="mt-1">{{ a.estimate_details.heating_formula }}</p>{% endif %}
+                    {% if a.estimate_details.factor %}
+                    <p class="mt-2">电力因子：{{ a.estimate_details.factor.reporting_year }}年 · {{ a.estimate_details.factor.geography }} · {{ a.estimate_details.factor.value }} {{ a.estimate_details.factor.factor_unit }}。
+                      <a class="text-emerald-700 underline" href="{{ a.estimate_details.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
+                    {% endif %}
+                    <ul class="list-disc pl-5 mt-2 space-y-1">{% for assumption in a.estimate_details.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+                  </div>
+                  {% endif %}
                 </details>
               </div>
 
@@ -229,6 +269,19 @@
           </label>
           <div class="text-sm text-emerald-800 mt-2">{{ a.fit_reason }}</div>
           <div class="text-xs text-gray-600 mt-2">{{ a|annual_cny }} · {{ a|annual_co2 }}</div>
+          {% if a.estimate_details %}
+          <details class="mt-2 text-xs text-gray-600">
+            <summary class="cursor-pointer">查看情景计算与假设</summary>
+            {% if a.estimate_details.water_m3_range %}<p class="mt-2">年节水情景：{{ a.estimate_details.water_m3_range|estimate_range }} m³。</p>{% endif %}
+            <p class="mt-2">{{ a.estimate_details.formula }}</p>
+            {% if a.estimate_details.heating_formula %}<p class="mt-1">{{ a.estimate_details.heating_formula }}</p>{% endif %}
+            {% if a.estimate_details.factor %}
+            <p class="mt-2">电力因子：{{ a.estimate_details.factor.reporting_year }}年 · {{ a.estimate_details.factor.geography }} · {{ a.estimate_details.factor.value }} {{ a.estimate_details.factor.factor_unit }}。
+              <a class="text-emerald-700 underline" href="{{ a.estimate_details.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
+            {% endif %}
+            <ul class="list-disc pl-5 mt-2 space-y-1">{% for assumption in a.estimate_details.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+          </details>
+          {% endif %}
           {% if a.missing_information %}<p class="text-xs text-amber-800 mt-2">还需核对：{{ a.missing_information|join('、') }}</p>{% endif %}
         </div>
         {% else %}
@@ -282,17 +335,17 @@
   <!-- =========== 可视化:饼图 + 进度条 =========== -->
   <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
     <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-      <h3 class="font-bold text-gray-900 mb-4">📊 全部行动的年度节省构成</h3>
+      <h3 class="font-bold text-gray-900 mb-4">📊 年度参考与组合核算状态</h3>
       <p class="text-xs text-gray-500 mb-4">这里汇总完整候选行动，不随上方本周重点组合切换。</p>
       {% if not chart_has_estimates %}
-      <p class="text-sm text-amber-800 mb-4">目前缺少可核对的用量、使用习惯或价格，无法估算年度节省。行动建议仍可查看；补充信息后再计算。</p>
+      <p class="text-sm text-amber-800 mb-4">{{ full_summary.estimate_note }} 单项行动的估算依据仍可逐条查看。</p>
       {% endif %}
       <div class="space-y-4" aria-label="全部适用行动中可估算的年度节省构成">
         {% for row in chart_rows %}
         <div>
           <div class="flex justify-between text-sm mb-1">
             <span>{{ row.label }} · {{ row.action_count }} 项</span>
-            <span class="font-medium">{% if row.known_count %}参考 ¥{{ "%.0f"|format(row.amount) }}/年{% elif row.action_count %}暂不估算{% else %}本方案无此类行动{% endif %}</span>
+            <span class="font-medium">{% if row.amount is not none %}单项参考 ¥{{ "%.0f"|format(row.amount) }}/年{% elif row.action_count %}暂不合计{% else %}本方案无此类行动{% endif %}</span>
           </div>
           <div class="savings-track"><div class="savings-bar" style="width: {{ row.percent }}%; background: {{ row.color }}"></div></div>
           {% if row.unknown_count %}<div class="text-xs text-gray-500 mt-1">{{ row.unknown_count }} 项尚缺估算信息，不计入上方金额。</div>{% endif %}
@@ -300,7 +353,7 @@
         {% endfor %}
       </div>
       <div class="mt-3 text-xs text-gray-500">
-        💡 显示全部适用行动中已可估算的部分；仅为年度参考潜力，措施可能重叠，不是实测或承诺收益。
+        💡 多项措施尚无已分摊的共同基线或联合效果公式，组合数值留空；单项参考不是实测或净收益。
       </div>
     </div>
 

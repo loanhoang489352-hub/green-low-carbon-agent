@@ -2,6 +2,108 @@
 
 绿色低碳智能体的版本演进记录。规范遵循 [Keep a Changelog](https://keepachangelog.com/)。
 
+## [Unreleased] — 技能市场 + 流式输出重构(2026-11)
+
+### 修复(2026-11-20)— 生产会话复盘:没核验到的地点不再写成已确认景点
+
+上线当天(2026-11-20 09:01)的真实会话暴露两个问题,都已修:
+
+- **会话**:`我要去南京一日游` → 确认第2站 → `我要去万家灯火大厦`(同一句连发两次)
+- **问题1**:「万家灯火大厦」在高德地点检索里**根本没匹配到**(status=unmatched,候选为空),
+  方案里却仍写成"第1天第3站,建议停留60分钟",只给了一句"性质待核验"的软提示 ——
+  用户看不出这站其实没查到,所以把同一句又说了一遍
+- **问题2**:第一句话里已经说清楚的条件没被记账:「后天从北京南站出发去长沙玩两天,住新街口附近」
+  只解析出天数,出发地/日期/住宿仍被当成"规划假设(待确认)"
+
+修复:
+
+- **`src/agent/travel/handler.py`**:新增 `unverified_places_block()`,方案里单列
+  **未核验的地点** —— 写清"在本市没检索到"还是"有多个同名候选",并给一个可执行的下一步
+  (给我大概位置我去核／说「改去××」我重排这趟);不替用户猜同名地点
+- **`src/agent/travel/intake.py`**:新增 `harvest_slots()`,第一句话里说清楚的日期、
+  明确出发地从句、住宿线索先读出来记账,不再重复问、也不再当假设
+- **解析修正(同一次复盘里发现)**
+  - `parse_origin`:优先采信「从…出发/坐…」从句 —— 之前整句里的「玩/推荐」等偏好词
+    会把出发地一并挡掉,导致「后天从北京南站出发去长沙玩两天」这种整句答不出出发地
+  - `parse_lodging`:片区只从带住宿线索的那一段里取 —— 之前整句会被当成片区,
+    写出「住宿:从北京南站出发去南京玩两天」这种垃圾值
+  - `parse_lodging`:片区里含出发/去/玩/订等动词的候选一律不收
+- **`src/agent/core.py`**:问卷闸门加 `has_plan()` 守卫 —— 已经出过方案就不再重新开问卷
+  (换城市算新一趟),避免同一段对话里每轮都追问
+- **澄清触发条件维持不变**:已给天数(如「南京2日游」)仍直接出方案、缺项标成假设 ——
+  这是仓库既有契约(59 个 E2E 用例覆盖),改它会让方案类用例全部改成测问卷
+- **技能包**:`skills/low-carbon-travel/SKILL.md` 补「第一句话已说清的条件直接记账」与
+  「没核验到的地点必须写明」两条规则,版本 1.3.0 → 1.4.0
+- **测试**:`tests/test_travel_intake.py` 22 个(新增 3 个:未核验地点成文、同名候选、
+  已核验行程不产生该块)+ 首句条件记账用例
+
+### 新增(2026-11-20)— 出行澄清问卷(P18):先摸清条件,再给方案
+
+来自真实会话的复盘:用户只说"我要去南京",系统就直接按"当前位置 → 南京"给了条导航路线,
+或者回一句"规划假设(待确认)"就出方案 —— **没有把用户的信息摸清楚**。参考《The Trinity》的
+"行动前先判断信息是否充分"与 Jev 的级联门控思路,新增出行澄清问卷。
+
+- **`src/agent/travel/intake.py`(新)**:槽位化澄清内核
+  - 槽位顺序:天数 → 出发日期 → 出发地 → 住宿;**一次只问一项**,最多 4 问
+  - `is_trip_request`:城市目的地且没给天数 → 进问卷;点到点导航 / 指定景点 / 已给天数
+    (如"南京2日游")→ 不打断,直接出方案
+  - `parse_answer`:一句话可同时回答多个槽位(「后天从北京南站出发,待2天,住新街口」);
+    **解析不出的不猜**,只重问这一项;「跳过」立刻结束问卷
+  - `apply_values`:答案写回**本会话的出行任务信封**(`request_state` + `itinerary`),
+    **不写长期画像**;兜底假设(source=assumption)不进"已确认条件"
+- **`src/agent/core.py`**:TRAVEL_PLANNING 分支先过 `_handle_travel_intake`,补齐(或跳过)后
+  才进 `ItineraryHandler`;`chat_enhanced` 旧路径不受影响
+- **`src/agent/routing/state_machine.py`**:新增 `travel_intake_answer` 规则,让「2天」「后天从
+  北京南站出发」这类回答仍落在出行域,不被当成闲聊
+- **工具化**:住宿回答"你帮我挑"时,`journey.lookup_hotels()` 用高德地点检索取候选,
+  **只给名称与地址**,并注明价格/房态/是否可订需自行确认
+- **方案落地**:已确认条件写进行程提示词(当事实,不当假设),终稿前置"已按你确认的条件安排"
+- **技能包**:`skills/low-carbon-travel/SKILL.md` 新增「信息充分性检查(澄清协议)」章节
+  (触发条件 / 槽位问法 / 跳过与不猜规则),版本 1.2.0 → 1.3.0
+- **测试**:`tests/test_travel_intake.py`(16)
+
+### 新增(2026-11-14)— 技能市场(Skill Market)
+
+把"低碳出行"这类能力做成**可安装 / 可分发 / 可卸载**的技能包,智能体拥有自己的技能市场。
+
+- **`src/skill_market/`**(7 个模块):`manifest`(清单契约) / `safety`(AST 静态扫描) /
+  `catalog`(四源目录 + 搜索) / `installer`(四类来源安装) / `loader`(热加载 + 回滚) /
+  `doctor`(5 项自检) / `store`(SQLite 持久化)
+- **第一方技能包**`skills/low-carbon-travel/`:`skill.json` + `SKILL.md` + `skill.py`
+  (入口契约 `register(api)`,与 `plugins/` 一致;优先复用宿主内置技能,缺失时退化为可移植版)
+- **安全模型**:安装前 AST 扫描 → 危险行为映射到权限(`process:spawn` / `network:outbound` /
+  `fs:write` / `fs:delete` / `eval:dynamic` / `native:ffi`);未声明权限**拒绝安装**;
+  解压防 zip-slip;同名不覆盖宿主;市场包路由强制 `auth_required=True`
+- **API(8 个)**:`/api/skills`、`/api/skills/installed`、`/api/skills/install`、
+  `/api/skills/uninstall`、`/api/skills/update`、`/api/skills/toggle`、
+  `/api/skills/doctor`、`/api/skills/catalog/refresh`
+- **前端**:聊天页新增「🧩 技能市场」标签页(`web/skills.js`):搜索 / 安装 / 启停 / 卸载 / 自检
+- 设计文档:`docs/SKILL_MARKET_AND_STREAMING.md`
+
+### 重构(2026-11-14)— 流式输出:断了能续 / 续了不重 / 重了不卡
+
+- **`src/server/stream_runs.py`**:持久化流式运行
+  - `stream_runs`(运行状态 + `client_run_id` 幂等键 + `partial_text` 半截正文)、
+    `stream_events`(`(stream_id, seq)` 单调序号,append-only)、`stream_metrics`(监控计数)
+  - 状态机:`queued → running → done / failed / cancelled / interrupted`
+  - 事件先落盘再推送 → **重放永远是权威来源**
+- **`src/server/routers/runs.py`**:7 个端点
+  - `POST /api/runs`(幂等启动)、`GET /api/runs/<id>`、`GET /api/runs/<id>/events`
+    (SSE 带 `id: seq` + `Last-Event-ID`;`Accept: application/json` 时同语义轮询)、
+    `POST /api/runs/<id>/continue`(续写)、`POST /api/runs/<id>/cancel`、`GET /api/stream/stats`
+- **六个维度**:
+  1. **断线恢复** —— 客户端断开不再中止运行;重连按 `after=<seq>` 补事件;进程重启把遗留运行标 `interrupted`
+  2. **去重** —— 事件 seq 单调,客户端按 seq 丢弃重复;同一 `client_run_id` 不重复执行(不双烧 token)
+  3. **渲染** —— 正文只 append(`TextNode.appendData`)+ `requestAnimationFrame` 合帧,长回答不再重排卡顿
+  4. **续写** —— `POST /api/runs/<id>/continue` 基于半截正文续写,服务端做**重叠裁剪**(续了不重)
+  5. **重试** —— 传输层指数退避 + 抖动自动重连;轮次层幂等;失败有半截正文时优先续写而非重跑
+  6. **监控** —— `/api/stream/stats`:并发 / 完成率 / 失败率 / 平均耗时 / 重连 / 重放 / 去重抑制 / 续写次数
+- **去伪状态**:状态条文案改由服务端 `status` 事件下发(读取记忆 / 理解意图 / 检索知识库 / 生成回答 …),
+  前端不再自编"正在思考…";请求发出前只显示"连接中…"
+- **前端**:`web/stream-client.js`(可续传客户端:seq 去重 + 退避重连 + 页面刷新后接续),
+  `web/index.html` 接入持久化运行通道(`/api/chat/capabilities` 增加 `runs: true`,老部署自动退回旧链路)
+- **测试**:`tests/test_skill_market.py`(18)+ `tests/test_stream_runs.py`(21)
+
 ## [Unreleased] — P6 上线 + 质量收口
 
 ### 修复(2026-10-12)— 内测反馈 6 项:意图误判 / 报告同质 / 知识陈旧 / 无会话 / 不能中止 / 过程不透明

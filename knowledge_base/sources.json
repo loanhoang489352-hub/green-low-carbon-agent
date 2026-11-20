@@ -1,52 +1,26 @@
 {
   "sources": [
     {
-      "name": "中国碳排放交易网",
-      "url": "http://www.pcet.cn",
-      "type": "carbon_market",
-      "last_check": "2026-10-12T02:00:00.027649",
-      "last_hash": "sha256:1a16e581656d188a7ae64eb44fbd62e7f1c94f11e9f87a60106d58ee9036ee4f",
-      "last_update_time": "2024年12月31日"
+      "name": "IPCC-AR6减缓气候变化摘要",
+      "url": "https://www.ipcc.ch/report/ar6/wg3/chapter/summary-for-policymakers/",
+      "type": "basic",
+      "last_check": "2026-11-15T02:00:00.126730",
+      "last_hash": "md5:004ba658ce12b54593e4d863faf168c4",
+      "last_update_time": null,
+      "check_interval_hours": 720,
+      "last_success": "2026-10-15T02:00:00.218662",
+      "last_error": "无法获取页面"
     },
     {
-      "name": "碳排放交易网",
-      "url": "http://www.tanpaifang.com",
-      "type": "carbon_market",
-      "last_check": "2026-10-12T02:00:00.027649",
-      "last_hash": "sha256:060ffa8a91b0b8039bcc8685c1046c5216c83fb2c29e9040f1e33665dfef0fa0",
-      "last_update_time": "2027年"
-    },
-    {
-      "name": "中国节能信息网",
-      "url": "http://www.ceprei.com",
-      "type": "energy",
-      "last_check": "2026-10-12T02:00:00.027649",
-      "last_hash": "md5:7777c469d643f0e8188e0ea70bc68165",
-      "last_update_time": "2016年3月25日"
-    },
-    {
-      "name": "中国环境报",
-      "url": "http://www.cenews.com.cn",
-      "type": "news",
-      "last_check": "2026-10-12T02:00:00.027649",
-      "last_hash": "md5:928a5c0a32c32cfeb2a7f0b605170d6c",
-      "last_update_time": null
-    },
-    {
-      "name": "Carbon Monitor",
-      "url": "https://carbonmonitor.org",
+      "name": "Carbon Monitor-全球碳排放数据",
+      "url": "https://carbonmonitor.org/",
       "type": "data",
-      "last_check": "2026-10-12T02:00:00.027649",
-      "last_hash": "sha256:afe52aff9a6dc7c98aa2b60f7c5be7b935b5b8c3a491e9d1a51e7f25e9c631cd",
-      "last_update_time": null
-    },
-    {
-      "name": "Eartho",
-      "url": "https://earthos.taoclimate.com",
-      "type": "climate",
-      "last_check": "2026-10-12T02:00:00.027649",
-      "last_hash": "sha256:0680ef6676be6e5461cce2ad4b6ab5f97b8a91e5e84635159a4ff64705741c54",
-      "last_update_time": null
+      "last_check": "2026-11-15T02:00:00.126730",
+      "last_hash": "md5:417c3f07890ee3c158a6b1f3bc99fdc1",
+      "last_update_time": null,
+      "check_interval_hours": 168,
+      "last_success": "2026-11-15T02:00:00.126730",
+      "last_error": null
     }
   ]
 }

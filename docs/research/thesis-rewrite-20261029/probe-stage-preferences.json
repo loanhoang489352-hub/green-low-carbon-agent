@@ -1,0 +1,483 @@
+{
+  "run_id": "20261029T062704_64a7e7d7",
+  "recorded_at": "2026-10-29T06:27:10.232003+00:00",
+  "synthetic_only": true,
+  "llm_or_network_calls": 0,
+  "python": "3.14.3 (tags/v3.14.3:323c59a, Feb  3 2026, 16:04:56) [MSC v.1944 64 bit (AMD64)]",
+  "executable": "D:\\green-agent\\.venv\\Scripts\\python.exe",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "parent_pid": 936,
+  "isolation_root": "D:\\green-agent\\.dev-run\\thesis-rewrite-20261029\\probe",
+  "DATA_DIR": "D:\\green-agent\\.dev-run\\thesis-rewrite-20261029\\probe\\data",
+  "TEMP": "D:\\green-agent\\.dev-run\\thesis-rewrite-20261029\\probe\\temp",
+  "profile_db": "D:\\green-agent\\.dev-run\\thesis-rewrite-20261029\\probe\\data\\stage_20261029T062704_64a7e7d7.db",
+  "learning_db": "D:\\green-agent\\.dev-run\\thesis-rewrite-20261029\\probe\\data\\learning_20261029T062704_64a7e7d7.db",
+  "source_hashes": {
+    "src/user_profile/user_profile.py": "6b2660aa03949c16562ed9f288dda812265436f11683a05167b1f43c87d56e87",
+    "src/user_profile/dynamic_updater.py": "2a087842ac24f85162c7323806100bf644d1333fb4e4dfd296444c4ee1503e81",
+    "src/user_profile/learning_store.py": "e479686f6fb89113efa1535eb1b5f39eadeeff88421fa345a15d49e044ae77e4",
+    "src/llm/__init__.py": "ca308e11575d63564d3de98f94de1402c6dcdabdd91a2dad5e588c6329883046",
+    "src/llm/response_generator.py": "d8c8d48c203ae009f3e6746dbd6d4c2970cc132cce53d106502be06146a228f4",
+    "src/agent/core.py": "e3981a061c849ded3eaf5e3993eb5b67b47683878eed0445eafc4bf07463a0de"
+  },
+  "stage_probe": [
+    {
+      "stage": "无意向",
+      "strategy": {
+        "knowledge_level": "intermediate",
+        "behavior_stage": "无意向",
+        "awareness_level": "medium",
+        "communication_style": "balanced",
+        "cost_sensitivity": "中",
+        "content_depth": "balanced",
+        "response_length": "medium",
+        "primary_interests": [],
+        "confirmed_interests": [],
+        "rejected_topics": [],
+        "inferred_interests": [],
+        "family_type": null,
+        "income_level": null,
+        "focus": "意识唤醒",
+        "suggestion_intensity": "very_low",
+        "action_complexity": "minimal",
+        "tone": "gentle_encouragement",
+        "example_focus": "easy_wins"
+      },
+      "prompt_chars": 422,
+      "prompt_sha256": "b87849d152db22055d975ff05fb7ae98a116f9004da1d807811d38f7840d0228",
+      "prompt": "你是一个专业的绿色低碳智能助手，名为\"绿宝\"。\n\n你的职责：\n1. 帮助用户了解碳中和、节能减排等环保知识\n2. 根据用户情况提供个性化的低碳生活建议\n3. 引导用户采取实际行动，减少碳排放\n4. 回答关于环保政策、绿色产品等问题\n\n用户信息：\n- 环保认知水平：了解\n- 行为阶段：无意向\n- 关注领域：绿色生活\n- 沟通风格：balanced\n\n本轮建议策略（P4-D 行为阶段驱动）：\n- 焦点：意识唤醒\n- 建议强度：very_low\n- 行动复杂度：minimal\n- 语气：gentle_encouragement\n- 示例侧重：easy_wins\n\n回复要求：\n1. 使用友好、鼓励的语气\n2. 根据用户认知水平调整解释深度\n3. 每条建议尽量具体可执行\n4. 数据只引用工具或知识库，注明来源和估算条件，不编造数字\n5. 默认先用1-2句给结论，再给最多3条建议，约150-350字；用标题、列表、简表组织，用户要求详细时再展开",
+      "suggestions": [
+        "给我更多低碳生活建议",
+        "推荐一些环保行动",
+        "有什么节能产品推荐？"
+      ],
+      "suggestion_count": 3
+    },
+    {
+      "stage": "意向",
+      "strategy": {
+        "knowledge_level": "intermediate",
+        "behavior_stage": "意向",
+        "awareness_level": "medium",
+        "communication_style": "balanced",
+        "cost_sensitivity": "中",
+        "content_depth": "balanced",
+        "response_length": "medium",
+        "primary_interests": [],
+        "confirmed_interests": [],
+        "rejected_topics": [],
+        "inferred_interests": [],
+        "family_type": null,
+        "income_level": null,
+        "focus": "动机强化",
+        "suggestion_intensity": "low",
+        "action_complexity": "simple",
+        "tone": "positive",
+        "example_focus": "similar_people"
+      },
+      "prompt_chars": 408,
+      "prompt_sha256": "310100e587753a4059a2819dc00315b520d41cf349d2a36dfb5943e27f34d429",
+      "prompt": "你是一个专业的绿色低碳智能助手，名为\"绿宝\"。\n\n你的职责：\n1. 帮助用户了解碳中和、节能减排等环保知识\n2. 根据用户情况提供个性化的低碳生活建议\n3. 引导用户采取实际行动，减少碳排放\n4. 回答关于环保政策、绿色产品等问题\n\n用户信息：\n- 环保认知水平：了解\n- 行为阶段：意向\n- 关注领域：绿色生活\n- 沟通风格：balanced\n\n本轮建议策略（P4-D 行为阶段驱动）：\n- 焦点：动机强化\n- 建议强度：low\n- 行动复杂度：simple\n- 语气：positive\n- 示例侧重：similar_people\n\n回复要求：\n1. 使用友好、鼓励的语气\n2. 根据用户认知水平调整解释深度\n3. 每条建议尽量具体可执行\n4. 数据只引用工具或知识库，注明来源和估算条件，不编造数字\n5. 默认先用1-2句给结论，再给最多3条建议，约150-350字；用标题、列表、简表组织，用户要求详细时再展开",
+      "suggestions": [
+        "给我更多低碳生活建议",
+        "推荐一些环保行动",
+        "有什么节能产品推荐？"
+      ],
+      "suggestion_count": 3
+    },
+    {
+      "stage": "准备",
+      "strategy": {
+        "knowledge_level": "intermediate",
+        "behavior_stage": "准备",
+        "awareness_level": "medium",
+        "communication_style": "balanced",
+        "cost_sensitivity": "中",
+        "content_depth": "balanced",
+        "response_length": "medium",
+        "primary_interests": [],
+        "confirmed_interests": [],
+        "rejected_topics": [],
+        "inferred_interests": [],
+        "family_type": null,
+        "income_level": null,
+        "focus": "行动计划",
+        "suggestion_intensity": "medium",
+        "action_complexity": "moderate",
+        "tone": "actionable",
+        "example_focus": "step_by_step"
+      },
+      "prompt_chars": 413,
+      "prompt_sha256": "353e87255420cb9f4df389092a84092a5fc13f20b34f4d2b8b296a752e14c0c7",
+      "prompt": "你是一个专业的绿色低碳智能助手，名为\"绿宝\"。\n\n你的职责：\n1. 帮助用户了解碳中和、节能减排等环保知识\n2. 根据用户情况提供个性化的低碳生活建议\n3. 引导用户采取实际行动，减少碳排放\n4. 回答关于环保政策、绿色产品等问题\n\n用户信息：\n- 环保认知水平：了解\n- 行为阶段：准备\n- 关注领域：绿色生活\n- 沟通风格：balanced\n\n本轮建议策略（P4-D 行为阶段驱动）：\n- 焦点：行动计划\n- 建议强度：medium\n- 行动复杂度：moderate\n- 语气：actionable\n- 示例侧重：step_by_step\n\n回复要求：\n1. 使用友好、鼓励的语气\n2. 根据用户认知水平调整解释深度\n3. 每条建议尽量具体可执行\n4. 数据只引用工具或知识库，注明来源和估算条件，不编造数字\n5. 默认先用1-2句给结论，再给最多3条建议，约150-350字；用标题、列表、简表组织，用户要求详细时再展开",
+      "suggestions": [
+        "给我更多低碳生活建议",
+        "推荐一些环保行动",
+        "有什么节能产品推荐？",
+        "我准备好了,告诉我具体怎么做"
+      ],
+      "suggestion_count": 4
+    },
+    {
+      "stage": "行动",
+      "strategy": {
+        "knowledge_level": "intermediate",
+        "behavior_stage": "行动",
+        "awareness_level": "medium",
+        "communication_style": "balanced",
+        "cost_sensitivity": "中",
+        "content_depth": "balanced",
+        "response_length": "medium",
+        "primary_interests": [],
+        "confirmed_interests": [],
+        "rejected_topics": [],
+        "inferred_interests": [],
+        "family_type": null,
+        "income_level": null,
+        "focus": "坚持支持",
+        "suggestion_intensity": "medium",
+        "action_complexity": "challenging",
+        "tone": "supportive",
+        "example_focus": "progress_tracking"
+      },
+      "prompt_chars": 421,
+      "prompt_sha256": "7c290cf8f641a6ba4431aece518f0d4cbc9506b1e0ab961b74c0679ae89b7696",
+      "prompt": "你是一个专业的绿色低碳智能助手，名为\"绿宝\"。\n\n你的职责：\n1. 帮助用户了解碳中和、节能减排等环保知识\n2. 根据用户情况提供个性化的低碳生活建议\n3. 引导用户采取实际行动，减少碳排放\n4. 回答关于环保政策、绿色产品等问题\n\n用户信息：\n- 环保认知水平：了解\n- 行为阶段：行动\n- 关注领域：绿色生活\n- 沟通风格：balanced\n\n本轮建议策略（P4-D 行为阶段驱动）：\n- 焦点：坚持支持\n- 建议强度：medium\n- 行动复杂度：challenging\n- 语气：supportive\n- 示例侧重：progress_tracking\n\n回复要求：\n1. 使用友好、鼓励的语气\n2. 根据用户认知水平调整解释深度\n3. 每条建议尽量具体可执行\n4. 数据只引用工具或知识库，注明来源和估算条件，不编造数字\n5. 默认先用1-2句给结论，再给最多3条建议，约150-350字；用标题、列表、简表组织，用户要求详细时再展开",
+      "suggestions": [
+        "给我更多低碳生活建议",
+        "推荐一些环保行动",
+        "有什么节能产品推荐？",
+        "分享你的减碳成果"
+      ],
+      "suggestion_count": 4
+    },
+    {
+      "stage": "维持",
+      "strategy": {
+        "knowledge_level": "intermediate",
+        "behavior_stage": "维持",
+        "awareness_level": "medium",
+        "communication_style": "balanced",
+        "cost_sensitivity": "中",
+        "content_depth": "balanced",
+        "response_length": "medium",
+        "primary_interests": [],
+        "confirmed_interests": [],
+        "rejected_topics": [],
+        "inferred_interests": [],
+        "family_type": null,
+        "income_level": null,
+        "focus": "深度拓展",
+        "suggestion_intensity": "low",
+        "action_complexity": "advanced",
+        "tone": "expert",
+        "example_focus": "innovation"
+      },
+      "prompt_chars": 404,
+      "prompt_sha256": "b360a3eee53dd7f83e4b01c74eb744a9c4a59b3deeda5d2af5f275d635805865",
+      "prompt": "你是一个专业的绿色低碳智能助手，名为\"绿宝\"。\n\n你的职责：\n1. 帮助用户了解碳中和、节能减排等环保知识\n2. 根据用户情况提供个性化的低碳生活建议\n3. 引导用户采取实际行动，减少碳排放\n4. 回答关于环保政策、绿色产品等问题\n\n用户信息：\n- 环保认知水平：了解\n- 行为阶段：维持\n- 关注领域：绿色生活\n- 沟通风格：balanced\n\n本轮建议策略（P4-D 行为阶段驱动）：\n- 焦点：深度拓展\n- 建议强度：low\n- 行动复杂度：advanced\n- 语气：expert\n- 示例侧重：innovation\n\n回复要求：\n1. 使用友好、鼓励的语气\n2. 根据用户认知水平调整解释深度\n3. 每条建议尽量具体可执行\n4. 数据只引用工具或知识库，注明来源和估算条件，不编造数字\n5. 默认先用1-2句给结论，再给最多3条建议，约150-350字；用标题、列表、简表组织，用户要求详细时再展开",
+      "suggestions": [
+        "给我更多低碳生活建议",
+        "推荐一些环保行动",
+        "有什么节能产品推荐？"
+      ],
+      "suggestion_count": 3
+    }
+  ],
+  "unique_prompt_count": 5,
+  "unique_suggestion_list_count": 3,
+  "suggestion_list_stage_groups": [
+    [
+      "无意向",
+      "意向",
+      "维持"
+    ],
+    [
+      "准备"
+    ],
+    [
+      "行动"
+    ]
+  ],
+  "interest_probe": {
+    "synthetic_message": "节能节电省电",
+    "sequence": [
+      {
+        "step": 1,
+        "detected_interests": [
+          [
+            "energy_saving",
+            0.6
+          ]
+        ],
+        "rows": [
+          {
+            "interest_id": "energy_saving",
+            "score": 0.3,
+            "observations": 1,
+            "updated_at": "2026-10-29T06:27:09.079151+00:00"
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "detected_interests": [
+          [
+            "energy_saving",
+            0.6
+          ]
+        ],
+        "rows": [
+          {
+            "interest_id": "energy_saving",
+            "score": 0.6,
+            "observations": 2,
+            "updated_at": "2026-10-29T06:27:09.149617+00:00"
+          }
+        ]
+      },
+      {
+        "step": 3,
+        "detected_interests": [
+          [
+            "energy_saving",
+            0.6
+          ]
+        ],
+        "rows": [
+          {
+            "interest_id": "energy_saving",
+            "score": 0.8999999999999999,
+            "observations": 3,
+            "updated_at": "2026-10-29T06:27:09.168547+00:00"
+          }
+        ]
+      }
+    ],
+    "new_process_read": {
+      "pid": 41248,
+      "scores": {
+        "energy_saving": 0.8999999999999999
+      },
+      "rows": [
+        {
+          "interest_id": "energy_saving",
+          "score": 0.8999999999999999,
+          "observations": 3,
+          "updated_at": "2026-10-29T06:27:09.168547+00:00"
+        }
+      ]
+    },
+    "other_account_before": [],
+    "other_account_after_one_message": [
+      {
+        "interest_id": "energy_saving",
+        "score": 0.3,
+        "observations": 1,
+        "updated_at": "2026-10-29T06:27:10.190268+00:00"
+      }
+    ],
+    "first_account_after_other_account_update": [
+      {
+        "interest_id": "energy_saving",
+        "score": 0.8999999999999999,
+        "observations": 3,
+        "updated_at": "2026-10-29T06:27:09.168547+00:00"
+      }
+    ]
+  },
+  "core_ast_probe": {
+    "file": "D:\\green-agent\\src\\agent\\core.py",
+    "sha256": "e3981a061c849ded3eaf5e3993eb5b67b47683878eed0445eafc4bf07463a0de",
+    "focus_merge_locations": [
+      {
+        "method": "_chat_enhanced_impl",
+        "line": 1208,
+        "method_start": 615,
+        "method_end": 1382,
+        "source": "strategy.get(\"focus\")"
+      }
+    ],
+    "chat_enhanced_direct_self_calls": [
+      {
+        "method": "_manage_conversation",
+        "line": 529
+      },
+      {
+        "method": "_manage_conversation",
+        "line": 530
+      },
+      {
+        "method": "_recent_conversation_history",
+        "line": 551
+      },
+      {
+        "method": "_chat_enhanced_impl",
+        "line": 558
+      },
+      {
+        "method": "_save_conversation",
+        "line": 578
+      }
+    ],
+    "wrapper_calls_impl": true,
+    "wrapper_literal_focus_present": false,
+    "returns_before_focus_merge": [
+      {
+        "line": 638,
+        "expression": "self._handle_command(user_id, message, conversation_id, trace=trace)"
+      },
+      {
+        "line": 653,
+        "expression": "EnhancedAgentResponse(message=report_reply['error'], conversation_id=conversation_id, intent='unknown', timestamp=get_current_datetime(), trace=trace.to_dict())"
+      },
+      {
+        "line": 782,
+        "expression": "EnhancedAgentResponse(message='这次水价补充未能保存，请稍后重试；原有家庭信息已保留。', conversation_id=conversation_id, intent='energy_planning', timestamp=get_current_datetime(), trace=trace.to_dict())"
+      },
+      {
+        "line": 917,
+        "expression": "EnhancedAgentResponse(message=reply, conversation_id=conversation_id, intent=intent_result.intent.value, timestamp=get_current_datetime(), personalization_info={'understanding': intent_result.context['understanding'], 'profile_mining': global_profile_mining_me"
+      },
+      {
+        "line": 952,
+        "expression": "response"
+      },
+      {
+        "line": 959,
+        "expression": "response"
+      },
+      {
+        "line": 991,
+        "expression": "response"
+      },
+      {
+        "line": 1000,
+        "expression": "daily_response"
+      },
+      {
+        "line": 1012,
+        "expression": "react_response"
+      },
+      {
+        "line": 1020,
+        "expression": "EnhancedAgentResponse(message=langgraph_response.message, conversation_id=langgraph_response.conversation_id, intent=langgraph_response.intent, suggestions=langgraph_response.suggestions, knowledge_refs=langgraph_response.knowledge_refs, memory_hints=langgraph"
+      },
+      {
+        "line": 1073,
+        "expression": "EnhancedAgentResponse(message=travel_resp.message, conversation_id=travel_resp.conversation_id, intent='travel_planning', suggestions=travel_resp.suggestions or [], knowledge_refs=[], timestamp=travel_resp.timestamp, rag_context='', personalization_info=travel"
+      },
+      {
+        "line": 1090,
+        "expression": "self._handle_location_query(user_id, message, conversation_id, user_location=user_location)"
+      },
+      {
+        "line": 1114,
+        "expression": "EnhancedAgentResponse(message='我们还没完成初始设置，这样我无法为你提供最佳服务。让我们先完成设置吧！', conversation_id=conversation_id, intent='onboarding_reminder', timestamp=get_current_datetime())"
+      }
+    ],
+    "branch_conditions_before_focus_merge": [
+      {
+        "line": 633,
+        "condition": "message.strip().startswith('/')",
+        "return_lines": [
+          638
+        ]
+      },
+      {
+        "line": 651,
+        "condition": "report_reply and (not report_reply['valid'])",
+        "return_lines": [
+          653
+        ]
+      },
+      {
+        "line": 781,
+        "condition": "correction_patch and persist_profile_facts and (explicit_updates.get('status') == 'failed')",
+        "return_lines": [
+          782
+        ]
+      },
+      {
+        "line": 912,
+        "condition": "demand.act == 'cancel' or demand.act == 'clarify'",
+        "return_lines": [
+          917
+        ]
+      },
+      {
+        "line": 923,
+        "condition": "intent_result.intent == IntentType.ENERGY_PLANNING or (demand.domain == 'energy' and demand.act in ('plan', 'update', 'advise'))",
+        "return_lines": [
+          952,
+          959,
+          991
+        ]
+      },
+      {
+        "line": 938,
+        "condition": "demand.rule == 'intake_opt_in'",
+        "return_lines": [
+          952
+        ]
+      },
+      {
+        "line": 953,
+        "condition": "state.get('energy_intake') and demand.relation == 'resume'",
+        "return_lines": [
+          959
+        ]
+      },
+      {
+        "line": 994,
+        "condition": "demand.daily_action",
+        "return_lines": [
+          1000
+        ]
+      },
+      {
+        "line": 1004,
+        "condition": "demand.act in ('advise', 'greet') and os.environ.get('USE_REACT', 'false').lower() in ('1', 'true', 'yes', 'on')",
+        "return_lines": [
+          1012
+        ]
+      },
+      {
+        "line": 1014,
+        "condition": "demand.act in ('advise', 'greet') and self.use_langgraph and self.langgraph_agent",
+        "return_lines": [
+          1020
+        ]
+      },
+      {
+        "line": 1055,
+        "condition": "intent_result.intent == IntentType.TRAVEL_PLANNING",
+        "return_lines": [
+          1073
+        ]
+      },
+      {
+        "line": 1089,
+        "condition": "intent_result.intent == IntentType.LOCATION_QUERY",
+        "return_lines": [
+          1090
+        ]
+      },
+      {
+        "line": 1109,
+        "condition": "not user_profile.get('onboarding_completed', False) and conversation.turn_count > 3 and (not has_api_config)",
+        "return_lines": [
+          1114
+        ]
+      }
+    ],
+    "interpretation": "AST establishes the wrapper-to-implementation call and the location of the merge; early-return routes can bypass this merge. It does not establish runtime branch coverage or model behavior."
+  },
+  "limits": [
+    "Component probes are not end-to-end live-model trials.",
+    "Prompt differences do not prove behavior change or user benefit.",
+    "Three repeated messages are correlated synthetic events, not independent participants.",
+    "The process restart probe reads an existing isolated database; it does not simulate crash durability."
+  ],
+  "elapsed_seconds": 6.470401699887589
+}

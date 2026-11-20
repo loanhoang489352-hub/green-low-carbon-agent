@@ -1,0 +1,30 @@
+[
+  {
+    "path": "output\\thesis-rewrite-20261029\\论文初稿_开题框架修订版.docx",
+    "sha256": "9ed9cd6c77ddf09159ed02b9b0fc9d243325dfc1cb73d0fbe2e1721bea2c4e99"
+  },
+  {
+    "path": "output\\thesis-rewrite-20261029\\论文初稿_开题框架修订版.pdf",
+    "sha256": "60c1a587771cc60e8b21a90f66934f465901a7545f166ef5880d8693e0278d8e"
+  },
+  {
+    "path": "output\\thesis-rewrite-20261029\\论文初稿_开题框架修订版_完整包.zip",
+    "sha256": "073f94f0001a96d7c9960ed6e7fa1369185be4ebe6edc9221d2a160fd1b81c26"
+  },
+  {
+    "path": "docs\\research\\thesis-rewrite-20261029\\build_thesis.py",
+    "sha256": "3e570932ad47a900e75e6bc61737dc84027451306780cedf873df89daff0443a"
+  },
+  {
+    "path": "docs\\research\\thesis-rewrite-20261029\\chapters1-2.md",
+    "sha256": "bf83b1df13241949ab191016b0bd1acb1ee51f7a203e1315367cfdaed114d7ce"
+  },
+  {
+    "path": "output\\thesis-rewrite-20261029\\assets\\research-route.png",
+    "sha256": "1fccf79b0cff9001935e600bf970b758e629519f3a13dec5c6e9bd20065487fa"
+  },
+  {
+    "path": "output\\thesis-rewrite-20261029\\assets\\research-route.svg",
+    "sha256": "5a0a910c8e6b6384075c571b5ebf70cdcf33c064f97aeb97754b0fa3f3501695"
+  }
+]

@@ -234,11 +234,10 @@ def test_langgraph_node_writes_short_term():
     import inspect
 
     src = inspect.getsource(AgentNodes.recognize_intent)
-    assert "get_short_term_memory" in src or "short_term" in src
-    assert "add_message" in src
+    assert "stm.add_message(" not in src, "识别节点不得提前保存半轮"
     src = inspect.getsource(AgentNodes.generate_response)
     assert "get_short_term_memory" in src or "short_term" in src
-    assert "add_message" in src
+    assert "stm.add_messages(" in src, "生成节点需要原子保存整轮"
     print("✅ test_langgraph_node_writes_short_term PASSED")
 
 

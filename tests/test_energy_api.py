@@ -30,6 +30,8 @@ from server.routers import register_all_routes
 @pytest.fixture(autouse=True)
 def _setup_registry():
     """每个用例前重置路由表"""
+    from db_schema import init_all_schemas
+    init_all_schemas()
     reset_registry()
     register_all_routes(get_registry())
     yield
@@ -226,8 +228,18 @@ def test_plan_level_0_auto_activate(make_handler, session_user):
     """Level 0: 自动激活"""
     sid, uid, _ = session_user
     _set_level(make_handler, sid, uid, 0)
-    # 先存一个 profile
-    _post_profile(make_handler, sid, {"family_size": 3, "city": "beijing"}, level=0)
+    # 先存一个 profile(带电器 + 非零账单,否则守卫拦截)
+    _post_profile(
+        make_handler, sid,
+        {
+            "family_size": 3, "city": "beijing",
+            "monthly_electricity_bill": 200,
+            "monthly_water_bill": 60,
+            "monthly_gas_bill": 80,
+            "appliances": ["空调", "热水器", "冰箱", "洗衣机"],
+        },
+        level=0,
+    )
 
     h = make_handler(
         "POST",
@@ -249,7 +261,17 @@ def test_plan_level_1_draft_pending(make_handler, session_user):
     """Level 1: 默认 draft,需用户激活"""
     sid, uid, _ = session_user
     _set_level(make_handler, sid, uid, 1)
-    _post_profile(make_handler, sid, {"family_size": 3}, level=1)
+    _post_profile(
+        make_handler, sid,
+        {
+            "family_size": 3, "city": "beijing",
+            "monthly_electricity_bill": 200,
+            "monthly_water_bill": 60,
+            "monthly_gas_bill": 80,
+            "appliances": ["空调", "热水器", "冰箱", "洗衣机"],
+        },
+        level=1,
+    )
 
     h = make_handler(
         "POST",
@@ -266,15 +288,28 @@ def test_plan_level_1_draft_pending(make_handler, session_user):
 
 
 def test_plan_level_2_returns_variants(make_handler, session_user):
-    """Level 2: 3 个 plan variants(money_first/co2_first/easy_first)"""
+    """Level 2: 3 个 plan variants(money_first/co2_first/easy_first)
+
+    level=2 时 profile 不落库(只返回画像变体),故 plan 需在 body 里带 profile。
+    """
     sid, uid, _ = session_user
     _set_level(make_handler, sid, uid, 2)
-    _post_profile(make_handler, sid, {"family_size": 3}, level=2)
 
     h = make_handler(
         "POST",
         "/api/energy/plan",
-        body=b"{}",
+        body=json.dumps(
+            {
+                "profile": {
+                    "family_size": 3,
+                    "city": "beijing",
+                    "monthly_electricity_bill": 200,
+                    "monthly_water_bill": 60,
+                    "monthly_gas_bill": 80,
+                    "appliances": ["空调", "热水器", "冰箱", "洗衣机"],
+                }
+            }
+        ).encode("utf-8"),
         headers={"X-Session-Id": sid},
     )
     _post(h)
@@ -308,7 +343,7 @@ def test_plan_level_3_echo(make_handler, session_user):
 
 
 def test_today_no_profile_uses_default(make_handler, session_user):
-    """空画像:用默认画像生成 today card"""
+    """空画像且无 active plan:today_card 为空,不凭空编造今日行动(诚实)"""
     sid, uid, _ = session_user
 
     h = make_handler(
@@ -321,8 +356,8 @@ def test_today_no_profile_uses_default(make_handler, session_user):
     assert h.last_status == 200, h.last_body
     data = _body(h)
     assert "today_card" in data
-    assert data["today_card"]["actions"]
-    assert "reminder" in data["today_card"]
+    assert data["today_card"] is None
+    assert data["plan_id"] is None
 
 
 def test_today_unknown_city_uses_default_pricing(make_handler, session_user):
@@ -349,19 +384,16 @@ def test_today_unknown_city_uses_default_pricing(make_handler, session_user):
 
 
 def test_complete_full_streak(make_handler, session_user):
-    """完成度 full → streak +1,入账 100%"""
+    """完成度 full → streak +1;打卡只记执行,自报收益不入账(诚实)"""
     sid, uid, _ = session_user
+    plan, actions = _activate_plan(make_handler, sid, uid)
+    action_id = actions[0]["id"]
 
     h = make_handler(
         "POST",
-        "/api/energy/actions/ac_temp_up_1c/complete",
+        f"/api/energy/actions/{action_id}/complete",
         body=json.dumps(
-            {
-                "completion_level": "full",
-                "estimated_saving_cny": 27.5,
-                "estimated_saving_kwh": 50.0,
-                "estimated_saving_co2_kg": 40.0,
-            }
+            {"plan_id": plan["id"], "completion_level": "full"}
         ).encode("utf-8"),
         headers={"X-Session-Id": sid},
     )
@@ -370,49 +402,47 @@ def test_complete_full_streak(make_handler, session_user):
     data = _body(h)
     assert data["ok"] is True
     assert data["completion_level"] == "full"
-    assert data["credited_saving_cny"] == 27.5
+    assert data["credited_saving_cny"] == 0
     assert data["streak_days"] >= 1
 
 
 def test_complete_partial_half_credit(make_handler, session_user):
-    """完成度 partial → 入账 50%"""
+    """完成度 partial → 打卡记入 streak;自报收益不入账(诚实)"""
     sid, uid, _ = session_user
+    plan, actions = _activate_plan(make_handler, sid, uid)
+    action_id = actions[0]["id"]
 
     h = make_handler(
         "POST",
-        "/api/energy/actions/ac_temp_up_1c/complete",
+        f"/api/energy/actions/{action_id}/complete",
         body=json.dumps(
-            {
-                "completion_level": "partial",
-                "estimated_saving_cny": 100.0,
-                "estimated_saving_kwh": 100.0,
-                "estimated_saving_co2_kg": 80.0,
-            }
+            {"plan_id": plan["id"], "completion_level": "partial"}
         ).encode("utf-8"),
         headers={"X-Session-Id": sid},
     )
     _post(h)
+    assert h.last_status == 200, h.last_body
     data = _body(h)
-    assert data["credited_saving_cny"] == 50.0
-    assert data["credited_saving_co2_kg"] == 40.0
+    assert data["credited_saving_cny"] == 0
+    assert data["credited_saving_co2_kg"] == 0
 
 
 def test_complete_none_no_credit(make_handler, session_user):
-    """完成度 none → 不入账"""
+    """完成度 none → 不入账,也不记 streak"""
     sid, uid, _ = session_user
+    plan, actions = _activate_plan(make_handler, sid, uid)
+    action_id = actions[0]["id"]
 
     h = make_handler(
         "POST",
-        "/api/energy/actions/led_replace_incandescent/complete",
+        f"/api/energy/actions/{action_id}/complete",
         body=json.dumps(
-            {
-                "completion_level": "none",
-                "estimated_saving_cny": 55.0,
-            }
+            {"plan_id": plan["id"], "completion_level": "none"}
         ).encode("utf-8"),
         headers={"X-Session-Id": sid},
     )
     _post(h)
+    assert h.last_status == 200, h.last_body
     data = _body(h)
     assert data["credited_saving_cny"] == 0
 
@@ -457,28 +487,23 @@ def test_stats_empty(make_handler, session_user):
 
 
 def test_stats_after_completion(make_handler, session_user):
-    """完成几次 action 后 stats 累加正确"""
+    """完成几次 action 后 stats:streak 累积,但自报收益不入账(诚实)"""
     sid, uid, _ = session_user
-    # 1) full
-    h = make_handler(
-        "POST",
-        "/api/energy/actions/ac_temp_up_1c/complete",
-        body=json.dumps(
-            {"completion_level": "full", "estimated_saving_cny": 27.5}
-        ).encode("utf-8"),
-        headers={"X-Session-Id": sid},
-    )
-    _post(h)
-    # 2) partial
-    h = make_handler(
-        "POST",
-        "/api/energy/actions/water_bathing_shorter/complete",
-        body=json.dumps(
-            {"completion_level": "partial", "estimated_saving_cny": 6.0}
-        ).encode("utf-8"),
-        headers={"X-Session-Id": sid},
-    )
-    _post(h)
+    plan, actions = _activate_plan(make_handler, sid, uid)
+    assert len(actions) >= 2, actions
+    first, second = actions[0]["id"], actions[1]["id"]
+
+    for action_id, level in ((first, "full"), (second, "partial")):
+        h = make_handler(
+            "POST",
+            f"/api/energy/actions/{action_id}/complete",
+            body=json.dumps(
+                {"plan_id": plan["id"], "completion_level": level}
+            ).encode("utf-8"),
+            headers={"X-Session-Id": sid},
+        )
+        _post(h)
+        assert h.last_status == 200, h.last_body
 
     h = make_handler(
         "GET",
@@ -488,10 +513,10 @@ def test_stats_after_completion(make_handler, session_user):
     )
     _get(h)
     data = _body(h)
-    # full=27.5 + partial=3.0(50%) = 30.5
-    assert data["total_saving_cny"] == 30.5
+    # 打卡只记执行,不自报收益入账 → 累计节能为 0(诚实原则)
+    assert data["total_saving_cny"] == 0
     assert data["streak_days"] >= 1
-    assert len(data["trend"]) >= 1
+    assert data["completions_count"] >= 2
 
 
 # ========== 7. POST /api/household/delegation ==========
@@ -551,13 +576,19 @@ def test_actions_list_pending_empty(make_handler, session_user):
 def test_actions_list_done_after_completion(make_handler, session_user):
     """完成一次后 done 列表能看到"""
     sid, uid, _ = session_user
+    plan, actions = _activate_plan(make_handler, sid, uid)
+    action_id = actions[0]["id"]
+
     h = make_handler(
         "POST",
-        "/api/energy/actions/ac_temp_up_1c/complete",
-        body=json.dumps({"completion_level": "full"}).encode("utf-8"),
+        f"/api/energy/actions/{action_id}/complete",
+        body=json.dumps(
+            {"plan_id": plan["id"], "completion_level": "full"}
+        ).encode("utf-8"),
         headers={"X-Session-Id": sid},
     )
     _post(h)
+    assert h.last_status == 200, h.last_body
 
     h = make_handler(
         "GET",
@@ -568,7 +599,7 @@ def test_actions_list_done_after_completion(make_handler, session_user):
     _get(h)
     data = _body(h)
     assert data["count"] >= 1
-    assert any(item["action_id"] == "ac_temp_up_1c" for item in data["items"])
+    assert any(item["action_id"] == action_id for item in data["items"])
 
 
 # ========== 9. 自然语言识别(NL 切 level) ==========
@@ -639,3 +670,37 @@ def _post_profile(make_handler, sid, body_dict, level=None):
     )
     _post(h)
     return _body(h)
+
+
+def _activate_plan(make_handler, sid, uid):
+    """工具:设 level 0 → 存带电器的画像 → 生成并激活 plan → 返回 (plan_dict, actions)
+
+    诚实契约:plan 需要非空 appliances + 已知 city + 非零账单,否则会被守卫拦截。
+    """
+    _set_level(make_handler, sid, uid, 0)
+    _post_profile(
+        make_handler,
+        sid,
+        {
+            "family_size": 3,
+            "home_size_sqm": 90,
+            "city": "beijing",
+            "monthly_electricity_bill": 200,
+            "monthly_water_bill": 60,
+            "monthly_gas_bill": 80,
+            "appliances": ["空调", "热水器", "冰箱", "洗衣机"],
+        },
+    )
+    h = make_handler(
+        "POST",
+        "/api/energy/plan",
+        body=b"{}",
+        headers={"X-Session-Id": sid},
+    )
+    _post(h)
+    data = _body(h)
+    assert data.get("ok") is True, data
+    plan = data["plan"]
+    actions = plan.get("actions", [])
+    assert actions, "激活的 plan 应有 actions"
+    return plan, actions

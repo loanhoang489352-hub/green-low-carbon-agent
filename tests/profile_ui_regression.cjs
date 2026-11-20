@@ -3,12 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
-const names = ['escapeHtml', 'getAuthHeaders', 'loadProfile', 'getKnowledgeLevelText',
+const names = ['escapeHtml', 'getAuthHeaders', 'loadProfile', 'renderHouseholdProfileFields', 'getKnowledgeLevelText',
     'getCommunicationStyleText', 'getInterestName', 'getSuggestionStrategy'];
 const code = names.map(name => html.match(new RegExp(`^        (?:async )?function ${name}\\([^]*?^        }`, 'm'))[0]).join('\n');
 function setup(context) {
-    const element = { innerHTML: '' }, requests = [];
+    const element = { innerHTML: '', dataset: {} }, requests = [];
     const ctx = vm.createContext({ sessionId: 'session-a', userId: 'synthetic', isRegistered: true,
+        identityEpoch: 0, profileRequestVersion: 0, profileRevision: null,
         console: { log() {}, error() {} }, document: { getElementById: () => element },
         renderProfileGuestGate() { element.innerHTML = 'guest'; },
         renderProfileSkeleton() { element.innerHTML = 'skeleton'; },

@@ -254,10 +254,12 @@ class ApplianceSaving:
     description: str
     category: str                      # "electricity"|"water"|"gas"
     difficulty: int                    # 1-3
-    saving_kwh_per_action: float       # 每次 / 每年节省 kWh
-    saving_cny_per_action: float       # 每次 / 每年节省元
-    saving_co2_kg_per_action: float    # 每次 / 每年减排 kg
+    saving_kwh_per_action: float       # 每年基准节电量 kWh（仅节电类 action 有值）
     when_to_do: str                    # "今天晚上"|"随时"
+    # 注意：这里**不再存** 元/CO2 两列。省电类 action 的费用与减排在 planner 里
+    # 按「基准 kWh × 该城市公开阶梯电价 / 版本化电力因子」实时算出；节水/节气类
+    # 因缺少可核验的活动基线（燃气用量、燃气单价、水→碳无公认因子），一律不量化，
+    # 保持 estimate_kind="qualitative"。模板里不放会与版本化因子打架的硬编码数值。
     source_ref: str                    # 数据来源
     # 2026-10:这份年度基准量该按哪个家庭参数缩放。
     # 空串 = 不缩放(基准量本来就与家庭规模无关,或缺少可缩放依据)。
@@ -280,8 +282,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=50.0,
-        saving_cny_per_action=27.5,    # 按 tier1 0.55 元/kWh 算
-        saving_co2_kg_per_action=40.0,
         when_to_do="今天晚上(调到 26°C)",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(空调温度调高1°C ~50kWh)",
         scales_with="area",            # 基准量按 90㎡ 标定
@@ -294,8 +294,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=30.0,
-        saving_cny_per_action=16.5,
-        saving_co2_kg_per_action=24.0,
         when_to_do="本周末",
         source_ref="standard:GB 12021.2-2015 家用电冰箱能耗 + 厂商建议滤网清洁频次",
     ),
@@ -309,8 +307,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=2,
         saving_kwh_per_action=100.0,
-        saving_cny_per_action=55.0,
-        saving_co2_kg_per_action=80.0,
         when_to_do="下次采购时",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(LED替代白炽灯 ~100kWh)",
         scales_with="incandescent_count",   # 原文标定的是 5 个白炽灯
@@ -325,8 +321,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=100.0,
-        saving_cny_per_action=55.0,
-        saving_co2_kg_per_action=80.0,
         when_to_do="每天出门前",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(拔掉待机插头 ~100kWh)",
         scales_with="appliance_count",      # 待机功耗随家中电器件数走
@@ -341,8 +335,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=40.0,
-        saving_cny_per_action=22.0,
-        saving_co2_kg_per_action=32.0,
         when_to_do="今天",
         source_ref="standard:GB 12021.2-2015 家用电冰箱能耗(温度合理设定节电约 8%)",
     ),
@@ -356,8 +348,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=120.0,
-        saving_cny_per_action=66.0,
-        saving_co2_kg_per_action=96.0,
         when_to_do="今晚起",
         source_ref="policy:knowledge_base/policy/national_policy.md(峰谷电价)+daily_living.md#高峰错峰",
     ),
@@ -369,8 +359,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=60.0,
-        saving_cny_per_action=33.0,
-        saving_co2_kg_per_action=48.0,
         when_to_do="今天",
         source_ref="standard:GB 21519-2015 储水式电热水器(温度与能耗关系)",
     ),
@@ -384,8 +372,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=50.0,
-        saving_cny_per_action=27.5,
-        saving_co2_kg_per_action=40.0,
         when_to_do="下次洗衣时",
         source_ref="standard:knowledge_base/basic/daily_living.md#家电节电参考(洗衣机满载 ~50kWh)",
         scales_with="family_size",          # 基准量按 3 人家庭标定
@@ -400,8 +386,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="water",
         difficulty=2,
         saving_kwh_per_action=0.0,            # 不省电
-        saving_cny_per_action=9.0,            # 按 6 元/m³
-        saving_co2_kg_per_action=0.9,          # 0.6 kg/m³ × 1.5
         when_to_do="本周内",
         source_ref="standard:GB-T 18870-2011 节水型产品通用技术条件 + 城镇供水统计公报"
         " (可核对: https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=9EBC22CB1D91BA6A583786321430CA2F )",
@@ -414,8 +398,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="water",
         difficulty=2,
         saving_kwh_per_action=0.0,
-        saving_cny_per_action=120.0,
-        saving_co2_kg_per_action=12.0,
         when_to_do="下次装修时",
         source_ref="standard:GB-T 18870-2011 + GB 28377-2012 水效率标识实施规则"
         " (可核对: https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=9EBC22CB1D91BA6A583786321430CA2F )",
@@ -428,8 +410,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="water",
         difficulty=1,
         saving_kwh_per_action=0.0,
-        saving_cny_per_action=6.0,
-        saving_co2_kg_per_action=0.6,
         when_to_do="每天",
         source_ref="standard:GB-T 18870-2011 + 国家节水行动方案",
     ),
@@ -443,8 +423,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="gas",
         difficulty=1,
         saving_kwh_per_action=0.0,
-        saving_cny_per_action=144.0,
-        saving_co2_kg_per_action=300.0,
         when_to_do="今天做饭时",
         source_ref="standard:GB 16410-2007 家用燃气灶具 + 节能灶具能效 1 级标准",
     ),
@@ -456,8 +434,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="gas",
         difficulty=2,
         saving_kwh_per_action=0.0,
-        saving_cny_per_action=80.0,
-        saving_co2_kg_per_action=170.0,
         when_to_do="下次装修时",
         source_ref="standard:GB 6932-2015 家用燃气快速热水器 + 保温管节能原理",
     ),
@@ -471,8 +447,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=2,
         saving_kwh_per_action=70.0,
-        saving_cny_per_action=38.5,
-        saving_co2_kg_per_action=56.0,
         when_to_do="下次用洗碗机时",
         source_ref="standard:GB/T 20290-2016 家用电动洗碗机能效 + national_policy.md(峰谷电价错峰)",
     ),
@@ -484,8 +458,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=80.0,
-        saving_cny_per_action=44.0,
-        saving_co2_kg_per_action=64.0,
         when_to_do="入冬使用电暖器时",
         source_ref="standard:GB 21455-2013 房间空气调节器(电暖器能效参考)",
     ),
@@ -497,8 +469,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=15.0,
-        saving_cny_per_action=8.25,
-        saving_co2_kg_per_action=12.0,
         when_to_do="每次做饭后",
         source_ref="standard:GB 29539-2013 吸油烟机能效限定值 + 厂商维护建议",
     ),
@@ -510,8 +480,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="electricity",
         difficulty=1,
         saving_kwh_per_action=20.0,
-        saving_cny_per_action=11.0,
-        saving_co2_kg_per_action=16.0,
         when_to_do="每次做饭后",
         source_ref="standard:GB 12021.6-2017 电饭锅能效限定值",
     ),
@@ -523,8 +491,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="water",
         difficulty=2,
         saving_kwh_per_action=0.0,
-        saving_cny_per_action=60.0,
-        saving_co2_kg_per_action=6.0,
         when_to_do="下次换马桶/装修时",
         source_ref="standard:GB 28377-2012 水效率标识 + 家用卫生器具节水要求",
     ),
@@ -536,8 +502,6 @@ APPLIANCE_SAVINGS: Dict[str, ApplianceSaving] = {
         category="gas",
         difficulty=1,
         saving_kwh_per_action=0.0,
-        saving_cny_per_action=36.0,
-        saving_co2_kg_per_action=75.0,
         when_to_do="每次做饭时",
         source_ref="standard:GB 16410-2007 家用燃气灶具 + 节能灶具能效 1 级标准",
     ),

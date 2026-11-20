@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="15.2cm" height="11.7167cm" viewBox="0 0 1200 925">
+<rect width="1200" height="100%" fill="white"/>
+<rect x="35" y="28" width="46" height="46" rx="4" fill="#193E53" stroke="#193E53" stroke-width="1.6"/>
+<text x="58" y="51.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="600" fill="#FFFFFF">04</text>
+<text x="99" y="51.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="31" font-weight="600" fill="#193E53">绿色智能体原型的分层架构</text>
+<text x="99" y="91.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">身份与任务边界贯穿编排，业务分支调用各自的资料与工具</text>
+<rect x="35" y="145" width="1130" height="142" rx="14" fill="#EDF2F6" stroke="#EDF2F6" stroke-width="1.6"/>
+<rect x="59" y="176" width="252" height="78" rx="8" fill="#FFFFFF" stroke="#193E53" stroke-width="1.6"/>
+<text x="185" y="203.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#193E53">Web / HTTP 入口</text>
+<text x="185" y="237.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#5F747D">鉴权 · 身份 · 限流</text>
+<polyline points="311,215 361,215" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="361.00,215.00 350.00,210.50 350.00,219.50" fill="#193E53"/>
+<rect x="366" y="176" width="340" height="78" rx="8" fill="#FFFFFF" stroke="#193E53" stroke-width="1.6"/>
+<text x="536" y="203.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#193E53">有界聊天任务</text>
+<text x="536" y="237.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#5F747D">并发额度 / 进程内状态</text>
+<polyline points="706,215 756,215" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="756.00,215.00 745.00,210.50 745.00,219.50" fill="#193E53"/>
+<rect x="761" y="176" width="378" height="78" rx="8" fill="#193E53" stroke="#193E53" stroke-width="1.6"/>
+<text x="950" y="203.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="29" font-weight="600" fill="#FFFFFF">GreenAgent 编排</text>
+<text x="950" y="237.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#FFFFFF">任务理解与业务分流</text>
+<polyline points="950,254 950,325 224,325 224,368" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="224.00,368.00 228.50,357.00 219.50,357.00" fill="#193E53"/>
+<polyline points="600,325 600,368" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="600.00,368.00 604.50,357.00 595.50,357.00" fill="#193E53"/>
+<polyline points="950,325 976,325 976,368" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="976.00,368.00 980.50,357.00 971.50,357.00" fill="#193E53"/>
+<rect x="35" y="369" width="360" height="230" rx="14" fill="#EDF4F2" stroke="#EDF4F2" stroke-width="1.6"/>
+<rect x="56" y="390" width="5" height="40" rx="2" fill="#226958" stroke="#226958" stroke-width="1.6"/>
+<text x="79" y="410.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="29" font-weight="600" fill="#226958">家庭节能</text>
+<text x="215.0" y="468.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">来源参数与受控公式</text>
+<text x="215.0" y="516.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">程序计算 / GUARD检查</text>
+<text x="215.0" y="564.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">语言模型组织解释</text>
+<rect x="420" y="369" width="360" height="230" rx="14" fill="#EDF2F6" stroke="#EDF2F6" stroke-width="1.6"/>
+<rect x="441" y="390" width="5" height="40" rx="2" fill="#193E53" stroke="#193E53" stroke-width="1.6"/>
+<text x="464" y="410.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="29" font-weight="600" fill="#193E53">出行服务</text>
+<text x="600.0" y="468.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">实时路线与一般行程</text>
+<text x="600.0" y="516.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">地图工具 / 条件澄清</text>
+<text x="600.0" y="564.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">失败回执与路线恢复</text>
+<rect x="805" y="369" width="360" height="230" rx="14" fill="#F8F1E9" stroke="#F8F1E9" stroke-width="1.6"/>
+<rect x="826" y="390" width="5" height="40" rx="2" fill="#A96B3D" stroke="#A96B3D" stroke-width="1.6"/>
+<text x="849" y="410.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="29" font-weight="600" fill="#A96B3D">一般知识与建议</text>
+<text x="985.0" y="468.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">ReAct / 可选LangGraph</text>
+<text x="985.0" y="516.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">检索与受控工具</text>
+<text x="985.0" y="564.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="400" fill="#253D47">模型生成与状态回写</text>
+<rect x="35" y="651" width="1130" height="155" rx="12" fill="#FFFFFF" stroke="#BDCDCf" stroke-width="1.6"/>
+<text x="57" y="678.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="600" fill="#5F747D">共享资料服务</text>
+<path d="M 57 715 C 57 697.6666666666666 387 697.6666666666666 387 715 L 387 779 C 387 796.3333333333334 57 796.3333333333334 57 779 Z" fill="#EDF2F6" stroke="#193E53" stroke-width="1.7"/>
+<path d="M 57 715 C 57 731.9 387 731.9 387 715" fill="none" stroke="#193E53" stroke-width="1.2"/>
+<text x="222.0" y="751.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">公共知识</text>
+<text x="222.0" y="778.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">Chroma / BM25</text>
+<path d="M 408 715 C 408 697.6666666666666 738 697.6666666666666 738 715 L 738 779 C 738 796.3333333333334 408 796.3333333333334 408 779 Z" fill="#EDF4F2" stroke="#226958" stroke-width="1.7"/>
+<path d="M 408 715 C 408 731.9 738 731.9 738 715" fill="none" stroke="#226958" stroke-width="1.2"/>
+<text x="573.0" y="751.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#226958">主画像与三层记忆</text>
+<text x="573.0" y="778.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">SQLite / JSON</text>
+<path d="M 759 715 C 759 697.6666666666666 1142 697.6666666666666 1142 715 L 1142 779 C 1142 796.3333333333334 759 796.3333333333334 759 779 Z" fill="#F8F1E9" stroke="#A96B3D" stroke-width="1.7"/>
+<path d="M 759 715 C 759 731.9 1142 731.9 1142 715" fill="none" stroke="#A96B3D" stroke-width="1.2"/>
+<text x="950.5" y="751.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#A96B3D">私人 Wiki 与图谱</text>
+<text x="950.5" y="778.5" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">派生摘要 / 关联投影</text>
+<polyline points="224,651 224,599" fill="none" stroke="#81969E" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="224.00,599.00 219.50,610.00 228.50,610.00" fill="#81969E"/>
+<polyline points="600,651 600,599" fill="none" stroke="#81969E" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="600.00,599.00 595.50,610.00 604.50,610.00" fill="#81969E"/>
+<polyline points="976,651 976,599" fill="none" stroke="#81969E" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="976.00,599.00 971.50,610.00 980.50,610.00" fill="#81969E"/>
+<polyline points="1139,215 1182,215 1182,850 1100,850" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="1100.00,850.00 1111.00,854.50 1111.00,845.50" fill="#193E53"/>
+<rect x="95" y="815" width="1005" height="70" rx="10" fill="#193E53" stroke="#193E53" stroke-width="1.6"/>
+<text x="598" y="850.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#FFFFFF">用户回复与报告：来源、条件、估算说明及真实执行回执</text>
+<text x="600" y="907.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">实线表示调用或数据传递；可选执行路径不构成全分支效果保证</text>
+</svg>

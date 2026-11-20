@@ -17,6 +17,7 @@ invalidation:订阅画像更新事件,清除该 user_id 的所有缓存
 """
 
 import hashlib
+from contextlib import closing
 import json
 import logging
 import sqlite3
@@ -34,46 +35,97 @@ logger = logging.getLogger(__name__)
 
 
 def _normalize_query(query: str) -> str:
-    """标准化 query:小写 + 去空白 + 去标点
-
-    '  你好  ' / '你好!' / '你好?' / '你好' → 同一键
-    """
+    """Normalize ordinary text without truncating or corrupting quantities."""
     import re
 
     s = query.strip().lower()
     s = re.sub(r"[\s　]+", " ", s)  # 多个空白 → 1 个
-    s = re.sub(r"[^\w\s一-鿿]+", "", s)  # 去标点(保留中文/英文/数字)
-    return s[:200]  # 截断 200 字符
+    # Decimal points, signs, ratios and structured JSON context have meaning.
+    # Preserve punctuation for numeric input; never merge 1.5 and 15 or -5/5.
+    if not re.search(r"\d", s):
+        s = re.sub(r"[^\w\s一-鿿]+", "", s)
+    return s
+
+
+def _canonical(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _semantic_profile(value: Any):
+    """Ignore activity counters/timestamps; retain values, status and provenance."""
+    if isinstance(value, dict):
+        ignored = {"statistics", "created_at", "updated_at", "last_activity", "last_accessed",
+                   "confirmed_at", "observed_at", "access_count"}
+        return {str(key): _semantic_profile(item) for key, item in value.items()
+                if key not in ignored and not str(key).startswith("_cache")}
+    if isinstance(value, (list, tuple)):
+        return [_semantic_profile(item) for item in value]
+    return value
+
+
+def build_context_fingerprint(*, history=None, task_state=None, model=None,
+                              conversation_id=None, working_memory=None, rag_context=None) -> str:
+    """Hash complete context separately from ordinary query normalization.
+
+    This function does not log or persist raw context. Never pass credentials as
+    model metadata; ``model_cache_identity`` returns only safe configuration.
+    """
+    from agent.context_compactor import normalize_history
+    state = task_state if isinstance(task_state, dict) else {}
+    task = {key: state.get(key) for key in (
+        "task_id", "task_version", "active_domain", "expected_slot", "energy_intake",
+        "suspended_energy_intake", "energy_intake_suspended", "intake_paused", "last_requests", "pending_tasks",
+        "report_context", "last_decision", "task_envelopes") if key in state}
+    payload = {"history": normalize_history(history), "task": task, "model": model,
+               "conversation_id": conversation_id, "working_memory": working_memory,
+               "rag_context": rag_context}
+    return hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest()
+
+
+def model_cache_identity(user_id: Optional[str] = None) -> dict:
+    """Read safe active model metadata and key version without decrypting a key."""
+    import os
+    result = {"mock_mode": os.getenv("LLM_MOCK", "auto"),
+              "temperature": os.getenv("LLM_TEMPERATURE", "0.7")}
+    if not user_id:
+        return {**result, "provider": os.getenv("API_PROVIDER", os.getenv("LLM_PROVIDER", "openai")),
+                "model": os.getenv("API_MODEL", os.getenv("LLM_MODEL", "gpt-4o-mini"))}
+    try:
+        from paths import ACCOUNTS_DB
+        if not Path(ACCOUNTS_DB).exists():
+            return {**result, "configured": False}
+        with closing(sqlite3.connect(Path(ACCOUNTS_DB).resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:
+            row = conn.execute("SELECT provider,model,updated_at FROM user_llm_keys WHERE user_id=?",
+                               (str(user_id),)).fetchone()
+        if not row:
+            return {**result, "configured": False}
+        from llm.user_keys import PROVIDER_DEFAULT_MODELS
+        return {**result, "configured": True, "provider": row[0],
+                "model": row[1] or PROVIDER_DEFAULT_MODELS.get(row[0]), "key_version": row[2]}
+    except (OSError, sqlite3.Error):
+        return {**result, "configured": False, "metadata_unavailable": True}
+
+
+def build_cache_profile(profile: Dict[str, Any], *, history=None, task_state=None,
+                        model=None, conversation_id=None, wiki_fingerprint="",
+                        working_memory=None, rag_context=None) -> dict:
+    return {**(profile or {}), "_wiki_fingerprint": wiki_fingerprint,
+            "_context_fingerprint": build_context_fingerprint(history=history, task_state=task_state,
+                model=model, conversation_id=conversation_id, working_memory=working_memory,
+                rag_context=rag_context)}
 
 
 def _profile_fingerprint(user_profile: Dict[str, Any]) -> str:
-    """画像指纹:影响 LLM 响应的关键字段
-
-    包含:region / interests / knowledge_level / behavior_stage
-          / eco_focus / suggestion_intensity
-    """
-    eco = user_profile.get("eco_profile", {}) or {}
-    basic = user_profile.get("basic_info", {}) or {}
-    strategy = user_profile.get("behavior", {}) or {}
-
-    fingerprint = {
-        "region": basic.get("region", ""),
-        "interests": sorted(eco.get("primary_interests", []) or []),
-        "knowledge_level": eco.get("knowledge_level", ""),
-        "behavior_stage": eco.get("behavior_stage", ""),
-        "eco_focus": eco.get("focus", ""),
-        "suggestion_intensity": strategy.get("suggestion_intensity", ""),
-    }
-    s = json.dumps(fingerprint, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha1(s.encode("utf-8")).hexdigest()[:12]
+    """Complete semantic profile and explicit context/Wiki fingerprints."""
+    return hashlib.sha256(_canonical(_semantic_profile(user_profile or {})).encode("utf-8")).hexdigest()
 
 
 def _make_cache_key(query: str, user_id: str, user_profile: Dict[str, Any]) -> str:
-    """缓存键 = sha1(用户 + 标准化query + 画像指纹)"""
+    """Versioned full-content key; old cache entries expire through their TTL."""
     nq = _normalize_query(query)
     fp = _profile_fingerprint(user_profile)
-    raw = f"{user_id}|{nq}|{fp}"
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+    raw = _canonical({"version": 3, "user_id": user_id, "query": nq, "profile": fp})
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 # ========== SQLite-backed 缓存 ==========

@@ -54,24 +54,34 @@ class ToolExecutor:
 
         retries = self.max_retries if retry else 0
         last_error = None
+        timed_out = False
+        outcome_unknown = False
 
         for attempt in range(retries + 1):
             try:
                 result = self._execute_with_timeout(tool, timeout, **kwargs)
-                tool._status = ToolStatus.SUCCESS
+                tool._status = ToolStatus.SUCCESS if result.success else ToolStatus.FAILED
                 result.execution_time = time.time() - start_time
                 return result
 
+            except TimeoutError as e:
+                # Future.result timeout does not stop a running tool. A retry
+                # could duplicate side effects while the first call continues.
+                last_error = str(e)
+                timed_out = True
+                outcome_unknown = not getattr(e, "future_cancelled", False)
+                break
             except Exception as e:
                 last_error = str(e)
                 if attempt < retries:
                     time.sleep(0.5 * (attempt + 1))  # 指数退避
 
-        tool._status = ToolStatus.FAILED
+        tool._status = ToolStatus.TIMEOUT if timed_out else ToolStatus.FAILED
         return ToolResult(
             success=False,
             error=last_error or "执行失败",
-            metadata={"attempts": retries + 1},
+            metadata={"attempts": attempt + 1, **({"timed_out": True,
+                      "outcome_unknown": outcome_unknown} if timed_out else {})},
             execution_time=time.time() - start_time,
         )
 
@@ -82,7 +92,9 @@ class ToolExecutor:
             return future.result(timeout=timeout)
         except FuturesTimeoutError:
             tool._status = ToolStatus.TIMEOUT
-            raise TimeoutError(f"工具执行超时（{timeout}秒）")
+            error = TimeoutError(f"工具执行超时（{timeout}秒）")
+            error.future_cancelled = future.cancel()
+            raise error
 
     def execute_sync(self, tool: BaseTool, **kwargs) -> ToolResult:
         """同步执行工具（无超时保护）"""
@@ -91,7 +103,7 @@ class ToolExecutor:
 
         try:
             result = tool.execute(**kwargs)
-            tool._status = ToolStatus.SUCCESS
+            tool._status = ToolStatus.SUCCESS if result.success else ToolStatus.FAILED
             result.execution_time = time.time() - start_time
             return result
         except Exception as e:

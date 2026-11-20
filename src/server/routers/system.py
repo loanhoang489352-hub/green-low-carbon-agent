@@ -45,7 +45,14 @@ def register_system_routes(registry) -> None:
         from server.health import readiness_probe
 
         payload = readiness_probe()
+        payload["scope"] = "accounts_database_reachable"
+        payload["capabilities_url"] = "/api/agent/capabilities"
         handler.send_json(payload, status=200 if payload["ready"] else 503)
+
+    def agent_capabilities(handler):
+        from server.capability_probe import local_capability_probe
+
+        handler.send_json(local_capability_probe())
 
     def metrics(handler):
         """
@@ -132,11 +139,26 @@ def register_system_routes(registry) -> None:
             "/eco-companion-v1.png": ("eco-companion-v1.png", "image/png"),
             "/beta-features.js": ("beta-features.js", "application/javascript; charset=utf-8"),
             "/beta-features.css": ("beta-features.css", "text/css; charset=utf-8"),
+            "/chat-experience.css": ("chat-experience.css", "text/css; charset=utf-8"),
+            "/chat-notes.js": ("chat-notes.js", "application/javascript; charset=utf-8"),
+            "/chat-commands.js": ("chat-commands.js", "application/javascript; charset=utf-8"),
+            "/stream-client.js": ("stream-client.js", "application/javascript; charset=utf-8"),
+            "/skills.js": ("skills.js", "application/javascript; charset=utf-8"),
+            "/behavior.js": ("behavior.js", "application/javascript; charset=utf-8"),
+            "/behavior.html": ("behavior.html", "text/html; charset=utf-8"),
+            "/amap-init-worker.js": ("amap-init-worker.js", "application/javascript; charset=utf-8"),
+            "/travel-report.js": ("travel-report.js", "application/javascript; charset=utf-8"),
+            "/profile-wiki.js": ("profile-wiki.js", "application/javascript; charset=utf-8"),
+            "/energy-card.js": ("energy-card.js", "application/javascript; charset=utf-8"),
+            "/joint-water.js": ("joint-water.js", "application/javascript; charset=utf-8"),
+            "/profile-graph.js": ("profile-graph.js", "application/javascript; charset=utf-8"),
+            "/profile-wiki.css": ("profile-wiki.css", "text/css; charset=utf-8"),
             "/pet-companion.js": ("pet-companion.js", "application/javascript; charset=utf-8"),
             "/pet-companion.css": ("pet-companion.css", "text/css; charset=utf-8"),
         }
         filename, content_type = assets[urlparse(handler.path).path]
-        asset = handler.project_root / "web" / filename
+        asset = (handler.project_root / "skills" / "low-carbon-travel" / "assets" / "report.js"
+                 if filename == "travel-report.js" else handler.project_root / "web" / filename)
         if not asset.is_file():
             raise APIError("NOT_FOUND", "UI asset unavailable")
         content = asset.read_bytes()
@@ -340,8 +362,12 @@ def register_system_routes(registry) -> None:
     )
     for asset_path in (
         "/agent-avatar.jpg", "/eco-companion-v1.png",
-        "/beta-features.js", "/beta-features.css",
-        "/pet-companion.js", "/pet-companion.css",
+        "/beta-features.js", "/beta-features.css", "/chat-experience.css", "/chat-notes.js", "/profile-wiki.js", "/profile-wiki.css", "/profile-graph.js", "/energy-card.js",
+        "/pet-companion.js", "/pet-companion.css", "/chat-commands.js", "/joint-water.js",
+        "/stream-client.js", "/skills.js",
+        "/behavior.js", "/behavior.html",
+        "/amap-init-worker.js",
+        "/travel-report.js",
     ):
         registry.add_route("GET", asset_path, beta_asset, auth_required=False, description="智能体界面资源")
     registry.add_route(
@@ -349,6 +375,10 @@ def register_system_routes(registry) -> None:
     )
     registry.add_route(
         "GET", "/api/ready", ready, auth_required=False, description="K8s readiness probe(P5-E)"
+    )
+    registry.add_route(
+        "GET", "/api/agent/capabilities", agent_capabilities, auth_required=False,
+        description="Observed local agent capabilities; no model initialization or external probe"
     )
     registry.add_route(
         "GET", "/api/metrics", metrics, auth_required=False, description="LLM 调用指标(P5-B)"

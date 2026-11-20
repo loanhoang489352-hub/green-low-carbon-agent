@@ -13,6 +13,7 @@ from agent.energy.weekly import WeeklyEnergy
 
 def profile(**kwargs):
     return HouseholdProfile.from_dict({"user_id": "alice", "family_size": 3,
+        "city": "beijing", "monthly_electricity_bill": 200,
         "appliances": ["空调", "冰箱", "洗衣机", "灯"], "uses_gas": False, **kwargs})
 
 
@@ -121,7 +122,7 @@ def test_route_generation_start_feedback_today(tmp_path, monkeypatch):
         c = sqlite3.connect(db); c.row_factory = sqlite3.Row; connections.append(c); return c
     monkeypatch.setattr(hs, "_get_conn", connection)
     monkeypatch.setattr(weekly, "HOUSEHOLDS_DB", db)
-    monkeypatch.setattr(delegation, "get_delegation_level", lambda uid: 1)
+    monkeypatch.setattr(delegation, "get_delegation_level", lambda uid, **kw: 1)
     monkeypatch.setattr("server.routers.energy._audit", lambda *a, **k: None)
     routes = {}
     registry = SimpleNamespace(add_route=lambda method, path, fn, **kw: routes.update({(method, path): (fn, kw)}))

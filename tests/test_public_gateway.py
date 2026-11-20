@@ -180,7 +180,7 @@ def test_energy_report_links_use_same_origin(monkeypatch, tmp_path, public_base)
         monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
     monkeypatch.setattr(paths, "REPORTS_DIR", tmp_path / "reports")
     monkeypatch.setattr(household_store, "load_profile", lambda uid: None)
-    monkeypatch.setattr(delegation, "get_delegation_level", lambda uid: 3)
+    monkeypatch.setattr(delegation, "get_delegation_level", lambda uid, **kw: 3)
     monkeypatch.setattr(weekly, "WeeklyEnergy", lambda: SimpleNamespace(exclusions=lambda uid: []))
     profile = {"basic_info": {"family_type": "2", "region": "上海"},
         "behavior_profile": {"home_energy_usage": {"appliances": ["冰箱"],

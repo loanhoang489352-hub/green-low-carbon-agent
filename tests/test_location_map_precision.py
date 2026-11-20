@@ -46,6 +46,51 @@ def test_conversion_failure_never_claims_amap_ready(monkeypatch):
     assert result["coordinate_system"] == "wgs84"
     assert result["error_code"] == "COORDINATE_CONVERSION_FAILED"
     assert not geolocate.can_route_current_location(result)
+    assert result["provider_code"] == "10001"
+
+
+def test_conversion_retries_transient_network_failure_before_routing(monkeypatch):
+    monkeypatch.setenv("GAODE_API_KEY", "server-test-key")
+    monkeypatch.setattr(geolocate.time, "sleep", lambda _: None)
+    calls = []
+    def provider(request, **kwargs):
+        calls.append(kwargs["timeout"])
+        if len(calls) == 1:
+            raise TimeoutError("synthetic connection interruption")
+        return Response(json.dumps({"status": "1", "locations": "116.4062,39.9014"}).encode(), "application/json")
+    monkeypatch.setattr(geolocate.urllib.request, "urlopen", provider)
+    result = geolocate.normalize_browser_location(gps(coordinate_system="wgs84")).to_dict()
+    assert geolocate.can_route_current_location(result)
+    assert calls == [3, 3]
+    assert result["error_code"] == "" and result["provider_code"] == ""
+
+
+def test_conversion_does_not_retry_credential_rejection(monkeypatch):
+    monkeypatch.setenv("GAODE_API_KEY", "private-test-key")
+    calls = []
+    def provider(request, **kwargs):
+        calls.append(1)
+        return Response(json.dumps({"status": "0", "infocode": "10006"}).encode(), "application/json")
+    monkeypatch.setattr(geolocate.urllib.request, "urlopen", provider)
+    result = geolocate.normalize_browser_location(gps(coordinate_system="wgs84")).to_dict()
+    assert len(calls) == 1 and result["provider_code"] == "10006"
+    assert result["coordinate_system"] == "wgs84"
+    assert not geolocate.can_route_current_location(result)
+    assert "private-test-key" not in json.dumps(result)
+
+
+def test_address_timeout_keeps_converted_location_usable(monkeypatch):
+    monkeypatch.setenv("GAODE_API_KEY", "server-test-key")
+    calls = []
+    def provider(request, **kwargs):
+        calls.append(kwargs["timeout"])
+        if "regeo" in request.full_url:
+            raise TimeoutError("synthetic address outage")
+        return Response(json.dumps({"status": "1", "locations": "116.4062,39.9014"}).encode(), "application/json")
+    monkeypatch.setattr(geolocate.urllib.request, "urlopen", provider)
+    result = geolocate.normalize_browser_location(gps(coordinate_system="wgs84"), enrich=True).to_dict()
+    assert calls == [3, 2] and result["error_code"] == "REVERSE_GEOCODE_UNAVAILABLE"
+    assert geolocate.can_route_current_location(result)
 
 
 @pytest.mark.parametrize("changes", [{"lat": float("nan")}, {"lng": 190}, {"accuracy_m": -1},
@@ -150,6 +195,22 @@ def test_staticmap_image_no_store_and_matching_center(monkeypatch):
     assert "no-store" in handler.headers_sent["Cache-Control"]
 
 
+def test_staticmap_retries_once_after_interrupted_network(monkeypatch):
+    monkeypatch.setenv("GAODE_API_KEY", "server-test-key")
+    monkeypatch.setattr(maps.time, "sleep", lambda _: None)
+    calls = []
+    def provider(request, **kwargs):
+        calls.append(kwargs["timeout"])
+        if len(calls) == 1:
+            raise TimeoutError("synthetic interruption")
+        return Response(b"fixture image", "image/png")
+    monkeypatch.setattr(maps.urllib.request, "urlopen", provider)
+    handler = Handler("/api/staticmap?bbox=116.3,39.8,116.6,40.1&zoom=11")
+    maps.staticmap(handler)
+    assert handler.status == 200 and handler.wfile.getvalue() == b"fixture image"
+    assert calls == [4, 4]
+
+
 @pytest.mark.parametrize("query", ["bbox=nan,0,1,1", "bbox=2,2,1,1", "bbox=0,0,1,1&zoom=18",
                                    "bbox=0,0,1,1&size=2000*500", "bbox=0,0,1,1&location=181,5"])
 def test_staticmap_invalid_geometry_rejected_before_request(query):
@@ -166,6 +227,34 @@ def test_js_security_is_never_returned_in_browser_config(monkeypatch):
     assert handler.payload["interactive"] is True
     assert handler.payload["service_host"] == "/_AMapService"
     assert "private-js-test-security" not in json.dumps(handler.payload)
+
+
+def test_js_rendering_can_be_disabled_while_credentials_stay_configured(monkeypatch):
+    monkeypatch.setenv("AMAP_JS_KEY", "public-js-test-key")
+    monkeypatch.setenv("AMAP_JS_SECURITY", "private-js-test-security")
+    monkeypatch.setenv("AMAP_JS_ENABLED", "false")
+    handler = Handler()
+    maps.map_config(handler)
+    assert handler.payload["interactive"] is False
+    assert handler.payload["js_configured"] is True
+    assert handler.payload["code"] == "MAP_JS_DISABLED" and handler.payload["js_key"] == ""
+
+
+def test_js_proxy_preserves_only_first_party_referer(monkeypatch):
+    monkeypatch.setenv("AMAP_JS_KEY", "configured-key")
+    monkeypatch.setenv("AMAP_JS_SECURITY", "configured-security")
+    seen = []
+    def provider(request, **kwargs):
+        seen.append(dict(request.header_items()))
+        return Response(b"callback({})", "text/javascript")
+    monkeypatch.setattr(maps.urllib.request, "urlopen", provider)
+    for referer in ("https://greenagent.top/private-page?secret=value", "https://other.example/"):
+        handler = Handler("/_AMapService/v3/geocode/regeo?callback=AMap.callback")
+        handler.headers = {"Host": "greenagent.top", "Referer": referer, "Cookie": "private-cookie", "Authorization": "Bearer private-token"}
+        maps.js_service_proxy(handler)
+    assert seen[0]["Referer"] == "https://greenagent.top/"
+    assert "Referer" not in seen[1]
+    assert all("Cookie" not in headers and "Authorization" not in headers for headers in seen)
 
 
 def test_map_routes_and_location_response_do_not_promise_persistent_gps(monkeypatch):

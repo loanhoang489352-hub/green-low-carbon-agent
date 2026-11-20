@@ -110,7 +110,7 @@ def test_login_route_reports_first_login_without_replacing_existing_profile(firs
 @pytest.mark.parametrize("step,answer,method", [
     (1, "26-35", "update_basic_info"),
     (3, "北京", "update_basic_info"),
-    (6, ["energy_saving"], "update_eco_profile"),
+    (6, ["energy_saving"], "mutate_profile"),
     (7, "high", "update_eco_profile"),
     (8, "行动", "update_eco_profile"),
 ])

@@ -1,0 +1,10 @@
+{
+  "files": 30,
+  "zip": "D:\\green-agent\\output\\thesis-rewrite-20261029\\论文初稿_开题框架修订版_完整包.zip",
+  "zip_bytes": 3099291,
+  "zip_sha256": "fe7a8a59c7738a05d37f7637bb2d24d345de43ee77b97732c4a21a8c1f00931d",
+  "docx_sha256": "ed4f7accf35a790ec48fc0ae0e164910760e340c4d6b1a591130c5ec16b1db7f",
+  "pdf_sha256": "0837aebbf1cb4c899990dfde1ffa758bc4a03a28d4f60764f7e4b917d61e1a19",
+  "structural_checks": "PASS",
+  "zip_crc": "PASS"
+}

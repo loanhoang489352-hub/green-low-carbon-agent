@@ -6,6 +6,10 @@ import logging
 import math
 import os
 import time
+from collections import OrderedDict
+from copy import deepcopy
+from hashlib import sha256
+from threading import Lock
 from typing import Any
 
 import httpx
@@ -26,6 +30,57 @@ INSTRUCTIONS = (
 MAX_ACTIONS = 12
 MAX_TEXT = 240
 MIN_CONFIDENCE = 0.80
+RANK_CACHE_TTL = 300.0
+RANK_CACHE_LIMIT = 128
+_rank_cache: OrderedDict = OrderedDict()
+_rank_cache_lock = Lock()
+
+
+def reset_rank_cache():
+    """Clear bounded in-process ranking results, e.g. for isolated tests."""
+    with _rank_cache_lock:
+        _rank_cache.clear()
+
+
+def _cached_rank(key):
+    if key is None:
+        return None
+    with _rank_cache_lock:
+        entry = _rank_cache.get(key)
+        if not entry:
+            return None
+        expires, parsed = entry
+        if expires <= time.monotonic():
+            _rank_cache.pop(key, None)
+            return None
+        _rank_cache.move_to_end(key)
+        return deepcopy(parsed)
+
+
+def _store_rank(key, parsed):
+    if key is None:
+        return
+    with _rank_cache_lock:
+        _rank_cache[key] = (time.monotonic() + RANK_CACHE_TTL, deepcopy(parsed))
+        _rank_cache.move_to_end(key)
+        while len(_rank_cache) > RANK_CACHE_LIMIT:
+            _rank_cache.popitem(last=False)
+
+
+def _reuse_rank(baseline, ids, parsed, mode):
+    # Reuse only semantic judgments. Every new request still computes its own
+    # amounts and applies device/exclusion guards before reaching this function.
+    if mode == "shadow":
+        return baseline, False
+    score = lambda ans: ans["probabilities"]["fit"] + 0.5 * ans["probabilities"]["neutral"]
+    for action, qid in zip(baseline, ids):
+        action.personalization_rank = {
+            "status": "applied", "judgment": parsed[qid]["choice"],
+            "confidence": float(parsed[qid]["confidence"]),
+            "score": round(score(parsed[qid]), 6), "cache_hit": True,
+        }
+    ordered = sorted(enumerate(baseline), key=lambda pair: (-score(parsed[ids[pair[0]]]), pair[0]))
+    return [action for _, action in ordered], True
 
 
 def _finite_probability(value: Any) -> bool:
@@ -136,6 +191,20 @@ def rank_actions(actions, profile, *, transport=None):
                  "description": str(a.description)[:MAX_TEXT]}
                 for qid, a in zip(ids, baseline)]}
             payload = {"model": model, "state": state, "questions": questions}
+            # The digest covers confirmed facts, action content/order, model,
+            # provider and credential rotation. No user ID, profile or key is
+            # retained in the cache. Injected transports bypass it for test isolation.
+            cache_key = None
+            if transport is None:
+                cache_key = sha256(json.dumps({"provider": provider, "mode": mode,
+                    "payload": payload, "ids": [a.id for a in baseline],
+                    "credential_fingerprint": sha256(key.encode()).hexdigest()},
+                    ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+            cached = _cached_rank(cache_key)
+            if cached is not None:
+                LOG.info("jev_energy_rank provider=%s mode=%s outcome=cache_hit candidates=%d latency_ms=%d",
+                         provider, mode, len(baseline), int((time.monotonic() - started) * 1000))
+                return _reuse_rank(baseline, ids, cached, mode)
             try:
                 timeout = httpx.Timeout(6.0, connect=3.0)
                 kwargs = {"timeout": timeout, "follow_redirects": False, "verify": True, "trust_env": False}
@@ -158,6 +227,7 @@ def rank_actions(actions, profile, *, transport=None):
                 if any(a["choice"] == "unknown" for a in parsed.values()):
                     outcome = "unknown_evidence"
                     raise ValueError("unknown_evidence")
+                _store_rank(cache_key, parsed)
                 score = lambda ans: ans["probabilities"]["fit"] + 0.5 * ans["probabilities"]["neutral"]
                 indexed = list(enumerate(baseline))
                 ordered = sorted(indexed, key=lambda pair: (-score(parsed[ids[pair[0]]]), pair[0]))

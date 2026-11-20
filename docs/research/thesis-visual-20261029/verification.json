@@ -1,0 +1,22 @@
+{
+  "date_completed": "2026-10-30",
+  "pdf_pages": 101,
+  "front_pages": 5,
+  "body_pages": 83,
+  "reference_pages": 4,
+  "appendix_pages": 9,
+  "reference_start": 89,
+  "appendix_start": 93,
+  "body_han": 66679,
+  "appendix_han": 3012,
+  "original_headings": 55,
+  "references": 73,
+  "figures": 11,
+  "tables": 17,
+  "equations": 19,
+  "code_excerpts": 6,
+  "code_lines": 95,
+  "screenshots": 4,
+  "checks": "PASS",
+  "word_guard": "one checked false positive: Callable[[], Any] in exact source excerpt"
+}

@@ -1,0 +1,417 @@
+"""出行澄清问卷(P18):「我要去南京」这类请求先补齐条件,再出方案。
+
+覆盖三层:
+  1. 纯函数层(判定、排队、解析、写回);
+  2. 会话流程层(真实 chat_enhanced 走一遍多轮澄清,只替换外部服务);
+  3. 边界层(跳过、反问句、点到点导航不受影响)。
+"""
+from contextlib import closing
+import json
+import sqlite3
+import threading
+import urllib.parse
+import urllib.request
+
+import pytest
+
+import paths
+from agent.core import GreenAgent
+from agent.conversation_store import ConversationStore
+from agent.energy import delegation, household_store
+from agent.intent import IntentRecognizer
+from agent.routing import DialogueStateStore
+from agent.travel import intake
+from agent.travel.request import parse_travel_request
+from memory import working
+from memory.long_term import LongTermMemory
+from memory.short_term import ShortTermMemory
+from user_profile.dynamic_updater import DynamicProfileUpdater
+from user_profile.user_profile import UserProfileManager
+
+
+class JsonResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode("utf-8")
+
+
+class SyntheticProvider:
+    """Only provider I/O is replaced; real parsers still run."""
+
+    def __init__(self):
+        self.requests = []
+        self.guard = threading.Lock()
+        self.places = {
+            ("北京南站", None): ("116.32,39.89", "北京市", "010"),
+            ("南京南站", None): ("118.79,32.06", "南京市", "025"),
+            ("中山陵", "南京"): ("118.85,32.06", "南京市", "025"),
+        }
+        self.hotels = [
+            {"id": "h1", "name": "合成酒店(南京站店)", "location": "118.80,32.05",
+             "address": "合成路1号", "cityname": "南京市", "adcode": "025000",
+             "type": "商务住宅;宾馆酒店"},
+        ]
+
+    def open(self, request, **kwargs):
+        url = getattr(request, "full_url", request)
+        query = urllib.parse.parse_qs(urllib.parse.parse_qsplit(url).query)
+        with self.guard:
+            self.requests.append((url, query))
+        if "restapi.amap.com/v3/place/text" in url:
+            keywords = query.get("keywords", [""])[0]
+            if "酒店" in keywords:
+                return JsonResponse({"status": "1", "pois": self.hotels})
+            name = query.get("keywords", [""])[0]
+            city = query.get("city", [None])[0]
+            place = self.places.get((name, city))
+            pois = [] if not place else [{
+                "id": "p1", "name": name, "location": place[0], "address": "合成地址",
+                "cityname": place[1], "adcode": place[2], "type": "风景名胜",
+            }]
+            return JsonResponse({"status": "1", "pois": pois})
+        if "restapi.amap.com/v3/geocode/geo" in url:
+            address = query["address"][0]
+            city = query.get("city", [None])[0]
+            place = self.places.get((address, city))
+            return JsonResponse({"status": "1", "geocodes": [] if not place else [{
+                "location": place[0], "city": place[1], "citycode": place[2],
+            }]})
+        if "restapi.amap.com/v3/direction/transit/integrated" in url:
+            return JsonResponse({"status": "1", "route": {"transits": [{
+                "duration": "3600", "distance": "100000", "cost": "553", "segments": [{"bus": {"buslines": [{
+                    "name": "合成高铁", "distance": "100000", "type": "铁路",
+                    "departure_stop": {"name": "合成起点站"},
+                    "arrival_stop": {"name": "合成终点站"},
+                    "polyline": "116.32,39.89;118.79,32.06",
+                }]}}],
+            }]}})
+        if "restapi.amap.com/v4/direction/bicycling" in url:
+            return JsonResponse({"errcode": 0, "data": {"paths": []}})
+        if "restapi.amap.com/v3/direction/driving" in url:
+            return JsonResponse({"status": "1", "route": {"paths": []}})
+        if "restapi.amap.com/v3/direction/walking" in url:
+            return JsonResponse({"status": "1", "route": {"paths": []}})
+        return JsonResponse({"status": "1"})
+
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch):
+    for key, value in {
+        "DATA_DIR": tmp_path, "USER_PROFILES_DB": tmp_path / "profiles.db",
+        "SHORT_TERM_DB": tmp_path / "short.db", "LONG_TERM_MEMORY_DB": tmp_path / "long.db",
+        "HOUSEHOLDS_DB": tmp_path / "households.db", "ACCOUNTS_DB": tmp_path / "accounts.db",
+    }.items():
+        monkeypatch.setattr(paths, key, value)
+    monkeypatch.setattr(household_store, "HOUSEHOLDS_DB", paths.HOUSEHOLDS_DB)
+    monkeypatch.setattr(delegation, "HOUSEHOLDS_DB", paths.HOUSEHOLDS_DB)
+    monkeypatch.setattr(working, "WORKSPACE_SNAPSHOT_DIR", tmp_path / "working")
+    monkeypatch.setattr(working, "_working_memory_instance", None)
+    monkeypatch.setattr(ConversationStore, "_instance", None)
+    monkeypatch.setattr(LongTermMemory, "_compute_embedding_blob", lambda *a: None)
+    for key, value in {"UNDERSTANDING_MODE": "rules", "JEV_ROUTING_MODE": "off", "LLM_MOCK": "true",
+                       "USE_LANGGRAPH": "false", "USE_REACT": "false",
+                       "GAODE_API_KEY": "synthetic-provider-key"}.items():
+        monkeypatch.setenv(key, value)
+    with closing(sqlite3.connect(paths.HOUSEHOLDS_DB)) as db:
+        db.execute("CREATE TABLE household_profiles(user_id TEXT PRIMARY KEY,profile_json TEXT NOT NULL,delegation_level INTEGER DEFAULT 1,updated_at TEXT NOT NULL)")
+        db.execute("CREATE TABLE household_plans(plan_id TEXT PRIMARY KEY,user_id TEXT,plan_json TEXT,status TEXT)")
+        db.commit()
+    agent = GreenAgent.__new__(GreenAgent)
+    agent.use_llm = False
+    agent.use_langgraph = False
+    agent.langgraph_agent = None
+    agent.rag_enabled = False
+    agent.rag_engine = None
+    agent.intent_recognizer = IntentRecognizer()
+    agent.profile_manager = UserProfileManager(paths.USER_PROFILES_DB)
+    agent.dynamic_updater = DynamicProfileUpdater(paths.USER_PROFILES_DB)
+    agent.short_term_memory = ShortTermMemory(paths.SHORT_TERM_DB)
+    agent.long_term_memory = LongTermMemory(paths.LONG_TERM_MEMORY_DB)
+    agent._dialogue_store = DialogueStateStore(tmp_path / "dialogue.db")
+    agent.conversation_store = ConversationStore()
+    agent.active_conversations = agent.conversation_store._conversations
+    agent.user_conversations = agent.conversation_store._user_index
+    agent.profile_manager.create_profile("synthetic-a")
+    provider = SyntheticProvider()
+    monkeypatch.setattr(urllib.request, "urlopen", provider.open)
+    yield agent, provider
+    from db.connection import close_all
+    close_all()
+
+
+# ---------------------------------------------------------------------------
+# 1. 纯函数层
+# ---------------------------------------------------------------------------
+def test_city_destination_without_duration_enters_the_intake():
+    request = parse_travel_request("我要去南京").as_dict()
+    assert intake.is_trip_request(request, "我要去南京") is True
+    assert intake.compute_queue(request) == ["days", "trip_date", "origin", "lodging"]
+
+
+def test_point_to_point_navigation_never_enters_the_intake():
+    request = parse_travel_request("从北京南站到南京南站怎么走").as_dict()
+    assert intake.is_trip_request(request, "从北京南站到南京南站怎么走") is False
+    place = parse_travel_request("我要去万家灯火大厦").as_dict()
+    assert intake.is_trip_request(place, "我要去万家灯火大厦") is False
+
+
+def test_queue_skips_slots_that_are_already_known():
+    request = parse_travel_request("南京2日游").as_dict()
+    assert request["days"] == 2
+    assert intake.compute_queue(request) == ["trip_date", "origin", "lodging"]
+    assert intake.compute_queue(request, collected={"origin": {"origin": "北京南站"}}) == ["trip_date", "lodging"]
+
+
+def test_parse_answer_reads_several_slots_from_one_reply():
+    values = intake.parse_answer("后天从北京南站出发，待2天，住新街口附近",
+                                 ["days", "trip_date", "origin", "lodging"])
+    assert values["days"] == 2
+    assert values["origin"] == "北京南站"
+    assert values["origin_kind"] == "place"
+    assert values["accommodation_request"]
+    assert values["trip_date"]
+
+
+def test_full_sentence_answer_carries_the_origin_clause():
+    from agent.travel.intake import parse_origin, parse_answer
+
+    assert parse_origin("从北京南站出发去长沙玩两天") == ("北京南站", "place")
+    values = parse_answer("后天从北京南站出发去长沙玩两天，住新街口附近",
+                          ["trip_date", "origin", "days", "lodging"])
+    assert values.get("origin") == "北京南站"
+    assert values.get("days") == 2
+    assert values.get("trip_date")
+    assert values.get("accommodation_request")
+
+
+def test_preference_words_are_not_read_as_an_origin():
+    from agent.travel.intake import parse_origin
+
+    assert parse_origin("我偏好安静的地方") is None
+    assert parse_origin("推荐玩法我想要慢一点") is None
+
+
+def test_parse_answer_refuses_to_guess():
+    assert intake.parse_answer("呃……到时候再说吧", ["days", "trip_date"]) == {}
+
+
+def test_relative_day_counters_are_dates_not_durations():
+    from datetime import datetime, timedelta, timezone
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    values = intake.parse_answer("三天后从北京南站出发", ["days", "trip_date", "origin"])
+    assert values["trip_date"] == (today + timedelta(days=3)).isoformat()
+    assert "days" not in values, "「三天后」是日期,不是行程天数"
+    assert values["origin"] == "北京南站"
+
+
+def test_lodging_answers_map_to_scope_or_candidates():
+    assert intake.parse_lodging("当天往返")[0] == "round_trip"
+    assert intake.parse_lodging("过夜")[0] == "overnight"
+    assert intake.parse_lodging("你帮我挑几个")[1] == "recommend"
+    area = intake.parse_lodging("住新街口附近", allow_area=True)[1]
+    assert area and "新街口" in area
+
+
+def test_current_location_is_an_accepted_origin():
+    origin, kind = intake.parse_origin("当前位置")
+    assert origin == "当前位置" and kind == "current"
+
+
+def test_skip_and_question_detection():
+    assert intake.is_skip_message("跳过，直接给方案") is True
+    assert intake.is_intake_question("这趟要待几天呢？") is True
+    assert intake.is_intake_question("2天") is False
+
+
+def test_apply_values_writes_slots_into_the_travel_task_only():
+    task = {"request_state": {"schema_version": 1, "kind": "route", "destination": "南京",
+                              "city": "南京", "sources": {}}}
+    updated = intake.apply_values(task, {"days": 2, "trip_date": "2026-11-22",
+                                         "origin": "北京南站", "origin_kind": "place",
+                                         "trip_scope": "round_trip"},
+                                  request={"city": "南京", "destination": "南京"})
+    state = updated["request_state"]
+    assert state["kind"] == "itinerary"
+    assert state["days"] == 2 and state["trip_date"] == "2026-11-22"
+    assert state["origin"] == "北京南站"
+    assert state["sources"]["days"]["source"] == "user_request"
+    model = updated["itinerary"]
+    assert model["duration_days"] == 2
+    assert model["origin"] == "北京南站"
+    assert model["base_city"] == "南京"
+    summary = intake.confirmed_summary(updated)
+    assert "出发日期 2026-11-22" in summary and "当天往返" in summary
+
+
+# ---------------------------------------------------------------------------
+# 2. 会话流程层(真实 chat_enhanced)
+# ---------------------------------------------------------------------------
+def test_bare_city_request_asks_one_question_per_turn(chat):
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    assert first.tool_result is None, "澄清轮不得直接出方案"
+    assert "待几天" in first.message
+    assert first.personalization_info.get("travel_intake_active") is True
+    assert not provider.requests, "澄清轮不得调用外部服务"
+
+    second = agent.chat_enhanced("synthetic-a", "2天", first.conversation_id, user_city="北京")
+    assert second.tool_result is None
+    assert "哪天出发" in second.message
+
+    third = agent.chat_enhanced("synthetic-a", "后天从北京南站出发", second.conversation_id,
+                                user_city="北京")
+    assert third.tool_result is None
+    assert "住宿" in third.message
+
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    request_state = state["task_envelopes"]["travel"]["request_state"]
+    assert request_state["days"] == 2
+    assert request_state["origin"] == "北京南站"
+    assert request_state["trip_date"]
+
+
+def test_skip_ends_the_intake_and_the_plan_is_produced(chat):
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    assert first.tool_result is None
+    second = agent.chat_enhanced("synthetic-a", "跳过，直接给方案", first.conversation_id,
+                                 user_city="北京")
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    assert "travel_intake" not in state, "跳过必须结束问卷"
+    assert second.intent == "travel_planning"
+    assert second.tool_result is not None
+    assert second.tool_result.get("request_kind") == "itinerary"
+
+
+def test_clarification_answers_never_reach_the_permanent_profile(chat):
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    agent.chat_enhanced("synthetic-a", "2天，从北京南站出发", first.conversation_id, user_city="北京")
+    profile = agent.profile_manager.get_profile("synthetic-a")
+    blob = json.dumps(profile, ensure_ascii=False)
+    assert "北京南站" not in blob, "澄清答案只属于本次会话,不得写入长期画像"
+
+
+def test_accommodation_request_is_answered_by_a_tool_not_by_a_guess(chat):
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    agent.chat_enhanced("synthetic-a", "2天", first.conversation_id, user_city="北京")
+    agent.chat_enhanced("synthetic-a", "明天从北京南站出发", first.conversation_id, user_city="北京")
+    last = agent.chat_enhanced("synthetic-a", "你帮我挑几个候选", first.conversation_id, user_city="北京")
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    request_state = state["task_envelopes"]["travel"]["request_state"]
+    assert request_state["accommodation_request"] == "recommend"
+    hotels = (state["task_envelopes"]["travel"].get("itinerary") or {}).get("journey", {}).get("hotels")
+    if hotels is not None:
+        assert all(hotel.get("name") for hotel in hotels)
+        assert "价格" in last.message or "需自行确认" in last.message
+
+
+def test_places_the_map_could_not_resolve_are_named_in_the_plan():
+    from agent.travel.handler import unverified_places_block
+
+    journey = {"days": [{"day": 1, "city": "南京", "requested_places": ["中山陵", "万家灯火大厦"],
+                         "unresolved_places": [
+                             {"name": "万家灯火大厦", "status": "unmatched", "place_index": 2,
+                              "candidate_alternatives": []}]}]}
+    block = unverified_places_block(journey)
+    assert "未核验的地点" in block
+    assert "万家灯火大厦" in block
+    assert "没有检索到" in block
+    assert "我不替你猜" in block, "地点没查到时要给用户一个可执行的下一步"
+
+
+def test_ambiguous_place_is_reported_as_ambiguous_not_unmatched():
+    from agent.travel.handler import unverified_places_block
+
+    journey = {"days": [{"day": 1, "city": "南京",
+                         "unresolved_places": [
+                             {"name": "明孝陵景区", "status": "ambiguous", "place_index": 2,
+                              "candidate_alternatives": [{"id": "a"}, {"id": "b"}]}]}]}
+    block = unverified_places_block(journey)
+    assert "2个同名候选" in block
+    assert "没有检索到" not in block
+
+
+def test_verified_journey_has_no_unverified_block():
+    from agent.travel.handler import unverified_places_block
+
+    assert unverified_places_block({"days": [{"day": 1, "city": "南京", "unresolved_places": []}]}) == ""
+    assert unverified_places_block({}) == ""
+
+
+def test_hotel_lookup_returns_only_verified_name_and_address():
+    from agent.travel import journey
+
+    class StubBudget:
+        def __init__(self, payload):
+            self.payload = payload
+            self.calls = []
+
+        def request(self, path, parameters):
+            self.calls.append((path, parameters))
+            return self.payload
+
+    payload = {"status": "1", "pois": [
+        {"id": "h1", "name": "合成酒店(南京站店)", "location": "118.80,32.05",
+         "address": "合成路1号", "cityname": "南京市", "adcode": "320100", "type": "宾馆酒店"},
+        {"id": "x1", "name": "南京站", "location": "118.79,32.06",
+         "address": "合成路2号", "cityname": "南京市", "adcode": "320100", "type": "火车站"},
+    ]}
+    budget = StubBudget(payload)
+    hotels = journey.lookup_hotels("南京", "provider-key", budget)
+    assert [hotel["name"] for hotel in hotels] == ["合成酒店(南京站店)"]
+    assert hotels[0]["address"] == "合成路1号"
+    assert hotels[0]["status"] == "verified"
+    assert budget.calls[0][0] == "/v3/place/text"
+    assert budget.calls[0][1]["city"] == "南京"
+
+
+def test_unparseable_answers_stop_after_three_attempts(chat):
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    assert first.tool_result is None
+    for _ in range(intake.MAX_INTAKE_ATTEMPTS - 1):
+        reply = agent.chat_enhanced("synthetic-a", "呃……回头再说", first.conversation_id,
+                                    user_city="北京")
+        assert reply.tool_result is None
+    last = agent.chat_enhanced("synthetic-a", "呃……回头再说", first.conversation_id, user_city="北京")
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    assert "travel_intake" not in state, "连续答不上来必须停止追问"
+    assert last.tool_result is not None
+
+
+def test_known_duration_only_skips_the_days_question(chat):
+    agent, provider = chat
+    result = agent.chat_enhanced("synthetic-a", "长沙2日游路线推荐", user_city="北京", start_new=True)
+    assert result.tool_result is not None, "已给天数的请求直接出方案"
+    assert result.tool_result["request_kind"] == "itinerary"
+
+
+def test_conditions_stated_in_the_first_sentence_are_recorded_not_assumed(chat):
+    agent, provider = chat
+    result = agent.chat_enhanced("synthetic-a", "后天从北京南站出发去长沙玩两天，住新街口附近",
+                                 user_city="北京", start_new=True)
+    assert result.tool_result is not None
+    state = agent._dialogue_store.load("synthetic-a", result.conversation_id)
+    request_state = state["task_envelopes"]["travel"]["request_state"]
+    assert request_state["origin"] == "北京南站"
+    assert request_state["trip_date"]
+    assert request_state["accommodation_request"]
+    assert request_state["sources"]["origin"]["source"] == "user_request"
+
+
+def test_point_to_point_route_is_not_interrupted(chat):
+    agent, provider = chat
+    result = agent.chat_enhanced("synthetic-a", "从北京南站到南京南站怎么走", user_city="北京",
+                                 start_new=True)
+    assert result.tool_result is not None
+    assert result.tool_result.get("request_kind") != "itinerary"

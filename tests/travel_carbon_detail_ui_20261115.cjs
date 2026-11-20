@@ -1,0 +1,14 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),html=fs.readFileSync(path.join(root,'web/index.html'),'utf8');
+const code=html.slice(html.indexOf('function travelCarbonDetails('),html.indexOf('function answerActionIcon('));
+const escapeHtml=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const details=vm.runInNewContext('('+code.trim()+')',{escapeHtml});
+const route={carbon_kg:.30198,carbon_factor_unit:'kgCO2e/person-km',carbon_factor_version:'2024-appendix-f',carbon_reference_scope:{reporting_year:2024,geography:'全国'},carbon_formula:'Σ',carbon_factor_source:'https://example.test/factors',carbon_calculation:{method:'segment_sum',terms:[{mode:'walk',distance_km:1,factor:0,divisor:1,emission_kg:0,factor_unit:'kgCO2/person-km'},{mode:'metro',distance_km:7,factor:.04314,divisor:1,emission_kg:.30198,factor_unit:'kgCO2e/person-km'}],evidence_status:'registered_reference_not_independently_verified',distance_residual_km:.1,note:'版本未复核'}};
+const results=[];
+let rendered=details(route);assert.match(rendered,/7 km × 0.04314/);assert.match(rendered,/0.3020 kg CO₂e/);assert.match(rendered,/直接运行/);assert.match(rendered,/0.100000 km/);results.push('Numeric factors, unrounded activity, products, boundary and distance residual visible');
+assert.match(rendered,/原始版本年份与地区适用性待复核/);assert.doesNotMatch(rendered,/>2024年全国参考因子/);results.push('Unverified registry year is not advertised as verified publication');
+let invalid=structuredClone(route);invalid.carbon_kg=20;rendered=details(invalid);assert.match(rendered,/明细与结果不一致/);assert.doesNotMatch(rendered,/按每名乘客/);results.push('Contradictory calculation cannot masquerade as auditable evidence');
+let attack=structuredClone(route);attack.carbon_calculation.terms[1].mode='<img src=x onerror=alert(1)>';rendered=details(attack);assert.doesNotMatch(rendered,/<img/);assert.match(rendered,/&lt;img/);results.push('Untrusted display strings escaped');
+let missing=structuredClone(route);missing.carbon_calculation={method:'composition_range',terms:[]};rendered=details(missing);assert.match(rendered,/没有足够依据/);assert.doesNotMatch(rendered,/<ol>/);results.push('Incomplete composition range does not invent calculation terms');
+let legacy=structuredClone(route);delete legacy.carbon_calculation;rendered=details(legacy);assert.match(rendered,/查看因子来源/);assert.match(rendered,/2024年/);results.push('Legacy cards remain readable without invented retrospective evidence');
+console.log(JSON.stringify({passed:results.length,results}));

@@ -8,6 +8,36 @@
 
 ## 记录
 
+### OP-2026-10-21-PROFILE-CONTEXT：用户画像与上下文反馈调查
+
+- **先行方案**：[只读范围](design/profile-context-incident-2026-10-21.md)。截图账户必要近期会话/画像只读，真实原文和数值不入研究资料；其余协作仅代码和合成样本。
+- **已确认**：最近4轮人数已同步入主画像、家庭快照和Wiki，电费未提供；原始8条消息完整。事实同步、Wiki总结异步。抽取/当前slot/静态queue与UI刷新缺口、原目标不重放、多日行程误走定位工具均需修复，不能概括异步慢或缓存丢历史。
+- **验证**：11条纯AST抽取观察、2队列观察、4条旅行解析观察、2项原版JS合成竞态反例；不当成修复后通过率。未模型调用、业务写入或发布。
+- **设计与状态**：[综合修复稿](design/profile-context-repair-proposal-2026-10-21.md)、[完整记录](operations/profile-context-investigation-2026-10-21.md)。20题先导分片/规则/AI复核保留，待后续修订合并与用户审阅，未扩题或跑模型评测。
+
+### OP-2026-10-15-RETRIEVAL-EVAL-JEV-DESIGN：先核实并设计，再由用户逐步敲定
+
+- **范围**：依用户新要求先保存五项设计/学习资料，未凭旧概括授权实施模型/参数更改；[主方案](design/retrieval-evaluation-jev-learning-plan-2026-10-15.md)记录D1–D5待决策。
+- **证据**：RAG实际L2+未归一向量及原始BM25融合；MiniLM128token与1200字符块不匹配，离线819块465超限；固定前200提示也可能丢失依据。旧检索集51题及多个历史报告存在，但未绑定本版且标签/预算/RAGAS装配有缺陷。Jev真实配置OpenRouter1.13/Choice路由active、排序off，官方Noul/Score未接，项目未训练Jev。
+- **交付**：5份主/专项设计，涵盖真实参数、切块、评测及主流方法、一手低碳参考项目、Jev输入输出/训练/历史证据；[操作记录](operations/retrieval-evaluation-jev-design-review-2026-10-15.md)索引全部材料。合成协议例和风险推断均标明，不冒称实测。
+- **验证/状态**：只读代码/配置/公共索引/旧结果与本地tokenizer检查；Jev4个完整JSON例解析。未跑模型质量对照、训练、应用套件、重建/入库或部署；等待用户确定首步评测设计，不宣称优化已完成。
+
+### OP-2026-10-15-TLS-KB：TLS出口归因与公共知识组织调查
+
+- **先设计**：[TLS与KB核查方案](design/tls-and-kb-investigation-2026-10-15.md)，限定只读生产和有限公开探测，逐步追加TLS版本/真实IP/单socket接口对照，不改系统网络。
+- **定位**：三个政府页面HTTPX默认/无环境均EOF，curl握手失败，匿名Edge关闭连接；同一公开IP/原SNI/证书验证，诊断socket选择WLAN全部200，FlClash路径EOF或超时。定位到TUN所经出口，未细分节点/规则或源站出口限制；不是这两个当前目标的证书过期。
+- **知识审计**：4自动文章+2低频源，公共71MD/819块，1200/150标题后切分，真实MiniLM384/持久Chroma/BM25；公共库未使用主题LLM Wiki，画像Wiki独立。已发现旧数值冲突、导航污染及家庭节能解释的独立KG为空。
+- **验证与边界**：网络JSON、只读探针和哈希归档；未跑应用套件、未补抓入库、未改运行时或发布。TLS/日历调度修复、治理/扩源、KG消费接线和真实rerank验证均尚未完成。详见[综合分析](operations/tls-and-kb-analysis-2026-10-15.md)及其关联专项文档。
+
+### OP-2026-10-15-WIKI-MULTITURN：画像Wiki、多轮修复与长期留痕
+
+- **先设计**：读取近期5个会话作脱敏诊断，记录必要证据哈希；查阅Anthropic上下文工程、Lost in the Middle论文、LangChain消息裁剪官方资料，先保存多轮方案和并发方案，再实施。资料与本项目工程推断分开，历史反例不直接当现版失败率。
+- **实现**：SQLite确认事实+专用Obsidian可打开的分域Wiki，受控人工更正、后台带引用总结、本人检索与UI；统一历史配额、完整上下文缓存、报告来源续接、问卷暂停/取消、严格槽位回答；画像写入短事务，防旧快照覆盖新事实；隔离当前账号分类模型。
+- **验证**：最终联合回归480项中477通过、3项真实Jev opt-in跳过；隔离Edge验证新会话/历史选择、反馈笔记、身份竞态和Wiki手机/桌面交互。真实MiniMax-M3合成资料总结成功，1个合成多轮预算更正案例通过；这些不等于大样本语义准确率或论文显著性结果。
+- **发布**：34个明确文件与专用Wiki配置按备份/哈希清单更新，仅重启所属应用。固定入口 https://greenagent.top/?v=20261015.1 公网200且已连接；Wiki匿名本人接口401、静态仓库路径404、无页面异常，隧道身份与生产密钥配置哈希保持。后台总结部分排队/拒绝/不可用，均展示真实状态。
+- **长期约束**：AGENTS.md、项目常驻规则与docs/PROJECT_MEMORY.md持久化“先文档后操作，保留论文可复核材料”。早期有操作总日志/专题设计但不能保证全量；应用短期历史仍7天TTL，不能把它当永久论文档案。
+- **完整记录与边界**：[联合实施及发布记录](operations/wiki-and-multiturn-update-2026-10-15.md)；[多轮方案](design/multiturn-conversation-repair-2026-10-15.md)；[Wiki方案](design/profile-llm-wiki-implementation.md)。备份和回执在完整记录中，未发布个人原始聊天、位置或密钥。
+
 ### OP-2026-10-07-001：开发/生产数据目录隔离
 
 - **目标**：避免本地开发实例与生产容器读写同一份 SQLite、ChromaDB 和用户数据。
@@ -295,3 +325,24 @@
 - **追加发现和修复边界**：首轮线上检查错误假设匿名 /api/jev/status 返回401，实际公网网关统一隐藏内部接口并返回404，修正诊断和文档，未为检查而开放接口。查启动日志同时发现此前生产包缺少官方 TypeSafe 文档，jev_skill 插件已有 official_typeSafe_skill_missing；主聊天 Router 直接调用 jev.propose，不依赖插件注册，新增 Choice 已随14:03应用重启加载。将既有官方 SKILL.md 与 MIT LICENSE 补入同一发布包，五个代码文件复核不变；14:07补充备份在 .public-run/ui-updates/20261010-140726-bfe8ed7d/。public_server.py 的后续快照 ASSETS 加入 skills，防止未来漏包，八个 Python 文件 AST 通过。
 - **重启保护与实际状态**：补文档后的第二次 restart-app 被已有每run三次重启保护拒绝，明确报告 nothing was stopped；未绕过计数保护、未重建隧道。当前主聊天新增 Choice 可用路径已加载，但旧进程此次启动时失败的 Jev 工具插件尚未重新注册；补齐的插件文档将在后续正常完整启动时使用。不能声称当前进程插件配置接口已注册，也没有把该依赖问题误判成主聊天 Jev 路由未启用。保留旧网址以避免无关入口变更。
 - **最终线上证据**：14:09当前HTTPS ready、health、knowledge stats均200，ready=true、health=ok；内部 /api/jev/status 继续404。七个发布文件与源码及manifest SHA一致，CRITERIA包含七标签及 green_knowledge_qa；应用仍PID24352，supervisor/tunnel身份及网址保持。完整收据位于补充备份目录 online-check.json，明确 online_classification_verified=false、jev_plugin_loaded=false、插件依赖落盘且额外重启被保护拒绝。检查未发模型请求、未使用真实账号token或直接写用户数据库；新增分类效果需后续经用户要求进行真实样例验证。
+
+
+## 2026-10-22：画像更新、重复补问与会话任务修复发布
+
+- 依据：10月21日只读诊断，用户“修复解决/继续”授权；先保存 `docs/design/profile-context-implementation-2026-10-22.md` 再实施。
+- 改动：多字段同步事实/估算来源与周期、真实提交回执、最新画像动态补问、方案先行与精算选填、会话task envelope和旧焦点隔离、一般行程与精确路线分开、画像刷新/同账号迟到/历史迟到保护、完整字段和未知/跳过展示；补齐只看不存顶层入口和临时参数收尾。
+- 验收：相关528项，525 passed、3既有Jev opt-in skipped；真实隔离Edge9组通过。保存初次失败与修正，真实默认模型合成冒烟仅证明原目标/最新值可读，严格格式判false及限制未隐去。
+- 发布：23项明确文件，约08:45发布到现有受管release；仅重启应用，保留固定域名、隧道和环境配置，生产用户资料未作批量修补。公网GET ready/首页/更新脚本均200，首页换行规范化后及脚本哈希与新版一致。
+- 入口：https://greenagent.top/?v=20261022.1 。设计、测试、备份、发布收据、网络路径差异及回退见 [联合记录](operations/profile-context-repair-2026-10-22.md)，证据目录为 `docs/operations/evidence/profile-context-20261022/`。20题先导与RAG/Jev学习优化仍按原分步审阅安排，未借本次修复扩展。
+
+
+## 2026-10-22：当前架构与主流Agent对照审查
+
+先保存 architecture-audit-plan，再核对当前release、公开知识与同步任务聚合，读取五类框架官方资料并执行无副作用合成探针。已交付总报告、运行时/数据/官方来源专项、两张Mermaid源图、SVG/PNG及Canvas审查源。发现分支上下文/约数投影、工具信任与异常权限、任务持久化/幂等、会话保存回执、知识新鲜度/检索证据与质量门禁缺口；当日公共索引835块，家庭KG仍空，22日政策4试4错。已有并发/鉴权/画像保护与条件风险分别记录。未改运行代码、配置或生产数据，未部署；未跑负载或总体语义评测。详见[联合审查](operations/architecture-audit-2026-10-22.md)与[总报告](design/architecture-review-2026-10-22.md)。
+
+## 2026-10-31：地图渲染失败根因与修复（禁用交互地图，固定静态图）
+
+- **根因**：交互地图（高德 JS SDK）的 key 平台不匹配，经接口17出口实测 `regeo(JS key+jscode+platform=JS)` 返回 `status=0, infocode=10009, info=USERKEY_PLAT_NOMATCH`；而静态底图（REST key 的 `/v3/staticmap`）正常返回图片。但 `.env.prod` 里 `AMAP_JS_ENABLED=true`，`/api/map/config` 返回 `interactive:true`，前端 `travel-map.js` 在 `ensureAMap()` 成功后于 `complete` 事件里隐藏已渲染好的静态底图、切换为空白交互地图 → 表现为「地图渲染失败」。
+- **修复**：`.env.prod` 的 `AMAP_JS_ENABLED` 由 `true` 改 `false`；`.env` 补一行 `AMAP_JS_ENABLED=false`（同一把坏 key）。纯开关改动，未改密钥/CLAUDE.md/权限；`map_config` 已支持该开关（部署 release `20261013-002655-93aa2b` 的 `maps.py` 含 `enabled = configured and …AMAP_JS_ENABLED…`）。
+- **发布与验证**：`python scripts/public_server.py restart-app --ready-timeout 55` 重启应用（server PID 10820→12964，supervisor/tunnel/run_id/固定域名保持）。重启后本地 8001 与公网 `https://greenagent.top`（浏览器 UA）`/api/map/config` 均 `interactive:false, code=MAP_JS_DISABLED, static_map_available:true`；`/api/staticmap` 仍 200 image/png（110477 字节）；`/api/ready` 200。未新增或运行测试（纯配置改动），未用真实账号/私位。
+- **遗留**：①`js_service_proxy`（maps.py）仍用裸 `urllib.request.urlopen`，未接 `amap_http` 接口17出口，交互地图即使启用 `/_AMapService/*` 也会 502——交互禁用后该路径休眠，本次未改。②本地 dev `.env` 缺 `AMAP_INTERFACE_INDEX`，8000 静态地图 502（非生产问题）。③前端「交互地图」按钮在 `interactive:false` 下变为空操作（点击仍走静态图），可选后续隐藏该按钮。

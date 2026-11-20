@@ -18,25 +18,13 @@ _FAST_CLASSIFIER = None
 
 
 def _fast_classifier():
-    """意图分类用快速模型(带缓存,避免每条消息都新建客户端/连接池)。
+    """Resolve the current account on every request; factory owns its cache.
 
-    deepseek-reasoner 是推理模型:慢,且 max_tokens 会被 chain-of-thought 吃掉,
-    导致分类 JSON 常被截断 → 静默回退规则。分类改用 deepseek-chat(快、非推理)。
+    A global instance here could retain the first account's key and model.
+    Deterministic controls avoid this call; the caller has an 8s zero-retry budget.
     """
-    global _FAST_CLASSIFIER
-    if _FAST_CLASSIFIER is not None:
-        return _FAST_CLASSIFIER
     from llm import get_llm_client
-    from llm.client import create_llm_client
-    provider = os.environ.get("API_PROVIDER", os.environ.get("LLM_PROVIDER", "openai"))
-    if provider == "deepseek":
-        try:
-            _FAST_CLASSIFIER = create_llm_client("deepseek", model="deepseek-chat")
-        except Exception:
-            _FAST_CLASSIFIER = get_llm_client()
-    else:
-        _FAST_CLASSIFIER = get_llm_client()
-    return _FAST_CLASSIFIER
+    return get_llm_client()
 
 
 class Router:
@@ -56,13 +44,18 @@ class Router:
         self.trace = trace
         self.jev_diagnostics = {}
 
-    def _skip_jev(self, outcome):
+    def _skip_jev(self, outcome, reason=None):
         self.jev_diagnostics = {'outcome': outcome, 'latency_ms': 0, 'applied': False}
+        if reason:
+            self.jev_diagnostics['reason'] = reason
         if self.trace is not None:
             reasons = {'rules_mode': '当前为规则模式', 'mock_mode': '当前为离线测试模式',
                 'disabled': '配置未启用 Jev', 'deterministic_control': '当前为确定性控制、资料补充或历史追问',
                 'injected_model': '当前使用指定的分类器'}
-            self.trace.add('intent', 'Jev 意图增强', {'summary': '未调用：' + reasons.get(outcome, outcome) + '。'}, status='skipped')
+            precise = {'destination_only_rule': '目的地已明确，本轮由现有规则识别出行任务；起点由后续定位或澄清补齐',
+                       'injected_classifier': '本轮使用已指定的分类器，保留确定性出行识别'}
+            self.trace.add('intent', 'Jev 意图增强', {'summary': '未调用：' + precise.get(reason, reasons.get(outcome, outcome)) + '。',
+                           **({'reason': reason} if reason else {})}, status='skipped')
 
     def _jev(self, text, state, expected=None):
         if os.getenv('UNDERSTANDING_MODE', 'hybrid').lower() == 'rules':
@@ -95,9 +88,7 @@ class Router:
                 'explain': '问题解释', 'report': '行动报告', 'clarify': '需要澄清'}
             if proposal is not None:
                 summary = '采用 Jev 判断：' + labels.get(info.get('choice'), proposal.domain)
-                confidence = info.get('confidence')
-                if isinstance(confidence, (int, float)):
-                    summary += f'，置信度 {confidence:.0%}'
+                summary += '；仅决定任务分流，方案可行性由后续工具与校验判断。'
                 status = 'done'
             else:
                 summary = {'low_confidence': f"置信度 {info.get('confidence')} 未达到阈值 {info.get('threshold')}，使用备用识别。",
@@ -120,15 +111,64 @@ class Router:
                           relation=relation, evidence=text[:300], message=text,
                           routing=dict(self.jev_diagnostics), **kw)
 
+        from .patterns import is_location_question, knowledge_followup, is_green_knowledge_query
+        if is_location_question(text):
+            self._skip_jev('deterministic_control')
+            return result('explain', 'location_query', 'interrupt' if active else 'new', domain='general')
+        if is_green_knowledge_query(text):
+            expected = result('explain', 'knowledge_query', 'interrupt' if active else 'new', domain='general', rule='green_knowledge')
+            if self.model is None:
+                expected = self._jev(text, state, expected=expected) or expected
+            else:
+                self._skip_jev('deterministic_control')
+            expected.routing = dict(self.jev_diagnostics)
+            return expected
+        followup = knowledge_followup(text, state)
+        if followup is not None:
+            self._skip_jev('deterministic_control')
+            return result('explain' if followup == 'continue' else 'clarify',
+                'knowledge_query' if followup == 'continue' else 'unknown', 'continue', domain='general',
+                rule='knowledge_followup', question='' if followup == 'continue' else '你希望我继续解释上一条回答中的哪一部分？')
+
+        from agent.travel.state import continuation_demand, noncommittal
+        from agent.travel.request import parse_travel_request
+        if re.fullmatch(r'\s*(?:我)?(?:不去了|取消(?:这次|本次)?(?:旅行|行程|出行))[吧。！!\s]*', text):
+            return result('cancel', 'feedback', 'cancel', domain='travel')
+        if noncommittal(text) and (domain == 'travel' or parse_travel_request(text).kind != 'unknown'):
+            return result('advise', 'advice_request', 'continue' if active else 'new', domain='travel')
+        continuation = continuation_demand(state, text)
+        if continuation is not None:
+            self._skip_jev('deterministic_control')
+            continuation.routing = dict(self.jev_diagnostics)
+            return continuation
+
         # 1) 确定性规则链(继续/取消/填槽 + 关键词前置)
         sm = self.state_machine.handle(text, state, hints, profile, recurse=self.understand)
         if sm is not None:
-            if sm.rule in ('explicit_plan', 'clarification_answer', 'green_knowledge') and self.model is None:
+            if (sm.rule in ('explicit_plan', 'clarification_answer', 'green_knowledge', 'itinerary_request')
+                    and self.model is None):
                 sm = self._jev(sm.message, state, expected=sm) or sm
             else:
                 self._skip_jev('deterministic_control')
             sm.routing = dict(self.jev_diagnostics)
             return sm
+
+        if re.fullmatch(r'\s*确认(?:方案|路线)?[。！!\s]*', text):
+            self._skip_jev('deterministic_control')
+            return result('clarify', 'unknown', 'continue' if active else 'new',
+                          domain=active or 'general', rule='confirmation_control',
+                          question='请说明要确认哪一条方案；我会保留当前任务。')
+
+        request = parse_travel_request(text)
+        if request.kind == 'route' and request.destination:
+            expected = result('plan', 'travel_planning', 'continue' if active == 'travel' else 'switch' if active else 'new',
+                              domain='travel', rule='explicit_route')
+            if self.model is None:
+                expected = self._jev(text, state, expected=expected) or expected
+            else:
+                self._skip_jev('deterministic_control', 'injected_classifier')
+            expected.routing = dict(self.jev_diagnostics)
+            return expected
 
         # 2) 问候 / 位置查询(确定性、零成本、必对)
         legacy = self.recognizer.recognize(text)
@@ -141,8 +181,13 @@ class Router:
         if proposed and mode_is_shadow():
             proposed = None
         if proposed:
-            if proposed.act == 'update' and not hints:
+            if proposed.act == 'update' and proposed.domain == 'energy' and not hints:
                 return result('clarify', 'unknown', 'continue', domain='energy', question='你希望修改哪项家庭信息或节能建议？请具体说一下。')
+            if proposed.act == 'update' and proposed.domain == 'travel':
+                from agent.travel.itinerary import itinerary_turn
+                task = (state.get('task_envelopes') or {}).get('travel') or {}
+                checked = itinerary_turn(state, text, user_id=task.get('user_id'), conversation_id=task.get('conversation_id'))
+                return checked or continuation_demand(state, text) or result('clarify', 'unknown', 'continue', domain='travel', question='你希望修改行程的哪些安排？我会保留原行程。')
             proposed.routing = dict(self.jev_diagnostics)
             return proposed
 
@@ -189,10 +234,14 @@ class Router:
                 '输出且仅输出domain(general/energy/travel)、act(explain/plan/update/report/clarify)、'
                 'relation(new/continue/switch/interrupt)、question(字符串)。'
                 '区分知识咨询、真实规划、假设、过去行为和否定。不确定就clarify并提一个短问题。'
-                'update仅限当前家庭节能任务的明确资料补充。不要根据旧画像猜测当前意图。')
+                'update用于当前家庭节能任务的明确资料补充，或当前旅行行程的局部修改。'
+                '旅行日序修改应承接原行程，不是缺起终点的新导航。新一趟旅行、假设和历史查询不能提交为更新。'
+                '不要根据旧画像猜测当前意图。')
             payload = {'message': text, 'active_domain': state.get('active_domain'),
                 'expected_slot': state.get('expected_slot'), 'recent': state.get('recent', [])[-6:],
                 'profile': profile}
+            from agent.travel.state import classifier_projection
+            payload['travel_task'] = classifier_projection(state)
             response = model.chat([{'role': 'system', 'content': prompt},
                 {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}],
                 temperature=0, max_tokens=300, timeout=8, max_retries=0)
@@ -205,12 +254,14 @@ class Router:
             raw = json.loads(_content)
             if not isinstance(raw, dict) or not {'domain', 'act', 'relation'} <= set(raw):
                 return None
+            if set(raw) - {'domain', 'act', 'relation', 'question'}:
+                return None
             raw.setdefault('question', '')
             if raw['domain'] not in ('general', 'energy', 'travel') or raw['act'] not in ('explain', 'plan', 'update', 'report', 'clarify') or raw['relation'] not in ('new', 'continue', 'switch', 'interrupt') or not isinstance(raw['question'], str):
                 return None
             if raw['act'] in ('plan', 'update') and raw['domain'] == 'general':
                 return None
-            if raw['act'] == 'update' and state.get('active_domain') != 'energy':
+            if raw['act'] == 'update' and (raw['domain'] not in ('energy', 'travel') or state.get('active_domain') != raw['domain']):
                 return None
             intent = planning_intent(raw['domain']) if raw['act'] in ('plan', 'update') else {'explain': 'knowledge_query', 'report': 'action_report', 'clarify': 'unknown'}[raw['act']]
             if raw['act'] == 'clarify' and not raw['question'].strip():

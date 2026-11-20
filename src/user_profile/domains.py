@@ -6,6 +6,8 @@ mentions must never become confirmed personal facts without user evidence.
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import datetime
+import math
 from typing import Any
 
 
@@ -19,7 +21,9 @@ DOMAIN_FIELDS = {
         "home_size_sqm": "住房面积", "monthly_electricity_bill": "每月电费",
         "monthly_water_bill": "每月水费", "monthly_gas_bill": "每月燃气费",
         "ac_temp_setting": "空调温度", "uses_gas": "使用燃气", "priority": "行动优先目标",
-        "excluded_actions": "不接受的家庭行动"}),
+        "shower_minutes": "每次淋浴时长", "shower_flow_lpm": "花洒流量",
+        "showers_per_person_week": "每人每周淋浴次数", "water_price_per_m3": "水价",
+        "already_doing": "已经在做的行动", "excluded_actions": "不接受的家庭行动"}),
     "diet_consumption": ("饮食与消费", "behavior_profile", {
         "diet_habits.dietary_preference": "饮食选择",
         "consumption_habits.purchase_preference": "消费选择"}),
@@ -27,6 +31,32 @@ DOMAIN_FIELDS = {
         "eco_profile.primary_interests": "关注领域", "eco_profile.behavior_stage": "行动阶段",
         "preferences.response_length": "回答长度", "preferences.content_depth": "内容深度"}),
 }
+
+FIELD_UNITS = {
+    "family_size": "人", "home_size_sqm": "m²", "commute_distance_km": "km",
+    "monthly_electricity_bill": "CNY", "monthly_water_bill": "CNY", "monthly_gas_bill": "CNY",
+    "ac_temp_setting": "°C", "shower_minutes": "min/次", "shower_flow_lpm": "L/min",
+    "showers_per_person_week": "次/人/周", "water_price_per_m3": "CNY/m³",
+}
+
+
+def _confidence(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) and 0 <= value <= 1 else None
+
+
+def _intake_is_newer(intake: dict, evidence: dict) -> bool:
+    answer_time = intake.get("updated_at")
+    fact_time = evidence.get("confirmed_at") or evidence.get("observed_at")
+    if not answer_time:
+        return False
+    if not fact_time:
+        return True
+    try:
+        return datetime.fromisoformat(answer_time) >= datetime.fromisoformat(fact_time)
+    except (TypeError, ValueError):
+        return False
 
 
 def get_section(profile: dict, path: str) -> dict:
@@ -48,25 +78,41 @@ def build_domain_summary(profile: dict | None) -> dict[str, Any]:
             section = get_section(profile, full_parent)
             value = section.get(key or field)
             evidence = (section.get("_evidence") or {}).get(key or field) or {}
-            matches = type(evidence.get("value")) is type(value) and evidence.get("value") == value
+            matches = "value" in evidence and type(evidence["value"]) is type(value) and evidence["value"] == value
             source = evidence.get("source", "legacy_profile") if matches else "legacy_profile"
             status = evidence.get("status", "confirmed" if source in ("user_form", "chat_explicit")
                                   else "unconfirmed") if matches else "unconfirmed"
             if source not in ("user_form", "chat_explicit") and status == "confirmed":
                 status = "inferred" if source == "topic_learning" else "unconfirmed"
+            if matches and evidence.get("estimated") and status not in ("unknown", "skipped", "missing"):
+                status = "estimated"
             present = value is not None and value != "" and value != [] and value != {}
-            if not present:
+            intake = ((section.get("_intake") or {}).get(key or field) or {}) if domain == "home_energy" else {}
+            intake_applies = intake.get("status") in ("unknown", "skipped") and (not present or _intake_is_newer(intake, evidence))
+            if intake_applies:
+                status, source, value, present = intake["status"], "chat_intake", None, False
+            elif matches and status in ("unknown", "skipped", "missing"):
+                value, present = None, False
+            elif not present:
                 status, source = "missing", "missing"
+            confidence = _confidence(evidence.get("confidence", 1.0 if status in ("confirmed", "estimated")
+                                                and source in ("user_form", "chat_explicit") else None)) if matches and not intake_applies else None
+            observed_at = intake.get("updated_at") if intake_applies else evidence.get("observed_at") if matches else None
+            confirmed_at = evidence.get("confirmed_at") if matches and not intake_applies else None
             total_present += int(present)
             total_confirmed += int(status == "confirmed")
             items.append({"field": key or field, "label": field_label,
                           "path": ".".join(part for part in (full_parent, key or field) if part),
                           "value": deepcopy(value), "source": source, "status": status,
-                          "confidence": evidence.get("confidence", 1.0 if status == "confirmed" else None),
-                          "updated_at": evidence.get("confirmed_at") or evidence.get("observed_at")})
+                          "confidence": confidence, "unit": FIELD_UNITS.get(key or field),
+                          "estimated": status == 'estimated',
+                          "period": evidence.get('period') if matches and not intake_applies else None,
+                          "confirmed_at": confirmed_at, "observed_at": observed_at,
+                          "updated_at": confirmed_at or observed_at, "revision": profile.get("updated_at")})
         domains[domain] = {"label": label, "fields": items,
                            "confirmed_count": sum(item["status"] == "confirmed" for item in items),
-                           "present_count": sum(item["status"] != "missing" for item in items)}
+                           "present_count": sum(item["value"] is not None and item["value"] != ""
+                                                and item["value"] != [] and item["value"] != {} for item in items)}
     return {"domains": domains, "confirmed_count": total_confirmed,
             "present_count": total_present, "updated_at": profile.get("updated_at"),
             "storage": {"primary": "sqlite_json", "graph": "sqlite_projection",
@@ -76,8 +122,9 @@ def build_domain_summary(profile: dict | None) -> dict[str, Any]:
 def profile_memory_context(profile: dict, domain: str | None = None) -> dict:
     """A bounded, domain-specific snapshot for prompts and working memory.
 
-    Only confirmed facts enter the authoritative snapshot. Inferred interests
-    are explicitly separate, and short-term questions are not promoted here.
+    Only confirmed facts enter the compatible ``confirmed`` map. ``fact_evidence``
+    preserves other explicitly labelled states for inspection, without promoting
+    them to confirmation; short-term questions are not promoted here.
     """
     view = build_domain_summary(profile)
     selected = {domain: view["domains"][domain]} if domain in view["domains"] else view["domains"]
@@ -85,5 +132,18 @@ def profile_memory_context(profile: dict, domain: str | None = None) -> dict:
                        for item in data["fields"] if item["status"] == "confirmed"}
                  for key, data in selected.items()}
     return {"confirmed": confirmed,
+            "estimates": {key: {item['field']: {'value': deepcopy(item['value']),
+                         'estimated': True, 'period': item.get('period'), 'source': item['source']}
+                         for item in data['fields'] if item['status'] == 'estimated'}
+                         for key, data in selected.items()},
+            "fact_evidence": {key: {item["field"]: {name: deepcopy(item.get(name)) for name in (
+                "value", "source", "status", "confidence", "estimated", "unit", "period",
+                "observed_at", "confirmed_at", "revision")}
+                for item in data["fields"] if item["status"] != "missing"}
+                for key, data in selected.items()},
+            "intake_answers": {key: {item["field"]: {"status": item["status"], "value": None,
+                "observed_at": item["observed_at"], "revision": item["revision"]}
+                for item in data["fields"] if item["status"] in ("unknown", "skipped")}
+                for key, data in selected.items()},
             "inferred_interests": list((profile.get("preference_learning") or {}).get("inferred_interests") or [])[:5],
             "profile_updated_at": profile.get("updated_at"), "authority": "current_profile"}

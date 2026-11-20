@@ -61,7 +61,7 @@ def test_gaode_route_returns_polyline():
     """_gaode_route 必须把高德返回的 polyline 透出,前端 Leaflet 才能画"""
     content = (PROJECT_ROOT / "src/agent/tools/extended.py").read_text(encoding="utf-8")
     assert '"polyline": polyline' in content, "transit 路线必须含 polyline 字段"
-    assert '"polyline": p.get("polyline")' in content, "cycling 路线必须含 polyline 字段"
+    assert '"polyline": ";".join(s.get("polyline", "") for s in p.get("steps", []) if s.get("polyline"))' in content, "cycling 路线必须含 polyline 字段"
     assert '"origin_coord": _coord_to_latlng' in content
     assert '"destination_coord": _coord_to_latlng' in content
 

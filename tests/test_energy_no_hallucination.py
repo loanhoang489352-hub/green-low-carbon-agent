@@ -199,23 +199,15 @@ def test_extreme_negative_area_triggers_guard(planner):
 
 
 def test_extreme_huge_bill_triggers_guard(planner):
-    """月电费 10 万元 → GUARD_EXTREME_VALUES / 或 clamp 后仍按模板"""
+    """月电费 10 万元 → GUARD_EXTREME_VALUES(超过合理区间的账单直接守卫拦截)"""
     p = HouseholdProfile(
         user_id="huge", family_size=3, city="beijing",
         monthly_electricity_bill=100000.0, appliances=["空调"],
     )
     plan = planner.generate_plan(p)
     assert isinstance(plan, EnergyPlan)
-    if _is_blocked(plan):
-        assert plan.warning.startswith("GUARD_EXTREME_VALUES")
-    else:
-        # clamp 路径:每 action 仍来自模板
-        for a in plan.actions:
-            tmpl = APPLIANCE_SAVINGS.get(a.id)
-            if tmpl:
-                assert a.estimated_saving_cny == pytest.approx(
-                    tmpl.saving_cny_per_action, abs=0.01
-                )
+    assert _is_blocked(plan)
+    assert plan.warning.startswith("GUARD_EXTREME_VALUES")
 
 
 # ========== 4. 数字合理性 — APPLIANCE_SAVINGS 模板严格一致 ==========
@@ -248,6 +240,18 @@ def test_per_action_numbers_match_template_real_case():
             assert a.estimated_saving_kwh == a.estimated_saving_cny == a.estimated_saving_co2_kg == 0
             continue
         assert a.estimate_period == "year"
+        if a.id == "water_bathing_shorter":
+            # This action now uses flow × time rather than the old zero-energy
+            # template. Every scenario parameter and its range must survive.
+            from agent.energy.estimation import shower_scenario
+            expected = shower_scenario(profile)
+            assert a.estimate_details == expected
+            assert a.estimated_saving_water_m3 == expected["water_m3"]
+            assert a.estimated_saving_co2_kg == a.estimated_saving_kwh == 0
+            assert "estimated_saving_co2_kg" not in a.quantified_fields
+            assert a.estimate_details["assumptions"]
+            assert a.estimate_details["water_m3_range"]["low"] <= a.estimated_saving_water_m3 <= a.estimate_details["water_m3_range"]["high"]
+            continue
         from agent.energy.policies import lookup_city_pricing
         from agent.energy.emission_factors import electricity_factor_for
         factor = electricity_factor_for(profile.city).kg_co2_per_kwh
@@ -287,6 +291,13 @@ def test_every_action_has_verifiable_source_ref(planner, appliances):
         assert any(ref.startswith(p) or p in ref[:30] for p in prefixes), (
             f"{a.id} source_ref='{ref[:80]}' 不在已知前缀内"
         )
+        if a.id == "water_bathing_shorter":
+            # A recognized prefix alone is insufficient: the formula document
+            # must exist and the estimate must retain traceable assumptions.
+            from paths import KNOWLEDGE_BASE_DIR
+            assert (KNOWLEDGE_BASE_DIR / "evidence/household_carbon_estimation.md").is_file()
+            assert "流量L/min" in a.estimate_details["formula"]
+            assert a.estimate_details["assumptions"]
 
 
 def test_source_ref_not_empty_path_only():

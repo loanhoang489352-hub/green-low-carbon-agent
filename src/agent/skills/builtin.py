@@ -446,18 +446,33 @@ class LowCarbonTravelSkill(Skill):
 
     def execute(self, context: SkillContext) -> ToolResult:
         from agent.tools.extended import TravelPlanningTool
+        from agent.travel.request import parse_travel_request
+        from agent.travel.state import bound_route_arguments, noncommittal
         import time
 
         start = time.time()
-        origin = context.metadata.get("origin", "当前位置")
-        destination = context.metadata.get("destination", "") or (context.message or "")
-        user_id = context.user_id
-
-        if not destination:
-            return ToolResult(success=False, error="缺少目的地", execution_time=time.time() - start)
-
+        metadata = context.metadata or {}
+        parsed = parse_travel_request(context.message)
+        if parsed.kind == 'route' and parsed.origin and parsed.destination and not noncommittal(context.message):
+            arguments = {'origin': parsed.origin, 'destination': parsed.destination,
+                         'city': parsed.city or metadata.get('city', ''), 'mode': parsed.mode}
+        elif 'travel_task' in metadata:
+            try:
+                arguments = bound_route_arguments(metadata['travel_task'], user_id=context.user_id,
+                    conversation_id=context.conversation_id, task_id=metadata.get('task_id'),
+                    task_version=metadata.get('task_version'))
+            except ValueError as exc:
+                return ToolResult(success=False, error=str(exc), execution_time=time.time() - start)
+        else:
+            arguments = {key: metadata.get(key) for key in ('origin', 'destination', 'city', 'mode')}
+            missing = [key for key in ('origin', 'destination') if not arguments.get(key)]
+            if missing:
+                return ToolResult(success=False, error='本次路线缺少：' + '、'.join(missing),
+                                  execution_time=time.time() - start)
+            arguments['mode'] = arguments.get('mode') or 'all'
+            arguments['city'] = arguments.get('city') or ''
         tool = TravelPlanningTool()
-        result = tool.execute(origin=origin, destination=destination, mode="all", user_id=user_id)
+        result = tool.execute(**arguments, user_id=context.user_id, location=metadata.get('location') or {})
         return result
 
 
@@ -527,22 +542,32 @@ class ProfileUpdateSkill(Skill):
         if not user_id or user_id == "anonymous":
             return ToolResult(success=False, error="需登录后更新画像", execution_time=time.time() - start)
 
+        # SkillContext metadata is supplied by the host, never by model tool
+        # arguments. Standalone callers still need a strict server-side read.
+        level = context.metadata.get("delegation_level")
+        if level is None:
+            try:
+                from agent.energy.delegation import get_delegation_level
+                level = get_delegation_level(user_id, strict=True)
+            except Exception:
+                level = 3
+        if isinstance(level, bool) or not isinstance(level, int) or level not in (0, 1, 2, 3):
+            level = 3
+        if level == 3:
+            return ToolResult(success=False, error="当前为只看不存模式，未执行画像写入。",
+                data={"code": "PREVIEW_ONLY", "saved": False, "updated_fields": [], "scanned_messages": 0},
+                execution_time=time.time() - start)
+
         try:
             from user_profile.user_profile import UserProfileManager
             from user_profile.conversation_facts import apply_explicit_profile_updates
 
             manager = context.metadata.get("profile_manager") or UserProfileManager()
 
-            # 聚合最近的用户历史消息 + 本轮消息,按时间顺序挖掘明确自述。
-            messages: list[str] = []
-            history = context.metadata.get("history") or []
-            for item in history:
-                if isinstance(item, dict) and item.get("role") == "user":
-                    text = str(item.get("content", "")).strip()
-                    if text:
-                        messages.append(text)
-            if context.message and str(context.message).strip():
-                messages.append(str(context.message))
+            # Facts are committed on their own turns. Re-mining old messages
+            # here can undo a later Wiki/form correction, so inspect this turn only.
+            current_message = str(context.message or "").strip()
+            messages = [current_message] if current_message and not current_message.startswith("/") else []
 
             labels = {
                 "family_size": "家庭人数", "city": "常住地区", "region": "常住地区",
@@ -560,9 +585,9 @@ class ProfileUpdateSkill(Skill):
                         updated_fields.append(field)
 
             if updated_fields:
-                summary = "已根据对话历史更新画像：" + "、".join(labels.get(f, f) for f in updated_fields)
+                summary = "已根据本轮明确自述更新画像：" + "、".join(labels.get(f, f) for f in updated_fields)
             else:
-                summary = ("没有在对话历史中发现新的明确画像信息。"
+                summary = ("本轮没有新的明确画像信息，历史内容无需重复回写。"
                            "你可以直接告诉我，例如“我家3口人”“我住在上海”“我想省钱优先”。")
 
             return ToolResult(

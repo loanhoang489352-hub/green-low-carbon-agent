@@ -96,7 +96,7 @@ def annotate_action(action: Dict[str, Any], profile: Dict[str, Any]) -> Dict[str
         reason = f"按已记录的 {people} 人家庭安排每人一次舒适的小尝试。" if people else "先从一次舒适的小尝试开始。"
         missing.extend(label for key, label in _FIELD_LABELS.items()
                        if key != "ac_temp_setting" and profile.get(key) is None)
-        reason += "家庭人数只在淋浴参数齐全后参与用水公式，不放大设备节电参考量。"
+        reason += "已填参数优先代入用水公式；缺参数使用已标注的情景范围，可补充实测值提高准确度。"
     elif action_id.startswith("water_heater_"):
         reason = "设备记录中有电热水器，按说明书检查运行设置。"
         missing.extend(("热水器型号及运行记录", "峰谷套餐与定时功能"))
@@ -123,15 +123,21 @@ def annotate_action(action: Dict[str, Any], profile: Dict[str, Any]) -> Dict[str
 
 
 def summarize_actions(actions: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Partial annual potential: unknown actions never contribute a fake zero."""
+    """Keep single-action references separate from unallocated joint effects."""
+    from .combination import assess_combination
+
+    assessment = assess_combination(actions)
     result: Dict[str, Any] = {"action_count": len(actions)}
     for metric, suffix in (("estimated_saving_cny", "cny"),
                            ("estimated_saving_co2_kg", "co2")):
-        values = [float(action[metric]) for action in actions if metric in quantified_fields(action)]
-        result["annual_saving_cny" if suffix == "cny" else "annual_saving_co2_kg"] = round(sum(values), 3) if values else None
-        result[f"quantified_{suffix}_count"] = len(values)
-        result[f"unknown_{suffix}_count"] = len(actions) - len(values)
-    result["estimate_note"] = "仅汇总已有年度依据的行动参考潜力；缺参数的措施另列，可能重叠，不是实测或保证收益。购置及维修成本未计入，不代表净收益。"
+        value = assessment["metrics"][metric]
+        result["annual_saving_cny" if suffix == "cny" else "annual_saving_co2_kg"] = value["combined_value"]
+        result["independent_action_reference_sum_cny" if suffix == "cny" else
+               "independent_action_reference_sum_co2_kg"] = value["reference_sum"]
+        result[f"quantified_{suffix}_count"] = value["quantified_count"]
+        result[f"unknown_{suffix}_count"] = value["unknown_count"]
+    result["combination_assessment"] = assessment
+    result["estimate_note"] = assessment["note"]
     return result
 
 

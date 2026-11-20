@@ -180,6 +180,7 @@ class IntentRecognizer:
             "现在位置",
             "所在位置",
             "我在哪里",
+            "我现在在哪",
             "我在哪儿",
             "where am i",
             "where i am",

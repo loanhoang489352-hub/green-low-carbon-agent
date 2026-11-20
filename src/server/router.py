@@ -17,6 +17,7 @@ class Route:
     handler: Callable  # (handler, data) -> None,handler 应调用 self.send_json
     auth_required: bool = True  # 默认需要认证(P5-D)
     description: str = ""
+    admin_required: bool = False  # P17: 需管理员角色(is_admin)才能访问
 
     def matches(self, method: str, path: str) -> bool:
         """检查是否匹配"""
@@ -43,8 +44,9 @@ class RouterRegistry:
         handler: Callable,
         auth_required: bool = True,  # P5-D: 默认 True
         description: str = "",
+        admin_required: bool = False,  # P17: 默认 False,不影响现有路由
     ) -> None:
-        self.add(Route(method, path, handler, auth_required, description))
+        self.add(Route(method, path, handler, auth_required, description, admin_required))
 
     def find(self, method: str, path: str) -> Optional[Route]:
         for route in self._routes:

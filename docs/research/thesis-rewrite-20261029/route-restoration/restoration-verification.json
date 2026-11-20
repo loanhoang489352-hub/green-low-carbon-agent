@@ -1,0 +1,21 @@
+{
+  "date": "2026-10-29",
+  "original_attachment": "开题报告.docx",
+  "original_part": "word/media/image1.png",
+  "original_relationship": "rId4",
+  "original_image_sha256": "71b55843e26eb4e2da5ec38863c8e7f4887359a35c68a8aa631cfd5cc3237536",
+  "output_asset_sha256": "71b55843e26eb4e2da5ec38863c8e7f4887359a35c68a8aa631cfd5cc3237536",
+  "docx_embedded_sha256": "71b55843e26eb4e2da5ec38863c8e7f4887359a35c68a8aa631cfd5cc3237536",
+  "byte_identical": true,
+  "pixels": [
+    1002,
+    692
+  ],
+  "caption": "图1-1 技术路线图",
+  "pdf_pages": 86,
+  "figure_pages": [
+    17
+  ],
+  "other_four_figures_unchanged": true,
+  "previous_figure_sha256": "1fccf79b0cff9001935e600bf970b758e629519f3a13dec5c6e9bd20065487fa"
+}

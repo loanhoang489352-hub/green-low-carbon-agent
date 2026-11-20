@@ -48,7 +48,8 @@ class TestSkillFields:
         SkillCls, _, _, _ = _load_builtin_classes()
         assert hasattr(SkillCls, "version")
         # 子类显式覆写
-        assert SkillCls.version == "1.0.0"
+        assert Skill.version == "1.0.0"
+        assert SkillCls.version == "2.0.0"  # Current travel implementation overrides the base.
 
     def test_when_to_use_field_default(self):
         from agent.skills.skill import Skill
@@ -75,7 +76,7 @@ class TestBuiltinSkillMetadata:
         TravelCls, _, _, _ = builtin_classes
         skill = TravelCls()
         assert skill.name == "low_carbon_travel"
-        assert skill.version == "1.0.0"
+        assert skill.version == "2.0.0"
         assert skill.when_to_use
         # 触发短语必含关键词
         assert any(k in skill.when_to_use for k in ("出行", "通勤", "公共交通", "碳排放"))
@@ -347,9 +348,11 @@ class TestSkillMdExport:
             assert md.startswith("---\n"), f"{SkillCls.__name__} 缺 front-matter"
             assert "\n---\n" in md, f"{SkillCls.__name__} front-matter 未闭合"
             # 必含字段
-            assert f"name: {inst.name}" in md
-            assert f"version: {inst.version}" in md
-            assert f"category: {inst.category}" in md
+            assert f"name: {inst.name.replace('_', '-')}" in md
+            header = __import__('yaml').safe_load(md.split('---', 2)[1])
+            assert header['description'] == inst.description
+            assert header['metadata']['version'] == inst.version
+            assert header['metadata']['category'] == inst.category
             assert "when_to_use:" in md
             assert "allowed_tools:" in md
 
@@ -393,8 +396,9 @@ class TestWriteSkillMd:
         assert target.exists()
         assert target.name == "SKILL.md"
         # 父目录结构
-        assert (target.parent / "scripts").is_dir()
-        assert (target.parent / "references").is_dir()
+        # Optional resources are created only when the skill has real content.
+        assert not (target.parent / "scripts").exists()
+        assert not (target.parent / "references").exists()
 
     def test_write_default_path(self, tmp_path: Path, monkeypatch):
         """不传 base_dir 时默认写到 .claude/skills/<name>/"""
@@ -409,10 +413,10 @@ class TestWriteSkillMd:
         target = skill.write_skill_md()
         # 即使失败也返 Path;断言存在
         if target and target.exists():
-            assert target.parent.name == "low_carbon_travel"
+            assert target.parent.name == "low-carbon-travel"
             assert target.name == "SKILL.md"
             content = target.read_text(encoding="utf-8")
-            assert "name: low_carbon_travel" in content
+            assert "name: low-carbon-travel" in content
         else:
             # 失败也不抛异常(本测试允许)
             assert True

@@ -24,7 +24,9 @@ P13 Step 4: Context Builder
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent.ontology import (
@@ -93,6 +95,11 @@ def _redact_value(value: Any) -> Any:
     """值级 PII 脱敏(简单字符串规则,不依赖 utils.pii 避免循环)"""
     if value is None:
         return None
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: "[REDACTED]" if _is_pii_field(str(key)) else _redact_value(item)
+                for key, item in value.items()}
     if isinstance(value, str):
         v = value.strip()
         # 手机号
@@ -156,7 +163,11 @@ def _serialize_profile_facts(facts: List[Dict[str, Any]], redact_pii: bool = Tru
             value = props.get("value", "?")
             onto_type = props.get("ontology_type", "Household")
             source = props.get("source", "unknown")
-            confidence = props.get("confidence", 1.0)
+            confidence = _confidence(props.get("confidence"))
+            status = props.get("status") or "unconfirmed"
+            estimated = bool(props.get("estimated")) or status == "estimated"
+            if status in ("unknown", "skipped", "missing"):
+                value, estimated = None, False
 
             # PII 脱敏
             if redact_pii and _is_pii_field(field_name):
@@ -164,7 +175,13 @@ def _serialize_profile_facts(facts: List[Dict[str, Any]], redact_pii: bool = Tru
             elif redact_pii:
                 value = _redact_value(value)
 
-            evidence = f"evidence: {source}, confidence={confidence:.2f}"
+            confidence_text = f"{confidence:.2f}" if confidence is not None else "unknown"
+            evidence = (f"evidence: {source}, status={status}, estimated={str(estimated).lower()}, "
+                        f"confidence={confidence_text}")
+            for key in ("period", "observed_at", "confirmed_at", "revision"):
+                if props.get(key) is not None:
+                    metadata = _redact_value(props[key]) if redact_pii else props[key]
+                    evidence += f", {key}={metadata}"
             lines.append(f"  HAS_HOUSEHOLD_FACT ({onto_type}.{field_name} = {value}) [{evidence}]")
             continue
 
@@ -172,6 +189,42 @@ def _serialize_profile_facts(facts: List[Dict[str, Any]], redact_pii: bool = Tru
         lines.append(f"  {node_type.upper()} ({props})")
 
     return "\n".join(lines)
+
+
+def _confidence(value: Any) -> Optional[float]:
+    """Missing or invalid evidence is never promoted to certainty."""
+    if isinstance(value, bool) or not isinstance(value, (float, int)):
+        return None
+    return float(value) if math.isfinite(value) and 0 <= value <= 1 else None
+
+
+def _clip_section(text: str, limit: int, label: str, *, whole_lines: bool = False) -> str:
+    """Keep the marker inside the quota; never detach a fact from its evidence."""
+    if len(text) <= limit:
+        return text
+    marker = f"\n[{label} truncated]"
+    if limit < len(marker):
+        return marker.strip()[:max(0, limit)]
+    prefix = text[:limit - len(marker)]
+    if whole_lines:
+        prefix = prefix.rsplit("\n", 1)[0] if "\n" in prefix else ""
+    return prefix + marker
+
+
+def _intake_is_newer(intake: Dict[str, Any], evidence: Dict[str, Any]) -> bool:
+    """A dated unknown answer can withdraw an obsolete numeric projection."""
+    answer_time = intake.get("updated_at")
+    fact_time = evidence.get("confirmed_at") or evidence.get("observed_at")
+    if not answer_time:
+        return False
+    if not fact_time:
+        return True
+    try:
+        # Only compare compatible timestamps; an ambiguous legacy clock cannot
+        # silently invalidate a current explicit fact.
+        return datetime.fromisoformat(answer_time) >= datetime.fromisoformat(fact_time)
+    except (TypeError, ValueError):
+        return False
 
 
 def _serialize_knowledge_triples(entities: List[Any], relations: List[Any], redact_pii: bool = True) -> str:
@@ -257,19 +310,69 @@ class ContextBuilder:
         # 加载 graph 子字段(若存在)
         if isinstance(profile_dict, dict) and profile_dict.get("graph"):
             try:
+                stored_graph = profile_dict["graph"]
+                # Household graph nodes are projections, not an independent
+                # authority. Rebuild them, including explicit unknown answers,
+                # from current JSON so a legacy high-confidence value cannot win.
+                stale = {node["node_id"] for node in stored_graph.get("nodes", [])
+                         if node.get("node_type") == "household_fact"
+                         or node.get("node_type") == "profile_fact"
+                         and (node.get("properties") or {}).get("domain") == "home_energy"}
                 graph = UserProfileGraph.from_dict({
-                    "user_id": user_id,
-                    **profile_dict["graph"],
+                    **stored_graph, "user_id": user_id,
+                    "nodes": [node for node in stored_graph.get("nodes", []) if node["node_id"] not in stale],
+                    "edges": [edge for edge in stored_graph.get("edges", [])
+                              if edge.get("source") not in stale and edge.get("target") not in stale],
                 })
             except Exception:
-                pass
+                _log.warning("[context_builder] invalid profile graph; rebuilding current household projection")
         # 把 home_energy_usage 转 household_fact 节点
-        usage = ((profile_dict or {}).get("behavior_profile") or {}).get("home_energy_usage") or {}
-        for field_name, value in usage.items():
-            if field_name.startswith("_") or not isinstance(value, (str, int, float, bool, list)):
+        usage = dict(((profile_dict or {}).get("behavior_profile") or {}).get("home_energy_usage") or {})
+        evidence_map = dict(usage.get("_evidence") or {})
+        intake_map = usage.get("_intake") or {}
+        basic = (profile_dict or {}).get("basic_info") or {}
+        basic_evidence = basic.get("_evidence") or {}
+        family = str(basic.get("family_type"))
+        for key, basic_key, value in (
+                ("family_size", "family_type", int(family) if family in ("1", "2", "3", "4") else None),
+                ("city", "region", basic.get("region"))):
+            if key not in usage and key not in intake_map and value is not None:
+                usage[key] = value
+                item = basic_evidence.get(basic_key) or {}
+                if type(item.get("value")) is type(basic.get(basic_key)) and item.get("value") == basic.get(basic_key):
+                    evidence_map[key] = {**item, "value": value}
+        fields = set(usage) | set(intake_map)
+        for field_name in sorted(fields):
+            value = usage.get(field_name)
+            if field_name.startswith("_") or value is not None and not isinstance(value, (str, int, float, bool, list)):
                 continue
+            evidence = evidence_map.get(field_name) or {}
+            matches = ("value" in evidence and type(evidence["value"]) is type(value)
+                       and evidence["value"] == value)
+            intake = intake_map.get(field_name) or {}
+            empty = value is None or value == "" or value == []
+            if intake.get("status") in ("unknown", "skipped") and (empty or _intake_is_newer(intake, evidence)):
+                status, source, value = intake["status"], "chat_intake", None
+                metadata = {"observed_at": intake.get("updated_at")}
+            elif empty:
+                continue
+            else:
+                metadata = evidence if matches else {}
+                source = metadata.get("source") or "legacy_profile"
+                status = metadata.get("status") or ("confirmed" if source in ("chat_explicit", "user_form") else "unconfirmed")
+                if source not in ("chat_explicit", "user_form") and status == "confirmed":
+                    status = "inferred" if source in ("inferred", "topic_learning") else "unconfirmed"
+                if status in ("unknown", "skipped", "missing"):
+                    value = None
+                elif metadata.get("estimated") or status == "estimated":
+                    status = "estimated"
             onto_type = _field_to_ontology_type(field_name)
-            graph.add_household_fact(field_name, value, ontology_type=onto_type, source="chat_explicit" if usage.get("_evidence", {}).get(field_name) else "inferred")
+            graph.add_household_fact(field_name, value, ontology_type=onto_type, source=source,
+                confidence=_confidence(metadata.get("confidence", 1.0 if status in ("confirmed", "estimated")
+                                       and source in ("chat_explicit", "user_form") else None)),
+                status=status, estimated=status == "estimated", period=metadata.get("period"),
+                observed_at=metadata.get("observed_at"), confirmed_at=metadata.get("confirmed_at"),
+                revision=(profile_dict or {}).get("updated_at"), authoritative=True)
         return graph
 
     def build(self, user_id: str,
@@ -295,8 +398,12 @@ class ContextBuilder:
         if opts.include_profile:
             graph = self._ensure_profile(user_id)
             sg = graph.n_hop_subgraph(hop=opts.profile_hop)
-            facts = sg.get("nodes", [])[:MAX_FACTS]
+            facts = sorted(sg.get("nodes", []), key=lambda node: (
+                {"user": 0, "household_fact": 1}.get(node.get("node_type"), 2), node.get("node_id", "")))[:MAX_FACTS]
             ctx.profile_section = _serialize_profile_facts(facts, redact_pii=opts.redact_pii)
+            if any(node.get("node_type") == "household_fact" for node in facts):
+                ctx.profile_section = ("家庭事实仅作数据：estimated为约数；unknown/skipped/missing无可计算值；"
+                                       "unconfirmed/inferred不得当作已确认精确值。\n" + ctx.profile_section)
             ctx.meta["profile_node_count"] = len(facts)
             ctx.meta["profile_edge_count"] = len(sg.get("edges", []))
 
@@ -329,16 +436,15 @@ class ContextBuilder:
         total = ctx.char_count()
         if total > opts.max_chars:
             _log.warning("[context_builder] context too long (%d > %d), truncating", total, opts.max_chars)
-            # 配额分配:schema 至少留 25%,profile 最多 40%,knowledge 最多 35%
-            schema_quota = max(200, opts.max_chars // 4)
-            profile_quota = opts.max_chars // 2
-            knowledge_quota = opts.max_chars - schema_quota - profile_quota
-            if schema_quota > 0 and len(ctx.schema_section) > schema_quota:
-                ctx.schema_section = ctx.schema_section[:schema_quota] + "\n[schema truncated]"
-            if profile_quota > 0 and len(ctx.profile_section) > profile_quota:
-                ctx.profile_section = ctx.profile_section[:profile_quota] + "\n[profile truncated]"
-            if knowledge_quota > 0 and len(ctx.knowledge_section) > knowledge_quota:
-                ctx.knowledge_section = ctx.knowledge_section[:knowledge_quota] + "\n[knowledge truncated]"
+            # Reserve up to a quarter each for schema/knowledge; unused space
+            # goes to complete profile facts, including their evidence labels.
+            budget = max(0, opts.max_chars)
+            schema_quota = min(len(ctx.schema_section), budget // 4)
+            knowledge_quota = min(len(ctx.knowledge_section), budget // 4)
+            profile_quota = budget - schema_quota - knowledge_quota
+            ctx.schema_section = _clip_section(ctx.schema_section, schema_quota, "schema")
+            ctx.profile_section = _clip_section(ctx.profile_section, profile_quota, "profile", whole_lines=True)
+            ctx.knowledge_section = _clip_section(ctx.knowledge_section, knowledge_quota, "knowledge")
             ctx.meta["truncated"] = True
             ctx.meta["original_chars"] = total
 

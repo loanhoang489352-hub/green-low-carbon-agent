@@ -1,6 +1,46 @@
 {
   "schema_version": 1,
-  "registry_version": "2026-10-11",
+  "registry_version": "2026-10-14",
+  "transport_reference": {
+    "id": "beijing_baidu_project_transport_2018_reference",
+    "version": "2018-pdd-2020-11-30",
+    "reporting_year": 2018,
+    "published_at": "2020-12-14",
+    "geography": "北京",
+    "publisher": "北京市生态环境局公开；项目文件编制方：北京百度网讯科技有限公司",
+    "source_title": "百度北京低碳出行项目设计文件（2020-11-30，第11页表8）",
+    "source_url": "https://sthjj.beijing.gov.cn/bjhrb/index/xxgk69/sthjlyzwg/ydqhbh/10904800/2020121408540347470.pdf",
+    "gas": "CO2",
+    "factor_unit": "kgCO2/person-km",
+    "boundary": "transport_operational_energy_reference",
+    "values": {"bus": 0.054, "metro": 0.0286, "high_carbon_proxy": 0.25, "taxi": 0.27},
+    "use_restriction": "仅用作透明的历史交通情景参考；不是全国通用或现行核证因子，不据此登记实际减排。自驾用历史高碳出行加权因子作代理，不能视为当前车辆实测值。"
+  },
+  "transport_passenger": {
+    "national_reference": {
+      "id": "ccg_transport_passenger_lifecycle_reference_2024",
+      "version": "2024-appendix-f",
+      "reporting_year": 2024,
+      "published_at": "2024",
+      "geography": "全国",
+      "publisher": "中国城市温室气体工作组（CCG）产品全生命周期排放系数库",
+      "source_title": "《交通工具温室气体排放因子》附录F",
+      "source_url": "https://zxd.catarc.org.cn/kfs/file/downportal?md5=3aefc60b9673dfc72ba53e67c67085bf",
+      "gas": "CO2e",
+      "factor_unit": "kgCO2e/person-km",
+      "boundary": "transport_passenger_lifecycle_reference",
+      "use_restriction": "全国平均参考值（全生命周期口径），不是生态环境部部级统一核算因子；仅用于情景粗估，不据此登记核证减排。",
+      "values": {
+        "bus_electric": 0.009,
+        "bus_diesel": 0.015,
+        "metro": 0.04314,
+        "high_speed_rail": 0.026,
+        "rail_conventional": 0.0214,
+        "air_medium": 0.082,
+        "air_large": 0.095
+      }
+    }
+  },
   "electricity": {
     "electricity_generation_co2": {
       "id": "mee_nbs_electricity_co2_2023",

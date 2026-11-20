@@ -26,7 +26,8 @@ if sys.platform == "win32":
         sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 from agent.tools.base import BaseTool, ToolResult
-from agent.travel.carbon import assess_route_carbon
+from agent.travel.carbon import assess_route_carbon, transit_carbon_segments, provider_distance_km, has_transport_activity
+from agent.provider_runtime import RUN_STOP_ERRORS, provider_attempt, provider_pause
 from observability import get_logger  # P6.S.26 fix: 结构化日志 + 自动 trace_id
 
 _logger = get_logger(__name__)
@@ -311,7 +312,9 @@ class CarbonBehaviorQuantificationTool(BaseTool):
     def description(self):
         return ("量化行为碳排放或相对明确基线的避免排放。电量消耗用electricity_consumption，"
                 "节电用electricity；节电必须提供saved_kwh或baseline_kwh+actual_kwh，"
-                "以及baseline_description与period。缺依据返回未量化。不会保存行为或发积分。")
+                "以及baseline_description与period。只明确计划节电saved_kwh但缺基线或周期时，"
+                "planning_estimate仍可给出条件成立时的量级，不外推年度。公交、地铁、自驾仅有公里数时，planning_estimate返回"
+                "有历史因子和假设的情景粗估，可回答大约多少；不是实际排放记录或核证减排。不会保存行为或发积分。")
 
     @property
     def parameters(self):
@@ -330,6 +333,37 @@ class CarbonBehaviorQuantificationTool(BaseTool):
         try:
             result = quantify_behavior(kwargs.get("behavior_type", ""), kwargs.get("amount"),
                                        kwargs.get("details"))
+            details = kwargs.get("details") or {}
+            modes = {"bus": "公交", "metro": "地铁", "drive": "自驾", "taxi": "出租车", "transit": "公交+地铁"}
+            if result["behavior_type"] in modes:
+                scenario = assess_route_carbon(modes[result["behavior_type"]], kwargs.get("amount"),
+                                              details.get("city") or details.get("region"))
+                if scenario.get("carbon_status") == "estimated_scenario":
+                    result["planning_estimate"] = scenario
+                    result["notes"].append("可使用planning_estimate回答情景粗估；该数值不会填入实际排放或减排账本。")
+            elif (result["behavior_type"] == "electricity" and result["status"] == "unquantified"
+                  and "saved_kwh" in details):
+                # The accounting path has already validated this explicit input.
+                # A conditional plan can show its scale without inventing a
+                # missing baseline, reporting period or completed reduction.
+                factor = result["factor"]
+                saved = float(details["saved_kwh"])
+                result["planning_estimate"] = {
+                    "carbon_kg": round(saved * factor["value"], 8),
+                    "carbon_status": "estimated_scenario", "carbon_unit": result["unit"],
+                    "carbon_boundary": factor["boundary"], "carbon_factor": factor["value"],
+                    "carbon_factor_unit": factor["factor_unit"], "carbon_factor_source": factor["source_url"],
+                    "carbon_factor_version": factor["version"], "factor": factor,
+                    "carbon_formula": "明确填写的计划节电kWh × 适用电力因子",
+                    "planned_saved_kwh": saved, "period": result.get("period"),
+                    "carbon_assumptions": [
+                        "假设填写的节电度数能够被真实省下，仅展示这一数量对应的条件情景，不证明已经节省。",
+                        "基线或周期信息不完整，不外推月度/年度，也不填入实际减排账本。",
+                        "采用因子注明的历史统计年度和地区；CO2与生命周期CO2e分别核算，不相加。",
+                    ],
+                    "carbon_note": "条件节电情景粗估；缺少基线或周期，非实测和非核证减排",
+                }
+                result["notes"].append("已提供的节电度数可用planning_estimate回答条件情景；实际及避免排放账本保持未量化。")
             return ToolResult(success=True, data=result, execution_time=time.time()-started)
         except (ValueError, TypeError) as exc:
             return ToolResult(success=False, error=str(exc), execution_time=time.time()-started)
@@ -389,7 +423,7 @@ class TravelPlanningTool(BaseTool):
     @property
     def description(self) -> str:
         return ("规划低碳出行方案，输入出发地和目的地，返回公交/地铁/骑行/自驾真实路线；"
-                "碳排仅在数据与核算边界可核验时展示，信息不足时明确标为不可核验。"
+                "有距离即可给出透明的历史因子碳排情景粗估，展示公式与假设；不能当作实际或核证减排。"
                 "出发地填'当前位置/这里'时，仅使用已授权的有效浏览器定位；没有精确定位则需提供具体出发地点。家的地址不能由当前位置推断。")
 
     @property
@@ -417,14 +451,18 @@ class TravelPlanningTool(BaseTool):
         if location is None:
             location = {}
 
-        # P6.S.26 fix: 实例级限流标志(每次 execute 前重置)
-        self._last_was_rate_limited = False
-        self._last_quota_info = ""
+        # The registry shares tools between users. Provider diagnostics belong
+        # to this call, just like location and endpoint city evidence.
+        provider_status = {"allow_access_combinations": mode == "all" and kwargs.get('include_access_combinations', True) is True}
 
-        if not origin or not destination:
+        if (not isinstance(origin, str) or not origin.strip()
+                or not isinstance(destination, str) or not destination.strip()
+                or not isinstance(mode, str) or mode not in {"all", "transit", "cycling", "walking", "driving"}):
             return ToolResult(
-                success=False, error="出发地和目的地不能为空", execution_time=time.time() - start
+                success=False, error="请提供文字形式的出发地和目的地，并选择公交、骑行、步行、自驾或全部方式。",
+                data={"code": "INVALID_TRAVEL_REQUEST", "routes": []}, execution_time=time.time() - start
             )
+        origin, destination = origin.strip(), destination.strip()
 
         # A fallback city is useful to disambiguate a named destination, but is
         # not evidence for a person's current departure point. "Home" also
@@ -457,6 +495,8 @@ class TravelPlanningTool(BaseTool):
                 geo = best_location(handler=None, user_id=user_id)
                 if geo and geo.city:
                     geocode_city = geo.city
+            except RUN_STOP_ERRORS:
+                raise
             except Exception:
                 geocode_city = ""
         if not geocode_city:
@@ -479,33 +519,41 @@ class TravelPlanningTool(BaseTool):
             )
         else:
             result = self._gaode_route(origin, destination, api_key, geocode_city=geocode_city,
-                                       user_location=location or {})
+                                       user_location=location or {}, provider_status=provider_status)
             if not result:
                 _logger.warning(
                     "TravelPlanning 高德查询失败 origin=%r destination=%r api_key_configured=%s",
                     origin, destination, bool(api_key),
                 )
-                code = "ROUTE_PROVIDER_RATE_LIMITED" if self._last_was_rate_limited else "ROUTE_UNAVAILABLE"
-                detail = ("路线服务达到调用限制" if self._last_was_rate_limited else
+                code = "ROUTE_PROVIDER_RATE_LIMITED" if provider_status.get("rate_limited") else "ROUTE_UNAVAILABLE"
+                detail = ("路线服务达到调用限制" if provider_status.get("rate_limited") else
                           "没有取得可验证的路线，请核对起终点或稍后重试")
                 return ToolResult(success=False, error=detail,
                     data={"code": code, "routes": [], "source": "高德地图 Web 服务 API",
-                          "provider_detail": self._last_quota_info[:120]},
+                          "provider_detail": provider_status.get("info", "")[:120]},
                     execution_time=time.time() - start)
 
         # 获取出发地天气(影响骑行/步行评分)
         weather_info = self._fetch_weather_at(
-            result.get("origin_coord"), geocode_city or _DEFAULT_CITY
+            result.get("origin_coord"), result.get("origin_city") or geocode_city or _DEFAULT_CITY
         )
         result["weather"] = weather_info
+        from agent.travel.mobility import scope, apply_eligibility
+        travel_scope = scope(result.get('origin_city'), result.get('destination_city'))
+        result['route_scope'] = travel_scope
         mode_types = {
-            "transit": {"公交+地铁", "公交", "地铁"}, "cycling": {"骑行"},
+            "transit": {"公交+地铁", "公交", "地铁", "公共交通（含铁路）"}, "cycling": {"骑行"},
             "walking": {"步行"}, "driving": {"自驾"}, "all": None,
         }
         allowed = mode_types.get(mode)
         if allowed is not None:
             result["routes"] = [r for r in result["routes"] if r.get("type") in allowed]
         if not result["routes"]:
+            if provider_status.get("rate_limited"):
+                return ToolResult(success=False, error="路线服务达到调用限制，请稍后重试。",
+                    data={**result, "code": "ROUTE_PROVIDER_RATE_LIMITED",
+                          "provider_detail": provider_status.get("info", "")[:120]},
+                    execution_time=time.time() - start)
             return ToolResult(success=False, error="所选出行方式没有取得真实路线。",
                 data={**result, "code": "MODE_ROUTE_UNAVAILABLE"},
                 execution_time=time.time() - start)
@@ -517,17 +565,24 @@ class TravelPlanningTool(BaseTool):
             "duration": 0.2,
             "weather": 0.2,
         }
-        result["recommended"] = self._recommend_route(result["routes"], weather_info, weights)
+        apply_eligibility(result['routes'], travel_scope, mode)
+        # Verified derived options remain preview-only while availability and
+        # station interchange time are unobserved; never score them as originals.
+        originals = [r for r in result['routes'] if not r.get('composition')]
+        result["recommended"] = self._recommend_route(originals, weather_info, weights)
+        result['mobility'] = {'scope': travel_scope, 'combination_count': sum(bool(r.get('composition')) for r in result['routes']),
+                              'candidate_scope': 'queried_provider_modes_not_exhaustive',
+                              'missing_services': ['航班/独立高铁票务搜索未接入'] if travel_scope in ('cross_province','intercity') else []}
         result["weights"] = weights
 
         # 真实高德路径用此 source;估算降级路径已在上方设置自己的 source,setdefault 不覆盖
         result.setdefault("source", "高德地图 Web 服务 API")
         carbon_known = sum(r.get("carbon_kg") is not None for r in result["routes"])
         result["data_quality"] = {
-            "route_geometry": "provider_observed",
-            "distance_duration": "provider_observed",
+            "route_geometry": "provider_observed_or_separately_derived_segments" if result['mobility']['combination_count'] else "provider_observed",
+            "distance_duration": "provider_observed_with_partial_combination_subtotals" if result['mobility']['combination_count'] else "provider_observed",
             "fare": "provider_observed_or_unknown",
-            "carbon": ("boundary_limited_or_unavailable_without_activity_data"),
+            "carbon": "boundary_limited_or_historical_reference_scenario",
             "carbon_routes_available": carbon_known,
             "carbon_routes_total": len(result["routes"]),
             "weather": "Open-Meteo observed" if weather_info else "unavailable",
@@ -536,7 +591,7 @@ class TravelPlanningTool(BaseTool):
 
     def _gaode_route(
         self, origin: str, destination: str, api_key: str, geocode_city: Optional[str] = None,
-        user_location: Optional[Dict] = None,
+        user_location: Optional[Dict] = None, provider_status: Optional[Dict] = None,
     ) -> Optional[Dict]:
         """调用高德公交路线 API
 
@@ -547,54 +602,60 @@ class TravelPlanningTool(BaseTool):
         try:
             import urllib.request
 
-            # 地址 → 坐标
-            # P6.S.26 fix: fallback 顺序反转 — 先 city=None(全国搜一次命中更准),
-            # 没结果再用 geocode_city(用户真实城市)兜底。避免限流时二次调用。
-            # fix(歧义名解析): 无城市的 POI(如"国贸")被 geocode 到远处(如新疆)时,
-            # 用"起终点相距 >300km"或"距用户坐标 >150km"做校验,换用户城市重试。
-            def _coord_dist(c1, c2):
-                try:
-                    lng1, lat1 = (float(x) for x in c1.split(","))
-                    lng2, lat2 = (float(x) for x in c2.split(","))
-                    return math.hypot(lng1 - lng2, lat1 - lat2) * 111.0  # 度 → km
-                except Exception:
-                    return 0.0
+            # Nationwide matches preserve explicit remote cities. Locality is
+            # resolved from endpoint evidence, never distance from the user.
+            def city_name(value):
+                return str(value or "").removesuffix("市")
+
+            def explicit_city(address, place):
+                name = city_name((place or {}).get("city"))
+                return bool(name and name in address)
+
+            def lookup(address, scope=None):
+                value = self._gaode_geocode(address, api_key, city=scope,
+                    details=True, provider_status=provider_status)
+                if isinstance(value, str):  # compatibility with existing adapters
+                    value = {"location": value}
+                return value if isinstance(value, dict) and self._valid_route_coord(value.get("location")) else None
+
+            def scoped(address, place, scope):
+                if explicit_city(address, place) or not scope:
+                    return place
+                if place and city_name(place.get("city")) == city_name(scope):
+                    return place
+                candidate = lookup(address, scope)
+                # The provider may still return a result outside its city
+                # hint. Do not adopt a conflicting city as a local match.
+                if candidate and (not candidate.get("city") or city_name(candidate.get("city")) == city_name(scope)):
+                    return candidate
+                return place
 
             user_loc = user_location or {}
             u_lng = user_loc.get("lng")
             u_lat = user_loc.get("lat")
 
-            # 起点是"当前位置/我家/这里/出发地"等 → 直接用用户真实坐标,不 geocode
+            # GPS establishes only the explicitly requested current origin.
             origin_is_self = origin.strip().lower() in ("当前位置", "当前地点", "这里", "这儿", "出发地", "出发", "current location", "here")
             if origin_is_self and u_lng and u_lat:
-                origin_coord = f"{u_lng},{u_lat}"
+                origin_place = {"location": f"{u_lng},{u_lat}", "city": user_loc.get("city") or geocode_city}
             else:
-                # 先全国搜(支持跨城),无结果再用用户城市兜底
-                origin_coord = self._gaode_geocode(origin, api_key, city=None) or \
-                               self._gaode_geocode(origin, api_key, city=geocode_city)
+                origin_place = lookup(origin)
+            dest_place = lookup(destination)
+            destination_explicit = explicit_city(destination, dest_place)
+            if not origin_is_self:
+                # A named remote destination does not imply departure there.
+                # Use its locality only when both national matches agree.
+                same_city = bool(origin_place and dest_place and origin_place.get("city")
+                                 and city_name(origin_place.get("city")) == city_name(dest_place.get("city")))
+                origin_scope = dest_place.get("city") if destination_explicit and same_city else geocode_city
+                origin_place = scoped(origin, origin_place, origin_scope)
+            origin_city = (origin_place or {}).get("city") or geocode_city
+            dest_place = scoped(destination, dest_place, origin_city)
+            destination_city = (dest_place or {}).get("city") or origin_city
+            origin_coord = (origin_place or {}).get("location")
+            dest_coord = (dest_place or {}).get("location")
 
-            # 目的地同:先全国搜(跨城"北京→上海"必须 city=None),无结果再落回用户城市
-            dest_coord = self._gaode_geocode(destination, api_key, city=None) or \
-                         self._gaode_geocode(destination, api_key, city=geocode_city)
-
-            # 距离校验:起终点相距 >300km,或目的地距用户坐标 >150km → 很可能是歧义名解析到远处。
-            # 用用户真实城市重试,取更短的组合。
-            _too_far = (
-                (origin_coord and dest_coord and _coord_dist(origin_coord, dest_coord) > 300.0)
-                or (dest_coord and u_lng and u_lat and _coord_dist(dest_coord, f"{u_lng},{u_lat}") > 150.0)
-            )
-            if _too_far:
-                better_dest = self._gaode_geocode(destination, api_key, city=geocode_city)
-                if better_dest and _coord_dist(origin_coord or f"{u_lng},{u_lat}", better_dest) < \
-                        (_coord_dist(origin_coord, dest_coord) if origin_coord and dest_coord else 1e9) * 0.5:
-                    dest_coord = better_dest
-                if origin_coord and dest_coord and _coord_dist(origin_coord, dest_coord) > 300.0:
-                    better_origin = self._gaode_geocode(origin, api_key, city=geocode_city)
-                    if better_origin and _coord_dist(better_origin, dest_coord) < \
-                            _coord_dist(origin_coord, dest_coord) * 0.5:
-                        origin_coord = better_origin
-
-            if not origin_coord or not dest_coord:
+            if not self._valid_route_coord(origin_coord) or not self._valid_route_coord(dest_coord):
                 # P6.S.26 fix: 显式记录 geocode 失败,便于排查
                 _logger.warning(
                     "TravelPlanning geocode failed origin=%r dest=%r origin_coord=%r dest_coord=%r",
@@ -610,139 +671,176 @@ class TravelPlanningTool(BaseTool):
                 "key": api_key,
                 "origin": origin_coord,
                 "destination": dest_coord,
-                "city": geocode_city,
-                "datatype": "transit",
+                "city": (origin_place or {}).get("citycode") or origin_city,
+                "cityd": (dest_place or {}).get("citycode") or destination_city,
+                "extensions": "all",
             }
             url += "?" + urllib.parse.urlencode(params)
 
             try:
                 data = self._read_json(url)
+            except RUN_STOP_ERRORS:
+                raise
             except Exception as exc:
                 _logger.warning("TravelPlanning transit route unavailable: %s", exc)
                 data = {}
             if data and data.get("status") != "1":
                 info = str(data.get("info", ""))
                 if any(x in info.upper() for x in ("LIMIT", "QUOTA", "CUQPS")):
-                    self._last_was_rate_limited = True
-                    self._last_quota_info = info
+                    if provider_status is not None:
+                        provider_status.update(rate_limited=True, info=info)
             route = data.get("route") or {}
-            transits = route.get("transits", [])
+            transits = route.get("transits", []) if isinstance(route, dict) else []
+            transits = transits if isinstance(transits, list) else []
 
             formatted_routes = []
+            from agent.travel.mobility import describe_transit
             for t in transits[:3]:
-                line_info = []
-                # P6.S.24 + Bug1 fix: polyline 真数据在嵌套层(bus.buslines[].polyline / walking.steps[].polyline)
-                polyline_parts = []
-                for seg in t.get("segments", []):
-                    if seg.get("bus") and seg["bus"].get("buslines"):
-                        line_info.append(f"公交{seg['bus']['buslines'][0]['name']}")
-                        # busline 自身就有完整 polyline
-                        for bl in seg["bus"]["buslines"]:
-                            if bl.get("polyline"):
-                                polyline_parts.append(bl["polyline"])
-                    elif seg.get("metro"):
-                        line_info.append(f"地铁{seg['metro']['name']}")
-                        # metro 也可能有 buslines 嵌套
-                        if seg["metro"].get("buslines"):
-                            for bl in seg["metro"]["buslines"]:
+                try:
+                    if not isinstance(t, dict):
+                        continue
+                    duration = self._provider_duration_minutes(t.get("duration"))
+                    segments = self._normalise_transit_segments(t.get("segments"))
+                    if duration is None or segments is None:
+                        continue
+                    t = {**t, "segments": segments}
+                    includes_railway = any(seg.get("railway") for seg in segments)
+                    line_info = []
+                    # P6.S.24 + Bug1 fix: polyline 真数据在嵌套层(bus.buslines[].polyline / walking.steps[].polyline)
+                    polyline_parts = []
+                    for seg in t.get("segments", []):
+                        # Walking precedes the ride within an AMap segment. Both
+                        # can exist; never skip it because bus is also present.
+                        if seg.get("walking") and seg["walking"].get("steps"):
+                            walk_distance = sum(float(s.get("distance", 0) or 0) for s in seg["walking"]["steps"])
+                            line_info.append(f"步行{walk_distance:g}米")
+                            for step in seg["walking"]["steps"]:
+                                if step.get("polyline"):
+                                    polyline_parts.append(step["polyline"])
+                        if seg.get("bus") and seg["bus"].get("buslines"):
+                            line_info.append(f"公交{seg['bus']['buslines'][0]['name']}")
+                            # buslines are alternatives for this segment, not
+                            # successive rides. Choose one consistently with steps.
+                            for bl in seg["bus"]["buslines"][:1]:
                                 if bl.get("polyline"):
                                     polyline_parts.append(bl["polyline"])
-                    elif seg.get("walking") and seg["walking"].get("steps"):
-                        line_info.append(f"步行{seg['walking']['steps'][0].get('distance', 0)}米")
-                        # walking 各 step 都有 polyline
-                        for step in seg["walking"]["steps"]:
-                            if step.get("polyline"):
-                                polyline_parts.append(step["polyline"])
+                        elif seg.get("metro"):
+                            line_info.append(f"地铁{seg['metro']['name']}")
+                            # metro 也可能有 buslines 嵌套
+                            if seg["metro"].get("buslines"):
+                                for bl in seg["metro"]["buslines"][:1]:
+                                    if bl.get("polyline"):
+                                        polyline_parts.append(bl["polyline"])
+                        railway = seg.get("railway") or {}
+                        if railway:
+                            line_info.append(str(railway.get("name") or railway.get("trip") or "铁路接驳"))
 
-                # P6.S.15: 详细分段步骤(步行X米 → 乘X线(站→站,N站) → ...),供 LLM/前端给出"具体怎么走"
-                steps = []
-                for seg in t.get("segments", []):
-                    walk = seg.get("walking") or {}
-                    w_steps = walk.get("steps") or []
-                    if w_steps:
-                        dist = sum(float(s.get("distance", 0) or 0) for s in w_steps)
-                        instr = w_steps[0].get("instruction", "") or ""
-                        steps.append(f"步行{int(dist)}米" + (f"({instr})" if instr else ""))
-                    bus = seg.get("bus") or {}
-                    for bl in bus.get("buslines", []) or []:
-                        name = bl.get("name", "公交")
-                        dep = (bl.get("departure_stop") or {}).get("name", "")
-                        arr = (bl.get("arrival_stop") or {}).get("name", "")
-                        via = bl.get("via_num", 0)
-                        try:
-                            via_n = int(via)
-                        except (TypeError, ValueError):
-                            via_n = 0
-                        steps.append(f"乘坐{name}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
-                    metro = seg.get("metro") or {}
-                    if metro and metro.get("name"):
-                        dep = (metro.get("departure_stop") or {}).get("name", "")
-                        arr = (metro.get("arrival_stop") or {}).get("name", "")
-                        via = metro.get("via_num", 0)
-                        try:
-                            via_n = int(via)
-                        except (TypeError, ValueError):
-                            via_n = 0
-                        steps.append(f"乘坐{metro['name']}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
-
-                # Bug1 + Bug19 fix: 高德返回的 cost 可能是 [] / {} / "3.0" 多种类型
-                # 优先从顶层 cost 读取,若为空数组则从 segments 累加 cost(公交+地铁通常每段都有 cost)
-                cost_raw = t.get("cost", 0)
-                cost_yuan = 0
-                if isinstance(cost_raw, (list, dict)):
-                    # 顶层 cost 空,尝试从 segments 累加
-                    seg_cost = 0.0
+                    # P6.S.15: 详细分段步骤(步行X米 → 乘X线(站→站,N站) → ...),供 LLM/前端给出"具体怎么走"
+                    steps = []
                     for seg in t.get("segments", []):
-                        if isinstance(seg.get("cost"), (int, float, str)):
+                        walk = seg.get("walking") or {}
+                        w_steps = walk.get("steps") or []
+                        if w_steps:
+                            dist = sum(float(s.get("distance", 0) or 0) for s in w_steps)
+                            instr = w_steps[0].get("instruction", "") or ""
+                            steps.append(f"步行{int(dist)}米" + (f"({instr})" if instr else ""))
+                        bus = seg.get("bus") or {}
+                        for bl in (bus.get("buslines", []) or [])[:1]:
+                            name = bl.get("name", "公交")
+                            dep = (bl.get("departure_stop") or {}).get("name", "")
+                            arr = (bl.get("arrival_stop") or {}).get("name", "")
+                            via = bl.get("via_num", 0)
                             try:
-                                seg_cost += float(seg["cost"])
+                                via_n = int(via)
                             except (TypeError, ValueError):
-                                pass
-                        # buslines/metro 内部 buslines 也有 cost
-                        for line_key in ("bus", "metro"):
-                            line = seg.get(line_key, {})
-                            if isinstance(line.get("cost"), (int, float, str)):
+                                via_n = 0
+                            steps.append(f"乘坐{name}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
+                        metro = seg.get("metro") or {}
+                        if metro and metro.get("name"):
+                            dep = (metro.get("departure_stop") or {}).get("name", "")
+                            arr = (metro.get("arrival_stop") or {}).get("name", "")
+                            via = metro.get("via_num", 0)
+                            try:
+                                via_n = int(via)
+                            except (TypeError, ValueError):
+                                via_n = 0
+                            steps.append(f"乘坐{metro['name']}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
+                        railway = seg.get("railway") or {}
+                        if railway:
+                            name = railway.get("name") or railway.get("trip") or "铁路"
+                            departure = railway.get("departure_stop") or {}
+                            arrival = railway.get("arrival_stop") or {}
+                            dep = departure.get("name", "") if isinstance(departure, dict) else ""
+                            arr = arrival.get("name", "") if isinstance(arrival, dict) else ""
+                            steps.append(f"乘坐{name}({dep}→{arr})；班次与票务请以官方渠道为准")
+
+                    # Bug1 + Bug19 fix: 高德返回的 cost 可能是 [] / {} / "3.0" 多种类型
+                    # 优先从顶层 cost 读取,若为空数组则从 segments 累加 cost(公交+地铁通常每段都有 cost)
+                    cost_raw = t.get("cost", 0)
+                    cost_yuan = 0
+                    if isinstance(cost_raw, (list, dict)):
+                        # 顶层 cost 空,尝试从 segments 累加
+                        seg_cost = 0.0
+                        for seg in t.get("segments", []):
+                            if isinstance(seg.get("cost"), (int, float, str)):
                                 try:
-                                    seg_cost += float(line["cost"])
+                                    seg_cost += float(seg["cost"])
                                 except (TypeError, ValueError):
                                     pass
-                            for bl in line.get("buslines", []) or []:
-                                bc = bl.get("cost")
-                                if isinstance(bc, (int, float, str)):
+                            # buslines/metro 内部 buslines 也有 cost
+                            for line_key in ("bus", "metro"):
+                                line = seg.get(line_key, {})
+                                if isinstance(line.get("cost"), (int, float, str)):
                                     try:
-                                        seg_cost += float(bc)
+                                        seg_cost += float(line["cost"])
                                     except (TypeError, ValueError):
                                         pass
-                    cost_yuan = round(seg_cost, 1) if seg_cost > 0 else 0
-                else:
-                    try:
-                        cost_yuan = round(float(cost_raw), 1)
-                    except (TypeError, ValueError):
-                        cost_yuan = 0
+                                for bl in line.get("buslines", []) or []:
+                                    bc = bl.get("cost")
+                                    if isinstance(bc, (int, float, str)):
+                                        try:
+                                            seg_cost += float(bc)
+                                        except (TypeError, ValueError):
+                                            pass
+                        cost_yuan = round(seg_cost, 1) if seg_cost > 0 else 0
+                    else:
+                        try:
+                            cost_yuan = round(float(cost_raw), 1)
+                        except (TypeError, ValueError):
+                            cost_yuan = 0
 
-                # P6.S.26 fix: 保留 1 位小数,避免 <1km 段显示 0.0km
-                # duration 高德返秒,distance 高德返米
-                duration = round(float(t.get("duration", 0)) / 60, 1)
-                distance = round(float(t.get("distance", 0)) / 1000, 1)
-                # P6.S.24: 拼接 polyline(各段用 ; 分隔,前端解码)
-                polyline = ";".join(polyline_parts) if polyline_parts else None
+                    # P6.S.26 fix: 保留 1 位小数,避免 <1km 段显示 0.0km
+                    # duration 高德返秒,distance 高德返米
+                    activity_distance = provider_distance_km(t.get("distance"))
+                    if activity_distance is None:
+                        continue
+                    distance = round(activity_distance, 1)
+                    # P6.S.24: 拼接 polyline(各段用 ; 分隔,前端解码)
+                    polyline = ";".join(polyline_parts) if polyline_parts else None
 
-                formatted_routes.append(
-                    {
-                        "type": "公交+地铁",
-                        "line": " → ".join(line_info) if line_info else "公交",
-                        "steps": steps,            # P6.S.15: 详细分段步骤(步行/乘X线/换乘)
-                        "duration_min": duration,
-                        "distance_km": distance,
-                        **assess_route_carbon("公交+地铁"),
-                        "cost_yuan": cost_yuan if cost_yuan > 0 else None,
-                        "polyline": polyline,    # Bug1 fix: 嵌套层提取
-                        "from": origin,
-                        "to": destination,
-                        "route_source": "高德公交换乘路径规划 API",
-                        "fare_source": "高德返回票价" if cost_yuan > 0 else "unavailable",
-                    }
-                )
+                    formatted_routes.append(
+                        {
+                            "type": "公共交通（含铁路）" if includes_railway else "公交+地铁",
+                            "includes_railway": includes_railway,
+                            "line": " → ".join(line_info) if line_info else "公交",
+                            "steps": steps,            # P6.S.15: 详细分段步骤(步行/乘X线/换乘)
+                            "duration_min": duration,
+                            "distance_km": distance,
+                            "route_distance_raw_km": activity_distance,
+                            "journey_legs": describe_transit(segments),
+                            **assess_route_carbon("公交+地铁", activity_distance, origin_city,
+                                                  transit_carbon_segments(t.get("segments"))),
+                            "cost_yuan": cost_yuan if math.isfinite(cost_yuan) and cost_yuan > 0 else None,
+                            "polyline": polyline,    # Bug1 fix: 嵌套层提取
+                            "geometry_segments": polyline_parts,
+                            "from": origin,
+                            "to": destination,
+                            "route_source": "高德公交换乘路径规划 API",
+                            "fare_source": "高德返回票价" if math.isfinite(cost_yuan) and cost_yuan > 0 else "unavailable",
+                        }
+                    )
+                except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
+                    _logger.warning("TravelPlanning skipped malformed transit candidate: %s", type(exc).__name__)
 
             # 骑行路线
             cycling_url = "https://restapi.amap.com/v4/direction/bicycling"
@@ -760,19 +858,27 @@ class TravelPlanningTool(BaseTool):
                     paths = cycling_data["data"].get("paths", [])
                     if paths:
                         p = paths[0]
+                        cycling_distance = provider_distance_km(p.get("distance"))
+                        cycling_duration = self._provider_duration_minutes(p.get("duration"))
+                        if cycling_distance is None or cycling_duration is None:
+                            raise ValueError("Cycling provider did not return a valid route distance")
                         # P6.S.26 fix: 距离/时长保留 1 位小数
                         cycling_result = {
                             "type": "骑行",
-                            "distance_km": round(float(p.get("distance", 0)) / 1000, 1),
-                            "duration_min": round(float(p.get("duration", 0)) / 60, 1),
+                            "distance_km": round(cycling_distance, 1),
+                            "route_distance_raw_km": cycling_distance,
+                            "duration_min": cycling_duration,
                             **assess_route_carbon("骑行"),
                             "cost_yuan": 0,
                             "polyline": ";".join(s.get("polyline", "") for s in p.get("steps", []) if s.get("polyline")),
+                            "geometry_segments": [s["polyline"] for s in p.get("steps", []) if s.get("polyline")],
                             "steps": [s.get("instruction") for s in p.get("steps", []) if s.get("instruction")],
                             "route_source": "高德骑行路径规划 API",
                             "from": origin,
                             "to": destination,
                         }
+            except RUN_STOP_ERRORS:
+                raise
             except Exception:
                 # 跨城骑行(>50km)通常没有数据,不报错
                 pass
@@ -787,6 +893,7 @@ class TravelPlanningTool(BaseTool):
                 params={"extensions": "base", "strategy": "10"},
             )
             if driving:
+                driving.update(assess_route_carbon("自驾", driving["route_distance_raw_km"], origin_city))
                 all_routes.append(driving)
             walking = self._gaode_simple_route(
                 "https://restapi.amap.com/v3/direction/walking", origin_coord,
@@ -795,8 +902,38 @@ class TravelPlanningTool(BaseTool):
             if walking and walking["distance_km"] <= 10:
                 all_routes.append(walking)
 
+            from agent.travel.mobility import scope, access_enabled, build_access_options
+            if (scope(origin_city, destination_city) == 'local' and access_enabled()
+                    and (provider_status or {}).get('allow_access_combinations')):
+                base = next((r for r in formatted_routes if not r.get('includes_railway')), None)
+                if base:
+                    def access_query(start, end):
+                        import urllib.parse
+                        query = 'https://restapi.amap.com/v4/direction/bicycling?' + urllib.parse.urlencode(
+                            {'key': api_key, 'origin': start, 'destination': end})
+                        try:
+                            response = self._read_json(query, attempts=1)
+                            paths = (response.get('data') or {}).get('paths') or []
+                            if str(response.get('errcode')) != '0' or not paths:
+                                return None
+                            p = paths[0]
+                            dist = provider_distance_km(p.get('distance'))
+                            dur = self._provider_duration_minutes(p.get('duration'))
+                            if dist is None or dur is None:return None
+                            geometry = [s['polyline'] for s in p.get('steps',[]) if isinstance(s.get('polyline'),str) and s['polyline']]
+                            return {'distance_km': dist, 'route_distance_raw_km': dist, 'duration_min': dur,
+                                    'query_origin': start, 'query_destination': end,
+                                    'geometry_segments': geometry,
+                                    'steps': [s['instruction'] for s in p.get('steps',[]) if isinstance(s.get('instruction'),str)]}
+                        except RUN_STOP_ERRORS:
+                            raise
+                        except Exception as error:
+                            _logger.warning('Access cycling unavailable: %s', type(error).__name__)
+                            return None
+                    all_routes.extend(build_access_options(base, access_query))
+
             navigation_modes = {"自驾": "car", "公交+地铁": "bus", "公交": "bus",
-                                "地铁": "bus", "骑行": "ride", "步行": "walk"}
+                                "地铁": "bus", "公共交通（含铁路）": "bus", "骑行": "ride", "步行": "walk"}
             for item in all_routes:
                 nav = {
                     "from": f"{origin_coord},{origin}", "to": f"{dest_coord},{destination}",
@@ -820,11 +957,15 @@ class TravelPlanningTool(BaseTool):
             return {
                 "origin": origin,
                 "destination": destination,
+                "origin_city": origin_city,
+                "destination_city": destination_city,
                 "origin_coord": _coord_to_latlng(origin_coord),
                 "destination_coord": _coord_to_latlng(dest_coord),
                 "routes": all_routes,
             }
 
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             # P6.S.26 fix: 用结构化 logger 替代 print,带 trace_id + 上下文
             # (原 print 无 trace_id 串不到 LLM 调用,排查极困难)
@@ -836,9 +977,10 @@ class TravelPlanningTool(BaseTool):
             return None
 
     def _gaode_geocode(
-        self, address: str, api_key: str, city: Optional[str] = None
-    ) -> Optional[str]:
-        """地址转坐标(city=None 时让高德自动判断,适用于跨城查询)"""
+        self, address: str, api_key: str, city: Optional[str] = None,
+        *, details: bool = False, provider_status: Optional[Dict] = None,
+    ):
+        """Resolve coordinates and optional endpoint city evidence per call."""
         try:
             import urllib.request
 
@@ -851,17 +993,26 @@ class TravelPlanningTool(BaseTool):
             data = self._read_json(url)
 
             if data.get("status") == "1" and data.get("geocodes"):
-                return data["geocodes"][0]["location"]
+                place = data["geocodes"][0]
+                if not self._valid_route_coord(place.get("location")):
+                    _logger.warning("TravelPlanning geocode returned an invalid coordinate")
+                    return None
+                if details:
+                    return {key: place[key] for key in ("location", "city", "citycode", "adcode")
+                            if isinstance(place.get(key), str) and place[key]}
+                return place["location"]
             # P6.S.26 fix: 高德明确返 status=0 时也记 warning(配额/拼写错误)
             info = data.get("info", "")
-            # 检测高德 QPS 限流 — 设实例标志供 execute() 透传
+            # Provider status stays within this call, including retry results.
             if info and ("CUQPS" in info or "LIMIT" in info or "限流" in info or "QUOTA" in info.upper()):
-                self._last_was_rate_limited = True
-                self._last_quota_info = info
+                if provider_status is not None:
+                    provider_status.update(rate_limited=True, info=str(info))
             _logger.warning(
                 "TravelPlanning geocode status!=1 address=%r city=%r response_status=%s info=%s",
                 address, city, data.get("status"), info,
             )
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             # P6.S.26 fix: 结构化日志替代静默 pass
             _logger.warning(
@@ -869,6 +1020,47 @@ class TravelPlanningTool(BaseTool):
                 address, city, type(e).__name__, e,
             )
         return None
+
+    @staticmethod
+    def _valid_route_coord(value):
+        try:
+            lng, lat = (float(v) for v in value.split(","))
+            return math.isfinite(lng) and math.isfinite(lat) and -180 <= lng <= 180 and -90 <= lat <= 90
+        except (AttributeError, TypeError, ValueError):
+            return False
+
+    @staticmethod
+    def _provider_duration_minutes(value):
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            seconds = float(value)
+            return round(seconds / 60, 1) if math.isfinite(seconds) and seconds >= 0 else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    @staticmethod
+    def _normalise_transit_segments(value):
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            return None
+        segments = []
+        for raw in value:
+            if not isinstance(raw, dict):
+                return None
+            segment = dict(raw)
+            for key in ("walking", "bus", "metro", "railway", "taxi"):
+                part = segment.get(key) if has_transport_activity(segment.get(key)) else {}
+                if not isinstance(part, dict):
+                    return None
+                segment[key] = part
+                for nested in ("steps", "buslines"):
+                    if nested in part and (not isinstance(part[nested], list)
+                            or any(not isinstance(item, dict) for item in part[nested])):
+                        return None
+            segments.append(segment)
+        return segments
 
     def _gaode_simple_route(self, endpoint, origin, destination, api_key,
                             route_type, params=None):
@@ -884,18 +1076,26 @@ class TravelPlanningTool(BaseTool):
             if not path:
                 return None
             steps = path.get("steps") or []
-            distance = round(float(path.get("distance", 0)) / 1000, 1)
+            activity_distance = provider_distance_km(path.get("distance"))
+            duration = self._provider_duration_minutes(path.get("duration"))
+            if activity_distance is None or duration is None:
+                return None
+            distance = round(activity_distance, 1)
             return {
                 "type": route_type, "line": "全程" + route_type,
                 "distance_km": distance,
-                "duration_min": round(float(path.get("duration", 0)) / 60, 1),
-                **assess_route_carbon(route_type),
+                "route_distance_raw_km": activity_distance,
+                "duration_min": duration,
+                **assess_route_carbon(route_type, activity_distance),
                 "cost_yuan": None,
                 "polyline": ";".join(s.get("polyline", "") for s in steps if s.get("polyline")),
+                "geometry_segments": [s["polyline"] for s in steps if s.get("polyline")],
                 "steps": [s.get("instruction") for s in steps if s.get("instruction")],
                 "route_source": "高德" + route_type + "路径规划 API",
                 "cost_note": "未取得可核验费用，不展示估算金额",
             }
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as exc:
             _logger.warning("TravelPlanning %s route unavailable: %s", route_type, exc)
             return None
@@ -904,6 +1104,7 @@ class TravelPlanningTool(BaseTool):
     def _read_json(url: str, attempts: int = 2) -> Dict:
         """Read provider JSON with bounded retries; never substitute local data."""
         import urllib.request
+        from utils.amap_http import urlopen as amap_urlopen
 
         last_error = None
         insecure = os.environ.get("INSECURE_SKIP_VERIFY", "").lower() in {"1", "true", "yes"}
@@ -911,15 +1112,18 @@ class TravelPlanningTool(BaseTool):
         for attempt in range(attempts):
             try:
                 request = urllib.request.Request(url, headers={"User-Agent": "green-agent/1.0"})
-                kwargs = {"timeout": 8}
+                kwargs = {}
                 if context is not None:
                     kwargs["context"] = context
-                with urllib.request.urlopen(request, **kwargs) as response:
-                    return json.loads(response.read().decode("utf-8"))
+                with provider_attempt(8) as timeout:
+                    with amap_urlopen(request, timeout=timeout, **kwargs) as response:
+                        return json.loads(response.read().decode("utf-8"))
+            except RUN_STOP_ERRORS:
+                raise
             except Exception as exc:
                 last_error = exc
                 if attempt + 1 < attempts:
-                    time.sleep(0.2 * (attempt + 1))
+                    provider_pause(0.2 * (attempt + 1))
         raise last_error or OSError("provider request failed")
 
     def _fetch_weather_at(self, coord: Optional[Dict], city: str) -> Optional[Dict]:
@@ -931,8 +1135,9 @@ class TravelPlanningTool(BaseTool):
             url = ("https://api.open-meteo.com/v1/forecast?latitude=" +
                    urllib.parse.quote(str(coord["lat"])) + "&longitude=" +
                    urllib.parse.quote(str(coord["lng"])) + "&current_weather=true")
-            with urllib.request.urlopen(url, timeout=5) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            with provider_attempt(5) as timeout:
+                with urllib.request.urlopen(url, timeout=timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
             cw = data.get("current_weather") or {}
             from utils.web_search import WebSearcher
             code = cw.get("weathercode", 0)
@@ -940,6 +1145,8 @@ class TravelPlanningTool(BaseTool):
                     "wind_kmh": cw.get("windspeed"), "weathercode": code,
                     "description": WebSearcher._WEATHER_CODE_CN.get(code, f"代码{code}"),
                     "source": "Open-Meteo current weather", "coordinate": coord}
+        except RUN_STOP_ERRORS:
+            raise
         except Exception:
             return None
 
@@ -956,16 +1163,18 @@ class TravelPlanningTool(BaseTool):
 
             geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={urllib.parse.quote(city)}&count=1&language=zh"
             req = urllib.request.Request(geo_url, headers=ws.session_headers)
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                geo = _json.loads(resp.read().decode("utf-8"))
+            with provider_attempt(5) as timeout:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    geo = _json.loads(resp.read().decode("utf-8"))
             results = geo.get("results") or []
             if not results:
                 return None
             lat, lon = results[0]["latitude"], results[0]["longitude"]
             w_url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current_weather=true"
             req2 = urllib.request.Request(w_url, headers=ws.session_headers)
-            with urllib.request.urlopen(req2, timeout=5) as resp2:
-                data = _json.loads(resp2.read().decode("utf-8"))
+            with provider_attempt(5) as timeout:
+                with urllib.request.urlopen(req2, timeout=timeout) as resp2:
+                    data = _json.loads(resp2.read().decode("utf-8"))
             cw = data.get("current_weather") or {}
             code = cw.get("weathercode", 0)
             return {
@@ -975,6 +1184,8 @@ class TravelPlanningTool(BaseTool):
                 "weathercode": code,
                 "description": ws._WEATHER_CODE_CN.get(code, f"代码{code}"),
             }
+        except RUN_STOP_ERRORS:
+            raise
         except Exception:
             return None
 
@@ -1107,7 +1318,7 @@ class TravelPlanningTool(BaseTool):
             else:
                 r.pop("weather_note", None)
             # 严重不良天气(penalty>0.5)硬过滤露天模式,避免推荐危险出行
-            r["_disqualified"] = penalty > 0.5
+            r["_disqualified"] = penalty > 0.5 or r.get('recommendation_eligible') is False
 
         candidates = [r for r in routes if not r.get("_disqualified")]
         best = max(candidates, key=lambda x: x.get("score", 0), default={})

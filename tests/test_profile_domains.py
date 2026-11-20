@@ -188,6 +188,50 @@ def test_progressive_intake_has_eight_voluntary_fields_and_keeps_skipped_values(
     assert len(manager.get_onboarding_questions()) == 8
 
 
+def test_region_choices_include_cities_and_optional_districts(manager):
+    region = manager.get_onboarding_questions(version=2)[0]
+    assert region['type'] == 'region_select'
+    shanghai = next(item for item in region['options'] if item['name'] == '上海市')
+    assert len(shanghai['children']) == 1
+    assert any(item['name'] == '浦东新区' for item in shanghai['children'][0]['children'])
+    guangdong = next(item for item in region['options'] if item['name'] == '广东省')
+    dongguan = next(item for item in guangdong['children'] if item['name'] == '东莞市')
+    assert not dongguan['children'], 'The picker stops at city/district, never street or address'
+    hainan = next(item for item in region['options'] if item['name'] == '海南省')
+    assert any(item['name'] == '文昌市' for item in hainan['children'])
+    assert not any(item['name'] == '省直辖县级行政区划' for item in hainan['children'])
+    result = submit_progressive_onboarding(manager, 'alice', {'region': '上海市浦东新区'})
+    assert result['saved'] and read_raw(manager)['basic_info']['region'] == '上海市浦东新区'
+
+
+def test_other_priority_is_saved_verbatim_as_confirmed_preference(manager):
+    text = '照顾老人，避免长时间步行'
+    submit_progressive_onboarding(manager, 'alice', {'priority': {'choice': 'other', 'text': ' ' + text + ' '}})
+    usage = read_raw(manager)['behavior_profile']['home_energy_usage']
+    assert usage['priority'] == text
+    assert usage['_evidence']['priority']['value'] == text
+    assert usage['_evidence']['priority']['source'] == 'user_form'
+    submit_progressive_onboarding(manager, 'alice', {'priority': 'money'})
+    assert read_raw(manager)['behavior_profile']['home_energy_usage']['priority'] == 'money'
+    submit_progressive_onboarding(manager, 'alice', {'priority': {'choice': 'other', 'text': '🙂' * 120}})
+    assert read_raw(manager)['behavior_profile']['home_energy_usage']['priority'] == '🙂' * 120
+
+
+@pytest.mark.parametrize('value', [
+    {'choice': 'other', 'text': '   '}, {'choice': 'other', 'text': '长' * 121},
+    {'choice': 'other', 'text': 3}, {'choice': 'other', 'text': 'a\x00b'},
+    {'choice': 'other', 'text': 'a\nb'}, {'choice': 'money', 'text': 'x'},
+    {'choice': 'other', 'text': 'a\u2028b'}, {'choice': 'other', 'text': 'a\u2029b'},
+    {'choice': 'other', 'text': 'a\rb'}, {'choice': 'other', 'text': '🙂' * 121},
+    {'choice': 'other', 'text': 'x', 'admin': True}, 'unsupported_choice',
+])
+def test_other_priority_invalid_input_rejects_entire_submission(manager, value):
+    before = read_raw(manager)
+    with pytest.raises(ValueError):
+        submit_progressive_onboarding(manager, 'alice', {'region': '北京市', 'priority': value})
+    assert read_raw(manager) == before
+
+
 @pytest.mark.parametrize("answers", [{"family_size": True}, {"family_size": 0}, {"family_size": "3.5"},
     {"commute_mode": "airplane"}, {"appliances": ["unknown"]}, {"region": "x"}, {"admin": True}])
 def test_invalid_intake_fails_before_any_write(manager, answers):

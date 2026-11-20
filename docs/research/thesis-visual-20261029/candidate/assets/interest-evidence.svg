@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg
+  PUBLIC '-//W3C//DTD SVG 1.0//EN'
+  'http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd'>
+<svg width="432" height="250" preserveAspectRatio="xMinYMin meet" viewBox="0 0 432 250" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>...</title>
+	<desc>...</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="432" height="250"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-250)" style="clip-path: url(#clip)">
+		<g transform="">
+			<text x="10" y="230" style="font-family: CJK; font-size: 12px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,460) scale(1,-1)">重复主题输入下的兴趣证据累积</text>
+			<path d="M 58,40 L 358,40 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="37.69140625" y="37.0" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,74) scale(1,-1)">0.0</text>
+			<path d="M 58,72.6 L 358,72.6 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="37.69140625" y="69.6" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,139) scale(1,-1)">0.2</text>
+			<path d="M 58,105.2 L 358,105.2 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="37.69140625" y="102.2" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,204) scale(1,-1)">0.4</text>
+			<path d="M 58,137.8 L 358,137.8 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="37.69140625" y="134.8" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,269) scale(1,-1)">0.6</text>
+			<path d="M 58,170.4 L 358,170.4 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="37.69140625" y="167.4" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,334) scale(1,-1)">0.8</text>
+			<path d="M 58,203 L 358,203 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="37.69140625" y="200.0" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,400) scale(1,-1)">1.0</text>
+			<polyline points="86 88.9, 208 137.8, 330 186.7" style="stroke: rgb(13%,41%,34%); stroke-linecap: butt; stroke-width: 1.8; fill: None; fill-rule: evenodd;"/>
+			<circle cx="86" cy="88.9" r="3.8" style="stroke: rgb(100%,100%,100%); stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="78.93212890625" y="100.9" style="font-family: CJK; font-size: 10px;fill: rgb(13%,41%,34%); stroke:none;" transform="translate(0,201) scale(1,-1)">0.3</text>
+			<text x="65.361083984375" y="23" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,46) scale(1,-1)">第1次输入</text>
+			<circle cx="208" cy="137.8" r="3.8" style="stroke: rgb(100%,100%,100%); stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="200.93212890625" y="149.8" style="font-family: CJK; font-size: 10px;fill: rgb(13%,41%,34%); stroke:none;" transform="translate(0,299) scale(1,-1)">0.6</text>
+			<text x="187.361083984375" y="23" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,46) scale(1,-1)">第2次输入</text>
+			<circle cx="330" cy="186.70000000000002" r="3.8" style="stroke: rgb(100%,100%,100%); stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="322.93212890625" y="198.70000000000002" style="font-family: CJK; font-size: 10px;fill: rgb(13%,41%,34%); stroke:none;" transform="translate(0,397) scale(1,-1)">0.9</text>
+			<text x="309.361083984375" y="23" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,46) scale(1,-1)">第3次输入</text>
+			<text x="10" y="213" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,426) scale(1,-1)">兴趣分数</text>
+			<text x="300.0" y="7" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,14) scale(1,-1)">合成主题重复；每次观察同一账户</text>
+		</g>
+	</g>
+</svg>

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "A-1",
+    "frozen_date": "2026-10-30",
+    "source": "src/agent/context_pack.py",
+    "start_line": 137,
+    "end_line": 154,
+    "file_sha256": "b34996abf1f10f59afc0c55fbd49079b8caca3f9d537f526f531dee081c5987b",
+    "excerpt_sha256": "53f971c19749142d58b2c5a4a419e087e2bde11d337670af0a25446cbf0cf9e0",
+    "lines": 18,
+    "excerpt_file": "A-1.py",
+    "excerpt": "def _fit_profile_facts(value, quota, envelope, render):\n    \"\"\"Keep each value/evidence record whole, or omit that whole field.\n\n    A compact profile must not retain a bare value while dropping its same-level\n    fact_evidence. Unknown/skipped and estimates are selected before exact facts;\n    selected records retain every original property without numeric rewriting.\n    \"\"\"\n    candidates = []\n    for domain, fields in value.get(\"fact_evidence\", {}).items():\n        if not isinstance(fields, dict):\n            continue\n        for field, fact in fields.items():\n            if isinstance(fact, dict) and {\"value\", \"status\", \"source\"}.issubset(fact):\n                candidates.append((domain, field, fact))\n    priority = {\"unknown\": 0, \"skipped\": 0, \"estimated\": 1, \"confirmed\": 2}\n    candidates.sort(key=lambda item: priority.get(item[2].get(\"status\"), 3))\n    projected = {\"fact_evidence\": {}, \"intake_answers\": {},\n                 \"fields_total\": len(candidates), \"omitted_fields\": len(candidates)}\n"
+  },
+  {
+    "id": "A-2",
+    "frozen_date": "2026-10-30",
+    "source": "src/agent/context_pack.py",
+    "start_line": 117,
+    "end_line": 124,
+    "file_sha256": "b34996abf1f10f59afc0c55fbd49079b8caca3f9d537f526f531dee081c5987b",
+    "excerpt_sha256": "284d3f1135106334c1332d87e86afb169098c1183caae5f685408769d6a2f7d7",
+    "lines": 8,
+    "excerpt_file": "A-2.py",
+    "excerpt": "def _scope_matches(value, user_id, conversation_id, *, conversation=False):\n    if not isinstance(value, Mapping):\n        return True\n    owner = value.get(\"user_id\")\n    if owner is not None and str(owner) != user_id:\n        return False\n    scope = value.get(\"conversation_id\")\n    return not (conversation and scope is not None and str(scope) != conversation_id)\n"
+  },
+  {
+    "id": "A-3",
+    "frozen_date": "2026-10-30",
+    "source": "src/agent/tool_runtime.py",
+    "start_line": 32,
+    "end_line": 53,
+    "file_sha256": "40589a504a6b4c4bb198ee45ffb4022bb3a27d51597974d2403434b08914a645",
+    "excerpt_sha256": "79bdaaf3dbd46a1cf682256391a37678386b78130f4177c8aa3a610b6d90ce58",
+    "lines": 22,
+    "excerpt_file": "A-3.py",
+    "excerpt": "    def execute(self, call: Callable[[], Any], timeout_seconds: float = 30.0):\n        timeout_seconds = float(timeout_seconds)\n        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:\n            raise RuntimeLimit(\"RUN_DEADLINE\", \"本轮时间预算已用完，工具未启动。\")\n        if not self._slots.acquire(blocking=False):\n            raise RuntimeLimit(\"TOOL_CAPACITY\", \"工具执行繁忙，请稍后重试；本次工具未启动。\")\n        try:\n            context = contextvars.copy_context()\n            future = self._pool.submit(context.run, call)\n        except BaseException:\n            self._slots.release()\n            raise\n        future.add_done_callback(lambda _future: self._slots.release())\n        try:\n            return future.result(timeout=timeout_seconds)\n        except FutureTimeout as exc:\n            # Never release this slot here, cancel/retry the call, or wait for\n            # executor shutdown: the operation may still be in flight.\n            raise RuntimeLimit(\n                \"TOOL_TIMEOUT\", \"工具等待超时，已启动的操作可能仍在运行，请勿立即重复提交。\",\n                may_still_run=True,\n            ) from exc\n"
+  },
+  {
+    "id": "A-4",
+    "frozen_date": "2026-10-30",
+    "source": "src/agent/tool_runtime.py",
+    "start_line": 88,
+    "end_line": 105,
+    "file_sha256": "40589a504a6b4c4bb198ee45ffb4022bb3a27d51597974d2403434b08914a645",
+    "excerpt_sha256": "e90a4b4c2b1a89b1d857eed1921dd750db194d3e1632afd50260d4a8720f3a85",
+    "lines": 18,
+    "excerpt_file": "A-4.py",
+    "excerpt": "    def remaining_seconds(self) -> float:\n        return max(0.0, self.timeout_seconds - (self.clock() - self._started_at))\n\n    def check_time(self):\n        if self.remaining_seconds <= 0:\n            raise RuntimeLimit(\"RUN_DEADLINE\", \"本轮时间预算已用完，未继续启动模型或工具。\")\n\n    def before_model(self):\n        self.check_time()\n        if self.model_calls >= self.max_model_calls:\n            raise RuntimeLimit(\"MODEL_CALL_BUDGET\", \"本轮模型调用预算已用完。\")\n        self.model_calls += 1\n\n    def before_tool(self):\n        self.check_time()\n        if self.tool_calls >= self.max_tool_calls:\n            raise RuntimeLimit(\"TOOL_CALL_BUDGET\", \"本轮工具调用次数已达上限，该工具未启动。\")\n        self.tool_calls += 1\n"
+  },
+  {
+    "id": "A-5",
+    "frozen_date": "2026-10-30",
+    "source": "src/user_profile/learning_store.py",
+    "start_line": 25,
+    "end_line": 34,
+    "file_sha256": "e479686f6fb89113efa1535eb1b5f39eadeeff88421fa345a15d49e044ae77e4",
+    "excerpt_sha256": "4d675dc9b9335ade5cb15e6aa305e77eeaac0c3545c6528cb23dbae6f779ba3c",
+    "lines": 10,
+    "excerpt_file": "A-5.py",
+    "excerpt": "    def adjust(self, user_id, interest_id, delta):\n        conn = self._connection()\n        now = datetime.now(timezone.utc).isoformat()\n        with conn:\n            conn.execute(\"\"\"INSERT INTO profile_interest_learning VALUES(?,?,?,1,?)\n                ON CONFLICT(user_id,interest_id) DO UPDATE SET\n                score=MAX(0,MIN(1,profile_interest_learning.score+?)),\n                observations=profile_interest_learning.observations+1, updated_at=excluded.updated_at\"\"\",\n                (user_id, interest_id, max(0, min(1, delta)), now, delta))\n        return dict(conn.execute(\"SELECT interest_id,score FROM profile_interest_learning WHERE user_id=?\", (user_id,)))\n"
+  },
+  {
+    "id": "A-6",
+    "frozen_date": "2026-10-30",
+    "source": "src/agent/energy/planner.py",
+    "start_line": 511,
+    "end_line": 529,
+    "file_sha256": "3dd09a0146375159775ee65203bf021181dbf1b33a28bb1b97e2ee5524849337",
+    "excerpt_sha256": "04aee1075ce37c81c329bb50861aaf812dc29420efd65aa1ed5ab4331fc6dc34",
+    "lines": 19,
+    "excerpt_file": "A-6.py",
+    "excerpt": "        apps = getattr(profile, \"appliances\", None)\r\n        if not apps or all(\r\n            (a is None) or (not isinstance(a, str)) or (a.strip() == \"\")\r\n            for a in apps\r\n        ):\r\n            return self._make_blocked_plan(\r\n                profile,\r\n                f\"{GUARD_NO_APPLIANCES}: appliances 列表为空,无法推荐具体行动\",\r\n            )\r\n        if profile.family_size is None:\r\n            return self._make_blocked_plan(profile, \"GUARD_MISSING_INFO: 请补充家庭人数\")\r\n\r\n        # 2) GUARD_UNKNOWN_CITY: 城市不在政策表\r\n        city = getattr(profile, \"city\", \"\") or \"\"\r\n        if city and lookup_city_pricing(city) is None:\r\n            return self._make_blocked_plan(\r\n                profile,\r\n                f\"{GUARD_UNKNOWN_CITY}: 城市 '{city}' 不在政策表,无法估算节省金额\",\r\n            )\r\n"
+  }
+]

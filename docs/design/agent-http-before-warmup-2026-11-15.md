@@ -1,0 +1,9 @@
+# HTTP监听不能依赖模型冷预热
+
+2026-11-15，B1资源白名单补丁真实发布/回退等待暴露启动顺序问题。main.run_server先get_agent同步预热再创建HTTPServer；受管监督器对ready等120秒，冷预热会在未监听前被停止重启。实际日志顺序有routes_registered→warmup_before_listen→creating_agent→新process_start；不能仅延长监督器预算/改计数，也不能把健康200冒全部模型能力就绪。
+
+设计：原协议启动拒绝、API key检查、init_app/schema/路由注册保持。先创建HTTPServer并注册退出流程，随后在serve_forever前启动一个daemon预热线程；原get_agent锁继续确保只发布完整实例。后台失败只记录异常类型，get_agent已有状态记录失败，不将模型标ready；基础HTTP/健康可先服务，真实模型请求仍走原就绪/等待/取消合同。AGENT_WARMUP关闭继续不启动线程；无自动重试、无新provider调用模式、无参数/网络变化。
+
+验证：真实线程让getter停在Event，主调用立即返回；关闭开关不执行，失败不泄漏异常消息；AST核验bind及lifecycle先于预热、预热先于serve，旧同步get_agent调用从run_server移除，启动拒绝和CLI兼容测试保持。此修复不等于冷模型已加载或具体旅行服务已验证。
+
+发布以当前actual release单独冻结main.py、server/agent_warmup.py及system.py的两条静态白名单登记，保留原模型初始化及路由。三目标/非目标SHA、私有备份和回退核；不继续在已耗尽run内第4次restart_app，正常审批按既有修复发布授权一次受管维护，同名隧道配置/data/8001保持。先解决启动阻点再核页面真实200，所有失败过程保留。

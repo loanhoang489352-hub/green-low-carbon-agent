@@ -89,7 +89,7 @@ def test_switch_and_explicit_resume(interpreter):
     state = advance_state(state, interpreter.understand('从车站到公园怎么走', state), '从车站到公园怎么走')
     assert state['expected_slot'] is None and state['active_domain'] == 'travel'
     d = interpreter.understand('继续节能', state)
-    assert d.domain == 'energy' and '当前画像' in d.message
+    assert d.domain == 'energy' and d.message == '帮我规划家庭节能'
 
 
 def test_feedback_does_not_guess_referent(interpreter):

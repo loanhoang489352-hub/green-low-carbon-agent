@@ -1,0 +1,185 @@
+"""
+技能市场路由(Skill Market)
+
+端点:
+  GET  /api/skills                 目录列表(q/scope 过滤)—— builtin/local/installed/remote
+  GET  /api/skills/installed       已安装清单
+  POST /api/skills/install         安装(local:/gh:/url:/catalog:)
+  POST /api/skills/uninstall       卸载
+  POST /api/skills/update          更新(按原来源重装)
+  POST /api/skills/toggle          启用/禁用
+  GET  /api/skills/doctor          自检(清单/入口/依赖/校验和/权限)
+  POST /api/skills/catalog/refresh 刷新远程目录缓存
+
+安装类操作会执行第三方代码,因此:
+  - 全部需要登录
+  - 写操作记审计
+  - 安装前过静态安全扫描,未声明权限的危险调用直接拒绝
+"""
+
+from __future__ import annotations
+
+
+def register_skill_market_routes(registry) -> None:
+    """注册技能市场路由"""
+
+    from server.errors import APIError
+    from server.middleware.audit import record_audit
+    from skill_market import InstallError, SkillCatalog, SkillInstaller
+    from skill_market.doctor import doctor_all
+
+    def _audit(user_id: str, action: str, target: str, status: int = 200) -> None:
+        try:
+            record_audit(action=action, user_id=user_id, target=target, status_code=status)
+        except Exception:
+            pass
+
+    def _current_user_id(handler) -> str:
+        current = getattr(handler, "current_user", None) or {}
+        user_id = str(current.get("user_id") or "").strip()
+        if not user_id:
+            raise APIError("UNAUTHORIZED", "需要登录")
+        return user_id
+
+    # ---------- 目录 ----------
+
+    def skills_list(handler, data=None):
+        from urllib.parse import parse_qs, urlparse
+
+        user_id = _current_user_id(handler)
+        query = parse_qs(urlparse(handler.path).query)
+        q = (query.get("q", [""])[0] or "").strip()
+        scope = (query.get("scope", ["all"])[0] or "all").strip()
+        refresh = (query.get("refresh", ["0"])[0] or "").lower() in ("1", "true", "yes")
+        catalog = SkillCatalog()
+        entries = catalog.search(q, scope=scope) if q else catalog.all_entries(scope=scope, refresh=refresh)
+        handler.send_json(
+            {
+                "skills": entries,
+                "count": len(entries),
+                "scopes": ["builtin", "local", "installed", "remote"],
+                "query": q,
+                "scope": scope,
+            }
+        )
+
+    def skills_installed(handler, data=None):
+        _current_user_id(handler)
+        from skill_market import SkillCatalog
+
+        entries = SkillCatalog().installed_entries()
+        handler.send_json({"skills": entries, "count": len(entries)})
+
+    def skill_files(handler, data=None):
+        _current_user_id(handler)
+        from urllib.parse import parse_qs, urlsplit
+        from skill_market.files import SkillFiles, FileBrowseError
+        query = parse_qs(urlsplit(handler.path).query)
+        one = lambda name: query.get(name, [''])[0]
+        try:
+            browser = SkillFiles()
+            payload = (browser.read(one('entry_id'), one('origin_id'), one('path'), one('sha256'))
+                       if urlsplit(handler.path).path == '/api/skills/file'
+                       else browser.inventory(one('entry_id'), one('origin_id')))
+        except FileBrowseError as error:
+            raise APIError(error.code, error.message, status=error.status) from None
+        except (OSError, ValueError, TypeError):
+            raise APIError('DEPENDENCY_DOWN', '技能文件暂不可读取，请刷新或稍后重试。') from None
+        handler.send_json(payload)
+
+    # ---------- 安装 / 卸载 ----------
+
+    def skills_install(handler, data):
+        user_id = _current_user_id(handler)
+        source = str(data.get("source") or "").strip()
+        name = data.get("name")
+        force = bool(data.get("force"))
+        if not source:
+            raise APIError("BAD_REQUEST", "请提供安装来源(source)。")
+        installer = SkillInstaller()
+        try:
+            record = installer.install(source, name=str(name) if name else None, force=force)
+        except InstallError as error:
+            _audit(user_id, "skill.install", source, status=400)
+            raise APIError("BAD_REQUEST", error.message, reason_code="SKILL_INSTALL_FAILED",
+                           detail=error.detail) from None
+        except Exception as error:
+            _audit(user_id, "skill.install", source, status=500)
+            raise APIError("INTERNAL", "技能安装失败,请稍后重试。") from error
+        _audit(user_id, "skill.install", record.get("name", source))
+        handler.send_json({"status": "installed", "skill": record})
+
+    def skills_uninstall(handler, data):
+        user_id = _current_user_id(handler)
+        name = str(data.get("name") or "").strip()
+        if not name:
+            raise APIError("BAD_REQUEST", "请提供技能名称。")
+        installer = SkillInstaller()
+        try:
+            result = installer.uninstall(name)
+        except InstallError as error:
+            raise APIError("NOT_FOUND", error.message) from None
+        _audit(user_id, "skill.uninstall", name)
+        handler.send_json(result)
+
+    def skills_update(handler, data):
+        user_id = _current_user_id(handler)
+        name = str(data.get("name") or "").strip()
+        if not name:
+            raise APIError("BAD_REQUEST", "请提供技能名称。")
+        installer = SkillInstaller()
+        try:
+            result = installer.update(name)
+        except InstallError as error:
+            raise APIError("BAD_REQUEST", error.message) from None
+        _audit(user_id, "skill.update", name)
+        handler.send_json({"status": "updated", "skill": result})
+
+    def skills_toggle(handler, data):
+        user_id = _current_user_id(handler)
+        name = str(data.get("name") or "").strip()
+        enabled = bool(data.get("enabled", True))
+        if not name:
+            raise APIError("BAD_REQUEST", "请提供技能名称。")
+        installer = SkillInstaller()
+        try:
+            result = installer.set_enabled(name, enabled)
+        except InstallError as error:
+            raise APIError("NOT_FOUND", error.message) from None
+        _audit(user_id, "skill.toggle", name)
+        handler.send_json(result)
+
+    # ---------- 自检 / 刷新 ----------
+
+    def skills_doctor(handler, data=None):
+        _current_user_id(handler)
+        handler.send_json(doctor_all())
+
+    def skills_catalog_refresh(handler, data):
+        _current_user_id(handler)
+        from skill_market import SkillCatalog
+
+        entries = SkillCatalog().remote_entries(refresh=True)
+        handler.send_json({"status": "refreshed", "count": len(entries), "skills": entries})
+
+    registry.add_route("GET", "/api/skills", skills_list, auth_required=True,
+                       description="技能市场目录(builtin/local/installed/remote)")
+    registry.add_route("GET", "/api/skills/installed", skills_installed, auth_required=True,
+                       description="已安装技能清单")
+    registry.add_route('GET', '/api/skills/files', skill_files, auth_required=True, description='技能包来源与文件目录')
+    registry.add_route('GET', '/api/skills/file', skill_files, auth_required=True, description='技能文件只读文本预览')
+    registry.add_route("POST", "/api/skills/install", skills_install, auth_required=True,
+                       description="安装技能包(local:/gh:/url:/catalog:)")
+    registry.add_route("POST", "/api/skills/uninstall", skills_uninstall, auth_required=True,
+                       description="卸载技能包")
+    registry.add_route("POST", "/api/skills/update", skills_update, auth_required=True,
+                       description="按原来源更新技能包")
+    registry.add_route("POST", "/api/skills/toggle", skills_toggle, auth_required=True,
+                       description="启用/禁用已安装技能包")
+    registry.add_route("GET", "/api/skills/doctor", skills_doctor, auth_required=True,
+                       description="技能包自检(清单/入口/依赖/校验和/权限)")
+    registry.add_route("POST", "/api/skills/catalog/refresh", skills_catalog_refresh,
+                       auth_required=True, description="刷新远程技能目录缓存")
+
+
+__all__ = ["register_skill_market_routes"]

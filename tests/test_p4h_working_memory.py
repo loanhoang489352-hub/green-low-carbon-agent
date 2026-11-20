@@ -173,9 +173,9 @@ def test_snapshot_for_prompt():
     wm = get_working_memory()
     uid = _uid()
     try:
-        wm.set(uid, "current_focus", "环保出行", agent_name="nlu", importance=0.9)
-        wm.set(uid, "active_goal", {"title": "减塑", "progress": 0.3}, agent_name="planner", importance=0.8)
-        text = wm.snapshot_for_prompt(uid)
+        wm.set(uid, "current_focus", "环保出行", agent_name="nlu", importance=0.9, conversation_id="test-current")
+        wm.set(uid, "active_goal", {"title": "减塑", "progress": 0.3}, agent_name="planner", importance=0.8, conversation_id="test-current")
+        text = wm.snapshot_for_prompt(uid, conversation_id="test-current")
         assert "[工作记忆]" in text
         assert "current_focus" in text
         assert "环保出行" in text

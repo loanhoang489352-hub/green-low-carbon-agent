@@ -172,6 +172,18 @@ class TestExplainAntiHallucination:
         result = self.r.explain("", "", "", self._plan())
         assert result.used_template_fallback is True
 
+    def test_household_count_and_energy_are_not_monetary_claims(self):
+        self.llm.response = json.dumps({
+            'explanation': '约3人家庭可先检查已有设备，约0.5kWh作为输入事实。',
+            'confidence': .8,
+        })
+        result = self.r.explain('', '', '', self._plan())
+        assert not result.used_template_fallback
+
+    def test_fake_amount_with_currency_unit_still_falls_back(self):
+        self.llm.response = json.dumps({'explanation': '预计节省999元/年。'})
+        assert self.r.explain('', '', '', self._plan()).used_template_fallback
+
 
 # ============ 4. negotiate 替换(5) ============
 

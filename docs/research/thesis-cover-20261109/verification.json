@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-09",
+  "pages": 116,
+  "author": "段瑶",
+  "supervisor": "栾静",
+  "font": "SimSun 16pt",
+  "source_sha256": "8e9db0843ef990f5c85843c8ce2abb28cd8197b80d72e8df00b7bbfdf5847963",
+  "output_sha256": "1a485146e578e1e8f4ce508a1bd5d385e65a3ac25dba6c290efa8c53b5887b44",
+  "source_unchanged": true,
+  "original_placeholders_removed": true,
+  "other_page_content_and_text_unchanged": 115,
+  "other_page_render_unchanged": 115,
+  "cover_diff_bbox_pixels": [
+    468,
+    706,
+    538,
+    777
+  ],
+  "only_two_name_regions_changed": true,
+  "output": "D:\\green-agent\\output\\pdf\\论文初稿24120565(6)_封面修订.pdf",
+  "method": "Truncate two original glyph strings after labels; overlay embedded SimSun names at existing baselines; clone entire PDF"
+}

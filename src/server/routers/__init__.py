@@ -19,11 +19,15 @@ from .system import register_system_routes
 from .chat import register_chat_routes
 from .auth import register_auth_routes
 from .feedback import register_feedback_routes
+from .notes import register_notes_routes
 from .onboarding import register_onboarding_routes
 from .profile import register_profile_routes
 from .policy import register_policy_routes
 from .settings import register_settings_routes
 from .reports import register_report_routes
+from .admin import register_admin_routes
+from .skills import register_skill_market_routes
+from .runs import register_run_routes
 
 
 def register_all_routes(registry) -> None:
@@ -40,11 +44,19 @@ def register_all_routes(registry) -> None:
     register_chat_routes(registry)
     register_auth_routes(registry)
     register_feedback_routes(registry)
+    register_notes_routes(registry)
+    from .behavior import register_behavior_routes
+    register_behavior_routes(registry)
     register_onboarding_routes(registry)
+    from .wiki import register_wiki_routes
+    register_wiki_routes(registry)
     register_profile_routes(registry)
     register_policy_routes(registry)
     register_settings_routes(registry)
     register_report_routes(registry)
+    register_admin_routes(registry)
+    register_skill_market_routes(registry)
+    register_run_routes(registry)
     if os.environ.get("ENABLE_ENERGY", "true").lower() in ("1", "true", "yes", "on"):
         from .energy import register_energy_routes
         register_energy_routes(registry)

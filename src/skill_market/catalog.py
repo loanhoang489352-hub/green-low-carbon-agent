@@ -1,0 +1,316 @@
+"""
+技能目录(Skill Catalog)—— 市场的"货架"
+
+四个来源合并成一个统一目录,每条记录都带 scope 标记:
+  builtin  —— 进程内已注册的 Skill(来自 src/agent/skills + plugins/)
+  local    —— 仓库里的技能包目录(skills/ 与 .agents/skills/,含 SKILL.md)
+  installed—— 技能市场已安装的包(data/skill_market/installed/)
+  remote   —— 远程目录索引(可下载安装)
+
+借鉴 REA 的 mcp-catalog.json:目录是一份机器可读的清单,而不是靠扫目录猜。
+"""
+
+from __future__ import annotations
+
+import json
+import hashlib
+import logging
+import os
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from paths import PROJECT_ROOT, SKILL_MARKET_CACHE
+
+from . import store
+from .manifest import SkillManifest
+
+_log = logging.getLogger("skill_market")
+
+SCOPES = ("builtin", "local", "installed", "remote")
+_REMOTE_CACHE_FILE = SKILL_MARKET_CACHE / "catalog.json"
+_REMOTE_CACHE_TTL = 3600  # 1 小时
+
+
+def _default_catalog_url() -> str:
+    return os.environ.get("SKILL_MARKET_CATALOG_URL", "").strip()
+
+
+def _remote_catalog_from_config() -> Dict[str, Any]:
+    """从 config/skill_market.json 读远程目录(可选)。"""
+    path = PROJECT_ROOT / "config" / "skill_market.json"
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        _log.warning("[skill-market] 远程目录配置解析失败: %s", exc)
+        return {}
+
+
+class SkillCatalog:
+    """聚合四类来源,提供搜索。"""
+
+    def __init__(self) -> None:
+        store.init_schema()
+
+    # ---------- 各来源 ----------
+
+    def builtin_entries(self) -> List[Dict[str, Any]]:
+        """进程内已注册的 Skill。"""
+        entries: List[Dict[str, Any]] = []
+        try:
+            from agent.skills import get_skill_executor
+
+            executor = get_skill_executor()
+        except Exception:
+            return entries
+        for name in executor.list_all():
+            skill = executor.get(name)
+            if skill is None:
+                continue
+            schema = {}
+            try:
+                schema = skill.get_schema()
+            except Exception:
+                schema = {}
+            entries.append(
+                {
+                    "scope": "builtin",
+                    "name": name,
+                    "version": schema.get("version", "1.0.0"),
+                    "description": schema.get("description", ""),
+                    "name_cn": getattr(skill, "name_cn", ""),
+                    "category": schema.get("category", "general"),
+                    "when_to_use": schema.get("when_to_use", ""),
+                    "tools": schema.get("tools", []),
+                    "source": "builtin",
+                    "installed": True,
+                    "enabled": True,
+                    "installable": False,
+                    "status": "active",
+                }
+            )
+        return entries
+
+    def local_entries(self) -> List[Dict[str, Any]]:
+        """仓库内的技能包目录(未安装也能直接看)。"""
+        entries: List[Dict[str, Any]] = []
+        for base in (PROJECT_ROOT / "skills", PROJECT_ROOT / ".agents" / "skills"):
+            if not base.is_dir():
+                continue
+            for pkg in sorted(p for p in base.iterdir() if p.is_dir()):
+                entry = self._entry_from_dir("local", pkg)
+                if entry:
+                    entries.append(entry)
+        return entries
+
+    def installed_entries(self) -> List[Dict[str, Any]]:
+        """已安装的技能包。"""
+        entries: List[Dict[str, Any]] = []
+        for record in store.list_installs():
+            manifest = record.get("manifest") or {}
+            entries.append(
+                {
+                    "scope": "installed",
+                    "name": record["name"],
+                    "version": record.get("version", "0.0.0"),
+                    "description": manifest.get("description", ""),
+                    "author": manifest.get("author", ""),
+                    "license": manifest.get("license", ""),
+                    "category": manifest.get("category", "general"),
+                    "when_to_use": manifest.get("when_to_use", ""),
+                    "tools": manifest.get("requires_tools", []),
+                    "tags": manifest.get("tags", []),
+                    "permissions": manifest.get("permissions", []),
+                    "source": record.get("source", ""),
+                    "checksum": record.get("checksum", ""),
+                    "installed": True,
+                    "enabled": record.get("enabled", True),
+                    "installable": False,
+                    "status": record.get("status", "installed"),
+                    "installed_at": record.get("installed_at", 0),
+                }
+            )
+        return entries
+
+    def remote_entries(self, refresh: bool = False) -> List[Dict[str, Any]]:
+        """远程目录(带缓存,失败时降级为缓存内容)。"""
+        payload = self._load_remote(refresh=refresh)
+        entries: List[Dict[str, Any]] = []
+        for item in payload.get("skills", []) or []:
+            if not isinstance(item, dict) or not item.get("name"):
+                continue
+            entries.append(
+                {
+                    "scope": "remote",
+                    "name": item.get("name"),
+                    "version": item.get("version", "0.0.0"),
+                    "description": item.get("description", ""),
+                    "author": item.get("author", ""),
+                    "license": item.get("license", ""),
+                    "category": item.get("category", "general"),
+                    "tags": item.get("tags", []) or [],
+                    "homepage": item.get("homepage", ""),
+                    "source": item.get("source", ""),
+                    "sha256": item.get("sha256", ""),
+                    "installed": False,
+                    "enabled": False,
+                    "installable": True,
+                    "status": "available",
+                }
+            )
+        return entries
+
+    # ---------- 合并与搜索 ----------
+
+    def all_entries(self, scope: str = "all", refresh: bool = False) -> List[Dict[str, Any]]:
+        if scope not in SCOPES and scope != "all":
+            scope = "all"
+        entries: List[Dict[str, Any]] = []
+        if scope in ("all", "builtin"):
+            entries.extend(self.builtin_entries())
+        if scope in ("all", "local"):
+            entries.extend(self.local_entries())
+        if scope in ("all", "installed"):
+            entries.extend(self.installed_entries())
+        if scope in ("all", "remote"):
+            entries.extend(self.remote_entries(refresh=refresh))
+        # Runtime names differ from the shipped package names only for these
+        # verified first-party skills. Do not fuzzy-merge other packages.
+        aliases = {"low_carbon_travel": "low-carbon-travel",
+                   "profile_intake": "profile-intake", "profile_mining": "profile-mining",
+                   "energy_planning": "energy-planning", "policy_query": "policy-query",
+                   "profile_update": "profile-update"}
+        priority = {"installed": 0, "builtin": 1, "local": 2, "remote": 3}
+        groups = {}
+        for entry in entries:
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"].strip():
+                continue
+            name = entry["name"].strip()
+            groups.setdefault(aliases.get(name, name), []).append(entry)
+        result = []
+        for identity, variants in groups.items():
+            variants = sorted(variants, key=lambda e: (priority.get(e.get("scope"), 4),
+                              str(e.get("source", "")), str(e.get("version", ""))))
+            primary = dict(variants[0])
+            primary["entry_id"] = "skill-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+            primary["origins"] = []
+            for variant in variants:
+                origin = {key: variant.get(key, "") for key in ("scope", "name", "version", "source")}
+                if origin not in primary["origins"]:
+                    primary["origins"].append(origin)
+            result.append(primary)
+        return result
+
+    def search(self, query: str, scope: str = "all", limit: int = 50) -> List[Dict[str, Any]]:
+        """关键词搜索:名称/描述/触发词/标签 加权命中。"""
+        entries = self.all_entries(scope=scope)
+        query = (query or "").strip().lower()
+        if not query:
+            return entries[:limit]
+        tokens = [t for t in query.replace("/", " ").split() if t]
+        scored: List[tuple] = []
+        for entry in entries:
+            score = _score(entry, tokens, query)
+            if score > 0:
+                scored.append((score, entry))
+        scored.sort(key=lambda item: (-item[0], str(item[1].get("name"))))
+        return [entry for _, entry in scored[:limit]]
+
+    # ---------- 内部 ----------
+
+    def _entry_from_dir(self, scope: str, pkg_dir: Path) -> Optional[Dict[str, Any]]:
+        try:
+            manifest = SkillManifest.from_dir(pkg_dir)
+        except Exception:
+            return None
+        executable = (pkg_dir / manifest.entry).is_file() if manifest.entry else False
+        return {
+            "scope": scope,
+            "name": manifest.name or pkg_dir.name,
+            "version": manifest.version,
+            "description": manifest.description,
+            "author": manifest.author,
+            "license": manifest.license,
+            "category": manifest.category,
+            "when_to_use": manifest.when_to_use,
+            "tools": manifest.requires_tools,
+            "tags": manifest.tags,
+            "permissions": manifest.permissions,
+            "source": f"local:{pkg_dir.as_posix()}",
+            "installed": False,
+            "enabled": False,
+            "installable": executable,
+            "status": "available" if executable else "documentation",
+        }
+
+    def _load_remote(self, refresh: bool = False) -> Dict[str, Any]:
+        cached = self._read_cache()
+        if not refresh and cached and (time.time() - cached.get("_fetched_at", 0) < _REMOTE_CACHE_TTL):
+            return cached
+        url = _default_catalog_url()
+        if not url:
+            config = _remote_catalog_from_config()
+            if config:
+                config["_fetched_at"] = time.time()
+                self._write_cache(config)
+            return config or cached or {"skills": []}
+        try:
+            import httpx
+
+            response = httpx.get(url, timeout=15, follow_redirects=True)
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("远程目录必须是 JSON 对象")
+            payload["_fetched_at"] = time.time()
+            self._write_cache(payload)
+            return payload
+        except Exception as exc:
+            _log.warning("[skill-market] 远程目录拉取失败(用缓存): %s", exc)
+            return cached or {"skills": []}
+
+    def _read_cache(self) -> Dict[str, Any]:
+        if not _REMOTE_CACHE_FILE.is_file():
+            return {}
+        try:
+            return json.loads(_REMOTE_CACHE_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _write_cache(self, payload: Dict[str, Any]) -> None:
+        try:
+            _REMOTE_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            _REMOTE_CACHE_FILE.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except OSError as exc:
+            _log.warning("[skill-market] 目录缓存写入失败: %s", exc)
+
+
+def _score(entry: Dict[str, Any], tokens: List[str], query: str) -> int:
+    name = str(entry.get("name") or "").lower()
+    description = str(entry.get("description") or "").lower()
+    when = str(entry.get("when_to_use") or "").lower()
+    tags = " ".join(str(t) for t in (entry.get("tags") or [])).lower()
+    score = 0
+    if query and query in name:
+        score += 40
+    if query and query in description:
+        score += 20
+    for token in tokens:
+        if token in name:
+            score += 12
+        if token in description:
+            score += 6
+        if token in when:
+            score += 5
+        if token in tags:
+            score += 4
+    if entry.get("scope") == "installed":
+        score += 3
+    return score
+
+
+__all__ = ["SkillCatalog", "SCOPES"]

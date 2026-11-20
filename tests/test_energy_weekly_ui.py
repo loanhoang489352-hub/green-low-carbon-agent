@@ -31,7 +31,7 @@ def test_week_ui_roundtrip(tmp_path, monkeypatch):
         c = sqlite3.connect(db); c.row_factory = sqlite3.Row; connections.append(c); return c
     monkeypatch.setattr(hs, "_get_conn", connection)
     monkeypatch.setattr(weekly, "HOUSEHOLDS_DB", db)
-    monkeypatch.setattr(delegation, "get_delegation_level", lambda uid: 1)
+    monkeypatch.setattr(delegation, "get_delegation_level", lambda uid, **kw: 1)
     monkeypatch.setattr("server.routers.energy._audit", lambda *a, **k: None)
     routes = {}
     register_energy_routes(SimpleNamespace(add_route=lambda method, path, fn, **kw: routes.update({(method, path): fn})))

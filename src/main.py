@@ -5,7 +5,9 @@
 """
 
 import os
+import time
 import sys
+import threading
 from pathlib import Path
 
 # Windows UTF-8 encoding setup - BEFORE any imports
@@ -57,7 +59,7 @@ _check_api_keys()
 print("[DEBUG] Encoding setup done", flush=True)
 
 import uuid
-from http.server import ThreadingHTTPServer
+from server.app import BoundedThreadingHTTPServer as ThreadingHTTPServer
 
 # 常量
 MAX_BODY_SIZE = 2_000_000  # 单次请求 body 最大 2MB(P5-D: RoutedRequestHandler 用)
@@ -83,12 +85,24 @@ print(f"[DEBUG] Changed directory to: {os.getcwd()}", flush=True)
 
 # 延迟导入，避免启动时就卡住
 agent_instance = None
+_agent_init_lock = threading.Lock()
 
 
 def get_agent():
-    """延迟加载 Agent 实例"""
+    """Single lazy instance even when several accounts send their first turn."""
+    if agent_instance is not None:
+        return agent_instance
+    with _agent_init_lock:
+        return _initialize_agent()
+
+
+def _initialize_agent():
+    """Construct while holding _agent_init_lock; failed construction is retryable."""
     global agent_instance
     if agent_instance is None:
+        from server.startup_observations import get_startup_observations
+        observations = get_startup_observations()
+        initialization_generation = observations.begin()
         print("[启动] 正在初始化智能体...", flush=True)
         try:
             print("[DEBUG] Importing agent.core...", flush=True)
@@ -101,19 +115,26 @@ def get_agent():
             use_langgraph = os.environ.get("USE_LANGGRAPH", "false").lower() == "true"
             use_react = os.environ.get("LANGGRAPH_MODE", "") == "react"
 
-            agent_instance = GreenAgent(
+            candidate = GreenAgent(
                 knowledge_base_path=str(KNOWLEDGE_BASE_DIR),
                 enable_rag=True,
                 use_llm=True,
             )
 
-            if use_langgraph and agent_instance.langgraph_agent:
-                agent_instance.langgraph_agent.use_react = use_react
-                agent_instance.langgraph_agent._init_graph()
+            if use_langgraph and candidate.langgraph_agent:
+                candidate.langgraph_agent.use_react = use_react
+                candidate.langgraph_agent._init_graph()
                 print(f"[启动] LangGraph 引擎已初始化 (ReAct: {use_react})")
 
+            # Publish only after all initialization is complete. Warm calls can
+            # then skip the lock without observing a partially configured agent.
+            agent_instance = candidate
+            rag_loaded = getattr(candidate, "rag_enabled", None)
+            observations.ready(initialization_generation,
+                retrieval_state="ready" if rag_loaded is True else "failed" if rag_loaded is False else "unknown")
             print("[启动] 智能体初始化完成", flush=True)
         except Exception as e:
+            observations.failed(initialization_generation)
             print(f"[启动] 智能体初始化失败: {e}", flush=True)
             import traceback
 
@@ -187,6 +208,8 @@ def run_server(host="0.0.0.0", port=8000):
     HandlerClass = init_app()
     print("[P5-D] RoutedRequestHandler 初始化完成,所有路由已注册", flush=True)
 
+    # Bind the HTTP listener before model/index warmup; readiness must not
+    # depend on how long a cold local model takes to load.
     print("[DEBUG] Creating HTTPServer...", flush=True)
     server = ThreadingHTTPServer((host, port), HandlerClass)
     print(f"[DEBUG] HTTPServer created on {(host, port)}", flush=True)
@@ -241,6 +264,8 @@ def run_server(host="0.0.0.0", port=8000):
             )
 
         # serve_forever() 阻塞,直到 server.shutdown() 被调用
+        from server.agent_warmup import start_warmup
+        start_warmup(get_agent)
         server.serve_forever()
         # 等待信号 handler 走完(确保日志落盘)
         shutdown_event.wait(timeout=2.0)

@@ -100,7 +100,7 @@ def test_real_http_staticmap_endpoint():
         url = "http://127.0.0.1:8000/api/staticmap?bbox=116.30,39.88,116.62,40.06&size=600*400&zoom=11&markers=mid,0x11998e,A:116.32,39.89;mid,0xef4444,B:116.59,40.05"
         resp = urllib.request.urlopen(url, timeout=15)
         status = resp.status
-        body = resp.read(200)
+        body = resp.read()
     except Exception as e:
         import pytest
         pytest.skip(f"服务未运行 ({e})")

@@ -65,14 +65,17 @@ def call(registry, handler, method, path, data=None):
     return handler.response
 
 
-def test_capabilities_only_transport_and_safe_default(routes, monkeypatch):
+def test_capabilities_transport_and_command_recovery_safe_default(routes, monkeypatch):
     registry, _, _ = routes
+    # 2026-11:能力响应新增 runs(前端据此选择"持久化流式运行"通道);仍是公开只读元数据
+    expected = {"transport": "sse", 'commands_version': 1, 'runs': True}
     monkeypatch.delenv("PUBLIC_CHAT_TRANSPORT", raising=False)
-    assert call(registry, Handler(), "GET", "/api/chat/capabilities") == (200, {"transport": "sse"})
+    assert call(registry, Handler(), "GET", "/api/chat/capabilities") == (200, expected)
     monkeypatch.setenv("PUBLIC_CHAT_TRANSPORT", "polling")
-    assert call(registry, Handler(), "GET", "/api/chat/capabilities") == (200, {"transport": "polling"})
+    assert call(registry, Handler(), "GET", "/api/chat/capabilities") == (
+        200, {"transport": "polling", 'commands_version': 1, 'runs': True})
     monkeypatch.setenv("PUBLIC_CHAT_TRANSPORT", "secret-invalid")
-    assert call(registry, Handler(), "GET", "/api/chat/capabilities")[1] == {"transport": "sse"}
+    assert call(registry, Handler(), "GET", "/api/chat/capabilities")[1] == expected
     assert registry.find("GET", "/api/chat/capabilities").auth_required is False
     assert registry.find("POST", "/api/chat/jobs").auth_required is True
     assert registry.find("GET", "/api/chat/jobs/id").auth_required is True
@@ -160,13 +163,10 @@ def test_conversation_owner_is_checked_before_submission(routes):
 
 def test_conversation_list_is_owner_scoped_and_requires_login(routes, monkeypatch):
     """历史对话列表:只列本人会话,未登录直接 401(不接受 query 里的 user_id)。"""
-    import memory.short_term as short_term
+    import server.conversation_archive as archive
 
-    class FakeMemory:
-        def list_conversations(self, user_id, limit=30):
-            return [{"conversation_id": "c1", "user_id": user_id, "preview": "家里电费太高", "message_count": 4}]
-
-    monkeypatch.setattr(short_term, "get_short_term_memory", lambda: FakeMemory())
+    monkeypatch.setattr(archive, 'list_conversations', lambda user_id, limit=30:
+                        [{"conversation_id": "c1", "user_id": user_id, "preview": "家里电费太高", "message_count": 4}])
     registry, _, _ = routes
     status, payload = call(registry, Handler(user="alice"), "GET", "/api/conversations?limit=5")
     assert status == 200

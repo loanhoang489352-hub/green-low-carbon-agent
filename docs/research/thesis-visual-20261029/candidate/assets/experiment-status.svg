@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg
+  PUBLIC '-//W3C//DTD SVG 1.0//EN'
+  'http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd'>
+<svg width="432" height="292" preserveAspectRatio="xMinYMin meet" viewBox="0 0 432 292" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>...</title>
+	<desc>...</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="432" height="292"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-292)" style="clip-path: url(#clip)">
+		<g transform="">
+			<text x="8" y="273" style="font-family: CJK; font-size: 12px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,546) scale(1,-1)">本轮八组工程检查</text>
+			<text x="344.4345703125" y="273" style="font-family: CJK; font-size: 10px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,546) scale(1,-1)">186 通过 / 1 失败</text>
+			<path d="M 116,41 L 116,253 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="113.654296875" y="26" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,52) scale(1,-1)">0</text>
+			<path d="M 161,41 L 161,253 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="156.30859375" y="26" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,52) scale(1,-1)">10</text>
+			<path d="M 206,41 L 206,253 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="201.30859375" y="26" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,52) scale(1,-1)">20</text>
+			<path d="M 251,41 L 251,253 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="246.30859375" y="26" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,52) scale(1,-1)">30</text>
+			<path d="M 296,41 L 296,253 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="291.30859375" y="26" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,52) scale(1,-1)">40</text>
+			<path d="M 341,41 L 341,253 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="336.30859375" y="26" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,52) scale(1,-1)">50</text>
+			<path d="M 386,41 L 386,253 Z" style="stroke: rgb(86%,89%,90%); stroke-linecap: butt; stroke-width: 0.5;"/>
+			<text x="381.30859375" y="26" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,52) scale(1,-1)">60</text>
+			<text x="53.199999999999996" y="235" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,470) scale(1,-1)">上下文资料包</text>
+			<rect x="116" y="231" width="85.5" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="206.5" y="235" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,470) scale(1,-1)">19</text>
+			<text x="70.8" y="208" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,416) scale(1,-1)">工具运行</text>
+			<rect x="116" y="204" width="247.5" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="368.5" y="208" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,416) scale(1,-1)">55</text>
+			<text x="70.8" y="181" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,362) scale(1,-1)">画像证据</text>
+			<rect x="116" y="177" width="117.0" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="238.0" y="181" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,362) scale(1,-1)">26</text>
+			<text x="44.4" y="154" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,308) scale(1,-1)">画像领域与学习</text>
+			<rect x="116" y="150" width="157.5" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="278.5" y="154" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,308) scale(1,-1)">35</text>
+			<text x="44.4" y="127" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,254) scale(1,-1)">阶段策略与提示</text>
+			<rect x="116" y="123" width="13.5" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<rect x="129.5" y="123" width="4.5" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(66%,41%,23%); fill-rule: evenodd;"/>
+			<text x="139.0" y="127" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,254) scale(1,-1)">4</text>
+			<text x="52.319140624999996" y="100" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,200) scale(1,-1)">RAG重排组件</text>
+			<rect x="116" y="96" width="54.0" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="175.0" y="100" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,200) scale(1,-1)">12</text>
+			<text x="52.319140624999996" y="73" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,146) scale(1,-1)">RAG证据接口</text>
+			<rect x="116" y="69" width="9.0" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="130.0" y="73" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,146) scale(1,-1)">2</text>
+			<text x="53.199999999999996" y="46" style="font-family: CJK; font-size: 8.8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,92) scale(1,-1)">家庭节能守卫</text>
+			<rect x="116" y="42" width="153.0" height="14" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="274.0" y="46" style="font-family: CJK; font-size: 9px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,92) scale(1,-1)">34</text>
+			<rect x="118" y="6" width="8" height="8" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(13%,41%,34%); fill-rule: evenodd;"/>
+			<text x="131" y="6" style="font-family: CJK; font-size: 8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,12) scale(1,-1)">通过</text>
+			<rect x="172" y="6" width="8" height="8" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(66%,41%,23%); fill-rule: evenodd;"/>
+			<text x="185" y="6" style="font-family: CJK; font-size: 8px;fill: rgb(9%,24%,32%); stroke:none;" transform="translate(0,12) scale(1,-1)">失败</text>
+			<text x="360.0" y="6" style="font-family: CJK; font-size: 8px;fill: rgb(39%,47%,50%); stroke:none;" transform="translate(0,12) scale(1,-1)">横轴：检查项数</text>
+		</g>
+	</g>
+</svg>

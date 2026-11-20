@@ -1,0 +1,7 @@
+{
+  "version": "M1-20261115",
+  "access_combinations": true,
+  "query_scope": "same_city_provider_stops_only",
+  "max_access_queries": 2,
+  "ranking": "existing_weights_unchanged_combinations_preview_only"
+}

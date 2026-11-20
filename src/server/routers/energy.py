@@ -122,6 +122,9 @@ def _save_profile_impl(handler, data: Dict, user_id: str) -> Dict[str, Any]:
         "household_profile",
         {"level": level, "persisted": saved, "city": profile.city},
     )
+    if not saved:
+        from server.errors import APIError
+        raise APIError('DEPENDENCY_DOWN', '家庭资料未能保存，请稍后重试；原有资料仍保留。')
     return {
         "ok": True,
         "delegation_level": level,
@@ -137,21 +140,48 @@ def _save_profile_impl(handler, data: Dict, user_id: str) -> Dict[str, Any]:
 
 
 def _build_profile_variants(base) -> List[Dict[str, Any]]:
-    """Level 2 时生成 3 个变体(侧重不同)
+    """Level 2 时生成 3 个变体(不同家庭规模假设)
 
     变体 1: 面积小,电器少 → 节省潜力低但省钱快
     变体 2: 中等(默认值)
     变体 3: 面积大,电器多 → 节省潜力高但需要大动作
+
+    这些是明确标注的"假设情景",不是用户的真实家庭资料;用户从中选一个确认。
     """
     from agent.energy.models import HouseholdProfile
 
-    variants = []
-    for key, title in (("easy", "少折腾"), ("money", "省钱优先"), ("comfort", "保持舒适")):
-        profile = HouseholdProfile.from_dict(base.to_dict())
-        profile.priority = key
-        variants.append({"variant_id": key, "title": title,
-                         "description": "保留真实家庭资料，只改变行动优先级", "profile": profile.to_dict()})
-    return variants
+    base_sqm = base.home_size_sqm or 90.0
+
+    v1 = HouseholdProfile.from_dict(base.to_dict())
+    v1.home_size_sqm = max(50.0, base_sqm * 0.7)
+    v1.appliances = [a for a in (base.appliances or [])[:3]] or ["空调", "热水器", "冰箱"]
+
+    v2 = HouseholdProfile.from_dict(base.to_dict())  # 默认
+
+    v3 = HouseholdProfile.from_dict(base.to_dict())
+    v3.home_size_sqm = base_sqm * 1.3
+    v3.appliances = list(set((base.appliances or []) + ["空调", "热水器", "冰箱", "洗衣机", "洗碗机"]))
+
+    return [
+        {
+            "variant_id": "small_apartment",
+            "title": "小户型(省钱快)",
+            "description": "电器少,行动少,省钱快",
+            "profile": v1.to_dict(),
+        },
+        {
+            "variant_id": "balanced",
+            "title": "标准家庭(平衡)",
+            "description": "你提供的默认画像",
+            "profile": v2.to_dict(),
+        },
+        {
+            "variant_id": "large_household",
+            "title": "大户家庭(潜力高)",
+            "description": "面积大电器多,节省潜力高",
+            "profile": v3.to_dict(),
+        },
+    ]
 
 
 def _generate_plan_impl(handler, data: Dict, user_id: str) -> Dict[str, Any]:
@@ -244,7 +274,7 @@ def _generate_plan_impl(handler, data: Dict, user_id: str) -> Dict[str, Any]:
                 "profile_echo": profile.to_dict(),
                 "message": "画像不完整,无法生成方案候选 — 请补充信息",
             }
-        plans = _build_plan_variants(planner, profile)
+        plans = _build_plan_variants(planner, profile, base_plan=base_plan)
         _audit(
             "energy.plan.variants",
             user_id,
@@ -324,7 +354,7 @@ def _generate_plan_impl(handler, data: Dict, user_id: str) -> Dict[str, Any]:
     }
 
 
-def _build_plan_variants(planner, profile) -> List[Dict[str, Any]]:
+def _build_plan_variants(planner, profile, *, base_plan=None) -> List[Dict[str, Any]]:
     """Level 2: 生成 3 个 plan 变体
 
     - 省钱优先:电/燃气便宜的高节省 actions
@@ -332,8 +362,10 @@ def _build_plan_variants(planner, profile) -> List[Dict[str, Any]]:
     - 易执行:全 difficulty=1 的 actions
     """
     from agent.energy.models import EnergyAction
+    from agent.energy.variants import summarize_actions
 
-    base_plan = planner.generate_plan(profile)
+    if base_plan is None:
+        base_plan = planner.generate_plan(profile)
 
     def _variant_by_score(actions, top_n=8):
         return actions[:top_n]
@@ -359,6 +391,7 @@ def _build_plan_variants(planner, profile) -> List[Dict[str, Any]]:
     easy_picked = _variant_by_score(easy_actions)
 
     def _to_variant(variant_id: str, title: str, desc: str, actions: List[EnergyAction]):
+        action_dicts = [a.to_dict() for a in actions]
         return {
             "variant_id": variant_id,
             "title": title,
@@ -369,7 +402,8 @@ def _build_plan_variants(planner, profile) -> List[Dict[str, Any]]:
             "total_estimated_saving_co2_kg": round(
                 sum(a.estimated_saving_co2_kg for a in actions), 3
             ),
-            "actions": [a.to_dict() for a in actions],
+            "actions": action_dicts,
+            "saving_summary": summarize_actions(action_dicts),
         }
 
     return [
@@ -401,6 +435,8 @@ def register_energy_routes(registry) -> None:
     """注册 7 个能源端点"""
 
     from server.errors import APIError
+    from .joint_water import register as register_joint_water
+    register_joint_water(registry)
 
     # ----- POST /api/energy/profile -----
 
@@ -630,20 +666,23 @@ def register_energy_routes(registry) -> None:
 
     def energy_week(handler, data):
         from agent.energy.weekly import WeeklyEnergy
-        from agent.energy.household_store import load_plan, save_plan_variant
+        from agent.energy.household_store import load_owned_plan, save_plan_variant
         user_id = _current_user_id(handler, data)
         service = WeeklyEnergy()
         if handler.command == "GET":
             handler.send_json(service.get(user_id))
             return
-        plan = load_plan((data or {}).get("plan_id", ""))
-        if plan is None or plan.user_id != user_id:
+        plan_id = (data or {}).get("plan_id", "")
+        plan = load_owned_plan(user_id, plan_id)
+        if plan is None or plan.id != plan_id:
             raise APIError("BAD_REQUEST", "请选择自己的已保存方案")
         try:
             result = service.start(user_id, plan, (data or {}).get("action_ids"))
         except (ValueError, TypeError) as exc:
             raise APIError("BAD_REQUEST", str(exc))
-        plan = load_plan(result["week"]["plan_id"])
+        plan = load_owned_plan(user_id, result["week"]["plan_id"])
+        if plan is None or plan.id != result['week']['plan_id']:
+            raise APIError("INTERNAL", "本周方案暂时无法激活，请重试")
         selected_ids = {a["id"] for a in result["week"]["actions"]}
         plan.actions = [a for a in plan.actions if a.id in selected_ids]
         plan.status = "active"
@@ -655,8 +694,9 @@ def register_energy_routes(registry) -> None:
         from agent.energy.weekly import WeeklyEnergy
         user_id = _current_user_id(handler, data)
         try:
+            reference = {'action_ref': data['action_ref']} if 'action_ref' in data else {}
             result = WeeklyEnergy().feedback(user_id, data.get("week_id"), data.get("action_id"),
-                       data.get("level"), data.get("barrier", "none"), data.get("action_date"))
+                       data.get("level"), data.get("barrier", "none"), data.get("action_date"), **reference)
         except (ValueError, TypeError) as exc:
             raise APIError("BAD_REQUEST", str(exc))
         handler.send_json(result)

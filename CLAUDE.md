@@ -13,6 +13,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 > - `requirements-ocr.txt` — OCR 可选依赖(从 requirements.txt 拆出,避免 paddlepaddle 阻断核心安装)。
 > - 若干修复:`get_llm_client` 不再把 `OPENAI_API_KEY`(占位符)传给具体 provider(否则 DeepSeek 拿到假 key → 全 mock);`loadProfile` 带 token;画像/个性化接口以 token 身份为准。
 
+**2026-11 新增(详见 `docs/SKILL_MARKET_AND_STREAMING.md`)**:
+> - `src/skill_market/` — **技能市场**:技能包可安装/分发/卸载(`local:` / `gh:` / `url:` / `catalog:` 四类来源),
+>   安装前做 AST 静态安全扫描(未声明权限的危险调用 → 拒绝安装),装完即热加载,`doctor` 自检。
+>   第一方包 `skills/low-carbon-travel/`(低碳出行),前端入口:聊天页「🧩 技能市场」标签页。
+> - `src/server/stream_runs.py` + `src/server/routers/runs.py` — **持久化流式运行**:事件按单调 seq 落盘,
+>   断线可按 `after=<seq>` 续传(客户端断开不中止运行),`client_run_id` 幂等(不双烧 token),
+>   失败可用半截正文续写(重叠裁剪),`/api/stream/stats` 出监控。
+>   前端 `web/stream-client.js` 负责 seq 去重 + 退避重连 + 刷新后接续;状态文案改由服务端下发(去伪状态)。
+>   旧 `/api/chat/stream-trace` 与 `/api/chat/jobs` 保留;`/api/chat/capabilities` 增加 `runs: true` 供前端选路。
+
 **P6 完成的 10 方向**(plan 之外):鉴权真落地 / 健康缓存 / Query Cache / 全链路回归 / SQLite 池(12.5x)/ 池扩 3 模块 / 灾备脚本 / LLM_MOCK / i18n / async LLM PoC / 拓源 7 源。
 
 ## 常用命令
@@ -67,7 +77,17 @@ src/
 │       ├── feedback.py        # /api/feedback
 │       ├── knowledge.py       # /api/knowledge/{stats,query,reload}
 │       ├── policy.py          # /api/policy/{latest,summary,sync}
-│       └── memory.py          # /api/memory/{short,long}
+│       ├── memory.py          # /api/memory/{short,long}
+│       ├── runs.py            # 2026-11:持久化流式运行(/api/runs*,/api/stream/stats)—— 断了能续
+│       └── skills.py          # 2026-11:技能市场(/api/skills*)—— 可安装/分发/卸载
+├── skill_market/              # 2026-11:技能市场内核
+│   ├── manifest.py            # SkillManifest 契约(skill.json / SKILL.md front-matter 双来源)
+│   ├── safety.py              # AST 静态扫描:危险调用 → 权限映射(未声明即拦截)
+│   ├── catalog.py             # 四源目录(builtin/local/installed/remote)+ 搜索打分
+│   ├── installer.py           # 安装/卸载/更新(local:/gh:/url:/catalog:),zip-slip 防护 + 原子落盘
+│   ├── loader.py              # 热加载(装完即生效)与回滚(禁用/卸载干净撤销)
+│   ├── doctor.py              # 自检:清单/入口/依赖工具/校验和/权限
+│   └── store.py               # 持久化(SQLite data/skill_market.db)
 ├── agent/
 │   ├── core.py                # GreenAgent 核心编排器(chat/chat_enhanced)
 │   ├── langgraph_agent.py     # LangGraphAgent(StateGraph 替代实现)
@@ -393,6 +413,9 @@ docs/
 - `data/long_term_memory.db`: 长期记忆 + user_preferences + **embedding BLOB(P5-G)**
 - `data/behavior_tracker.db`: 行为事件 + goals + achievements + carbon(P4-C)
 - `data/short_term.db`: **P5-G 短期记忆 SQLite 持久化**(原内存)
+- `data/stream_runs.db`: **2026-11 持久化流式运行**(stream_runs 运行状态 + stream_events 事件日志 + stream_metrics 监控)
+- `data/skill_market.db`: **2026-11 技能市场安装记录**
+- `data/skill_market/installed/`: **2026-11 已安装技能包**(可热加载/卸载)
 - `data/langgraph_checkpoints.db`: LangGraph 状态快照(P4-A)
 - `data/logs/`: **P5-B 结构化 JSON 日志**(app.log / error.log 滚动)
 
@@ -449,6 +472,20 @@ docs/
 | `/api/feedback/history` | POST | 用户反馈历史 |
 | `/api/feedback/negative` | POST | 最近负面反馈 |
 | `/api/settings/api-key` | POST | 保存 API Key |
+| `/api/runs` | POST | 2026-11:开始一轮持久化流式运行(`client_run_id` 幂等) |
+| `/api/runs/{id}` | GET | 2026-11:运行快照(状态/阶段/半截正文) |
+| `/api/runs/{id}/events` | GET | 2026-11:事件流(SSE `id: seq` + `Last-Event-ID`,或 JSON 轮询;`?after=<seq>` 续传) |
+| `/api/runs/{id}/continue` | POST | 2026-11:续写(基于半截正文,服务端重叠裁剪) |
+| `/api/runs/{id}/cancel` | POST | 2026-11:中止本轮 |
+| `/api/stream/stats` | GET | 2026-11:流式监控(并发/完成率/重连/重放/去重抑制/续写) |
+| `/api/skills` | GET | 2026-11:技能市场目录(`q` 搜索 + `scope` 过滤) |
+| `/api/skills/installed` | GET | 2026-11:已安装技能清单 |
+| `/api/skills/install` | POST | 2026-11:安装技能包(`local:`/`gh:`/`url:`/`catalog:`) |
+| `/api/skills/uninstall` | POST | 2026-11:卸载技能包(回滚工具/技能/路由) |
+| `/api/skills/update` | POST | 2026-11:按原来源更新技能包 |
+| `/api/skills/toggle` | POST | 2026-11:启用/禁用技能包 |
+| `/api/skills/doctor` | GET | 2026-11:技能包自检 |
+| `/api/skills/catalog/refresh` | POST | 2026-11:刷新远程技能目录缓存 |
 
 ## 重构进度(P0–P5 共 26 commit,P5-A→I 全部完成,P5-J 待做)
 

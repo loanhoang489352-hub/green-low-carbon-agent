@@ -240,6 +240,59 @@ session_id 默认 7 天有效。
 | `/api/memory/short` | GET | ✅ | 短期记忆(STM) |
 | `/api/memory/long` | GET | ✅ | 长期记忆(LTM) |
 
+## 持久化流式运行(Runs,2026-11)
+
+> 事件按单调 `seq` 落盘;**断线可续、续了不重**。设计说明见 `docs/SKILL_MARKET_AND_STREAMING.md`。
+
+| 端点 | 方法 | 鉴权 | 说明 |
+|---|---|---|---|
+| `/api/runs` | POST | ✅ | 开始一轮(幂等:同一 `client_run_id` 不重复执行) |
+| `/api/runs/{id}` | GET | ✅ | 运行快照(状态/阶段/半截正文) |
+| `/api/runs/{id}/events` | GET | ✅ | 事件流(SSE 或 JSON 轮询,`?after=<seq>` 续传) |
+| `/api/runs/{id}/continue` | POST | ✅ | 续写(基于半截正文,重叠裁剪) |
+| `/api/runs/{id}/cancel` | POST | ✅ | 中止本轮 |
+| `/api/stream/stats` | GET | ✅ | 流式监控(并发/完成率/重连/重放/去重/续写) |
+
+**POST /api/runs** 请求:
+```json
+{
+  "message": "北京到上海怎么走更低碳?",
+  "conversation_id": null,
+  "client_run_id": "前端生成的幂等键(32 hex)",
+  "start_new": false,
+  "location": {"lat": 39.9, "lng": 116.4}
+}
+```
+响应 `202`:
+```json
+{"stream_id": "sr_xxx", "status": "running", "cursor": 0, "reused": false}
+```
+重复提交同一 `client_run_id` → `200` + `"reused": true`(不会二次烧 token)。
+
+**GET /api/runs/{id}/events**
+- `Accept: text/event-stream` → SSE,每帧带 `id: <seq>`;支持请求头 `Last-Event-ID` 与查询参数 `?after=<seq>`(取较大者)。
+- `Accept: application/json` → `{"status","phase","cursor","events":[...],"result","error","partial_text","can_continue"}`
+
+事件类型:`status`(真实阶段)/ `delta`(正文增量)/ `result`(最终结果)/ `error` / `end`。
+
+## 技能市场(Skills,2026-11)
+
+> 技能包可安装 / 分发 / 卸载;安装前做 AST 静态安全扫描,未声明权限的危险行为 → 拒绝安装。
+
+| 端点 | 方法 | 鉴权 | 说明 |
+|---|---|---|---|
+| `/api/skills` | GET | ✅ | 目录(`q` 搜索、`scope`=builtin/local/installed/remote/all) |
+| `/api/skills/installed` | GET | ✅ | 已安装清单 |
+| `/api/skills/install` | POST | ✅ | 安装(`source` = `local:` / `gh:` / `url:` / `catalog:`) |
+| `/api/skills/uninstall` | POST | ✅ | 卸载(回滚工具/技能/路由) |
+| `/api/skills/update` | POST | ✅ | 按原来源更新 |
+| `/api/skills/toggle` | POST | ✅ | 启用/禁用 |
+| `/api/skills/doctor` | GET | ✅ | 自检(清单/入口/依赖工具/校验和/权限) |
+| `/api/skills/catalog/refresh` | POST | ✅ | 刷新远程目录缓存 |
+
+安装失败返回 `400` + `reason_code: SKILL_INSTALL_FAILED`,`detail` 里给出具体原因
+(`errors` 清单不合法 / `violations` 未声明权限 / `expected`+`actual` 校验和不匹配)。
+
 ## 知识库(Knowledge)
 
 | 端点 | 方法 | 鉴权 | 说明 |

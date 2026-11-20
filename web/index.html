@@ -2,16 +2,22 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="theme-color" content="#f6faf7">
     <title>绿色低碳智能体</title>
     <link rel="icon" type="image/jpeg" href="/agent-avatar.jpg">
-    <link rel="stylesheet" href="/beta-features.css?v=20261011">
+    <link rel="stylesheet" href="/beta-features.css?v=20261029.2">
     <link rel="stylesheet" href="/pet-companion.css?v=20261011">
     <!-- P6.L: Web UI i18n(浮动切换器 + data-i18n 替换 + fetch Accept-Language 注入) -->
     <script src="/i18n.js?v=19"></script>
     <!-- P6.S.24 + Bug15: 移除 Leaflet CDN(unpkg.com 国内屏蔽),改用国内高德静态地图代理 -->
     <!-- P6.S.24 + Bug18: ?v=19 强制浏览器重载,避免渲染旧版 -->
-    <script src="/travel-map.js?v=20261011"></script>
+    <script src="/travel-map.js?v=20261116.1"></script>
+    <script src="/travel-report.js?v=20261116.1"></script>
+    <script src="/energy-card.js?v=20261031.2"></script>
+    <script src="/chat-commands.js?v=20261105.41"></script>
+    <script src="/stream-client.js?v=20261115.2"></script>
+    <script src="/skills.js?v=20261115.2"></script>
 
     <style>
         * {
@@ -1294,7 +1300,8 @@
             display: block;
             width: 100%;
             height: 320px;
-            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            /* 叠加层 SVG 必须透明,否则会盖住下方静态地图底图(只剩线没有图) */
+            background: transparent;
         }
         .travel-svg-map svg path {
             transition: all 0.2s;
@@ -1535,7 +1542,7 @@
             display: none !important;
         }
 
-        .active {
+        .tab-content.active {
             display: flex !important;
             flex-direction: column;
         }
@@ -1808,7 +1815,48 @@
                 overscroll-behavior: contain;
             }
         }
+        .itinerary-card { margin:16px 0; padding:16px; border:1px solid #cce0d6; border-radius:16px; background:#f6faf8; min-width:0; color:#1e3930; overflow-wrap:anywhere; }
+        .itinerary-card h3,.itinerary-card h4,.itinerary-card h5 { margin:0 0 12px; line-height:1.5; }
+        .itinerary-card h5 { font-size:15px; }
+        .itinerary-caption,.itinerary-coverage,.history-map-notice { color:#587168; font-size:13px; line-height:1.7; }
+        .itinerary-tabs { display:flex; gap:8px; overflow-x:auto; padding:4px 0 12px; max-width:100%; }
+        .itinerary-tabs button,.itinerary-show-route { flex:0 0 auto; border:1px solid #b7d6c8; border-radius:9px; padding:9px 12px; background:#fff; color:#176451; cursor:pointer; font:inherit; font-size:13px; }
+        .itinerary-tabs [aria-selected=true],.itinerary-show-route[aria-pressed=true] { background:#256d55; color:white; }
+        .itinerary-tabs button:focus-visible,.itinerary-show-route:focus-visible { outline:3px solid #59ac8a; outline-offset:2px; }
+        .itinerary-day,.itinerary-map,.itinerary-legs { min-width:0; max-width:100%; }
+        .itinerary-map { border-radius:10px; overflow:hidden; }
+        .itinerary-places { padding-left:24px; font-size:14px; line-height:1.7; }
+        .itinerary-places li { padding:4px; }
+        .itinerary-places small { display:block; color:#587168; font-size:12px; }
+        .itinerary-leg { border-top:1px solid #d9e7df; padding-top:16px; margin-top:16px; }
+        .itinerary-option { padding:12px; margin:10px 0; border:1px solid #d9e7df; border-radius:10px; background:white; min-width:0; }
+        .itinerary-stats,.itinerary-carbon { font-size:13px; line-height:1.7; margin:6px 0; }
+        .itinerary-steps { font-size:13px; line-height:1.8; padding-left:20px; }
+        .itinerary-recommended { font-size:11px; background:#e5f1e9; color:#276c50; padding:3px 7px; border-radius:6px; margin-left:8px; }
+        .itinerary-coverage { border-top:1px solid #d9e7df; padding-top:12px; margin-bottom:0; }
+        .itinerary-card .travel-svg-legend,.itinerary-card .travel-map-status { padding:7px; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+        .itinerary-option[hidden] { display:none !important; }
+        .itinerary-route-switch { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+        .itinerary-route-switch button { min-height:44px; padding:8px 12px; border:1px solid #b5d8ce; border-radius:8px; background:white; color:#176451; cursor:pointer; }
+        .itinerary-route-switch button[aria-pressed="true"] { background:#216e59; color:white; border-color:#216e59; }
+        .itinerary-directions summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:#176451; }
+        .itinerary-candidates { margin:8px 0; display:grid; gap:8px; }
+        .itinerary-candidate { min-height:44px; text-align:left; padding:10px; color:#176451; background:white; border:1px solid #b5d8ce; border-radius:8px; cursor:pointer; overflow-wrap:anywhere; }
+        .energy-card { margin-top:14px; padding:16px; border:1px solid #b5d8ce; border-radius:16px; background:#f4faf7; overflow-wrap:anywhere; }
+        .energy-card h3,.energy-card h4 { margin:0 0 10px; }
+        .energy-card-tabs,.energy-card-adjust { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; align-items:center; }
+        .energy-card-tabs button { min-height:44px; border:1px solid #b5d8ce; border-radius:8px; padding:8px 12px; background:white; color:#176451; cursor:pointer; }
+        .energy-card-tabs button[aria-selected="true"] { background:#216e59; color:white; }
+        .energy-card-actions { padding-left:22px; }
+        .energy-card-actions li { padding:12px 0; border-bottom:1px solid #dce9e1; }
+        .energy-card-actions p { margin:7px 0; }
+        .energy-card details summary { min-height:44px; cursor:pointer; color:#176451; }
+        .energy-card-basis,.energy-card-source { font-size:12px; color:#547268; line-height:1.7; }
+        .energy-card-estimate { font-size:13px; }
+        @media(max-width:600px) { .itinerary-card { padding:12px; margin:12px 0; } .itinerary-option { padding:10px; } .itinerary-tabs button { min-height:42px; } }
     </style>
+    <link rel="stylesheet" href="/chat-experience.css?v=20261028.1">
+    <link rel="stylesheet" href="/profile-wiki.css?v=20261029.1">
 </head>
 <body>
     <!-- 资源预加载 + 进度 + 弱网兜底(阶段4) -->
@@ -2251,16 +2299,92 @@
             margin-left: 2px; background: #0f766e; animation: streamBlink 1s steps(2) infinite;
         }
         @keyframes streamBlink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+
+        /* ============ 技能市场 ============ */
+        .market-toolbar {
+            display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+        .market-toolbar input[type="search"] {
+            flex: 1 1 220px; min-width: 160px; padding: 8px 12px;
+            border: 1px solid #d7e3e0; border-radius: 10px; font-size: 0.88rem;
+            background: #fff; color: #0f172a;
+        }
+        .market-scope {
+            border: 1px solid #d7e3e0; background: #fff; color: #0f766e;
+            border-radius: 10px; padding: 8px 10px; font-size: 0.84rem; cursor: pointer;
+        }
+        .market-grid {
+            display: grid; gap: 12px;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        }
+        .skill-card {
+            border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px;
+            background: #fff; display: flex; flex-direction: column; gap: 8px;
+        }
+        .skill-card.installed { border-color: #a7f3d0; background: #f0fdf8; }
+        .skill-card h3 { margin: 0; font-size: 0.95rem; color: #0f172a; }
+        .skill-card .skill-meta { font-size: 0.74rem; color: #64748b; display: flex; gap: 8px; flex-wrap: wrap; }
+        .skill-card p { margin: 0; font-size: 0.84rem; color: #475569; line-height: 1.5; }
+        .skill-card .skill-actions { display: flex; gap: 8px; margin-top: auto; }
+        .skill-card .skill-actions button {
+            border: 1px solid #0f766e; background: #0f766e; color: #fff;
+            border-radius: 8px; padding: 6px 12px; font-size: 0.8rem; cursor: pointer;
+        }
+        .skill-card .skill-actions button.ghost { background: #fff; color: #0f766e; }
+        .skill-card .skill-actions button.danger { border-color: #fecaca; background: #fff; color: #b91c1c; }
+        .market-empty { text-align: center; color: #94a3b8; font-size: 0.86rem; padding: 26px 0; }
+        .market-note {
+            font-size: 0.78rem; color: #64748b; background: #f8fafc;
+            border: 1px dashed #cbd5e1; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;
+        }
+        /* 技能市场标签页要能滚动:.tab-content 默认 overflow:hidden,内容超出就被裁掉 */
+        #skills-tab.active {
+            display: block;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            min-height: 0;
+            padding: 16px 18px 28px;
+        }
+        .skill-card { cursor: pointer; }
+        .skill-card:hover { border-color: #0f766e; box-shadow: 0 2px 10px rgba(15, 118, 110, .08); }
+        .skill-detail { width: 520px; max-height: 90dvh; max-height: 90vh; overflow-y: auto; overflow-wrap: anywhere; }
+        .skill-detail h2 { padding-right: 10px; }
+        #skill-detail-overlay { padding: 12px; }
+        #skill-detail-overlay .skill-actions { position: sticky; bottom: -30px; background: white; padding: 10px 0; flex-wrap: wrap; }
+        .skill-card:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+        .skill-detail h2 { margin: 0 0 6px; font-size: 1.05rem; color: #0f172a; }
+        .skill-detail .skill-desc { font-size: 0.88rem; color: #334155; line-height: 1.6; margin: 10px 0; }
+        .skill-detail dl { display: grid; grid-template-columns: 92px 1fr; gap: 6px 10px; font-size: 0.8rem; margin: 12px 0; }
+        .skill-detail dt { color: #64748b; }
+        .skill-detail dd { margin: 0; color: #0f172a; word-break: break-all; }
+        .skill-detail .skill-actions { display: flex; gap: 8px; margin-top: 16px; }
+        .skill-detail:has(.skill-files) { width: 920px; }
+        .skill-files { border-top: 1px solid #dce8e2; padding-top: 12px; }
+        .skill-file-origins { display: flex; flex-wrap: wrap; gap: 6px; }
+        .skill-file-browser { display: grid; grid-template-columns: minmax(120px, 27%) minmax(0, 1fr); gap: 12px; }
+        .skill-file-tree { max-height: 340px; overflow: auto; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+        .skill-file-tree button { text-align: left; overflow-wrap: anywhere; white-space: normal; }
+        .skill-file-tree button[aria-pressed="true"] { background: #e6f5ee; border-color: #0d876a; }
+        .skill-file-preview { min-width: 0; }
+        .skill-file-meta { font-size: 11px; color: #64748b; overflow-wrap: anywhere; }
+        .skill-file-preview pre { max-height: 340px; overflow: auto; white-space: pre; padding: 12px; background: #f4f8f6; font-size: 12px; }
+        @media (max-width: 600px) { .skill-file-browser { grid-template-columns: 1fr; } .skill-file-tree { max-height: 150px; } .skill-file-preview pre { max-height: 260px; } }
+        .skill-detail .skill-actions button {
+            border: 1px solid #0f766e; background: #0f766e; color: #fff;
+            border-radius: 8px; padding: 7px 14px; font-size: 0.82rem; cursor: pointer;
+        }
+        .skill-detail .skill-actions button.ghost { background: #fff; color: #0f766e; }
+        .skill-detail .skill-actions button.danger { border-color: #fecaca; background: #fff; color: #b91c1c; }
     </style>
 
         <div class="container">
         <!-- 头部 -->
         <div class="header">
-            <div class="header-icon agent-photo"><img src="/agent-avatar.jpg" alt="绿色低碳智能体"></div>
+            <div class="header-icon brand-leaf" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M25.8 5.3C12.5 3.8 5.6 9.2 7.1 17.8c.6 3.4 3.5 6.3 7.1 6.6 8.8.6 12.7-7.6 11.6-19.1Z"/><path d="m6 27 14-15M11 21l.1-6.5M15.9 16.5l6.3.1"/></svg></div>
             <div class="header-info">
                 <h1>绿色低碳智能体</h1>
-                <p id="header-subtitle">你的个性化低碳生活助手</p>
-                <span id="browser-location-detail" class="beta-location" aria-live="polite"></span>
+                <p class="header-tagline">出行规划 · 家庭节能</p>
             </div>
             <!-- 账号登录区域 -->
             <div class="header-user-area" id="header-user-area">
@@ -2277,7 +2401,9 @@
                 </div>
             </div>
             <!-- Bug10: header 右上动作区(语言 + 设置) -->
-            <div class="top-right-actions">
+            <details class="header-more" id="header-more">
+                <summary aria-label="更多功能">•••<span>更多</span></summary>
+                <div class="top-right-actions">
     <!-- 连接状态 -->
     <div class="connection-status status-disconnected" id="connection-status">
         <span class="status-dot"></span>
@@ -2285,14 +2411,19 @@
     </div>
                 <button class="api-key-btn" type="button" onclick="showApiKeyModal()">⚙️ 设置</button>
                 <button class="api-key-btn" id="browser-location-button" type="button" onclick="requestBrowserLocation()" title="出行需要当前位置时主动开启；家庭节能无需定位">📍 使用当前位置</button>
-            </div>
+                <span id="browser-location-detail" class="beta-location" aria-live="polite"></span>
+                <p class="more-account-note" id="more-account-name">登录后可保存资料与历史对话</p>
+                <p class="more-service-note" id="header-subtitle">正在读取服务信息</p>
+                </div>
+            </details>
         </div>
 
         <!-- 标签页 -->
         <div class="tabs">
             <button class="tab active" data-tab="chat">💬 对话</button>
-            <button class="tab" data-tab="policy">📰 政策与动态</button>
-            <button class="tab" data-tab="profile">👤 画像</button>
+            <button class="tab" data-tab="profile">👤 我的资料</button>
+            <button class="tab" data-tab="policy">📰 绿色资讯</button>
+            <button class="tab" data-tab="skills">🧩 技能市场</button>
         </div>
 
         <!-- 主内容区 -->
@@ -2303,7 +2434,9 @@
                 <div class="chat-tools">
                     <button class="tool-btn" id="new-chat-btn" type="button" onclick="startNewConversation()">＋ 新对话</button>
                     <button class="tool-btn" id="history-toggle-btn" type="button" onclick="toggleHistoryPanel()">🗂 历史对话</button>
+                    <button class="tool-btn" id="notes-open-btn" type="button" onclick="openChatNotes()">▤ 笔记</button>
                     <span class="tool-spacer"></span>
+                    <span class="session-note">本次打开从新对话开始</span>
                 </div>
                 <div class="history-panel" id="history-panel" hidden></div>
                 <div class="chat-container" id="chat-container">
@@ -2313,31 +2446,51 @@
                             <span class="welcome-pet-glow"></span>
                             <img src="/eco-companion-v1.png" alt="">
                         </div>
-                        <h2>欢迎使用绿色低碳智能体</h2>
-                        <p>我可以帮你解答低碳环保问题，提供个性化建议</p>
+                        <span class="welcome-eyebrow">GREEN AGENT · 低碳生活助手</span>
+                        <h2>今天，想先改善哪一件事？</h2>
+                        <p>让出行更轻盈，让家更节能。<br>从适合你的一个方案开始。</p>
                         <div class="quick-actions">
-                            <button class="quick-btn" onclick="sendQuickMessage('什么是碳中和？')">什么是碳中和？</button>
-                            <button class="quick-btn" onclick="sendQuickMessage('给我规划一下我家如何节电节水')">家庭节能规划</button>
-                            <button class="quick-btn" onclick="sendQuickMessage('电动车和燃油车哪个更环保？')">电动车vs燃油车</button>
-                            <button class="quick-btn" onclick="sendQuickMessage('有什么最新的环保政策？')">最新环保政策</button>
+                            <button class="quick-btn task-entry travel-entry" type="button" onclick="prepareTaskDraft('travel')">
+                                <span class="task-entry-icon" aria-hidden="true">↗</span>
+                                <span class="task-entry-copy"><strong>低碳出行</strong><small>通勤、跨城出游，一起比较怎么走</small></span>
+                                <span class="task-entry-arrow" aria-hidden="true">›</span>
+                            </button>
+                            <button class="quick-btn task-entry energy-entry" type="button" onclick="prepareTaskDraft('energy')">
+                                <span class="task-entry-icon" aria-hidden="true">⌂</span>
+                                <span class="task-entry-copy"><strong>家庭节能</strong><small>节电、节水、节气，从家里做起</small></span>
+                                <span class="task-entry-arrow" aria-hidden="true">›</span>
+                            </button>
                         </div>
+                        <span class="welcome-hint">先说目标即可，需要时再补充资料</span>
                     </div>
                 </div>
 
                 <!-- 输入区 -->
                 <div class="input-area">
+                    <div class="auth-recovery-status" id="auth-recovery-status" role="status" hidden>
+                        <span id="auth-recovery-text"></span><button type="button" onclick="recoverAuthenticatedTurn()">重新登录</button>
+                    </div>
+                    <div class="profile-commit-status" id="profile-commit-status" role="status" hidden>
+                        <span id="profile-commit-text"></span><button type="button" onclick="document.querySelector('.tab[data-tab=profile]').click()">查看资料</button>
+                    </div>
+                    <div class="auth-recovery-status" id="command-recovery-status" role="status" hidden style="flex-wrap:wrap; justify-content:flex-start">
+                        <span id="command-recovery-text"></span><button id="command-recovery-button" type="button" onclick="recoverLastCommand()">查看上一轮结果</button>
+                        <button id="command-cancel-button" type="button" onclick="cancelRecoveredRun()" hidden>请求停止上一轮</button>
+                        <div id="command-saved-response" hidden style="flex-basis:100%; min-width:0; max-height:12rem; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere"></div>
+                    </div>
                     <div class="input-wrapper">
                         <textarea
                             class="input-box"
                             id="message-input"
-                            data-i18n-placeholder="ui.chat_placeholder"
-                            placeholder="输入你的问题..."
+                            placeholder="想去哪儿，或想解决哪项家庭能耗？"
+                            aria-label="输入出行或家庭节能需求"
+                            enterkeyhint="send"
                             rows="1"
                             onkeydown="handleKeyDown(event)"
                         ></textarea>
                         <button class="beta-voice" id="voice-input-button" type="button" aria-pressed="false" title="语音转文字">语音</button>
                         <button class="stop-btn" id="stop-btn" type="button" onclick="stopGeneration()" title="中止本轮回答">■ 停止</button>
-                        <button class="send-btn" onclick="sendMessage()">➤</button>
+                        <button class="send-btn" type="button" aria-label="发送消息" onclick="sendMessage()">➤</button>
                         <div class="command-menu" id="command-menu" hidden></div>
                     </div>
                     <div class="beta-input-note" id="voice-input-status" aria-live="polite"></div>
@@ -2354,8 +2507,43 @@
             <!-- 画像页面 -->
             <div id="profile-tab" class="tab-content hidden">
                 <button class="quick-btn" type="button" onclick="openProfileIntake()">完善个性化设置</button>
+                <a class="quick-btn" href="/behavior.html">行为画像与行动反馈</a>
                 <div class="profile-container" id="profile-container">
                     <!-- 动态加载 -->
+                </div>
+            </div>
+
+            <!-- 技能市场 -->
+            <div id="skills-tab" class="tab-content hidden">
+                <div class="market-note">
+                    技能包可安装、启用、卸载。安装前会做静态安全扫描：使用了未声明权限（启动进程 / 联网 /
+                    写文件等）的技能包会被拒绝安装。已安装的技能立刻生效，无需重启。
+                </div>
+                <div class="market-toolbar">
+                    <input type="search" id="skill-search" placeholder="搜索技能：低碳 / 出行 / 画像 …" />
+                    <select class="market-scope" id="skill-scope">
+                        <option value="all">全部来源</option>
+                        <option value="builtin">已内置</option>
+                        <option value="local">仓库内</option>
+                        <option value="installed">已安装</option>
+                        <option value="remote">远程目录</option>
+                    </select>
+                    <button class="market-scope" type="button" id="skill-refresh">刷新目录</button>
+                    <button class="market-scope" type="button" id="skill-doctor">自检</button>
+                </div>
+                <div class="market-grid" id="skill-grid">
+                    <p class="market-empty">加载中…</p>
+                </div>
+                <div id="skill-install-box" style="margin-top:14px; display:none;">
+                    <div class="market-note">
+                        从来源安装：<code>local:skills/&lt;包名&gt;</code> ·
+                        <code>gh:owner/repo[/子目录]</code> ·
+                        <code>url:https://…/包.zip</code>
+                    </div>
+                    <div class="market-toolbar">
+                        <input type="text" id="skill-source-input" placeholder="安装来源，例如 local:skills/low-carbon-travel" />
+                        <button class="market-scope" type="button" id="skill-install-btn">安装</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2424,14 +2612,22 @@
     <script>
         // 全局变量
         let userId = localStorage.getItem('green_agent_user_id') || null;
-        // 2026-10:当前会话 id 持久化(刷新后回到同一会话,而不是静默接到"最近会话")
-        let conversationId = localStorage.getItem('green_agent_conversation_id') || null;
+        // 每次页面打开/刷新从空白会话开始，只有点击历史对话才恢复旧上下文。
+        let conversationId = null;
+        let identityEpoch = 0;
+        let _authRecovery = null;
+        let historyRequestVersion = 0;
+        let profileRequestVersion = 0;
+        let profileRevision = null;
         let messageCount = 0;
         // 2026-10:「+ 新对话」后下一条消息要显式 start_new,不复用最近会话
-        let _forceNewConversation = false;
+        let _forceNewConversation = true;
         // 2026-10:本轮的中止句柄(AbortController + 服务端 job id)
         let _activeController = null;
         let _activeJobId = null;
+        // 2026-11:持久化流式运行(可续传)—— 当前轮的客户端句柄 + 服务端是否支持
+        let _activeStreamRun = null;
+        let _runsSupported = false;
         // 区分"用户点了停止"和"真的超时":两者都表现为 AbortError。
         let _userStoppedThisTurn = false;
         let isRegistered = !!userId;
@@ -2582,18 +2778,18 @@
 
         function traceDurationText(entry) {
             const ms = entry.step === 'done' ? entry.elapsed_ms : entry.duration_ms;
-            if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return entry.status === 'running' ? '计时中' : '';
+            if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return entry.status === 'running' ? '进行中' : '';
+            if (entry.step !== 'done' && (entry.timing_kind === 'event' || ms < 1000)) return '';
             const text = ms < 1 ? '<1 毫秒' : ms < 1000 ? `${ms.toFixed(1)} 毫秒` : `${(ms / 1000).toFixed(2)} 秒`;
             return (entry.step === 'done' ? '总耗时 ' : entry.timing_kind === 'event' ? '事件记录 ' : '耗时 ') + text;
         }
 
         function traceRowContent(entry) {
-            const icons = { intent:'🧭', profile:'👤', rag:'📚', memory:'🧠', recommendations:'💡', llm:'🤖', tool:'🔧', skill:'🎯', energy_planning:'⚡', travel_planning:'🚲', location:'📍', done:'✅', review:'🔎', react:'🔁', command:'⌘', template:'📄' };
-            const states = { running:'进行中', done:'已完成', skipped:'未执行', error:'失败' };
+            const states = { running:'进行中', done:'已完成', waiting_user:'等待补充', skipped:'未执行', error:'失败', partial:'部分完成' };
             const status = Object.hasOwn(states, entry.status) ? entry.status : 'done';
             const detail = traceDetailText(entry);
             const duration = traceDurationText(entry);
-            return `${icons[entry.step] || '•'} <span class="trace-label">${escapeHtml(entry.label)}</span><span class="trace-st ${status}">${states[status]}</span>${duration ? `<span class="trace-detail"> · ${escapeHtml(duration)}</span>` : ''}${detail ? `<span class="trace-detail"> — ${escapeHtml(detail)}</span>` : ''}`;
+            return `<span class="trace-label">${escapeHtml(entry.label)}</span><span class="trace-st ${status}">${states[status]}</span>${duration ? `<span class="trace-detail"> · ${escapeHtml(duration)}</span>` : ''}${detail ? `<span class="trace-detail"> — ${escapeHtml(detail)}</span>` : ''}`;
         }
 
         // P6.S.23: 生成稳定的 userId — 弃用 Math.random().toString(36).substr()(MDN deprecated)
@@ -2613,6 +2809,7 @@
 
         // 初始化
         document.addEventListener('DOMContentLoaded', function() {
+            initMobileExperience();
             console.log('[DEBUG] DOMContentLoaded 触发');
             console.log('[DEBUG] modal是否存在:', !!document.getElementById('onboarding-modal'));
             console.log('[DEBUG] btn-start是否存在:', !!document.getElementById('btn-start'));
@@ -2652,6 +2849,79 @@
                 await finishOnboarding();
             });
         });
+
+        function initMobileExperience() {
+            const more = document.getElementById('header-more');
+            document.addEventListener('click', event => {
+                if (more?.open && !more.contains(event.target)) more.open = false;
+                else if (more?.open && event.target.closest('button')) more.open = false;
+            });
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && more?.open) {
+                    more.open = false;
+                    more.querySelector('summary').focus();
+                }
+            });
+            // Browser chrome and keyboards can shrink the visual viewport without
+            // changing vh. Leave pinch zoom to the browser rather than locking it.
+            const resize = () => {
+                const viewport = window.visualViewport;
+                if (innerWidth <= 760 && (!viewport || viewport.scale === 1)) {
+                    document.documentElement.style.setProperty('--app-height', `${Math.round(viewport?.height || innerHeight)}px`);
+                } else document.documentElement.style.removeProperty('--app-height');
+            };
+            window.addEventListener('resize', () => {
+                if (more) more.open = false;
+                resize();
+            });
+            window.visualViewport?.addEventListener('resize', resize);
+            resize();
+        }
+
+        function prepareTaskDraft(task) {
+            if (_isSending) { showFeedbackToast('请先停止或等待本轮回答结束。', 'info'); return; }
+            const input = document.getElementById('message-input');
+            if (input.value.trim()) {
+                showFeedbackToast('已保留你的草稿，可直接补充需求后发送。', 'info');
+            } else {
+                input.value = task === 'travel'
+                    ? '我想规划一次低碳出行。'
+                    : '我想做个性化家庭节能规划，先给我可执行的建议。';
+                input.dispatchEvent(new Event('input'));
+            }
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+        }
+
+        function renderAuthRecovery() {
+            const banner = document.getElementById('auth-recovery-status');
+            banner.hidden = !_authRecovery;
+            if (!_authRecovery) return;
+            if (_authRecovery.commandId) {
+                document.getElementById('auth-recovery-text').textContent = !sessionId
+                    ? '登录已失效，已保留本轮，登录后查看结果。' : '本轮结果可核对，无需重复发送。';
+                banner.querySelector('button').textContent = sessionId ? '查看本轮结果' : '重新登录';
+                return;
+            }
+            document.getElementById('auth-recovery-text').textContent = !sessionId
+                ? (_authRecovery.jobId ? '登录已失效，本轮已提交。重新登录后继续获取。' : '登录已失效，已保留本轮草稿。登录后确认再发送。')
+                : '本轮任务仍可继续获取，无需重复发送。';
+            banner.querySelector('button').textContent = sessionId && _authRecovery.jobId ? '继续获取本轮回答' : '重新登录';
+        }
+
+        function recoverAuthenticatedTurn() {
+            if (!_authRecovery) return;
+            if (!sessionId) { showAuthModal('login'); return; }
+            const recovery = _authRecovery;
+            if (recovery.userId === userId && recovery.commandId) { _commandRetryAllowed = false; return recoverLastCommand(); }
+            if (recovery.userId !== userId || !recovery.jobId || _isSending) return;
+            _authRecovery = null;
+            renderAuthRecovery();
+            addMessage('user', recovery.message);
+            messageCount++;
+            // This explicit action resumes the accepted job with GET only.
+            void sendMessage(recovery.message, recovery.jobId);
+        }
 
         // 开始引导流程
         async function startOnboarding() {
@@ -2994,6 +3264,8 @@ hideOnboardingModal();
                     loadPolicies();
                 } else if (this.dataset.tab === 'profile') {
                     loadProfile();
+                } else if (this.dataset.tab === 'skills') {
+                    window.SkillMarket?.load();
                 }
             });
         });
@@ -3005,24 +3277,273 @@ hideOnboardingModal();
         let _isSending = false;
         let _lastUserMessage = null;
         let _chatTransport = null;
-        async function chatResponseOrError(response) {
+        let _commandsVersion = 0;
+        const _commandClient = window.ChatCommands?.create();
+        let _commandRecovering = false;
+        let _commandRecoveryController = null;
+        let _commandRetryAllowed = false;
+        let _commandCancelTarget = null;
+        function commandOwner() { return accountId && userId ? `${accountId}/${userId}` : ''; }
+        function renderInterruptedSavedResponse(data = null) {
+            const preview = document.getElementById('command-saved-response');
+            preview.hidden = true;
+            preview.textContent = '';
+            const saved = data?.saved_response;
+            if (data?.schema_version !== 1 || data.status !== 'interrupted' || data.completion_verified !== false ||
+                typeof data.conversation_id !== 'string' || !data.conversation_id ||
+                saved?.conversation_id !== data.conversation_id || typeof saved.message !== 'string' || !saved.message) return;
+            preview.textContent = '已保存的回答（执行未确认完成）\n\n' + saved.message;
+            preview.hidden = false;
+        }
+        function renderCommandRecovery(text = '上一轮回答可能已保存，点击查看。', retry = false, cancelRef = null, admissionRef = null) {
+            renderInterruptedSavedResponse();
+            const banner = document.getElementById('command-recovery-status');
+            const owner = commandOwner(), handle = sessionId && _commandClient?.current(owner);
+            const cancelButton = document.getElementById('command-cancel-button');
+            _commandCancelTarget = null;
+            if (cancelButton) { cancelButton.hidden = true; cancelButton.disabled = _commandRecovering; }
+            banner.hidden = !handle;
+            _commandRetryAllowed = !!retry;
+            if (!handle) return;
+            if (_authRecovery?.commandId) { _authRecovery = null; renderAuthRecovery(); }
+            document.getElementById('command-recovery-text').textContent = text;
+            const button = document.getElementById('command-recovery-button');
+            button.textContent = retry ? '重试本轮' : '查看上一轮结果';
+            button.disabled = _commandRecovering;
+            const runReference = !retry && window.ChatCommands?.cancelReference?.(cancelRef);
+            const admissionReference = !retry && window.ChatCommands?.admissionCancelReference?.(admissionRef);
+            const reference = runReference || (admissionReference?.command_id === handle.commandId ? admissionReference : null);
+            if (reference && cancelButton) {
+                _commandCancelTarget = Object.freeze({reference, kind: runReference ? 'run' : 'admission', handle, owner, epoch: identityEpoch});
+                cancelButton.hidden = false;
+            }
+        }
+        async function recoverLastCommand() {
+            if (_isSending || _commandRecovering || !sessionId) return;
+            const owner = commandOwner(), handle = _commandClient?.current(owner);
+            if (!handle) return;
+            if (_commandRetryAllowed) {
+                const body = _commandClient.body(handle, owner);
+                if (body) return sendMessage(body.message, null, body.plan_action || null, handle);
+                renderCommandRecovery('本页未保留原请求，请从历史记录查看。');
+                return;
+            }
+            const epoch = identityEpoch, token = sessionId;
+            const controller = new AbortController();
+            _commandRecoveryController = controller;
+            const deadline = setTimeout(() => controller.abort(), 15000);
+            _commandRecovering = true;
+            renderCommandRecovery('正在核对已保存的结果…');
+            try {
+                const response = await fetch(`/api/chat/commands/${handle.commandId}`, {
+                    headers: getAuthHeaders(), cache: 'no-store', signal: controller.signal,
+                });
+                if (epoch !== identityEpoch || !_commandClient.isCurrent(handle, commandOwner())) return;
+                if (response.status === 404) {
+                    await getChatTransport(controller.signal, true);
+                    if (epoch !== identityEpoch || !_commandClient.isCurrent(handle, commandOwner())) return;
+                    renderCommandRecovery(_commandsVersion === 1 ? '暂未找到本轮记录。可重试本轮或从历史查看。'
+                        : '当前服务不支持恢复，请查看历史记录。', _commandsVersion === 1 && !!_commandClient.body(handle, owner));
+                    return;
+                }
+                const data = await (await chatResponseOrError(response, token)).json();
+                if (epoch !== identityEpoch || !_commandClient.isCurrent(handle, commandOwner())) return;
+                if (['done', 'partial', 'waiting_user'].includes(data.status) && data.result && data.conversation_id) {
+                    const opened = await openConversation(data.conversation_id, false, true);
+                    if (opened && epoch === identityEpoch && _commandClient.isCurrent(handle, commandOwner())) {
+                        _commandClient.settle(handle, owner);
+                        renderCommandRecovery();
+                        showFeedbackToast('已打开保存的回答，未重新执行规划。', 'success');
+                    }
+                } else if (data.status === 'pending') {
+                    renderCommandRecovery(data.cancellation_requested === true || data.admission_cancellation_requested === true
+                        ? '已请求停止，正在等待执行边界确认；可稍后再核对。'
+                        : '本轮尚未取得完成回执，可稍后再查看或打开历史。', false,
+                        data.cancellation_requested === false ? data.cancel_ref : null,
+                        data.admission_cancellation_requested === false ? data.admission_cancel_ref : null);
+                } else {
+                    renderCommandRecovery(data.status === 'interrupted'
+                        ? '上一轮服务已中断，已保存内容可从历史查看。需要继续时请明确发送新请求，系统不会自动重做旧请求。'
+                        : data.status === 'pending'
+                        ? '本轮尚未取得完成回执，可稍后再查看或打开历史。'
+                        : '本轮未完成或结果已不可恢复，请查看历史记录。');
+                    renderInterruptedSavedResponse(data);
+                }
+            } catch (error) {
+                if (epoch === identityEpoch && _commandClient.isCurrent(handle, commandOwner())) {
+                    renderCommandRecovery('暂时无法核对结果，请稍后查看历史记录。');
+                }
+            } finally {
+                clearTimeout(deadline);
+                if (_commandRecoveryController === controller) {
+                    _commandRecoveryController = null;
+                    _commandRecovering = false;
+                    document.getElementById('command-recovery-button').disabled = false;
+                    const cancelButton = document.getElementById('command-cancel-button');
+                    if (cancelButton) cancelButton.disabled = false;
+                }
+            }
+        }
+        async function cancelRecoveredAdmission(target, controller, token, current) {
+            const check = await fetch(`/api/chat/commands/${target.handle.commandId}`, {
+                headers: getAuthHeaders(), cache: 'no-store', signal: controller.signal,
+            });
+            if (!current()) return;
+            const latest = await (await chatResponseOrError(check, token)).json();
+            if (!current()) return;
+            if (latest.status !== 'pending') {
+                renderCommandRecovery('上一轮状态已变化，请查看已保存的结果。'); return;
+            }
+            if (latest.admission_cancellation_requested === true || latest.cancellation_requested === true) {
+                renderCommandRecovery('已请求停止，正在等待执行边界确认；可稍后再核对。'); return;
+            }
+            if (latest.admission_cancellation_requested !== false ||
+                !window.ChatCommands?.sameAdmissionCancelReference?.(latest.admission_cancel_ref, target.reference)) {
+                renderCommandRecovery('停止目标已变化，请重新核对后停止。', false,
+                    latest.cancellation_requested === false ? latest.cancel_ref : null); return;
+            }
+            const response = await fetch('/api/agent/admission/cancel', {
+                method: 'POST', headers: {'Content-Type': 'application/json', ...getAuthHeaders()}, cache: 'no-store', signal: controller.signal,
+                body: JSON.stringify({command_id: target.reference.command_id, job_id: target.reference.job_id}),
+            });
+            if (!current()) return;
+            const result = await (await chatResponseOrError(response, token)).json();
+            if (!current()) return;
+            const outcome = window.ChatCommands?.admissionCancellationOutcome?.(result, target.reference);
+            renderCommandRecovery(outcome === 'requested' ? '已请求停止，正在等待执行边界确认；可稍后再核对。'
+                : outcome === 'acknowledged' ? '上一轮已确认取消，已保存的内容仍可从历史查看。'
+                : outcome === 'transitioned' ? '本轮已进入执行，请重新查看后停止。'
+                : outcome === 'not_pending' ? '上一轮已结束，请查看已保存的结果。'
+                : '停止请求回执暂时无法核对，请稍后查看上一轮状态。');
+        }
+        async function cancelRecoveredRun() {
+            const target = _commandCancelTarget;
+            if (_isSending || _commandRecovering || !sessionId || !target || target.epoch !== identityEpoch ||
+                target.owner !== commandOwner() || !_commandClient?.isCurrent(target.handle, target.owner)) return;
+            const token = sessionId, controller = new AbortController();
+            const current = () => target.epoch === identityEpoch && token === sessionId && target.owner === commandOwner()
+                && _commandClient?.isCurrent(target.handle, target.owner);
+            _commandRecoveryController = controller;
+            const deadline = setTimeout(() => controller.abort(), 15000);
+            _commandRecovering = true;
+            renderCommandRecovery('正在核对停止目标…');
+            try {
+                if (target.kind === 'admission') {
+                    await cancelRecoveredAdmission(target, controller, token, current); return;
+                }
+                const check = await fetch(`/api/chat/commands/${target.handle.commandId}`, {
+                    headers: getAuthHeaders(), cache: 'no-store', signal: controller.signal,
+                });
+                if (!current()) return;
+                const latest = await (await chatResponseOrError(check, token)).json();
+                if (!current()) return;
+                if (latest.status !== 'pending') {
+                    renderCommandRecovery('上一轮状态已变化，请查看已保存的结果。'); return;
+                }
+                if (latest.cancellation_requested === true) {
+                    renderCommandRecovery('已请求停止，正在等待执行边界确认；可稍后再核对。'); return;
+                }
+                if (latest.cancellation_requested !== false || !window.ChatCommands?.sameCancelReference?.(latest.cancel_ref, target.reference)) {
+                    renderCommandRecovery('停止目标暂时无法核对，请重新查看上一轮状态。'); return;
+                }
+                const response = await fetch('/api/agent/run/cancel', {
+                    method: 'POST', headers: {'Content-Type': 'application/json', ...getAuthHeaders()}, cache: 'no-store', signal: controller.signal,
+                    body: JSON.stringify({conversation_id: target.reference.conversation_id, run_id: target.reference.run_id}),
+                });
+                if (!current()) return;
+                const result = await (await chatResponseOrError(response, token)).json();
+                if (!current()) return;
+                const outcome = window.ChatCommands?.cancellationOutcome?.(result, target.reference);
+                renderCommandRecovery(outcome === 'requested' ? '已请求停止，正在等待执行边界确认；可稍后再核对。'
+                    : outcome === 'acknowledged' ? '上一轮已确认取消，已保存的内容仍可从历史查看。'
+                    : outcome === 'not_running' ? '上一轮已结束，请查看已保存的结果。'
+                    : '停止请求回执暂时无法核对，请稍后查看上一轮状态。');
+            } catch (error) {
+                if (current()) renderCommandRecovery('未取得停止请求回执，请稍后核对上一轮状态。');
+            } finally {
+                clearTimeout(deadline);
+                if (_commandRecoveryController === controller) {
+                    _commandRecoveryController = null; _commandRecovering = false;
+                    document.getElementById('command-recovery-button').disabled = false;
+                    const button = document.getElementById('command-cancel-button');
+                    if (button) button.disabled = false;
+                }
+            }
+        }
+        // 统一从服务端错误信封取可读文案:{ok:false,error:{code,message,status}}
+        // 直接用 error 对象会渲染成 "[object Object]"。
+        function errorInfoOf(data, status) {
+            if (window.StreamClient && window.StreamClient.errorInfo) {
+                return window.StreamClient.errorInfo(data, status);
+            }
+            const obj = (data && typeof data.error === 'object') ? data.error : null;
+            return {
+                message: (obj && obj.message) || (data && data.message) ||
+                    (typeof (data && data.error) === 'string' ? data.error : '') || `服务返回 HTTP ${status}`,
+                code: (obj && obj.code) || null,
+                reasonCode: (obj && obj.reason_code) || null,
+                httpStatus: status
+            };
+        }
+        // 「本账号还没配自己的 LLM key」—— P17 门禁,给出可操作的引导而不是一句报错
+        function isApiKeyGateError(error) {
+            if (!error) return false;
+            if (error.reasonCode === 'LLM_KEY_REQUIRED') return true;
+            const text = String(error.message || '');
+            return error.code === 'FORBIDDEN' && /API\s*key|LLM key/i.test(text);
+        }
+        // Only migrate a cache whose account ownership is known. Unbound legacy
+        // credentials require the user's explicit Save action in settings.
+        async function syncStoredApiKey() {
+            const stored = localStorage.getItem('api_key');
+            const owner = userId, expectedSession = sessionId;
+            if (!stored || !sessionId || !owner || localStorage.getItem('api_key_owner') !== owner) return false;
+            try {
+                const res = await fetch('/api/settings/model', { headers: getAuthHeaders(), cache: 'no-store' });
+                if (!res.ok) return false;
+                const info = await res.json();
+                if (sessionId !== expectedSession || userId !== owner) return false;
+                if (info && info.has_key) return true;   // 服务端已有,不用补
+                const provider = localStorage.getItem('api_provider') || 'deepseek';
+                const model = localStorage.getItem('api_model') || null;
+                if (localStorage.getItem('api_key') !== stored || localStorage.getItem('api_key_owner') !== owner) return false;
+                const put = await fetch('/api/settings/api-key', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    body: JSON.stringify({ provider, api_key: stored, model })
+                });
+                if (put.ok && sessionId === expectedSession && userId === owner && localStorage.getItem('api_key') === stored
+                        && localStorage.getItem('api_key_owner') === owner) {
+                    localStorage.removeItem('api_key');localStorage.removeItem('api_model');localStorage.removeItem('api_key_owner');
+                    return true;
+                }
+                return false;
+            } catch (_) { return false; }
+        }
+        async function chatResponseOrError(response, expectedSession = sessionId) {
             if (response.status === 401) {
-                clearAuthSession();
+                if (expectedSession !== sessionId) throw new DOMException('身份已变更，忽略旧请求。', 'AbortError');
+                clearAuthSession(true);
                 renderGuestStatus();
                 const error = new Error('登录已失效，请重新登录。');
                 error.authRequired = true;
+                error.recoveryEpoch = identityEpoch;
                 throw error;
             }
             if (!response.ok) {
                 let data = {}; try { data = await response.json(); } catch (_) {}
-                const error = new Error(data.error?.message || data.message || `服务返回 HTTP ${response.status}`);
-                error.httpStatus = response.status;
+                const info = errorInfoOf(data, response.status);
+                const error = new Error(info.message);
+                error.httpStatus = info.httpStatus;
+                error.code = info.code;
+                error.reasonCode = info.reasonCode;
                 throw error;
             }
             return response;
         }
-        async function getChatTransport(signal) {
-            if (_chatTransport) return _chatTransport;
+        async function getChatTransport(signal, fresh = false) {
+            if (_chatTransport && !fresh) return _chatTransport;
+            const owner = sessionId;
             const capabilityResponse = await fetch('/api/chat/capabilities', {
                 cache: 'no-store', signal,
             });
@@ -3031,15 +3552,20 @@ hideOnboardingModal();
             // public capability request must not start a different chat turn.
             if (capabilityResponse.status === 404) {
                 _chatTransport = 'sse';
+                _commandsVersion = 0;
                 return _chatTransport;
             }
-            const response = await chatResponseOrError(capabilityResponse);
+            const response = await chatResponseOrError(capabilityResponse, owner);
             const data = await response.json();
             if (!['sse', 'polling'].includes(data.transport)) throw new Error('聊天传输配置暂不可用，请刷新页面。');
             _chatTransport = data.transport;
+            _commandsVersion = data.commands_version === 1 ? 1 : 0;
+            // 持久化运行能力(可续传):服务端未声明时自动退回旧传输,不影响老部署
+            _runsSupported = data.runs === true;
             return _chatTransport;
         }
         async function pollChatJob(requestBody, signal, onTrace, resumeJobId = null, onDelta = null) {
+            const owner = sessionId;
             let jobId = resumeJobId;
             let submitted = !!jobId;
             try {
@@ -3050,7 +3576,7 @@ hideOnboardingModal();
                     const start = await chatResponseOrError(await fetch('/api/chat/jobs', {
                         method: 'POST', headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
                         body: JSON.stringify(requestBody), signal,
-                    }));
+                    }), owner);
                     const payload = await start.json();
                     if (!/^[A-Za-z0-9_-]{16,128}$/.test(payload.job_id || '')) throw new Error('未收到本轮处理编号，请检查对话记录后再发送。');
                     jobId = payload.job_id;
@@ -3061,7 +3587,7 @@ hideOnboardingModal();
                     const response = await chatResponseOrError(await fetch(
                         `/api/chat/jobs/${encodeURIComponent(jobId)}?after=${cursor}`, {
                             headers: getAuthHeaders(), cache: 'no-store', signal,
-                        }));
+                        }), owner);
                     const payload = await response.json();
                     if (!Array.isArray(payload.events) || !Number.isSafeInteger(payload.cursor) || payload.cursor < cursor) {
                         throw new Error('执行过程数据暂不可用。');
@@ -3086,8 +3612,8 @@ hideOnboardingModal();
                     if (payload.status !== 'running') throw new Error('本轮处理状态暂不可用。');
                     await new Promise((resolve, reject) => {
                         if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
-                        // 300ms 一拉:一轮 1~3s 的回答才能看出"逐步输出",1500ms 会一次吐完。
-                        const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, 300);
+                        // 长任务控制查询频率，避免轮询耗尽请求额度。
+                        const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, payload.queued ? 2000 : 1500);
                         function abort() { clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')); }
                         signal.addEventListener('abort', abort, {once: true});
                     });
@@ -3101,7 +3627,184 @@ hideOnboardingModal();
                 _activeJobId = null;
             }
         }
-        async function sendMessage(retryMessage, resumeJobId = null) {
+        function submitPlanAction(message, action) {
+            if (_isSending) return;
+            document.getElementById('message-input').value = message;
+            return sendMessage(undefined, null, action);
+        }
+
+        // 流式气泡追加器:只 append、不重写整段;同一帧的增量合并后再写 DOM(长回答不卡)
+        function createStreamAppender() {
+            let bubble = null, node = null, pending = '', frame = 0;
+            const flush = () => {
+                frame = 0;
+                if (!pending || !node) return;
+                try { node.appendData(pending); } catch (_) {}
+                pending = '';
+                const box = document.getElementById('chat-container');
+                if (box) box.scrollTop = box.scrollHeight;
+            };
+            return {
+                push(piece, seed) {
+                    if (!bubble) {
+                        bubble = document.createElement('div');
+                        bubble.className = 'message assistant streaming';
+                        bubble.innerHTML = '<div class="message-content"><span class="stream-text"></span><span class="stream-caret"></span></div>';
+                        const ti = document.getElementById('typing-indicator');
+                        (ti ? ti.parentNode : document.getElementById('chat-container')).insertBefore(bubble, ti || null);
+                        const target = bubble.querySelector('.stream-text');
+                        node = document.createTextNode(seed || '');
+                        if (target) target.appendChild(node);
+                    }
+                    if (!piece) return;
+                    pending += piece;
+                    if (!frame) frame = requestAnimationFrame(flush);
+                },
+                finish() {
+                    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+                    flush();
+                    if (bubble) {
+                        bubble.classList.remove('streaming');
+                        const caret = bubble.querySelector('.stream-caret');
+                        if (caret) caret.remove();
+                    }
+                },
+                hasText() { return !!(node && node.data); },
+                remove() {
+                    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+                    if (bubble && bubble.parentNode) bubble.parentNode.removeChild(bubble);
+                    bubble = null; node = null; pending = '';
+                }
+            };
+        }
+
+        // 续写:接着上一轮已产出的正文继续写(服务端按 seq 续传,首段做重叠裁剪 → 不重复)
+        async function continueStreamRun(streamId, message, partialText) {
+            if (_isSending) return;
+            _isSending = true;
+            setSendButtonLoading(true);
+            showTypingIndicator('继续生成…');
+            const controller = new AbortController();
+            _activeController = controller;
+            const appender = createStreamAppender();
+            try {
+                const client = window.StreamClient.createRun({
+                    message: message,
+                    headers: getAuthHeaders(),
+                    signal: controller.signal,
+                    resumeStreamId: streamId,
+                    onDelta: (piece) => appender.push(piece),
+                    onStatus: (info) => { if (info && info.phase) updateTypingStatus(info.phase); },
+                });
+                _activeStreamRun = client;
+                const data = await client.continueRun();
+                appender.finish();
+                removeTypingIndicator();
+                // 已流出的正文就是本轮内容(不再重复渲染第二个气泡);没流出才用最终结果
+                if (!appender.hasText() && data && data.message) {
+                    addMessage('assistant', data.message, data.suggestions || [], data.knowledge_refs || [],
+                        data.recommendations || [], data.tool_result || null, data.location || null,
+                        data.trace || null, false);
+                }
+            } catch (error) {
+                appender.finish();
+                removeTypingIndicator();
+                addMessage('assistant', '续写失败：' + (error.message || '请稍后重试。'), [], [], [], null, null);
+            } finally {
+                _activeStreamRun = null;
+                _activeController = null;
+                _isSending = false;
+                setSendButtonLoading(false);
+                setStopButtonVisible(false);
+            }
+        }
+
+        // 刷新/重进页面后:上一轮若还没结束,提供"接上"入口(断了能续,跨页面也成立)
+        let _resumeOfferShown = false;
+        async function maybeResumePersistedRun() {
+            if (_resumeOfferShown || !window.StreamClient || !sessionId) return;
+            const saved = window.StreamClient.Store.read();
+            if (!saved || !saved.stream_id) return;
+            if (Date.now() - (saved.saved_at || 0) > 30 * 60 * 1000) { window.StreamClient.Store.clear(); return; }
+            let snapshot = null;
+            try {
+                const res = await fetch(`/api/runs/${encodeURIComponent(saved.stream_id)}`, {
+                    headers: getAuthHeaders(), cache: 'no-store'
+                });
+                if (!res.ok) { window.StreamClient.Store.clear(); return; }
+                snapshot = await res.json();
+            } catch (_) { return; }
+            _resumeOfferShown = true;
+            if (!snapshot) return;
+            if (snapshot.status === 'done' && snapshot.result) {
+                addMessage('assistant', snapshot.result.message || '', snapshot.result.suggestions || [],
+                    snapshot.result.knowledge_refs || [], snapshot.result.recommendations || [],
+                    snapshot.result.tool_result || null, null, snapshot.result.trace || null, false);
+                window.StreamClient.Store.clear();
+                return;
+            }
+            if (snapshot.status === 'running' || snapshot.status === 'queued') {
+                const btn = document.createElement('button');
+                btn.className = 'retry-btn';
+                btn.type = 'button';
+                btn.textContent = '▶ 接上上一轮未完成的回答';
+                btn.onclick = () => resumePersistedRun(saved);
+                const box = document.getElementById('chat-container');
+                if (box) {
+                    const welcome = document.getElementById('welcome');
+                    if (welcome) welcome.classList.add('hidden');
+                    box.appendChild(btn);
+                    box.scrollTop = box.scrollHeight;
+                }
+                return;
+            }
+            window.StreamClient.Store.clear();
+        }
+
+        async function resumePersistedRun(saved) {
+            if (_isSending) return;
+            _isSending = true;
+            setSendButtonLoading(true);
+            showTypingIndicator('接续上一轮…');
+            const controller = new AbortController();
+            _activeController = controller;
+            const appender = createStreamAppender();
+            try {
+                const client = window.StreamClient.createRun({
+                    message: saved.message || '',
+                    resumeStreamId: saved.stream_id,
+                    headers: getAuthHeaders(),
+                    signal: controller.signal,
+                    onDelta: (piece) => appender.push(piece),
+                    onStatus: (info) => { if (info && info.phase) updateTypingStatus(info.phase); },
+                });
+                _activeStreamRun = client;
+                const data = await client.execute();
+                appender.finish();
+                removeTypingIndicator();
+                // 同上:流过的正文不再重复渲染
+                if (!appender.hasText() && data && data.message) {
+                    addMessage('assistant', data.message, data.suggestions || [], data.knowledge_refs || [],
+                        data.recommendations || [], data.tool_result || null, data.location || null,
+                        data.trace || null, false);
+                }
+            } catch (error) {
+                appender.finish();
+                removeTypingIndicator();
+                addMessage('assistant', '接续失败：' + (error.message || '请稍后重试。'), [], [], [], null, null);
+            } finally {
+                _activeStreamRun = null;
+                _activeController = null;
+                _isSending = false;
+                setSendButtonLoading(false);
+                setStopButtonVisible(false);
+            }
+        }
+
+        async function sendMessage(retryMessage, resumeJobId = null, planAction = null, commandHandle = null) {
+            if (_commandRecovering) return;
+            if (commandHandle && !_commandClient?.isCurrent(commandHandle, commandOwner())) return;
+            if (_authRecovery && !sessionId) { showAuthModal('login'); return; }
             if (_isSending) {
                 console.log('[Chat] 已在发送中,忽略重复点击');
                 return;
@@ -3125,6 +3828,17 @@ hideOnboardingModal();
             }
 
             // P6.S.23: 错误重试时不重置 input.value
+            // A history request started before this send must not replace the
+            // selected conversation or erase the new turn when it returns.
+            renderInterruptedSavedResponse();
+            ++historyRequestVersion;
+            const turnEpoch = identityEpoch;
+            let turnOwnerId = userId;
+            let turnSession = sessionId;
+            if (_authRecovery && sessionId && !_authRecovery.jobId) {
+                _authRecovery = null;
+                document.getElementById('auth-recovery-status').hidden = true;
+            }
             if (retryMessage == null) {
                 input.value = '';
                 input.style.height = 'auto';
@@ -3143,14 +3857,14 @@ hideOnboardingModal();
                     }
                 }
             }
-            if (retryMessage == null) {
+            if (retryMessage == null || commandHandle && !document.querySelector(`.message.user[data-command-id="${commandHandle.commandId}"]`)) {
                 addMessage('user', message);
                 messageCount++;
             }
             updateStats();
             _lastUserMessage = message;
 
-            showTypingIndicator('正在思考...');
+            showTypingIndicator('连接中…');
             _isSending = true;
             _userStoppedThisTurn = false;
             setSendButtonLoading(true);
@@ -3164,38 +3878,75 @@ hideOnboardingModal();
                 controller.abort();
             }, 300000); // 执行过程可持续轮询;5分钟后可继续获取同一轮结果
 
+            let streamBubble = null;
+            let streamText = '';
+            let streamNode = null;      // 正文文本节点(append 目标,避免整段重写)
+            let streamPending = '';     // 待写入的增量(按帧合并)
+            let streamFrame = 0;        // rAF 句柄
+            let liveTraceBox = null;
+            let turnCommand = commandHandle;
+            let chatPostAttempted = !!commandHandle;
+            function dropStreamBubble() {
+                if (streamFrame) { cancelAnimationFrame(streamFrame); streamFrame = 0; }
+                streamPending = '';
+                streamNode = null;
+                if (streamBubble && streamBubble.parentNode) streamBubble.remove();
+                streamBubble = null;
+            }
             try {
                 // 优先使用账号ID(已登录),否则使用临时用户ID
                 await authReady;
+                if (turnEpoch !== identityEpoch) return;
+                turnOwnerId = userId;
+                turnSession = sessionId;
                 const effectiveUserId = sessionId ? userId : 'anonymous';
-                const transport = resumeJobId ? 'polling' : (sessionId ? await getChatTransport(controller.signal) : 'json');
+                const transport = resumeJobId ? 'polling' : (sessionId ? await getChatTransport(controller.signal, !!commandHandle) : 'json');
+                if (turnEpoch !== identityEpoch || controller.signal.aborted) return;
                 const endpoint = transport === 'polling' ? '/api/chat/jobs' : (sessionId ? '/api/chat/stream-trace' : '/api/chat');
-                console.log('[Chat] 发送请求到:', endpoint, 'userId:', effectiveUserId);
+                // 持久化运行(可续传):服务端支持时优先走它 —— 断线/刷新都能续,事件不重不丢
+                const useDurableRun = !resumeJobId && _runsSupported && !!sessionId;
+                console.log('[Chat] 发送请求到:', useDurableRun ? '/api/runs' : endpoint, 'userId:', effectiveUserId);
 
-                // 逐步更新状态,让用户知道进度
-                updateTypingStatus('正在思考...');
+                // 状态文案:请求发出前只能说"连接中",真实阶段由服务端 status 事件下发
+                // (不再由前端自编"正在思考..." —— 那与后端实际进度脱节,属于伪状态)
+                updateTypingStatus('连接中…');
 
-                // 定位仅由用户点击按钮获取，聊天发送和任务恢复不申请权限。
-                const needsLocation = messageUsesCurrentLocation(message);
-                const browserLocation = needsLocation ? readBrowserLocation() : null;
-                const requestBody = {
+                // 定位仅由用户点击按钮获取,聊天发送和任务恢复不申请权限。
+                // 只要 10 分钟内有已授权的有效定位,就随本轮一起发给后端,让 LLM 大脑和
+                // 出行规划随时可用;不再靠关键词正则猜测"这条消息要不要定位",避免
+                // "去国贸"这类隐式起点漏传定位(后端有 best_location 校验,按需使用)。
+                const browserLocation = readBrowserLocation();
+                let requestBody = {
                     user_id: effectiveUserId,
                     message: message,
                     conversation_id: conversationId,
                 };
-                // 「+ 新对话」后第一条消息显式开新会话;发出后立刻复位,后续消息沿用新 id。
+                if (planAction) requestBody.plan_action = planAction;
+                // 在拿到新 id 前始终显式新建，失败后重试也不能串进最近的旧会话。
                 if (_forceNewConversation && !conversationId) {
                     requestBody.start_new = true;
-                    _forceNewConversation = false;
                 }
                 if (browserLocation) {
                     requestBody.location = browserLocation;
-                } else if (needsLocation && !resumeJobId) {
-                    showFeedbackToast('需要当前位置时，请点击“使用当前位置”，或直接填写出发地点。', 'info');
+                }
+                const commandEnabled = _commandsVersion === 1 && _commandClient?.available && !resumeJobId;
+                if (commandHandle) {
+                    if (_commandsVersion !== 1) throw new Error('当前服务不支持恢复，请查看历史记录。');
+                    requestBody = _commandClient.body(commandHandle, commandOwner());
+                    if (!requestBody) throw new Error('本页未保留原请求，请查看历史记录。');
+                } else if (commandEnabled) {
+                    turnCommand = _commandClient.begin(commandOwner(), requestBody);
+                    requestBody = _commandClient.body(turnCommand, commandOwner());
+                }
+                if (turnCommand) {
+                    const users = document.querySelectorAll('#chat-container .message.user');
+                    if (users.length) users[users.length - 1].dataset.commandId = turnCommand.commandId;
+                    _commandClient.markSubmitted(turnCommand, commandOwner());
                 }
 
                 const streamLive = endpoint === '/api/chat/stream-trace';
-                const response = transport === 'polling' ? null : await fetch(endpoint, {
+                chatPostAttempted = !resumeJobId;
+                const response = (transport === 'polling' || useDurableRun) ? null : await fetch(endpoint, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -3204,24 +3955,21 @@ hideOnboardingModal();
                     body: JSON.stringify(requestBody),
                     signal: controller.signal
                 });
+                if (turnEpoch !== identityEpoch) return;
 
                 if (transport !== 'polling') clearTimeout(timeoutId);
 
                 if (response?.status === 401) {
-                    clearAuthSession();
-                    renderGuestStatus();
-                    const error = new Error("登录已失效，请重新登录后重试这条消息。");
-                    error.authRequired = true;
-                    throw error;
+                    await chatResponseOrError(response, turnSession);
                 }
                 if (response && !response.ok) {
-                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    await chatResponseOrError(response, turnSession);
                 }
 
                 // 实时执行轨迹(SSE)面板:边收边渲染"思考过程"
-                let liveTraceBox = null;
                 const liveTraceRows = new Map();
                 function appendLiveTrace(entry) {
+                    if (turnEpoch !== identityEpoch) return;
                     if (!liveTraceBox) return;
                     const body = liveTraceBox.querySelector('.trace-live-body');
                     if (!body) return;
@@ -3238,7 +3986,7 @@ hideOnboardingModal();
                     row.innerHTML = traceRowContent(entry);
                     liveTraceBox.open = true;
                 }
-                if (transport === 'polling' || (streamLive && response.body)) {
+                if (transport === 'polling' || useDurableRun || (streamLive && response.body)) {
                     liveTraceBox = document.createElement('details');
                     liveTraceBox.className = 'trace-panel live';
                     liveTraceBox.innerHTML = '<summary>🔍 执行过程（实时）</summary><div class="trace-live-body"></div>';
@@ -3246,10 +3994,18 @@ hideOnboardingModal();
                     (ti ? ti.parentNode : document.getElementById('chat-container')).insertBefore(liveTraceBox, ti ? ti.nextSibling : null);
                 }
 
-                // 真 token 流:正文逐片长进同一个气泡,不再等 done 整段跳出来。
-                let streamBubble = null;
-                let streamText = '';
+                // 真 token 流:正文逐片长进同一个气泡。
+                // 只做 append(不重写整段文本)+ rAF 合并同一帧的多次更新 → 长回答不再发涩。
+                function flushStream() {
+                    streamFrame = 0;
+                    if (!streamPending || !streamNode) return;
+                    try { streamNode.appendData(streamPending); } catch (_) { streamNode.appendChild(document.createTextNode(streamPending)); }
+                    streamPending = '';
+                    const box = document.getElementById('chat-container');
+                    if (box) box.scrollTop = box.scrollHeight;
+                }
                 function appendDelta(piece) {
+                    if (turnEpoch !== identityEpoch) return;
                     if (!piece) return;
                     if (!streamBubble) {
                         streamBubble = document.createElement('div');
@@ -3258,22 +4014,45 @@ hideOnboardingModal();
                         const ti = document.getElementById('typing-indicator');
                         (ti ? ti.parentNode : document.getElementById('chat-container'))
                             .insertBefore(streamBubble, ti || null);
+                        const target = streamBubble.querySelector('.stream-text');
+                        if (target) {
+                            streamNode = document.createTextNode('');
+                            target.appendChild(streamNode);
+                        }
                     }
                     streamText += piece;
-                    const target = streamBubble.querySelector('.stream-text');
-                    if (target) target.textContent = streamText;
-                    const box = document.getElementById('chat-container');
-                    if (box) box.scrollTop = box.scrollHeight;
+                    streamPending += piece;
+                    if (!streamFrame) streamFrame = requestAnimationFrame(flushStream);
                 }
-                // done 后用正式气泡替换流式占位(正文相同,只是补上推荐/来源/反馈等富内容)
-                function dropStreamBubble() {
-                    if (streamBubble && streamBubble.parentNode) streamBubble.remove();
-                    streamBubble = null;
-                }
-
-                // 流式读取 SSE(或普通 JSON)
+                // 流式读取:持久化运行(可续传) → SSE → 普通 JSON
                 let data;
-                if (transport === 'polling') {
+                if (useDurableRun) {
+                    clearTimeout(timeoutId);
+                    const runClient = window.StreamClient.createRun({
+                        message: message,
+                        conversationId: conversationId,
+                        location: browserLocation,
+                        planAction: planAction,
+                        startNew: !!requestBody.start_new,
+                        headers: getAuthHeaders(),
+                        signal: controller.signal,
+                        // 公网隧道会缓冲 SSE → 用 JSON 轮询形态(同一套 seq 语义,同样能续)
+                        mode: transport === 'polling' ? 'poll' : 'sse',
+                        onDelta: appendDelta,
+                        onTrace: appendLiveTrace,
+                        onStatus: (info) => {
+                            // 状态文案来自服务端真实阶段,前端不再自编"正在思考..."
+                            if (info && info.phase) updateTypingStatus(info.phase);
+                        },
+                        onReconnect: () => updateTypingStatus('连接中断，正在续接…'),
+                    });
+                    _activeStreamRun = runClient;
+                    try {
+                        data = await runClient.execute();
+                    } finally {
+                        _activeStreamRun = null;
+                    }
+                } else if (transport === 'polling') {
                     data = await pollChatJob(requestBody, controller.signal, appendLiveTrace, resumeJobId, appendDelta);
                     clearTimeout(timeoutId);
                 } else if (streamLive && response.body) {
@@ -3304,12 +4083,22 @@ hideOnboardingModal();
                     data = await response.json();
                 }
 
-                updateTypingStatus('正在整理回答...');
+                if (turnEpoch !== identityEpoch) return;
+                updateTypingStatus('整理本轮结果…');
+                if (turnCommand) {
+                    _commandClient.settle(turnCommand, commandOwner());
+                    renderCommandRecovery();
+                }
                 conversationId = data.conversation_id || conversationId;
+                if (conversationId) _forceNewConversation = false;
                 persistConversationId();
                 dropStreamBubble();   // 正文已在流式气泡里显示过,换成带推荐/来源的正式气泡
+                if (liveTraceBox && !liveTraceBox.querySelector('.trace-row')) {
+                    liveTraceBox.remove(); liveTraceBox = null;
+                }
                 updateTypingStatus(data.personalization?.model?.success === false ? '模型暂时不可用' : '✓ 回答完成');
                 setTimeout(() => {
+                    if (turnEpoch !== identityEpoch) return;
                     removeTypingIndicator();
                     window.greenPet?.celebrate('回答准备好啦，看看有没有新发现 ✨');
                     _isSending = false;
@@ -3317,7 +4106,7 @@ hideOnboardingModal();
                     setStopButtonVisible(false);
                     // 保留实时思考框,不再移除(避免被 addMessage 静态面板替代)
                     if (liveTraceBox && liveTraceBox.parentNode) {
-                        liveTraceBox.open = true;
+                        liveTraceBox.open = false;
                         const summary = liveTraceBox.querySelector('summary');
                         if (summary) summary.textContent = '🔍 执行过程';
                     }
@@ -3332,7 +4121,7 @@ hideOnboardingModal();
                     data.tool_result || null,
                     data.location || null,
                     liveTraceBox ? null : data.trace,
-                    !streamText   // 已经逐 token 显示过就不要再用打字机重播一遍
+                    false   // 最终回答直接展示，避免等待额外的打字动画。
                 );
                 messageCount++;
                 updateStats();
@@ -3340,13 +4129,33 @@ hideOnboardingModal();
                 if (data.personalization) {
                     updatePersonalizationIndicator(data.personalization);
                 }
-                if (data.profile_updates && Object.keys(data.profile_updates).length > 0) {
-                    showPersonalizationIndicator('画像已更新 ✨');
-                }
+                void refreshProfileAfterChat(data, turnEpoch);
 
             } catch (error) {
                 clearTimeout(timeoutId);
+                if (turnEpoch !== identityEpoch) {
+                    dropStreamBubble();
+                    if (error.authRequired && error.recoveryEpoch === identityEpoch && !sessionId) {
+                        _authRecovery = turnCommand
+                            ? {userId: turnOwnerId, message: '', jobId: null, commandId: turnCommand.commandId}
+                            : {userId: turnOwnerId, message, jobId: error.chatJobId || null};
+                        if (!_authRecovery.jobId && !_authRecovery.commandId) {
+                            input.value = message;
+                            input.dispatchEvent(new Event('input'));
+                        }
+                        renderAuthRecovery();
+                    }
+                    return;
+                }
                 removeTypingIndicator();
+                if (liveTraceBox) {
+                    if (!liveTraceBox.querySelector('.trace-row')) { liveTraceBox.remove(); liveTraceBox = null; }
+                    else {
+                        liveTraceBox.open = false;
+                        const summary = liveTraceBox.querySelector('summary');
+                        if (summary) summary.textContent = '执行过程（本轮连接已结束）';
+                    }
+                }
                 _isSending = false;
                 _activeController = null;
                 setSendButtonLoading(false);
@@ -3356,17 +4165,33 @@ hideOnboardingModal();
                 if (error.userStopped || (error.name === 'AbortError' && _userStoppedThisTurn)) {
                     dropStreamBubble();
                     addMessage('assistant', streamText ? streamText + '\n\n（已停止）' : '已停止本轮回答。', [], [], [], null, null);
+                    if (turnCommand) renderCommandRecovery('已停止接收本轮回答，可核对已保存的结果。');
                     return;
                 }
                 dropStreamBubble();
                 // 改进错误提示 + 末尾追加"🔄 重试"按钮(P6.S.23 M4)
+                let apiKeyGate = isApiKeyGateError(error);
                 let errorMsg = '抱歉,发生了错误。';
-                if (error.name === 'AbortError') {
+                if (apiKeyGate) {
+                    // 服务端已经给了可操作的原因,原样展示(不要二次包装成"本轮暂未取得完整结果")
+                    errorMsg = error.message || '请先在「设置」里配置你自己的 LLM API key。';
+                    // 服务端缓存丢了这把 key 时,用本机留存的那份自动补回,再让用户重试
+                    const restored = await syncStoredApiKey();
+                    if (restored) {
+                        apiKeyGate = false;
+                        errorMsg = '已用本机保存的 API Key 恢复配置，请点击「重试」继续本轮。';
+                    }
+                } else if (error.name === 'AbortError') {
                     errorMsg = '请求超时,服务器响应时间过长。请稍后再试,或检查API Key是否有效。';
                 } else if (error.message && (error.message.includes('Failed to fetch') || error.message.includes('NetworkError'))) {
                     errorMsg = '无法连接到服务器,请确保服务已启动。';
                 } else {
                     errorMsg = '抱歉,发生了错误:' + (error.message || '未知错误');
+                }
+                if (!apiKeyGate && turnCommand && chatPostAttempted) {
+                    errorMsg = (error.httpStatus && error.httpStatus !== 404 || error.jobFailed)
+                        ? `本轮暂未取得完整结果：${error.message || '服务暂不可用'}。可先查看本轮结果或历史记录。`
+                        : '尚未收到完整回答，结果可能已保存。请先查看本轮结果。';
                 }
                 addMessage('assistant', errorMsg, [], [], [], null, null);
                 // P6.S.23: 错误消息后追加"🔄 重试"按钮
@@ -3375,15 +4200,30 @@ hideOnboardingModal();
                     const retryBtn = document.createElement('button');
                     retryBtn.className = 'retry-btn';
                     retryBtn.type = 'button';
-                    retryBtn.textContent = error.chatJobId ? '继续获取本轮回答' : (error.authRequired ? '登录后重试' : '🔄 重试');
+                    // 有半截正文时优先"续写"(接着写,不重跑已完成的部分)
+                    retryBtn.textContent = apiKeyGate ? '⚙️ 配置 API Key'
+                        : error.canContinue ? '▶ 继续生成'
+                        : turnCommand && chatPostAttempted ? '查看本轮结果'
+                        : error.chatJobId ? '继续获取本轮回答'
+                        : (error.authRequired ? '登录后重试' : '🔄 重试');
                     retryBtn.onclick = () => {
+                        if (apiKeyGate) { showApiKeyModal(); return; }
                         if (error.authRequired && !sessionId) { showAuthModal('login'); return; }
-                        sendMessage(message, error.chatJobId || null);
+                        if (error.canContinue && error.streamId) {
+                            continueStreamRun(error.streamId, message, error.partialText || '');
+                            return;
+                        }
+                        if (turnCommand && chatPostAttempted) {
+                            if (_commandClient.isCurrent(turnCommand, commandOwner())) {
+                                _commandRetryAllowed = false; recoverLastCommand();
+                            }
+                        } else sendMessage(message, error.chatJobId || null);
                     };
-                    if (!error.chatSubmitted || error.chatJobId) {
+                    if (turnCommand && chatPostAttempted || !error.chatSubmitted || error.chatJobId) {
                         lastAssistant[lastAssistant.length - 1].querySelector('.message-content').appendChild(retryBtn);
                     }
                 }
+                if (turnCommand && chatPostAttempted) renderCommandRecovery();
             }
         }
 
@@ -3404,8 +4244,8 @@ hideOnboardingModal();
 
         function persistConversationId() {
             try {
-                if (conversationId) localStorage.setItem('green_agent_conversation_id', conversationId);
-                else localStorage.removeItem('green_agent_conversation_id');
+                // 会话 id 仅驻留本页；历史消息仍在服务器保存。
+                localStorage.removeItem('green_agent_conversation_id');
             } catch (_) { /* 隐私模式下 localStorage 不可用,不影响本轮 */ }
         }
 
@@ -3420,8 +4260,13 @@ hideOnboardingModal();
             _userStoppedThisTurn = true;
             const jobId = _activeJobId;
             const controller = _activeController;
+            const runClient = _activeStreamRun;
             setStopButtonVisible(false);
             if (controller) controller.abort();
+            if (runClient) {
+                // 持久化运行:通知服务端中止(已落盘的部分内容仍可续写)
+                try { await runClient.cancel(); } catch (e) { console.warn('[Chat] 中止运行失败:', e); }
+            }
             if (jobId) {
                 try {
                     await fetch(`/api/chat/jobs/${encodeURIComponent(jobId)}/cancel`, {
@@ -3434,6 +4279,12 @@ hideOnboardingModal();
 
         function startNewConversation() {
             if (_isSending) { showFeedbackToast('请先停止或等待本轮回答结束。', 'info'); return; }
+            ++historyRequestVersion;
+            _commandRecoveryController?.abort(); _commandRecoveryController = null; _commandRecovering = false;
+            _commandClient?.clear(); renderCommandRecovery();
+            _authRecovery = null;
+            document.getElementById('auth-recovery-status').hidden = true;
+            document.getElementById('profile-commit-status').hidden = true;
             conversationId = null;
             _forceNewConversation = true;
             persistConversationId();
@@ -3476,13 +4327,16 @@ hideOnboardingModal();
                 return;
             }
             panel.innerHTML = '<div class="history-empty">加载中…</div>';
+            const owner = sessionId, version = ++historyRequestVersion;
             try {
                 const res = await chatResponseOrError(await fetch('/api/conversations?limit=30', {
                     headers: { ...getAuthHeaders() }, cache: 'no-store',
-                }));
+                }), owner);
                 const data = await res.json();
+                if (sessionId !== owner || version !== historyRequestVersion) return;
                 renderConversations(data.conversations || []);
             } catch (e) {
+                if (sessionId !== owner || version !== historyRequestVersion) return;
                 console.error('[Chat] 历史对话加载失败:', e);
                 panel.innerHTML = '<div class="history-empty">历史对话暂不可用</div>';
             }
@@ -3526,28 +4380,35 @@ hideOnboardingModal();
             return `${date.getMonth() + 1}月${date.getDate()}日`;
         }
 
-        async function openConversation(cid, silent = false) {
-            if (!cid) return;
-            if (_isSending) { showFeedbackToast('请先停止或等待本轮回答结束。', 'info'); return; }
+        async function openConversation(cid, silent = false, commandRecovery = false) {
+            if (!cid) return false;
+            if (_isSending) { showFeedbackToast('请先停止或等待本轮回答结束。', 'info'); return false; }
+            if (!commandRecovery) {
+                _commandRecoveryController?.abort(); _commandRecoveryController = null; _commandRecovering = false;
+                _commandClient?.clear(); renderCommandRecovery();
+            }
             let history;
+            const owner = sessionId, version = ++historyRequestVersion;
             try {
                 const res = await chatResponseOrError(await fetch('/api/conversation/history', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                     body: JSON.stringify({ conversation_id: cid }),
-                }));
+                }), owner);
                 const data = await res.json();
+                if (sessionId !== owner || version !== historyRequestVersion) return false;
                 history = data.history || [];
             } catch (e) {
+                if (sessionId !== owner || version !== historyRequestVersion) return;
                 console.error('[Chat] 打开历史对话失败:', e);
                 if (silent) {
                     // 恢复上次会话失败(过期/换了账号):静默丢弃,不留一个永远点不通的 id。
                     conversationId = null;
                     persistConversationId();
-                    return;
+                    return false;
                 }
                 showFeedbackToast('打开该对话失败，可能已过期。', 'error');
-                return;
+                return false;
             }
             conversationId = cid;
             _forceNewConversation = false;
@@ -3555,7 +4416,29 @@ hideOnboardingModal();
             const box = document.getElementById('chat-container');
             if (box) box.querySelectorAll('.message, .trace-panel').forEach(n => n.remove());
             history.forEach(m => {
-                if (m.role === 'user' || m.role === 'assistant') addMessage(m.role, m.content || '');
+                if (m.role !== 'user' && m.role !== 'assistant') return;
+                const snapshot = m.role === 'assistant' && m.metadata?.presentation;
+                const view = snapshot?.schema_version === 1 && typeof snapshot === 'object' ? snapshot : {};
+                addMessage(m.role, m.content || '', Array.isArray(view.suggestions) ? view.suggestions : [],
+                    Array.isArray(view.knowledge_refs) ? view.knowledge_refs : [], Array.isArray(view.recommendations) ? view.recommendations : [],
+                    view.tool_result && typeof view.tool_result === 'object' ? view.tool_result : null,
+                    view.location && typeof view.location === 'object' ? view.location : null);
+                if (m.role === 'assistant' && view.presentation_status === 'omitted_size_limit') {
+                    const notice = document.createElement('p'); notice.className = 'history-map-notice';
+                    notice.textContent = '本轮地图资料超出历史保存上限，历史保留原回复；不会自动重新查询。';
+                    document.querySelector('#chat-container .message:last-child .message-content')?.appendChild(notice);
+                }
+                if (m.role === 'assistant' && view.presentation_status === 'omitted_private_location') {
+                    const notice = document.createElement('p'); notice.className = 'history-map-notice';
+                    notice.textContent = '该路线使用实时位置，历史未保存定位地图；可重新选择起点查询。';
+                    document.querySelector('#chat-container .message:last-child .message-content')?.appendChild(notice);
+                }
+                if (m.role === 'assistant' && !snapshot && (m.metadata?.intent === 'travel_planning' ||
+                    /(?:第[一二三四五六七八九十\d]+天|出行方案对比|低碳出行方案)/.test(m.content || ''))) {
+                    const notice = document.createElement('p'); notice.className = 'history-map-notice';
+                    notice.textContent = '这条旧历史未保存地图数据，当前仅恢复原回复；不会自动重新查询。';
+                    document.querySelector('#chat-container .message:last-child .message-content')?.appendChild(notice);
+                }
             });
             const welcome = document.getElementById('welcome');
             if (welcome) welcome.classList.add('hidden');
@@ -3564,6 +4447,7 @@ hideOnboardingModal();
             markCurrentHistoryItem(cid);
             hideHistoryPanel();
             if (box) box.scrollTop = box.scrollHeight;
+            return true;
         }
 
         // P6.S.23: 事件委托 — chat-container 上一处 click listener
@@ -3577,7 +4461,7 @@ hideOnboardingModal();
 
             container.addEventListener('click', function(e) {
                 const target = e.target.closest(
-                    '.suggestion-btn, .retry-btn, .feedback-btn, .reason-cancel-btn, .reason-submit-btn'
+                    '.suggestion-btn, .retry-btn, .feedback-btn, .reason-cancel-btn, .reason-submit-btn, .travel-route'
                 );
                 if (!target) return;
 
@@ -3602,7 +4486,12 @@ hideOnboardingModal();
                     e.preventDefault();
                     const fb = target.getAttribute('data-fb');
                     const msgId = target.getAttribute('data-msg-id');
-                    if (fb === 'like' || fb === 'dislike') {
+                    if (fb === 'copy') {
+                        copyAnswer(msgId);
+                    } else if (fb === 'note') {
+                        const message = document.getElementById('feedback-' + msgId)?.closest('.message');
+                        openChatNotes({content: message?._answerText || '', message_id: msgId, conversation_id: message?.dataset.conversationId || '', source_type: 'message'});
+                    } else if (fb === 'like' || fb === 'dislike') {
                         submitFeedback(fb, msgId);
                     } else if (fb === 'comment') {
                         showCommentBox(msgId);
@@ -3612,6 +4501,7 @@ hideOnboardingModal();
 
                 // P6.S.24 + Bug7: 出行卡片点击 — 切换地图聚焦
                 if (target.classList.contains('travel-route')) {
+                    if (e.target.closest('.travel-carbon-details')) return;
                     e.preventDefault();
                     const msgId = target.getAttribute('data-message-id');
                     const routeIdx = parseInt(target.getAttribute('data-route-index') || '0', 10);
@@ -3638,6 +4528,11 @@ hideOnboardingModal();
                     else if (type === 'comment') submitComment(msgId);
                     return;
                 }
+            });
+            container.addEventListener('keydown', function(e) {
+                if (!['Enter', ' '].includes(e.key) || !e.target.classList.contains('travel-route')) return;
+                e.preventDefault();
+                selectTravelRoute(e.target.dataset.messageId, Number(e.target.dataset.routeIndex));
             });
         }
         // DOMContentLoaded 时挂一次
@@ -3687,11 +4582,7 @@ hideOnboardingModal();
                     window.renderTravelMap(mapPlaceholder, toolResult, routeIndex);
                     console.log('[TravelRoute] re-rendered AMap, focusIndex:', routeIndex);
                 } else {
-                    // 非 AMap:显示加载中再重画
-                    mapPlaceholder.innerHTML = '<div class="travel-map-loading">🔄 加载该方案线路…</div>';
-                    setTimeout(function () {
-                        window.renderTravelMap(mapPlaceholder, toolResult, routeIndex);
-                    }, 100);
+                    window.renderTravelMap(mapPlaceholder, toolResult, routeIndex);
                 }
             }
         }
@@ -3762,7 +4653,7 @@ hideOnboardingModal();
             messageDiv.className = `message ${role}`;
 
             const avatar = role === 'user' ? '🙂' : '<img src="/agent-avatar.jpg" alt="智能体">';
-            const messageId = 'msg_' + Date.now() + '_' + (window.crypto?.randomUUID?.().replace(/-/g, '').slice(0, 6) || Math.random().toString(36).slice(2, 8));
+            const messageId = stableMessageId(role, content, container);
 
             // P6.S.23: 时间戳(消息气泡右上角,11px 灰字)
             const now = new Date();
@@ -3774,7 +4665,11 @@ hideOnboardingModal();
                 const srcLabel = {
                     browser: '浏览器定位',
                     ip: 'IP 定位',
-                    profile: '画像默认',
+                    profile: '画像地区',
+                    default: '默认地区',
+                    amap_ip: 'IP 粗略定位',
+                    ipapi_co: 'IP 粗略定位',
+                    ip_api: 'IP 粗略定位',
                     none: '未定位',
                 }[location.source] || location.source || '未知';
                 locationTagHtml = `<div class="location-tag" title="定位来源: ${escapeHtml(srcLabel)}">📍 ${escapeHtml(location.city)}${location.region && location.region !== location.city ? ' · ' + escapeHtml(location.region) : ''} · <span class="location-src">${escapeHtml(srcLabel)}</span></div>`;
@@ -3783,8 +4678,8 @@ hideOnboardingModal();
             let recommendationsHtml = '';
             if (recommendations && recommendations.length > 0 && role === 'assistant') {
                 recommendationsHtml = `
-                    <div class="recommendations">
-                        <div class="recommendations-title">💡 为你推荐:</div>
+                    <details class="recommendations answer-supplement">
+                        <summary>相关行动建议 · ${recommendations.length} 项</summary>
                         ${recommendations.map((r, idx) => `
                             <div class="recommendation-item">
                                 <div class="recommendation-action">${escapeHtml(r.action)}</div>
@@ -3795,7 +4690,7 @@ hideOnboardingModal();
                                 ${r.examples && r.examples.length > 0 ? `<div class="recommendation-example">例如:${escapeHtml(r.examples[0])}</div>` : ''}
                             </div>
                         `).join('')}
-                    </div>
+                    </details>
                 `;
             }
 
@@ -3820,27 +4715,32 @@ hideOnboardingModal();
             let knowledgeRefHtml = '';
             if (knowledgeRefs && knowledgeRefs.length > 0 && role === 'assistant') {
                 knowledgeRefHtml = `
-                    <div class="knowledge-ref">
-                        📚 参考: ${knowledgeRefs.map(k => escapeHtml(typeof k === 'string' ? k : (k.title || k.name || JSON.stringify(k)))).join(', ')}
-                    </div>
+                    <details class="knowledge-ref answer-supplement">
+                        <summary>参考依据 · ${knowledgeRefs.length} 项</summary>
+                        <ul>${knowledgeRefs.map(k => '<li>' + escapeHtml(typeof k === 'string' ? k : (k.title || k.name || '参考资料')) + '</li>').join('')}</ul>
+                    </details>
                 `;
             }
 
             // P6.S.24 + Bug7 fix: 出行卡片 — 卡片可点击切换地图,含 polyline 时调 Leaflet
             let travelCardHtml = '';
             let hasMapPolyline = false;
-            if (role === 'assistant' && toolResult && toolResult.routes && toolResult.routes.length > 0) {
+            const hasItinerary = role === 'assistant' && toolResult?.request_kind === 'itinerary' &&
+                toolResult.itinerary?.schema_version === 1 && Array.isArray(toolResult.itinerary.days);
+            const hasEnergy = role === 'assistant' && toolResult?.request_kind === 'energy' && toolResult.energy?.schema_version === 1;
+            if (hasEnergy) {
+                travelCardHtml = '<section class="energy-card" aria-label="家庭节能交互方案"></section>';
+            } else if (hasItinerary) {
+                travelCardHtml = '<section class="itinerary-card" aria-label="城市行程地图与交通方案"></section>';
+            } else if (role === 'assistant' && toolResult && toolResult.routes && toolResult.routes.length > 0) {
                 const routes = toolResult.routes;
                 const recommended = toolResult.recommended;
                 // 检测是否有 polyline(决定是否走 Leaflet 地图路径)
                 hasMapPolyline = routes.some(r => r && r.polyline);
                 // Bug7 fix: 找推荐方案索引(用于默认聚焦)
-                let recommendedIdx = -1;
-                routes.forEach((r, i) => {
-                    if (recommended && (r === recommended || r.type === recommended.type)) {
-                        recommendedIdx = i;
-                    }
-                });
+                const recommendedIdx = window.TravelReport
+                    ? window.TravelReport.recommendedIndex(routes, recommended)
+                    : routes.findIndex(r => r === recommended);
                 const focusIdx = recommendedIdx >= 0 ? recommendedIdx : 0;
                 travelCardHtml = `
                     <div class="travel-card" id="travel-card-${messageId}" data-tool-result='${escapeHtml(JSON.stringify(toolResult))}'>
@@ -3851,11 +4751,12 @@ hideOnboardingModal();
                             : '<div class="travel-map-fallback" data-message-id="' + messageId + '">🗺️ 暂无地理坐标数据,以下为方案对比</div>'}
                         <div class="travel-card-routes">
                             ${routes.slice(0, 4).map((r, i) => {
-                                const isRec = recommended && (r === recommended || r.type === recommended.type);
-                                const dist = (r.distance_km || 0).toFixed(1);
-                                const dur = Math.round(r.duration_min || 0);
-                                const carbon = (r.carbon_kg === null || r.carbon_kg === undefined)
-                                    ? '暂不可核验' : Number(r.carbon_kg).toFixed(2) + 'kg CO₂';
+                                const isRec = i === recommendedIdx;
+                                const dist = r.distance_km != null && Number.isFinite(Number(r.distance_km)) && Number(r.distance_km) >= 0
+                                    ? Number(r.distance_km).toFixed(1) + 'km' : '信息不足';
+                                const dur = r.duration_min != null && Number.isFinite(Number(r.duration_min)) && Number(r.duration_min) >= 0
+                                    ? Math.round(Number(r.duration_min)) + 'min' : '信息不足';
+                                const carbon = travelCarbonLabel(r);
                                 const cost = (r.cost_yuan === null || r.cost_yuan === undefined)
                                     ? '未知' : '¥' + Number(r.cost_yuan).toFixed(1);
                                 const isFocus = i === focusIdx;
@@ -3872,11 +4773,12 @@ hideOnboardingModal();
                                         ${isRec ? '<span class="travel-route-badge">推荐</span>' : ''}
                                     </div>
                                     <div class="travel-route-stats">
-                                        <span title="距离">📏 ${dist}km</span>
-                                        <span title="时长">⏱️ ${dur}min</span>
+                                        <span title="距离">📏 ${dist}</span>
+                                        <span title="时长">⏱️ ${dur}</span>
                                         <span title="费用">💰 ${cost}</span>
                                         <span title="碳排放" class="carbon-stat">🌱 ${carbon}</span>
                                     </div>
+                                    ${travelCarbonDetails(r)}
                                 </div>`;
                             }).join('')}
                         </div>
@@ -3905,19 +4807,14 @@ hideOnboardingModal();
             if (role === 'assistant') {
                 feedbackHtml = `
                     <div class="message-feedback" id="feedback-${messageId}" data-msg-id="${messageId}">
-                        <button type="button" class="feedback-btn like-btn" data-fb="like" data-msg-id="${messageId}" title="有帮助">
-                            <span>👍</span> <span class="fb-count" data-type="like">0</span>
-                        </button>
-                        <button type="button" class="feedback-btn dislike-btn" data-fb="dislike" data-msg-id="${messageId}" title="没帮助">
-                            <span>👎</span> <span class="fb-count" data-type="dislike">0</span>
-                        </button>
-                        <button type="button" class="feedback-btn comment-btn" data-fb="comment" data-msg-id="${messageId}" title="评论">
-                            💬 <span class="fb-count" data-type="comment">0</span>
-                        </button>
+                        ${[['copy', '复制回答'], ['like', '有帮助'], ['dislike', '没帮助'], ['comment', '补充反馈'], ['note', '保存到笔记']].map(([kind, label]) => `
+                        <button type="button" class="feedback-btn ${kind}-btn" data-fb="${kind}" data-msg-id="${messageId}" title="${label}" aria-label="${label}" ${['like','dislike'].includes(kind) ? 'aria-pressed="false"' : ''}>
+                            ${answerActionIcon(kind)}
+                        </button>`).join('')}
                         <span class="message-timestamp">${escapeHtml(timeStr)}</span>
                     </div>
                     <div class="dislike-reason-box hidden" id="reason-box-${messageId}">
-                        <p>请选择原因:</p>
+                        <p>已记录没帮助，可补充原因（可选）:</p>
                         <label><input type="radio" name="reason-${messageId}" value="inaccurate"> 不准确</label>
                         <label><input type="radio" name="reason-${messageId}" value="irrelevant"> 不相关</label>
                         <label><input type="radio" name="reason-${messageId}" value="too_complex"> 太复杂</label>
@@ -3953,7 +4850,7 @@ hideOnboardingModal();
                 <div class="message-avatar">${avatar}</div>
                 <div class="message-content">
                     ${traceHtml}
-                    ${typewrite ? '<span class="typewriter-text"></span>' : formatContent(content)}
+                    <div class="answer-body">${typewrite ? '<span class="typewriter-text"></span>' : formatContent(content)}</div>
                     ${locationTagHtml}
                     ${knowledgeRefHtml}
                     ${recommendationsHtml}
@@ -3963,7 +4860,11 @@ hideOnboardingModal();
                 </div>
             `;
 
+            messageDiv.dataset.messageId = messageId;
+            messageDiv.dataset.conversationId = conversationId || '';
+            messageDiv._answerText = String(content || '');
             container.appendChild(messageDiv);
+            if (role === 'assistant' && !typewrite) organizeAnswer(messageDiv.querySelector('.answer-body'), content);
             container.scrollTop = container.scrollHeight;
 
             // 打字效果:逐字打出最终回答(打完再格式化)
@@ -3978,12 +4879,19 @@ hideOnboardingModal();
                         if (i >= full.length) {
                             clearInterval(timer);
                             tw.innerHTML = formatContent(full);
+                            organizeAnswer(messageDiv.querySelector('.answer-body'), full);
                         }
                     }, 18);
                 }
             }
 
             // P6.S.24 + Bug7 fix: 如果出行卡片有 polyline,调 Leaflet 渲染地图
+            if (hasItinerary && typeof window.mountItineraryCard === 'function') {
+                window.mountItineraryCard(messageDiv.querySelector('.itinerary-card'), toolResult);
+            }
+            if (hasEnergy && typeof window.mountEnergyCard === 'function') {
+                window.mountEnergyCard(messageDiv.querySelector('.energy-card'), toolResult);
+            }
             if (role === 'assistant' && hasMapPolyline && toolResult && typeof window.renderTravelMap === 'function') {
                 const mapPlaceholder = messageDiv.querySelector('.travel-map-placeholder');
                 if (mapPlaceholder) {
@@ -4002,6 +4910,9 @@ hideOnboardingModal();
             }
 
             // 如果是助手消息，获取反馈数量
+            if (role === 'assistant' && toolResult && window.TravelReport) {
+                window.TravelReport.mount(messageDiv.querySelector('.message-content'), toolResult);
+            }
             if (role === 'assistant') {
                 updateFeedbackCounts(messageId);
             }
@@ -4016,7 +4927,13 @@ hideOnboardingModal();
 
         function formatContent(content) {
             if (content == null) return '';
-            let s = escapeHtml(String(content));
+            let s = escapeHtml(String(content)).replace(/&#96;/g, '`');
+            const codeBlocks = [];
+            s = s.replace(/```[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, code) => {
+                const id = codeBlocks.length;
+                codeBlocks.push('<pre><code>' + code.trimEnd() + '</code></pre>');
+                return '\n\u0001CODE' + id + '\u0001\n';
+            });
 
             // 1) Markdown 链接先以占位符隔离，避免被裸链接识别重复处理。
             const links = [];
@@ -4039,10 +4956,72 @@ hideOnboardingModal();
 
             // 4) 加粗
             s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+            s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
 
-            // 5) 段落 + 换行
-            s = s.replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>');
-            return '<p>' + s + '</p>';
+            // 5) 语义化段落、标题、列表和表格，原始 HTML 始终保持转义。
+            const lines = s.replace(/\r\n?/g, '\n').split('\n');
+            const blocks = [];
+            let paragraph = [], list = [], listType = '';
+            const flushParagraph = () => {
+                if (paragraph.length) blocks.push('<p>' + paragraph.join('<br>') + '</p>');
+                paragraph = [];
+            };
+            const flushList = () => {
+                if (list.length) blocks.push('<' + listType + '>' + list.join('') + '</' + listType + '>');
+                list = []; listType = '';
+            };
+            const cells = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim());
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) { flushParagraph(); flushList(); continue; }
+                const code = line.match(/^\u0001CODE(\d+)\u0001$/);
+                if (code) { flushParagraph(); flushList(); blocks.push(codeBlocks[+code[1]]); continue; }
+                const heading = line.match(/^#{1,6}\s+(.+)$/);
+                if (heading) { flushParagraph(); flushList(); blocks.push('<h3>' + heading[1] + '</h3>'); continue; }
+                if (/^[-*_]{3,}$/.test(line)) { flushParagraph(); flushList(); blocks.push('<hr>'); continue; }
+                if (line.includes('|') && i + 1 < lines.length && cells(lines[i + 1]).every(c => /^:?-{3,}:?$/.test(c))) {
+                    flushParagraph(); flushList();
+                    const header = cells(line);
+                    const rows = []; i++;
+                    while (i + 1 < lines.length && lines[i + 1].includes('|') && lines[i + 1].trim()) {
+                        rows.push(cells(lines[++i]));
+                    }
+                    blocks.push('<div class="answer-table"><table><thead><tr>' + header.map(c => '<th scope="col">' + c + '</th>').join('') + '</tr></thead><tbody>' + rows.map(row => '<tr>' + header.map((_, j) => '<td>' + (row[j] || '') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
+                    continue;
+                }
+                const bullet = line.match(/^(?:[-*+]\s+|\d+[.)、]\s*)(.+)$/);
+                if (bullet) {
+                    flushParagraph();
+                    const type = /^\d/.test(line) ? 'ol' : 'ul';
+                    if (listType && listType !== type) flushList();
+                    listType = type; list.push('<li>' + bullet[1] + '</li>'); continue;
+                }
+                flushList();
+                if (line.startsWith('&gt; ')) {
+                    flushParagraph(); blocks.push('<blockquote>' + line.slice(5) + '</blockquote>');
+                } else paragraph.push(line);
+            }
+            flushParagraph(); flushList();
+            return blocks.join('');
+        }
+
+        function organizeAnswer(body, content) {
+            if (!body || String(content || '').length < 1400 || body.children.length < 5) return;
+            const nodes = [...body.children];
+            let visible = 3;
+            while (visible < nodes.length && /^H[1-6]$/.test(nodes[visible - 1].tagName)) visible++;
+            const details = document.createElement('details');
+            details.className = 'answer-more';
+            const summary = document.createElement('summary');
+            summary.textContent = '展开完整回答';
+            details.appendChild(summary);
+            const reportBlocks = [];
+            nodes.slice(visible).forEach(node => {
+                if (node.querySelector('a[href^="/api/reports/"]')) reportBlocks.push(node);
+                else details.appendChild(node);
+            });
+            if (details.children.length > 1) body.appendChild(details);
+            reportBlocks.forEach(node => body.appendChild(node));
         }
 
         // 显示反馈成功提示
@@ -4071,8 +5050,9 @@ hideOnboardingModal();
         let authModalVisible = false;
 
         // 检查并渲染登录状态
-        function checkAuthStatus() {
+        async function checkAuthStatus() {
             if (sessionId && accountId) {
+                const owner = sessionId;
                 // 验证会话是否有效
                 return fetch('/api/auth/check', {
                     method: 'POST',
@@ -4081,6 +5061,7 @@ hideOnboardingModal();
                 })
                 .then(res => res.json())
                 .then(async data => {
+                    if (sessionId !== owner) return;
                     if (data.valid) {
                         loggedInUsername = data.username;
                         if (data.user_id) { userId = data.user_id; localStorage.setItem('green_agent_user_id', userId); }
@@ -4089,11 +5070,12 @@ hideOnboardingModal();
                         await syncOnboardingState();
                         await loadProfile();
                     } else {
-                        clearAuthSession();
+                        clearAuthSession(true);
                         renderGuestStatus();
                     }
                 })
                 .catch(() => {
+                    if (sessionId !== owner) return;
                     renderGuestStatus();
                 });
             } else {
@@ -4105,6 +5087,7 @@ hideOnboardingModal();
         function renderGuestStatus() {
             const area = document.getElementById('header-user-area');
             if (!area) return;
+            document.getElementById('more-account-name').textContent = '登录后可保存资料与历史对话';
             area.innerHTML = `
                 <button class="auth-btn auth-btn-outline" onclick="showAuthModal('login')">
                     登录 / 注册
@@ -4114,10 +5097,16 @@ hideOnboardingModal();
 
         // 渲染已登录状态
         function renderLoggedInStatus() {
+            renderCommandRecovery();
+            // 刷新/重进页面后:若上一轮还没结束,给出"接上"入口
+            void maybeResumePersistedRun();
+            // 自愈:服务端若丢了本账号的 key,用本机留存的那份补回(登录后静默进行)
+            void syncStoredApiKey();
             const area = document.getElementById('header-user-area');
             if (!area) return;
+            document.getElementById('more-account-name').textContent = `当前账户：${loggedInUsername || '用户'}`;
             area.innerHTML = `
-                <span class="auth-username">${loggedInUsername || '用户'}</span>
+                <span class="auth-username">${escapeHtml(loggedInUsername || '用户')}</span>
                 <button class="auth-btn auth-btn-outline" onclick="handleLogout()">
                     退出
                 </button>
@@ -4275,7 +5264,9 @@ hideOnboardingModal();
                 const data = await response.json();
 
                 if (response.ok && data.status === 'success') {
+                    const recovery = _authRecovery;
                     // 保存登录信息 —— 用账号关联的画像 user_id(data.user_id),不是 account_id(两者是不同的 uuid)
+                    if (accountId !== data.account_id) resetIdentityViews();
                     sessionId = data.session_id;
                     accountId = data.account_id;
                     loggedInUsername = data.username;
@@ -4290,6 +5281,17 @@ hideOnboardingModal();
                     userId = identityUserId;
                     isRegistered = true;
 
+                    if (recovery?.userId === identityUserId) {
+                        if (recovery.jobId || recovery.commandId) {
+                            _authRecovery = recovery;
+                            renderAuthRecovery();
+                        } else {
+                            const input = document.getElementById('message-input');
+                            input.value = recovery.message;
+                            input.dispatchEvent(new Event('input'));
+                        }
+                    }
+
                     hideAuthModal();
                     renderLoggedInStatus();
                     showFeedbackToast('登录成功！欢迎回来，' + loggedInUsername, 'success');
@@ -4302,7 +5304,7 @@ hideOnboardingModal();
                         console.log('[Auth] 登录后用户ID已同步到: ' + userId);
                     }
                 } else {
-                    showAuthError('login', data.message || data.error || '登录失败');
+                    showAuthError('login', errorInfoOf(data, res.status).message || '登录失败');
                 }
             } catch (error) {
                 console.error('[Auth] 登录请求失败:', error);
@@ -4362,7 +5364,7 @@ hideOnboardingModal();
                     document.getElementById('login-username').value = username;
                     document.getElementById('login-password').focus();
                 } else {
-                    showAuthError('register', data.message || data.error || '注册失败');
+                    showAuthError('register', errorInfoOf(data, res.status).message || '注册失败');
                 }
             } catch (error) {
                 console.error('[Auth] 注册请求失败:', error);
@@ -4374,16 +5376,18 @@ hideOnboardingModal();
 
         // 处理登出
         async function handleLogout() {
+            const owner = sessionId;
             try {
                 await fetch('/api/auth/logout', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                     body: JSON.stringify({ session_id: sessionId })
                 });
             } catch (error) {
                 console.error('[Auth] 登出请求失败:', error);
             }
 
+            if (sessionId !== owner) return;
             const username = loggedInUsername;
             clearAuthSession();
             renderGuestStatus();
@@ -4395,7 +5399,10 @@ hideOnboardingModal();
         }
 
         // 清除会话数据
-        function clearAuthSession() {
+        function clearAuthSession(preserveCommand = false) {
+            if (!preserveCommand) _commandClient?.clear();
+            window.clearChatNotes?.();
+            resetIdentityViews();
             sessionId = null;
             accountId = null;
             loggedInUsername = null;
@@ -4409,269 +5416,209 @@ hideOnboardingModal();
             localStorage.removeItem('green_agent_conversation_id');
         }
 
-        // 提交反馈
+        function resetIdentityViews() {
+            renderInterruptedSavedResponse();
+            _commandRecoveryController?.abort(); _commandRecoveryController = null; _commandRecovering = false;
+            _commandCancelTarget = null;
+            const cancelButton = document.getElementById('command-cancel-button');
+            if (cancelButton) cancelButton.hidden = true;
+            _commandClient?.suspend();
+            document.getElementById('command-recovery-status').hidden = true;
+            window.clearProfileWiki?.();
+            ++identityEpoch; ++historyRequestVersion;
+            ++profileRequestVersion;
+            profileRevision = null;
+            _authRecovery = null;
+            document.getElementById('auth-recovery-status').hidden = true;
+            document.getElementById('profile-commit-status').hidden = true;
+            _activeController?.abort();
+            _activeController = null;
+            _isSending = false;
+            _lastUserMessage = null;
+            lastSentQuickMessage = null;
+            conversationId = null;
+            _forceNewConversation = true;
+            isRegistered = false;
+            messageCount = 0;
+            setSendButtonLoading(false); setStopButtonVisible(false); removeTypingIndicator();
+            document.querySelectorAll('#chat-container .message, #chat-container .trace-panel').forEach(el => el.remove());
+            const welcome = document.getElementById('welcome');
+            if (welcome) { welcome.classList.remove('hidden'); welcome.style.display = ''; }
+            document.getElementById('history-panel')?.replaceChildren();
+            document.getElementById('message-input').value = '';
+            hideHistoryPanel(); hideOnboardingModal(); renderProfileGuestGate(); updateStats();
+            window.__currentTravelToolResult = null;
+            window.clearChatNotes?.();
+        }
+
+        function stableMessageId(role, content, container) {
+            // Stable across reopening history. IDs are opaque keys; auth is enforced by the server.
+            const occurrence = Array.from(container.querySelectorAll('.message.' + role))
+                .filter(el => el._answerText === String(content || '')).length;
+            const input = JSON.stringify([conversationId || 'draft', role, String(content || ''), occurrence]);
+            let a = 0xdeadbeef, b = 0x41c6ce57;
+            for (let i = 0; i < input.length; i++) {
+                a = Math.imul(a ^ input.charCodeAt(i), 2654435761);
+                b = Math.imul(b ^ input.charCodeAt(i), 1597334677);
+            }
+            a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+            b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+            return 'msg_' + (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+        }
+
+        function travelCarbonLabel(route) {
+            const value = route.carbon_kg;
+            if (['unknown', 'unavailable', 'not_applicable', 'missing_factor', 'not_quantified', 'incomplete'].includes(route.carbon_status)) return '未量化（信息不足）';
+            if (value == null || !Number.isFinite(Number(value))) return '信息不足';
+            const range = route.carbon_kg_range;
+            const number = range && Number.isFinite(range.low) && Number.isFinite(range.high) && range.low !== range.high
+                ? `${range.low.toFixed(2)}–${range.high.toFixed(2)}` : Number(value).toFixed(2);
+            const gas = /CO2e/i.test(route.carbon_factor_unit || route.carbon_unit || '') ? 'CO₂e' : 'CO₂';
+            return (route.carbon_status === 'estimated_scenario' ? '粗估 ' : '') + number + ' kg ' + gas + '/人·次';
+        }
+
+        function travelCarbonDetails(route) {
+            const assumptions = Array.isArray(route.carbon_assumptions) ? route.carbon_assumptions : [];
+            const scope = route.carbon_reference_scope || {};
+            if (!route.carbon_formula && !assumptions.length && !route.carbon_note && !scope.reporting_year && !route.carbon_boundary && !route.carbon_factor_source) return '';
+            const source = route.carbon_factor_source;
+            const sourceLink = typeof source === 'string' && /^https?:\/\//i.test(source)
+                ? `<p><a href="${escapeHtml(source)}" target="_blank" rel="noopener noreferrer">查看因子来源</a></p>` : '';
+            const calc = route.carbon_calculation;
+            const finite = v => typeof v === 'number' && Number.isFinite(v);
+            const terms = calc && Array.isArray(calc.terms) && calc.terms.length <= 100 ? calc.terms : [];
+            const modes = {walk:'步行',bus:'公交',metro:'地铁'};
+            const validTerms = terms.length && finite(route.carbon_kg) && terms.every(t => t && finite(t.distance_km) && t.distance_km >= 0 && finite(t.factor) && t.factor >= 0 && finite(t.divisor) && t.divisor >= 1 && finite(t.emission_kg) && Math.abs(t.distance_km * t.factor / t.divisor - t.emission_kg) < 0.0000001) && Math.abs(terms.reduce((sum,t)=>sum+t.emission_kg,0)-route.carbon_kg) <= 0.0000500001;
+            const gas = /CO2e/i.test(route.carbon_factor_unit || '') ? 'CO₂e' : 'CO₂';
+            const detailRows = validTerms ? '<p>按每名乘客一次行程估算：</p><ol>' + terms.map(t => '<li>' +
+                escapeHtml(modes[t.mode] || t.mode || '路段') + '：' + escapeHtml(t.distance_km) + ' km × ' + escapeHtml(t.factor) +
+                ' ' + escapeHtml(t.factor_unit || '') + (t.divisor > 1 ? ' ÷ ' + escapeHtml(t.divisor) : '') + ' = ' +
+                escapeHtml(t.emission_kg.toFixed(6)) + ' kg' + (t.mode === 'walk' ? '（仅直接运行边界）' : '') + '</li>').join('') + '</ol>' +
+                '<p>合计：' + escapeHtml(Number(route.carbon_kg).toFixed(4)) + ' kg ' + gas + '/人·次；最终保留4位小数。</p>' : '';
+            const unverified = calc && calc.evidence_status === 'registered_reference_not_independently_verified';
+            return `<details class="travel-carbon-details"><summary>估算依据与假设</summary>
+                ${unverified ? '<p>注册参考因子的原始版本年份与地区适用性待复核，不能将版本标识当作已核实发布年份。</p>' : scope.reporting_year ? `<p>${escapeHtml(scope.reporting_year)}年${escapeHtml(scope.geography || '')}参考因子${scope.geography_transfer ? '，跨地区参考' : ''}；用于方案比较，非实测或核证减排。</p>` : ''}
+                ${scope.geography_transfer ? '<p>跨地区未校准，不能代表目的城市实测排放。</p>' : ''}
+                ${route.carbon_boundary ? `<p>核算边界：${escapeHtml(route.carbon_boundary)}</p>` : ''}
+                ${route.carbon_factor_version ? `<p>因子版本：${escapeHtml(route.carbon_factor_version)}</p>` : ''}
+                ${source && typeof source === 'string' && !sourceLink ? `<p>来源：${escapeHtml(source)}</p>` : ''}
+                ${route.carbon_formula ? `<p>${escapeHtml(route.carbon_formula)}</p>` : ''}
+                ${detailRows}
+                ${terms.length && !validTerms ? '<p>计算明细与结果不一致，暂不展示明细，请重新生成方案。</p>' : ''}
+                ${calc && calc.method === 'composition_range' ? '<p>交通分段不完整，当前是组成情景范围；没有足够依据展示逐段核算明细。</p>' : ''}
+                ${calc && finite(calc.distance_residual_km) && Math.abs(calc.distance_residual_km) > 0.000001 ? `<p>总距离与分段距离差 ${escapeHtml(calc.distance_residual_km.toFixed(6))} km，差额未擅自分配交通方式。</p>` : ''}
+                ${calc && calc.note ? `<p>${escapeHtml(calc.note)}</p>` : ''}
+                ${calc && typeof calc.corroborating_source_url === 'string' && /^https?:\/\//i.test(calc.corroborating_source_url) ? `<p><a href="${escapeHtml(calc.corroborating_source_url)}" target="_blank" rel="noopener noreferrer">核对参考数值的公开旁证</a>：${escapeHtml(calc.corroborating_source_title || '')}；${escapeHtml(calc.corroborating_source_locator || '')}</p><p>${escapeHtml(calc.corroborating_note || '')}</p>` : ''}
+                ${route.carbon_note ? `<p>${escapeHtml(route.carbon_note)}</p>` : ''}
+                ${assumptions.length ? `<ul>${assumptions.map(item=>'<li>'+escapeHtml(item)+'</li>').join('')}</ul>` : ''}${sourceLink}</details>`;
+        }
+
+        function answerActionIcon(kind) {
+            const paths = {
+                copy: '<rect x="8" y="8" width="12" height="13" rx="3"/><path d="M16 4H7a3 3 0 0 0-3 3v9"/>',
+                like: '<path d="M7 10v11H3V10zM7 10l5-8c3 0 2 5 1 7h6c2 0 2 2 1 4l-2 7H7"/>',
+                dislike: '<path d="M7 14V3H3v11zM7 14l5 8c3 0 2-5 1-7h6c2 0 2-2 1-4l-2-7H7"/>',
+                comment: '<path d="M20 11a8 8 0 0 1-8 8H8l-5 3 1-6a8 8 0 1 1 16-5z"/>',
+                note: '<path d="M6 3h12v19l-6-4-6 4z"/>'
+            };
+            return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (paths[kind] || '') + '</svg>';
+        }
+
+        async function copyAnswer(msgId) {
+            const message = document.getElementById('feedback-' + msgId)?.closest('.message');
+            try { await navigator.clipboard.writeText(message?._answerText || ''); showFeedbackToast('已复制回答'); }
+            catch (_) { showFeedbackToast('复制失败，请选择文字后复制', 'error'); }
+        }
+
+        function renderFeedbackStatus(msgId, status = {}) {
+            const el = document.getElementById('feedback-' + msgId);
+            if (!el) return;
+            for (const [kind, flag] of [['like','liked'],['dislike','disliked'],['comment','commented']]) {
+                const button = el.querySelector('.' + kind + '-btn');
+                button?.classList.toggle(kind === 'comment' ? 'comment-active' : flag, !!status[flag]);
+                if (kind !== 'comment') button?.setAttribute('aria-pressed', String(!!status[flag]));
+            }
+            el.classList.toggle('liked', !!status.liked);
+            el.classList.toggle('disliked', !!status.disliked);
+        }
+
+        async function writeFeedback(msgId, type, extra = {}) {
+            if (!sessionId) { showFeedbackToast('请登录后提交反馈', 'info'); showAuthModal('login'); return false; }
+            const el = document.getElementById('feedback-' + msgId);
+            if (!el || el.dataset.pending === 'true') return false;
+            const owner = sessionId;
+            el.dataset.pending = 'true';
+            el.querySelectorAll('button').forEach(button => button.disabled = true);
+            try {
+                const res = await fetch('/api/feedback', {
+                    method: 'POST', headers: {'Content-Type':'application/json', ...getAuthHeaders()},
+                    body: JSON.stringify({message_id:msgId, conversation_id:el.closest('.message')?.dataset.conversationId || conversationId, type, ...extra})
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'success') throw new Error(data.message || data.error?.message || (typeof data.error === 'string' ? data.error : '') || '反馈未保存，请重试');
+                if (sessionId !== owner) return false;
+                if (data.user_status) renderFeedbackStatus(msgId, data.user_status);
+                else await updateFeedbackCounts(msgId);
+                showFeedbackToast(type.startsWith('remove_') ? '已取消反馈' : '反馈已保存，谢谢！');
+                return true;
+            } catch (error) {
+                if (sessionId === owner) showFeedbackToast(error.message || '网络异常，请重试', 'error');
+                return false;
+            } finally {
+                el.dataset.pending = 'false';
+                el.querySelectorAll('button').forEach(button => button.disabled = false);
+            }
+        }
+
         async function submitFeedback(type, msgId) {
-            const feedbackEl = document.getElementById('feedback-' + msgId);
-            const likeBtn = feedbackEl.querySelector('.like-btn');
-            const dislikeBtn = feedbackEl.querySelector('.dislike-btn');
-
-            // 点踩显示原因选择框
-            if (type === 'dislike') {
-                if (dislikeBtn.classList.contains('disliked')) {
-                    // 再次点击取消点踩
-                    dislikeBtn.classList.remove('disliked');
-                    feedbackEl.classList.remove('disliked');
-                    // 移除反馈
-                    try {
-                        await fetch('/api/feedback', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                message_id: msgId,
-                                user_id: userId || 'anonymous',
-                                conversation_id: conversationId,
-                                type: 'remove_dislike'
-                            })
-                        });
-                        // 更新反馈数量显示
-                        updateFeedbackCounts(msgId);
-                    } catch (e) { console.error('移除反馈失败:', e); }
-                    return;
-                }
-                // 显示原因选择框
-                showDislikeReasonBox(msgId);
-                return;
-            }
-
-            // 点赞处理
-            if (type === 'like') {
-                const wasLiked = likeBtn.classList.contains('liked');
-                // 清除所有状态
-                likeBtn.classList.remove('liked');
-                feedbackEl.classList.remove('liked');
-
-                if (wasLiked) {
-                    // 取消点赞
-                    feedbackEl.classList.remove('liked');
-                    try {
-                        await fetch('/api/feedback', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                message_id: msgId,
-                                user_id: userId || 'anonymous',
-                                conversation_id: conversationId,
-                                type: 'remove_like'
-                            })
-                        });
-                        // 更新反馈数量显示
-                        updateFeedbackCounts(msgId);
-                    } catch (e) { console.error('移除反馈失败:', e); }
-                    return;
-                }
-
-                // 提交点赞
-                likeBtn.classList.add('liked');
-                feedbackEl.classList.add('liked');
-                try {
-                    const res = await fetch('/api/feedback', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            message_id: msgId,
-                            user_id: userId || 'anonymous',
-                            conversation_id: conversationId,
-                            type: 'like'
-                        })
-                    });
-                    const data = await res.json();
-                    if (data.status === 'success') {
-                        showFeedbackToast('感谢您的反馈！');
-                        // 更新反馈数量显示
-                        updateFeedbackCounts(msgId);
-                    }
-                } catch (e) {
-                    console.error('提交反馈失败:', e);
-                    showFeedbackToast('提交失败，请重试', 'error');
-                    likeBtn.classList.remove('liked');
-                    feedbackEl.classList.remove('liked');
-                }
+            const el = document.getElementById('feedback-' + msgId);
+            if (!el) return;
+            const selected = el.querySelector('.' + type + '-btn')?.getAttribute('aria-pressed') === 'true';
+            if (await writeFeedback(msgId, selected ? 'remove_' + type : type)) {
+                if (type === 'dislike' && !selected) showDislikeReasonBox(msgId);
+                else hideDislikeReasonBox(msgId);
             }
         }
 
-        // 显示点踩原因选择框
-        function showDislikeReasonBox(msgId) {
-            const reasonBox = document.getElementById('reason-box-' + msgId);
-            const commentBox = document.getElementById('comment-box-' + msgId);
-            if (commentBox) commentBox.classList.add('hidden');
-            reasonBox.classList.remove('hidden');
-            // 默认选中第一个选项
-            const firstRadio = reasonBox.querySelector('input[type="radio"]');
-            if (firstRadio) firstRadio.checked = true;
-        }
-
-        // 更新反馈数量显示
+        // Only the current user's feedback state; global comment/count endpoint is private.
         async function updateFeedbackCounts(msgId) {
-            const feedbackEl = document.getElementById('feedback-' + msgId);
-            if (!feedbackEl) return;
-
+            if (!sessionId) return;
+            const owner = sessionId;
             try {
-                const effectiveUserId = accountId || userId || 'anonymous';
-                const res = await fetch('/api/feedback/message', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        message_id: msgId,
-                        user_id: effectiveUserId
-                    })
+                const res = await fetch('/api/feedback/status', {
+                    method:'POST', headers:{'Content-Type':'application/json', ...getAuthHeaders()},
+                    body: JSON.stringify({message_id:msgId})
                 });
-
-                if (res.ok) {
-                    const data = await res.json();
-
-                    // 更新点赞数
-                    const likeBtn = feedbackEl.querySelector('.like-btn');
-                    const likeCount = likeBtn.querySelector('.fb-count');
-                    if (likeCount) likeCount.textContent = data.like_count || 0;
-
-                    // 更新点踩数
-                    const dislikeBtn = feedbackEl.querySelector('.dislike-btn');
-                    const dislikeCount = dislikeBtn.querySelector('.fb-count');
-                    if (dislikeCount) dislikeCount.textContent = data.dislike_count || 0;
-
-                    // 更新评论数
-                    const commentBtn = feedbackEl.querySelector('.comment-btn');
-                    const commentCount = commentBtn.querySelector('.fb-count');
-                    if (commentCount) commentCount.textContent = data.comment_count || 0;
-
-                    // 更新用户的反馈状态
-                    if (data.user_status) {
-                        if (data.user_status.liked) {
-                            likeBtn.classList.add('liked');
-                            feedbackEl.classList.add('liked');
-                        }
-                        if (data.user_status.disliked) {
-                            dislikeBtn.classList.add('disliked');
-                            feedbackEl.classList.add('disliked');
-                        }
-                        if (data.user_status.commented) {
-                            commentBtn.classList.add('comment-active');
-                        }
-                    }
-                }
-            } catch (e) {
-                console.error('更新反馈数量失败:', e);
-            }
+                if (res.ok && sessionId === owner) renderFeedbackStatus(msgId, (await res.json()).user_status);
+            } catch (_) { /* Initial state can be retried by submitting feedback. */ }
         }
 
-        // 隐藏点踩原因选择框
-        function hideDislikeReasonBox(msgId) {
-            const reasonBox = document.getElementById('reason-box-' + msgId);
-            reasonBox.classList.add('hidden');
+        function showDislikeReasonBox(msgId) {
+            document.getElementById('comment-box-' + msgId)?.classList.add('hidden');
+            const box = document.getElementById('reason-box-' + msgId);
+            box?.classList.remove('hidden');
+            box?.querySelector('input')?.focus();
         }
-
-        // 提交点踩原因
+        function hideDislikeReasonBox(msgId) { document.getElementById('reason-box-' + msgId)?.classList.add('hidden'); }
         async function submitDislikeReason(msgId) {
-            const reasonBox = document.getElementById('reason-box-' + msgId);
-            const feedbackEl = document.getElementById('feedback-' + msgId);
-            const dislikeBtn = feedbackEl.querySelector('.dislike-btn');
-
-            const selected = reasonBox.querySelector('input[name="reason-' + msgId + '"]:checked');
-            const extraText = document.getElementById('reason-extra-' + msgId).value;
-
-            if (!selected) {
-                showFeedbackToast('请选择原因', 'error');
-                return;
-            }
-
-            const reason = selected.value + (extraText ? ': ' + extraText : '');
-
-            dislikeBtn.classList.add('disliked');
-            feedbackEl.classList.add('disliked');
-            reasonBox.classList.add('hidden');
-
-            try {
-                const res = await fetch('/api/feedback', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        message_id: msgId,
-                        user_id: userId || 'anonymous',
-                        conversation_id: conversationId,
-                        type: 'dislike',
-                        reason: reason
-                    })
-                });
-                const data = await res.json();
-                if (data.status === 'success') {
-                    showFeedbackToast('感谢您的反馈，我们会改进！');
-                    // 更新反馈数量显示
-                    updateFeedbackCounts(msgId);
-                }
-            } catch (e) {
-                console.error('提交反馈失败:', e);
-                showFeedbackToast('提交失败，请重试', 'error');
-                dislikeBtn.classList.remove('disliked');
-                feedbackEl.classList.remove('disliked');
-            }
+            const box = document.getElementById('reason-box-' + msgId);
+            const selected = box?.querySelector('input:checked');
+            const extra = document.getElementById('reason-extra-' + msgId).value.trim();
+            if (!selected && !extra) { hideDislikeReasonBox(msgId); return; }
+            if (await writeFeedback(msgId, 'dislike', {reason:[selected?.value,extra].filter(Boolean).join(': ')})) hideDislikeReasonBox(msgId);
         }
-
-        // 显示评论框
         function showCommentBox(msgId) {
-            const commentBox = document.getElementById('comment-box-' + msgId);
-            const reasonBox = document.getElementById('reason-box-' + msgId);
-            if (reasonBox) reasonBox.classList.add('hidden');
-            commentBox.classList.remove('hidden');
-            // 自动聚焦到文本框
-            setTimeout(() => {
-                document.getElementById('comment-text-' + msgId).focus();
-            }, 100);
+            if (!sessionId) { showFeedbackToast('请登录后提交反馈', 'info'); showAuthModal('login'); return; }
+            hideDislikeReasonBox(msgId);
+            document.getElementById('comment-box-' + msgId)?.classList.remove('hidden');
+            document.getElementById('comment-text-' + msgId)?.focus();
         }
-
-        // 隐藏评论框
-        function hideCommentBox(msgId) {
-            const commentBox = document.getElementById('comment-box-' + msgId);
-            commentBox.classList.add('hidden');
-        }
-
-        // 提交评论
+        function hideCommentBox(msgId) { document.getElementById('comment-box-' + msgId)?.classList.add('hidden'); }
         async function submitComment(msgId) {
-            const commentText = document.getElementById('comment-text-' + msgId).value.trim();
-            const feedbackEl = document.getElementById('feedback-' + msgId);
-            const commentBtn = feedbackEl.querySelector('.comment-btn');
-
-            if (!commentText) {
-                showFeedbackToast('请输入反馈内容', 'error');
-                return;
-            }
-
-            const commentBox = document.getElementById('comment-box-' + msgId);
-            commentBox.classList.add('hidden');
-
-            try {
-                const res = await fetch('/api/feedback', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        message_id: msgId,
-                        user_id: userId || 'anonymous',
-                        conversation_id: conversationId,
-                        type: 'comment',
-                        comment: commentText
-                    })
-                });
-                const data = await res.json();
-                if (data.status === 'success') {
-                    commentBtn.classList.add('comment-active');
-                    document.getElementById('comment-text-' + msgId).value = '';
-                    showFeedbackToast('反馈已提交，感谢您的意见！');
-                    // 更新反馈数量显示
-                    updateFeedbackCounts(msgId);
-                }
-            } catch (e) {
-                console.error('提交评论失败:', e);
-                showFeedbackToast('提交失败，请重试', 'error');
-            }
+            const field = document.getElementById('comment-text-' + msgId);
+            const comment = field.value.trim();
+            if (!comment) { showFeedbackToast('请输入反馈内容', 'error'); return; }
+            if (await writeFeedback(msgId, 'comment', {comment})) { field.value = ''; hideCommentBox(msgId); }
         }
 
         // 显示加载指示器
@@ -4716,6 +5663,7 @@ hideOnboardingModal();
 
         // 处理键盘事件
         function handleKeyDown(event) {
+            if (event.isComposing || event.keyCode === 229) return;
             if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 sendMessage();
@@ -4977,9 +5925,61 @@ hideOnboardingModal();
             </div>`;
         }
 
+        function renderHouseholdProfileFields(ctx) {
+            const summary = ctx.household_summary || {};
+            const fields = Array.isArray(summary.fields) ? summary.fields
+                : (ctx.domain_summary?.domains?.home_energy?.fields || []);
+            const sourceLabels = {chat_explicit:'对话明确提供',user_form:'用户填写',legacy_profile:'历史资料（待核对）',
+                legacy_account_recovery:'历史恢复（待核对）',topic_learning:'推测，待确认'};
+            const periods = {month:'每月',per_shower:'每次淋浴',week_per_person:'每人每周',year:'每年'};
+            return fields.filter(field => ['unknown', 'skipped'].includes(field.status) ||
+                    field.status !== 'missing' && field.value !== null && field.value !== undefined && field.value !== '')
+                .map(field => {
+                    const value = field.value;
+                    const display = field.display ?? (typeof value === 'boolean' ? (value ? '是' : '否')
+                        : Array.isArray(value) ? (value.length ? value.join('、') : '无') : typeof value === 'object' ? JSON.stringify(value) : String(value));
+                    const estimated = field.estimated === true || field.status === 'estimated';
+                    const state = estimated ? '用户估计' : field.status === 'unknown' ? '未知，不重复追问' : field.status === 'skipped' ? '已跳过，不重复追问' : field.status === 'confirmed' ? '已确认' : field.status === 'answered' ? '已提供' : '待核对';
+                    const source = field.source_label || sourceLabels[field.source] || (field.source ? '已有资料' : '来源待核对');
+                    const at = field.observed_at || field.confirmed_at || field.updated_at;
+                    const time = at ? String(at).slice(0, 19).replace('T', ' ') : '';
+                    const metadata = [state, source, periods[field.period] || field.period, time].filter(Boolean).join(' · ');
+                    return `<div class="profile-item household-profile-field" data-field="${escapeHtml(field.name || field.field || '')}">
+                        <span class="profile-label">${escapeHtml(field.label || field.name || field.field || '家庭资料')}</span>
+                        <span class="profile-value" style="min-width:0;overflow-wrap:anywhere;">${escapeHtml(display)}
+                            <small style="display:block;color:#6b7280;font-weight:normal;">${escapeHtml(metadata)}</small>
+                        </span></div>`;
+                }).join('');
+        }
+
+        async function refreshProfileAfterChat(data, turnEpoch) {
+            if (turnEpoch !== identityEpoch || !sessionId) return;
+            // Invalidate any profile read that began before the completed turn.
+            ++profileRequestVersion;
+            const commit = data.personalization?.profile_commit;
+            const receipt = document.getElementById('profile-commit-status');
+            if (receipt) {
+                receipt.hidden = !['saved', 'failed'].includes(commit?.status);
+                receipt.dataset.status = commit?.status || '';
+                document.getElementById('profile-commit-text').textContent = commit?.status === 'saved'
+                    ? '已保存本轮补充的信息'
+                    : '本轮资料未保存，可稍后重新补充';
+            }
+            if (commit?.status === 'saved') {
+                showPersonalizationIndicator('本轮信息已保存');
+            } else if (commit?.status === 'failed') {
+                showPersonalizationIndicator('本轮信息未保存，请重试');
+            }
+            // Confirmed facts and asynchronous Wiki summaries have separate status.
+            if (commit) window.dispatchEvent(new CustomEvent('green-profile-committed', {detail: commit}));
+            await loadProfile();
+        }
+
         async function loadProfile() {
             const container = document.getElementById('profile-container');
             const expectedSession = sessionId;
+            const expectedEpoch = identityEpoch, requestVersion = ++profileRequestVersion;
+            const isCurrent = () => sessionId === expectedSession && identityEpoch === expectedEpoch && requestVersion === profileRequestVersion;
             console.log('[Profile] 加载画像, isRegistered:', isRegistered, 'userId:', userId);
 
             // P6.S.8: API-first — 软化 guest gate
@@ -4995,7 +5995,7 @@ hideOnboardingModal();
                 const response = await fetch(`/api/personalization/${userId}`, {
                     headers: getAuthHeaders(), cache: 'no-store'
                 });
-                if (sessionId !== expectedSession) return;
+                if (!isCurrent()) return;
                 console.log('[Profile] API响应状态:', response.status);
 
                 // 401/403 → 后端明确拒绝,显示注册引导
@@ -5007,7 +6007,7 @@ hideOnboardingModal();
                 }
 
                 const data = await response.json();
-                if (sessionId !== expectedSession) return;
+                if (!isCurrent()) return;
                 const ctx = data.context || {};
 
                 // API 通了但空 context → 新用户,显示骨架
@@ -5036,8 +6036,10 @@ hideOnboardingModal();
                 const interestIcons = ctx.interest_icons || '';
                 const householdSummary = ctx.household_summary || {};
                 const profileFields = (ctx.profile_summary || {}).fields;
+                profileRevision = ctx.profile_revision || householdSummary.revision || null;
 
                 container.innerHTML = `
+                    <p id="profile-refresh-status" role="status" style="font-size:12px;color:#6b7280;">已读取最新保存资料${ctx.domain_summary?.updated_at ? ' · ' + escapeHtml(String(ctx.domain_summary.updated_at).slice(0,19).replace('T',' ')) : ''}</p>
                     <div class="profile-card">
                         <h3>🎯 个性化画像</h3>
                         <div class="profile-item">
@@ -5060,31 +6062,12 @@ hideOnboardingModal();
                             <span class="profile-value">${escapeHtml(ctx.basic_info_summary && ctx.basic_info_summary !== '新用户' ? ctx.basic_info_summary : '基础信息未填写')}</span>
                         </div>`}
 
-                        <div class="profile-progress">
-                            <div class="progress-item">
-                                <div class="progress-label">
-                                    <span>环保知识水平</span>
-                                    <span>${knowledgeProgress}%</span>
-                                </div>
-                                <div class="progress-bar">
-                                    <div class="progress-fill" style="width: ${knowledgeProgress}%"></div>
-                                </div>
-                            </div>
-                            <div class="progress-item">
-                                <div class="progress-label">
-                                    <span>行动阶段</span>
-                                    <span>${stageProgress}%</span>
-                                </div>
-                                <div class="progress-bar">
-                                    <div class="progress-fill" style="width: ${stageProgress}%"></div>
-                                </div>
-                            </div>
-                        </div>
                     </div>
 
                     <div class="profile-card">
                         <h3>🏠 家庭节能画像</h3>
                         <p style="line-height: 1.8; color: #4b5563;">${escapeHtml(householdSummary.summary || '尚未填写家庭信息，可在对话中补充。')}</p>
+                        ${renderHouseholdProfileFields(ctx)}
                     </div>
 
                     <div class="profile-card">
@@ -5095,7 +6078,7 @@ hideOnboardingModal();
                         </div>
                         <div class="profile-item">
                             <span class="profile-label">建议采纳率</span>
-                            <span class="profile-value">${escapeHtml(String(Math.round((ctx.suggestion_acceptance_rate || 0.5) * 100)))}%</span>
+                            <span class="profile-value">${typeof ctx.suggestion_acceptance_rate==='number' && Number.isFinite(ctx.suggestion_acceptance_rate) ? escapeHtml(String(Math.round(ctx.suggestion_acceptance_rate*100)))+'%' : '暂无记录'}</span>
                         </div>
                     </div>
 
@@ -5115,9 +6098,13 @@ hideOnboardingModal();
                         </p>
                     </div>
                 `;
-
+                container.dataset.profileRevision = profileRevision || '';
+                return {rendered: true, revision: profileRevision};
             } catch (error) {
-                renderProfileEmpty('加载失败,请稍后重试');
+                if (!isCurrent()) return;
+                const status = document.getElementById('profile-refresh-status');
+                if (status) status.textContent = '最新资料读取失败，当前显示上次读取的内容。请重新打开画像页重试。';
+                else renderProfileEmpty('加载失败,请稍后重试');
                 console.error('Error loading profile:', error);
             }
         }
@@ -5192,18 +6179,15 @@ hideOnboardingModal();
         // 页面加载时获取统计
         loadKnowledgeStats();
 
-        // 检查服务器连接状态
-        checkConnection();
-
         // 检查登录状态
         const authReady = checkAuthStatus();
 
         // 2026-10:刷新后回到上次的会话,而不是静默接到"最近会话"(两者可能不是同一个)
-        authReady.then(() => {
-            if (sessionId && conversationId) {
-                openConversation(conversationId, true);
-            }
-        }).catch(() => { /* 未登录 / 校验失败:保持空白欢迎页 */ });
+        authReady.then(() => { persistConversationId(); })
+            .catch(() => { /* 校验失败保持空白欢迎页 */ });
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && !_isSending) startNewConversation();
+        });
 
         // API Key 相关函数
         const MODEL_RECOMMENDATIONS = {
@@ -5329,31 +6313,73 @@ hideOnboardingModal();
         }
 
         // 检查服务器连接
+        let connectionCheckPromise = null;
+        let lastConnectionCheckAt = 0;
+
         function checkConnection() {
+            if (connectionCheckPromise) return connectionCheckPromise;
             const statusEl = document.getElementById('connection-status');
             const textEl = document.getElementById('connection-text');
+            const showStatus = (text, connected, detail) => {
+                statusEl.className = 'connection-status ' + (connected ? 'status-connected' : 'status-disconnected');
+                textEl.textContent = text;
+                statusEl.title = detail;
+            };
+            const controller = new AbortController();
+            let timedOut = false;
+            const timeout = setTimeout(() => {
+                timedOut = true;
+                controller.abort();
+            }, 10000);
+            lastConnectionCheckAt = Date.now();
 
-            fetch('/api/health')
-                .then(response => {
-                    if (response.ok) {
-                        statusEl.className = 'connection-status status-connected';
-                        textEl.textContent = '服务已连接';
-                    } else {
-                        statusEl.className = 'connection-status status-disconnected';
-                        textEl.textContent = '连接异常';
+            connectionCheckPromise = (async () => {
+                try {
+                    const response = await fetch('/api/health', {cache: 'no-store', signal: controller.signal});
+                    if (!response.ok) {
+                        const labels = {429: '请求过于频繁', 403: '访问被拦截', 503: '服务暂不可用'};
+                        showStatus(labels[response.status] || `服务检查失败（HTTP ${response.status}）`, false,
+                            `健康检查返回 HTTP ${response.status}，稍后自动重试。`);
+                        return;
                     }
-                })
-                .catch(err => {
-                    console.error('[连接] 无法连接到后端:', err);
-                    statusEl.className = 'connection-status status-disconnected';
-                    textEl.textContent = '未连接';
-                });
+                    let payload;
+                    try {
+                        payload = await response.json();
+                    } catch (error) {
+                        if (timedOut) throw error;
+                        showStatus('服务状态无法确认', false, '健康检查没有返回有效数据，稍后自动重试。');
+                        return;
+                    }
+                    const health = payload && payload.health && payload.health.status;
+                    if (payload && payload.ok === true && health === 'ok') {
+                        showStatus('服务已连接', true, '服务健康检查通过。');
+                    } else if (payload && payload.ok === true && health === 'degraded') {
+                        showStatus('部分功能暂不可用', false, '服务可访问，部分组件健康检查未通过。');
+                    } else if (health === 'down') {
+                        showStatus('服务暂不可用', false, '服务健康检查未通过，稍后自动重试。');
+                    } else {
+                        showStatus('服务状态无法确认', false, '健康检查数据不完整，稍后自动重试。');
+                    }
+                } catch (error) {
+                    showStatus(timedOut ? '连接检查超时' : '网络连接失败', false,
+                        timedOut ? '10秒内未完成健康检查，稍后自动重试。' : '未能收到服务响应，请检查网络；稍后自动重试。');
+                } finally {
+                    clearTimeout(timeout);
+                    connectionCheckPromise = null;
+                }
+            })();
+            return connectionCheckPromise;
         }
 
         // 立即检查一次连接状态
         checkConnection();
         // 定期检查连接状态
         setInterval(checkConnection, 30000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastConnectionCheckAt >= 30000) {
+                checkConnection();
+            }
+        });
 
         // 当前位置是可选功能：页面加载、家庭节能问答和消息重试均不请求定位。
         const BROWSER_LOCATION_TTL = 10 * 60 * 1000;
@@ -5386,17 +6412,18 @@ hideOnboardingModal();
                 const response = await fetch('/api/location/resolve', { method: 'POST',
                     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(loc), signal: controller.signal });
                 const data = await response.json();
-                if (!response.ok || !data.ok || !data.location) throw new Error(data.error || '定位地址解析失败');
+                if (!response.ok || !data.ok || !data.location) throw new Error(errorInfoOf(data, response.status).message || '定位地址解析失败');
                 return { location: data.location, warning: data.warning || '' };
             } catch (_) {
                 return { location: { ...loc, source: 'browser', error_code: 'COORDINATE_CONVERSION_FAILED' },
-                    warning: '已获得原始坐标，地图坐标转换暂不可用。请填写具体出发地点。' };
+                    warning: '已获得设备坐标，但地图解析失败；请填写具体起点，或稍后重试定位。' };
             } finally { clearTimeout(timer); }
         }
 
         // Only an explicit button click requests location permission.
         function ensureBrowserLocation(timeoutMs) {
             if (browserLocationRequest) return browserLocationRequest;
+            if (!window.isSecureContext) return Promise.resolve({ error: '当前页面无法安全使用定位。请通过 HTTPS 打开，或填写具体出发地点。' });
             if (!navigator.geolocation) return Promise.resolve({ error: '当前浏览器不支持定位，请填写出发地点。' });
             const waitMs = timeoutMs || 20000;
             browserLocationRequest = new Promise(function (resolve) {
@@ -5422,7 +6449,9 @@ hideOnboardingModal();
                         storeBrowserLocation(result.location);
                         finish(result);
                     }, (error) => {
-                        finish({ error: error.code === 1 ? '位置权限未开启。你可以直接填写出发地点。' : '暂时无法定位，请填写出发地点。' });
+                        finish({ error: error.code === 1 ? '位置权限未开启。请在浏览器和系统设置中允许定位，或填写出发地点。' :
+                            error.code === 3 ? '设备定位超时。可到信号较好的位置重试，或填写具体出发地点。' :
+                            '暂时无法定位。请检查系统定位服务，或填写具体出发地点。' });
                     }, { timeout: Math.min(waitMs, 12000), maximumAge: 0, enableHighAccuracy: true });
                 } catch (_) { finish({ error: '当前浏览器无法定位，请填写出发地点。' }); }
             });
@@ -5444,6 +6473,9 @@ hideOnboardingModal();
                     detail.textContent = `${loc.detail || loc.city || '已获得坐标'} · ${accuracy}${result.warning ? ' · ' + result.warning : ''}`;
                     showFeedbackToast(result.warning || `已定位（${accuracy}），10分钟内有效。`, result.warning ? 'info' : 'success');
                 } else { detail.textContent = result.error; showFeedbackToast(result.error, 'info'); }
+            } catch (_) {
+                detail.textContent = '定位暂不可用，请重新尝试或填写具体出发地点。';
+                showFeedbackToast(detail.textContent, 'info');
             } finally {
                 button.disabled = false;
                 button.textContent = readBrowserLocation() ? '📍 更新当前位置' : '📍 使用当前位置';
@@ -5471,7 +6503,10 @@ hideOnboardingModal();
         }
         document.addEventListener('DOMContentLoaded', loadReportReplyDraft);
     </script>
-<script src="/beta-features.js?v=20261011"></script>
+<script src="/beta-features.js?v=20261115.3"></script>
 <script src="/pet-companion.js?v=20261011"></script>
+<script src="/chat-notes.js?v=20261014.1"></script>
+    <script src="/profile-graph.js?v=20261029.1"></script>
+    <script src="/profile-wiki.js?v=20261029.1"></script>
 </body>
 </html>

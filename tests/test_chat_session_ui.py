@@ -17,6 +17,13 @@ def test_chat_session_recovery():
         if path.startswith('/api/'):
             if path == '/api/auth/check':
                 data = {'valid': True, 'username': 'Test', 'user_id': 'profile-alice'}
+            elif path == '/api/auth/login':
+                data = {'status': 'success', 'session_id': 'fresh-token', 'account_id': 'account-alice',
+                        'user_id': 'profile-alice', 'username': 'Test', 'first_login': False}
+            elif path == '/api/onboarding/status':
+                data = {'completed': True, 'dismissed': False}
+            elif path == '/api/chat/capabilities':
+                data = {'transport': 'sse'}
             elif path.startswith('/api/chat'):
                 calls.append((path, route.request.headers, route.request.post_data_json))
                 if len(calls) == 1:
@@ -51,19 +58,26 @@ def test_chat_session_recovery():
         page.evaluate('async () => { await authReady; ensureBrowserLocation = async () => null; }')
         for width in (1000, 390):
             page.set_viewport_size({'width': width, 'height': 900})
+            page.locator('#header-more').evaluate('(el) => el.open = true')
             assert page.evaluate("getComputedStyle(document.querySelector('#connection-status')).position") == 'static'
             a = page.locator('#connection-status').bounding_box()
             b = page.locator('.header-icon').bounding_box()
             assert a['y'] >= b['y'] + b['height'] or a['x'] >= b['x'] + b['width']
+            page.locator('#header-more').evaluate('(el) => el.open = false')
         assert page.locator('a[href="/energy.html"]').count() == 0
         page.evaluate("document.getElementById('message-input').value='energy planning'; sendMessage()")
-        page.wait_for_function("document.querySelector('.retry-btn') !== null")
+        page.wait_for_function("!document.querySelector('#auth-recovery-status').hidden")
         assert page.evaluate('sessionId') is None
-        assert page.locator('.retry-btn').inner_text() == '登录后重试'
-        assert page.locator('#chat-container .message.user').count() == 1
-        # Simulate re-login, then retry the original failed message.
-        page.evaluate("sessionId='fresh-token'; userId='profile-alice'")
-        page.locator('.retry-btn').click(force=True)
+        assert page.locator('#message-input').input_value() == 'energy planning'
+        assert page.locator('#chat-container .message.user').count() == 0
+        page.locator('#auth-recovery-status button').click()
+        page.locator('#login-username').fill('synthetic')
+        page.locator('#login-password').fill('synthetic-password')
+        page.locator('#login-submit').click()
+        page.wait_for_function("sessionId === 'fresh-token'")
+        assert len(calls) == 1, 're-login never automatically resubmits'
+        assert page.locator('#message-input').input_value() == 'energy planning'
+        page.locator('.send-btn').click()
         page.wait_for_function("document.querySelector('#chat-container').textContent.includes('Plan ready')")
         assert calls[1][1]['authorization'] == 'Bearer fresh-token'
         assert calls[1][2]['user_id'] == 'profile-alice'

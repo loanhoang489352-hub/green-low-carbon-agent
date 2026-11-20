@@ -241,9 +241,11 @@ def app_tree(control, monkeypatch):
         def __init__(self):
             self.calls = []
             self.live = {101: True, 201: True}
+            self.access_by_pid = {}
 
         def OpenProcess(self, access, inherit, pid):
             self.calls.append(("open", pid))
+            self.access_by_pid[pid] = access
             return pid + 1000
 
         def TerminateProcess(self, handle, code):
@@ -307,7 +309,13 @@ def test_unbound_known_app_freezes_launcher_before_stopping_backend(control, app
     monkeypatch.setattr(control, "_windows_listener_pids", lambda port: set())
     control.stop_owned_app(app_tree.launcher, require_listener=False)
     assert app_tree.pauses == [(1101, True)]
+    assert app_tree.kernel.access_by_pid[101] & 0x0800
     assert [c for c in app_tree.kernel.calls if c[0] == "terminate"] == [("terminate", 1201), ("terminate", 1101)]
+
+
+def test_bound_app_does_not_request_unneeded_suspend_right(control, app_tree):
+    control.stop_owned_app(app_tree.launcher)
+    assert not app_tree.kernel.access_by_pid[101] & 0x0800
 
 
 def test_unbound_failure_resumes_same_launcher_and_closes_handles(control, app_tree, monkeypatch):

@@ -6,10 +6,12 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../web/travel-map.js'), 'utf8');
 
 function container(id = 'same-message') {
-    const image = { style: {} }, status = { textContent: '' }, staticEl = {style: {}};
+    const image = { style: {} }, status = { textContent: '' }, staticEl = {style: {}, appendChild() {}, querySelector() { return {style: {}}; }};
     return { innerHTML: '', style: {}, isConnected: true, clientWidth: 700, clientHeight: 320,
         appendChild(el) { this.child = el; },
-        getAttribute: () => id,
+        attrs: {'data-message-id': id},
+        setAttribute(name, value) { this.attrs[name] = value; },
+        getAttribute(name) { return this.attrs[name] || null; },
         querySelector: sel => sel === '.travel-staticmap-bg' ? image : sel === '.travel-map-status' ? status : sel === '.travel-svg-map' ? staticEl : null,
         image, status };
 }
@@ -18,7 +20,7 @@ function runtime() {
         setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref(); return timer; }, clearTimeout,
         fetch: async () => ({ ok: true, json: async () => ({ interactive: false, code: 'MAP_JS_NOT_CONFIGURED' }) }),
         location: { origin: 'https://example.test' },
-        document: { head: { appendChild() {} }, createElement: () => ({style: {}}) },
+        document: { head: { appendChild() {} }, createElement: () => ({style: {}, isConnected: true, appendChild() {}, addEventListener() {}, setAttribute() {}}) },
     };
     sandbox.window = sandbox;
     vm.createContext(sandbox);
@@ -78,7 +80,7 @@ async function main() {
         resize() { this.resizeCalls++; }
         destroy() { this.destroyed = true; }
     }
-    class Overlay { constructor(opts) { opts.map.overlays.push(opts); } }
+    class Overlay { constructor(opts) { opts.map.overlays.push(opts); } on() {} }
     ui.AMap = { Map: FakeMap, Marker: Overlay, Polyline: Overlay, Pixel: class {} };
     ui.ResizeObserver = class { constructor(fn) { this.fn = fn; observers.push(this); } observe(el) { this.el = el; } disconnect() {} };
     ui.requestAnimationFrame = fn => fn();
@@ -86,11 +88,15 @@ async function main() {
     first.clientWidth = 0;
     ui.renderTravelMap(first, tool, 0);
     ui.renderTravelMap(second, tool, 0);
+    await new Promise(resolve => setImmediate(resolve));
     assert(first.innerHTML.includes('<svg') && first.child.style.cssText.includes('visibility:hidden'),
         'Routes remain visible until the authorized interactive map reports completion');
     assert.equal(maps.length, 2, 'Distinct DOM containers with identical message IDs need isolated maps');
     maps[0].emit('complete');
     maps[1].emit('complete');
+    const initialFits = maps[0].fitCalls;
+    maps[0].emit('complete');
+    assert.equal(maps[0].fitCalls, initialFits, 'Tile completion after user zoom must not reset the viewport');
     first.clientWidth = 700;
     const before = maps[0].fitCalls;
     observers[0].fn();

@@ -6,6 +6,7 @@
 import sys
 import tempfile
 from pathlib import Path
+from tests.test_agent_stage_tasks_loop11 import runtime
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -80,22 +81,20 @@ def test_get_suggestions_by_stage():
     print("✅ test_get_suggestions_by_stage PASSED")
 
 
-def test_chat_enhanced_injects_strategy():
-    """P4-D: chat_enhanced 合并 strategy 到 personalization_ctx"""
-    from agent.core import GreenAgent
-    import inspect
-
-    src = inspect.getsource(GreenAgent.chat_enhanced)
-    assert 'strategy.get("focus")' in src or '"focus"' in src, \
-        "未将 strategy.focus 注入 personalization_ctx"
-    assert '"suggestion_intensity"' in src, "未注入 suggestion_intensity"
-    assert '"action_complexity"' in src, "未注入 action_complexity"
-    print("✅ test_chat_enhanced_injects_strategy PASSED")
+def test_chat_enhanced_injects_strategy(runtime):
+    """Execute the real chat body; decorators are not a strategy assertion."""
+    agent=runtime.agent
+    agent.profile_manager.update_eco_profile('synthetic-a',{'behavior_stage':'准备'})
+    expected=agent.profile_manager.get_suggestion_strategy('synthetic-a')
+    result=agent.chat_enhanced('synthetic-a','给我一些低碳生活建议',command_id='c'*32)
+    for field in ('focus','suggestion_intensity','action_complexity'):
+        assert result.personalization_info[field]==expected[field]
+    assert result.personalization_info['run']['status']=='done'
 
 
 if __name__ == "__main__":
     test_suggestion_strategy_by_stage()
     test_system_prompt_contains_stage_fields()
     test_get_suggestions_by_stage()
-    test_chat_enhanced_injects_strategy()
+    print('The chat strategy integration check requires pytest runtime isolation.')
     print("\n🎉 all P4-D stage-driven prompt tests passed")

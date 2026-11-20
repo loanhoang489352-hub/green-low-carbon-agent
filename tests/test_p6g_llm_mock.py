@@ -115,10 +115,13 @@ def test_openai_client_chat_mock_forced():
     c = OpenAIClient(api_key="sk-fake-but-valid-format-for-test")
     # 默认 auto + 配了 client → 应真实调用
     # 但我们设 LLM_MOCK=true → 强 mock
-    with mock.patch.dict(os.environ, {"LLM_MOCK": "true"}):
-        resp = c.chat([{"role": "user", "content": "test"}])
+    c._client = mock.MagicMock()
+    with mock.patch.object(c._client.chat.completions, 'create', side_effect=AssertionError('forced mock touched SDK')) as create:
+        with mock.patch.dict(os.environ, {"LLM_MOCK": "true"}):
+            resp = c.chat([{"role": "user", "content": "test"}])
     # 验证是 mock 响应
-    assert "Mock" in resp.content or "mock" in resp.content.lower()
+    assert resp.model == 'mock' and resp.content
+    create.assert_not_called()
 
 
 def test_client_py_6_providers_all_support_mock():

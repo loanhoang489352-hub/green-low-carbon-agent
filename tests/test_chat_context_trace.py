@@ -27,7 +27,7 @@ def agent(tmp_path, monkeypatch):
     monkeypatch.setenv('DEEPSEEK_API_KEY', 'synthetic-test-key')
     monkeypatch.setattr(ProfileMiningSkill, 'execute', lambda *args: SimpleNamespace(success=False))
     monkeypatch.setattr(households, 'load_profile', lambda *args: None)
-    monkeypatch.setattr(delegation, 'get_delegation_level', lambda *args: 3)
+    monkeypatch.setattr(delegation, 'get_delegation_level', lambda *args, **kw: 3)
     monkeypatch.setattr(weekly.WeeklyEnergy, 'exclusions', lambda *args: [])
     monkeypatch.setattr(paths, 'REPORTS_DIR', tmp_path / 'reports')
     obj = GreenAgent.__new__(GreenAgent)
@@ -42,6 +42,9 @@ def agent(tmp_path, monkeypatch):
     obj.use_langgraph = False
     obj.rag_enabled = False
     obj.rag_engine = None
+    obj.long_term_memory = SimpleNamespace()
+    obj.dynamic_updater = SimpleNamespace(analyze_message=lambda *args: {})
+    obj._apply_dynamic_updates = lambda *args: {}
     yield obj
     close_all()
     obj.conversation_store.reset()
@@ -112,7 +115,7 @@ def test_legacy_clarification_history_is_restored_and_new_turn_saved(agent, monk
     agent._dialogue_store.save('alice', cid, state)
     response = agent.chat_enhanced('alice', '根据你的情况制定方案？')
     assert response.conversation_id == cid
-    assert '家里几个人' in response.message
+    assert '家里一共几口人' in response.message
     assert '了解相关知识' not in response.message
     assert len(agent.get_conversation_history(cid)) == 4
     assert agent.short_term_memory.metadata[cid]['user_id'] == 'alice'
@@ -123,8 +126,10 @@ def test_normal_answer_uses_history_and_cache_distinguishes_context(agent, monke
     import llm
     import agent.cache as cache
     captured, cache_keys = [], []
+    def cached(key, uid, profile):
+        cache_keys.append((key, profile['_context_fingerprint']))
     monkeypatch.setattr(cache, 'get_query_cache', lambda: SimpleNamespace(
-        get=lambda key, *args: cache_keys.append(key), set=lambda *args: None))
+        get=cached, set=lambda *args: None))
     def chat(messages, **kwargs):
         captured.append(deepcopy(messages))
         return SimpleNamespace(content='碳排放需要结合对应活动数据和排放因子计算。', error=None)
@@ -141,19 +146,22 @@ def test_normal_answer_uses_history_and_cache_distinguishes_context(agent, monke
     assert captured[-1][-3]['content'] == '什么是碳排放'
     assert captured[-1][-2]['content'] == first.message
     assert captured[-1][-1]['content'] == '为什么需要排放因子'
-    assert '[对话上下文]' not in cache_keys[0] and '[对话上下文]' in cache_keys[1]
+    assert cache_keys[0][0] == '什么是碳排放' and cache_keys[1][0] == '为什么需要排放因子'
+    assert cache_keys[0][1] != cache_keys[1][1]
     assert len(agent.get_conversation_history(second.conversation_id)) == 4
 
 
 @pytest.mark.parametrize('error', [None, '402 Insufficient Balance'])
 def test_energy_uses_history_and_same_live_trace(agent, monkeypatch, error):
+    # This test isolates explanation/streaming; intake is exercised separately.
+    monkeypatch.setenv('ENERGY_INTAKE_AUTO', 'false')
     import llm
     from agent.context_builder import ContextBuilder
     captured, events = [], []
     def chat(messages, **kwargs):
         captured.append(deepcopy(messages))
         return SimpleNamespace(content='{"explanation":"基于已确认的家庭设备选择容易执行的节能行动，保持舒适并避免不必要的支出。","follow_up_questions":[]}', error=error)
-    monkeypatch.setattr(llm, 'get_llm_client', lambda: SimpleNamespace(chat=chat))
+    monkeypatch.setattr(llm, 'get_llm_client', lambda *args, **kwargs: SimpleNamespace(chat=chat))
     context = SimpleNamespace(profile_section='已确认家庭画像', knowledge_section='已确认行动依据',
         schema_section='字段约束', meta={}, render=lambda: 'context', char_count=lambda: 20)
     monkeypatch.setattr(ContextBuilder, 'build', lambda *args, **kwargs: context)
@@ -170,8 +178,13 @@ def test_energy_uses_history_and_same_live_trace(agent, monkeypatch, error):
     assert any(e['step'] == 'energy_planning' and e['status'] == 'done' for e in events)
     assert all(e['status'] != 'running' for e in first.trace)
     second = agent.chat_enhanced('alice', '保持舒适优先', first.conversation_id)
-    assert captured[-1][1]['content'] == '根据当前的画像给出个性化家庭节能策略'
-    assert captured[-1][2]['role'] == 'assistant'
+    history = [m for m in captured[-1] if m['role'] != 'system']
+    assert history[0]['content'] == '根据当前的画像给出个性化家庭节能策略'
+    assert history[1]['role'] == 'assistant'
+    task_messages = [m['content'] for m in captured[-1] if m['role'] == 'system'
+                     and 'current_conversation_task' in m['content']]
+    assert task_messages and '根据当前的画像给出个性化家庭节能策略' in task_messages[0]
+    assert '保持舒适优先' in task_messages[0]
     assert len(agent.get_conversation_history(second.conversation_id)) == 4
 
 

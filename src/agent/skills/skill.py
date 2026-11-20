@@ -11,6 +11,7 @@ P10.A:符合 Anthropic Skills 规范(2026-01 GA)
 from __future__ import annotations
 
 import logging
+import json
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field  # dataclass for SkillContext; field for default_factory
@@ -175,20 +176,22 @@ class Skill(ABC):
 
         # ---- YAML front-matter ----
         fm_lines = ["---"]
-        fm_lines.append(f"name: {self.name}")
-        fm_lines.append(f"version: {self.version}")
-        fm_lines.append(f"category: {self.category}")
+        package_name = self.name.replace('_', '-')
+        fm_lines.append(f"name: {package_name}")
+        fm_lines.append('description: ' + json.dumps(self.description, ensure_ascii=False))
+        if allowed:
+            fm_lines.append('allowed-tools: ' + json.dumps(' '.join(allowed), ensure_ascii=False))
+        fm_lines.append('metadata:')
+        fm_lines.append('  runtime-name: ' + json.dumps(self.name))
+        fm_lines.append('  version: ' + json.dumps(self.version))
+        fm_lines.append('  category: ' + json.dumps(self.category))
         if self.when_to_use:
             # YAML 内字符串里含中文/空格 → 用引号包
-            fm_lines.append(f'when_to_use: "{self.when_to_use}"')
+            fm_lines.append('  when_to_use: ' + json.dumps(self.when_to_use, ensure_ascii=False))
         if allowed:
-            fm_lines.append("allowed_tools:")
-            for t in allowed:
-                fm_lines.append(f"  - {t}")
+            fm_lines.append('  allowed_tools: ' + json.dumps(' '.join(allowed)))
         if triggers:
-            fm_lines.append("trigger_keywords:")
-            for kw in triggers:
-                fm_lines.append(f"  - {kw}")
+            fm_lines.append('  trigger_keywords: ' + json.dumps(' / '.join(triggers), ensure_ascii=False))
         fm_lines.append("---")
         fm_lines.append("")
 
@@ -246,7 +249,7 @@ class Skill(ABC):
         """写 SKILL.md 到磁盘
 
         默认写到 `<project_root>/.claude/skills/<name>/SKILL.md`,
-        同时创建 `scripts/` 和 `references/` 子目录(占位)。
+        包目录使用规范小写连字符名称；按实际资源创建可选目录，不生成空占位。
 
         失败时只记录日志、不抛异常(启动不能因磁盘问题阻塞)。
 
@@ -259,12 +262,8 @@ class Skill(ABC):
             else:
                 base = Path(base_dir)
 
-            skill_dir = base / self.name
+            skill_dir = base / self.name.replace('_', '-')
             skill_dir.mkdir(parents=True, exist_ok=True)
-
-            # 可选子目录(Anthropic 规范)
-            (skill_dir / "scripts").mkdir(exist_ok=True)
-            (skill_dir / "references").mkdir(exist_ok=True)
 
             target = skill_dir / "SKILL.md"
             target.write_text(self.export_skill_md(), encoding="utf-8")
@@ -342,6 +341,13 @@ class SkillExecutor:
             return False
         self._skills[skill.name] = skill
         return True
+
+    def unregister(self, name: str) -> bool:
+        """注销 Skill(技能市场卸载/热更新用)。
+
+        宿主内置技能不应被市场包覆盖 —— 卸载时只移除自己注册的那个。
+        """
+        return self._skills.pop(name, None) is not None
 
     def get(self, name: str) -> Optional[Skill]:
         """获取 Skill"""

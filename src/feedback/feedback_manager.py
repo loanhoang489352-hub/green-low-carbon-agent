@@ -5,22 +5,9 @@
 """
 
 import sqlite3
-import sys
-import uuid
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional, Any
-
-# Windows UTF-8 encoding
-if sys.platform == "win32":
-    import io
-
-    if hasattr(sys.stdout, "buffer") and not isinstance(sys.stdout, io.TextIOWrapper):
-        try:
-            sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-            sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
-        except Exception:
-            pass
 
 script_path = Path(__file__).resolve()
 project_root = script_path.parent.parent.parent
@@ -117,153 +104,70 @@ class FeedbackManager:
         Returns:
             包含状态和信息的字典
         """
-        # 处理取消点赞/点踩
-        if feedback_type == "remove_like":
-            self.remove_feedback(message_id, user_id, "like")
-            self._publish_feedback_event(user_id, feedback_type, None, None, message_id)
-            return {
-                "success": True,
-                "action": "removed",
-                "feedback_type": "like",
-                "message_id": message_id,
-            }
-        if feedback_type == "remove_dislike":
-            self.remove_feedback(message_id, user_id, "dislike")
-            self._publish_feedback_event(user_id, feedback_type, None, None, message_id)
-            return {
-                "success": True,
-                "action": "removed",
-                "feedback_type": "dislike",
-                "message_id": message_id,
-            }
-
-        if feedback_type not in ("like", "dislike", "comment"):
-            return {"success": False, "error": f"无效的反馈类型: {feedback_type}"}
-
-        if feedback_type == "dislike" and not reason:
-            return {"success": False, "error": "点踩必须提供原因"}
-
-        if feedback_type == "comment" and not comment:
+        if feedback_type not in ("like", "dislike", "comment", "remove_like", "remove_dislike"):
+            return {"success": False, "error": "无效的反馈类型"}
+        if feedback_type == "comment" and (not isinstance(comment, str) or not comment.strip()):
             return {"success": False, "error": "评论内容不能为空"}
-
-        # P5-I.A: 落库前对 user-supplied 自由文本做 PII 脱敏
+        # A thumb-down is useful feedback by itself; explanation is optional.
         try:
             from utils.pii import mask_pii
-
             if reason:
                 reason = mask_pii(reason)
             if comment:
                 comment = mask_pii(comment)
-        except Exception as _pii_err:
-            # 脱敏失败不应阻塞主流程(记录 warning,保留原文)
+        except Exception as error:
             import logging
+            logging.getLogger(__name__).warning("[PII] 反馈字段脱敏失败: %s", type(error).__name__)
 
-            logging.getLogger(__name__).warning("[PII] 反馈字段脱敏失败: %s", _pii_err)
-
-        result: Dict[str, Any] = {"success": False, "error": "uninitialized"}
+        conn = None
         try:
             conn = _get_connection()
-            cursor = conn.cursor()
-
-            # 检查是否已有相同反馈
-            cursor.execute(
-                """
-                SELECT id, feedback_type FROM message_feedback
-                WHERE message_id = ? AND user_id = ?
-            """,
-                (message_id, user_id),
-            )
-            existing = cursor.fetchall()
-
-            # 如果是点赞/点踩，只能有一个（替换旧反馈）
-            if feedback_type in ("like", "dislike"):
-                for row in existing:
-                    if row["feedback_type"] in ("like", "dislike"):
-                        # 更新现有反馈
-                        cursor.execute(
-                            """
-                            UPDATE message_feedback
-                            SET feedback_type = ?, reason = ?, comment = ?, created_at = ?
-                            WHERE id = ?
-                        """,
-                            (feedback_type, reason, None, datetime.now().isoformat(), row["id"]),
-                        )
-                        conn.commit()
-                        conn.close()
-                        result = {
-                            "success": True,
-                            "action": "updated",
-                            "feedback_type": feedback_type,
-                            "message_id": message_id,
-                        }
-                        self._publish_feedback_event(
-                            user_id, feedback_type, reason, comment, message_id
-                        )
-                        return result
-
-            # 如果是评论，允许同一条消息多条评论
-            if feedback_type == "comment":
-                feedback_id = str(uuid.uuid4())[:12]
-                cursor.execute(
-                    """
-                    INSERT INTO message_feedback (message_id, user_id, conversation_id, feedback_type, reason, comment, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                    (
-                        message_id,
-                        user_id,
-                        conversation_id,
-                        feedback_type,
-                        None,
-                        comment,
-                        datetime.now().isoformat(),
-                    ),
+            # Serialize read+replace so concurrent like/dislike cannot leave
+            # both active. Repeated comments update the user's existing comment.
+            conn.execute("BEGIN IMMEDIATE")
+            now = datetime.now().isoformat()
+            if feedback_type in ("remove_like", "remove_dislike"):
+                conn.execute(
+                    "DELETE FROM message_feedback WHERE message_id=? AND user_id=? AND feedback_type=?",
+                    (message_id, user_id, feedback_type.removeprefix("remove_")),
                 )
-                conn.commit()
-                conn.close()
-                result = {
-                    "success": True,
-                    "action": "added",
-                    "feedback_type": feedback_type,
-                    "message_id": message_id,
-                }
-                self._publish_feedback_event(user_id, feedback_type, reason, comment, message_id)
-                return result
-
-            # 新增点赞/点踩
-            cursor.execute(
-                """
-                INSERT INTO message_feedback (message_id, user_id, conversation_id, feedback_type, reason, comment, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-                (
-                    message_id,
-                    user_id,
-                    conversation_id,
-                    feedback_type,
-                    reason,
-                    None,
-                    datetime.now().isoformat(),
-                ),
-            )
-
+                action = "removed"
+            else:
+                existing = conn.execute(
+                    "SELECT feedback_type FROM message_feedback WHERE message_id=? AND user_id=?",
+                    (message_id, user_id),
+                ).fetchall()
+                if feedback_type in ("like", "dislike"):
+                    action = "updated" if any(row["feedback_type"] in ("like", "dislike") for row in existing) else "added"
+                    conn.execute(
+                        "DELETE FROM message_feedback WHERE message_id=? AND user_id=? AND feedback_type IN ('like','dislike')",
+                        (message_id, user_id),
+                    )
+                else:
+                    action = "updated" if any(row["feedback_type"] == "comment" for row in existing) else "added"
+                conn.execute("""
+                    INSERT INTO message_feedback
+                        (message_id,user_id,conversation_id,feedback_type,reason,comment,created_at)
+                    VALUES (?,?,?,?,?,?,?)
+                    ON CONFLICT(message_id,user_id,feedback_type) DO UPDATE SET
+                        conversation_id=excluded.conversation_id, reason=excluded.reason,
+                        comment=excluded.comment, created_at=excluded.created_at
+                """, (message_id, user_id, conversation_id, feedback_type,
+                      reason if feedback_type == "dislike" else None,
+                      comment if feedback_type == "comment" else None, now))
             conn.commit()
-            conn.close()
-
-            result = {
-                "success": True,
-                "action": "added",
-                "feedback_type": feedback_type,
-                "message_id": message_id,
-            }
-            self._publish_feedback_event(user_id, feedback_type, reason, comment, message_id)
-            return result
-
-        except sqlite3.IntegrityError:
-            return {"success": False, "error": "该反馈已存在"}
-        except Exception as e:
-            print(f"[FeedbackManager] 添加反馈失败: {e}")
-            return {"success": False, "error": str(e)}
+        except Exception as error:
+            if conn is not None:
+                conn.rollback()
+            import logging
+            logging.getLogger(__name__).warning("保存反馈失败: %s", type(error).__name__)
+            return {"success": False, "error": "反馈保存失败，请稍后重试"}
+        finally:
+            if conn is not None:
+                conn.close()
+        self._publish_feedback_event(user_id, feedback_type, reason, comment, message_id)
+        return {"success": True, "action": action,
+                "feedback_type": feedback_type.removeprefix("remove_"), "message_id": message_id}
 
     def _publish_feedback_event(
         self,

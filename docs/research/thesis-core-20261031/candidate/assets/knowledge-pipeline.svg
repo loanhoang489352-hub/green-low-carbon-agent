@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="15.2cm" height="11.2100cm" viewBox="0 0 1200 885">
+<rect width="1200" height="100%" fill="white"/>
+<rect x="35" y="28" width="46" height="46" rx="4" fill="#193E53" stroke="#193E53" stroke-width="1.6"/>
+<text x="58" y="51.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="600" fill="#FFFFFF">02</text>
+<text x="99" y="51.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="31" font-weight="600" fill="#193E53">从公开资料到可追溯回答</text>
+<text x="99" y="91.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">资料维护与查询处理分层，候选排序与来源条件共同保留</text>
+<rect x="35" y="137" width="1130" height="232" rx="14" fill="#EDF2F6" stroke="#EDF2F6" stroke-width="1.6"/>
+<text x="58" y="169.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">资料准备</text>
+<rect x="72" y="201" width="205" height="107" rx="3" fill="#FFFFFF" stroke="#BDCDCf" stroke-width="1.6"/>
+<rect x="66" y="207" width="205" height="107" rx="3" fill="#FFFFFF" stroke="#BDCDCf" stroke-width="1.6"/>
+<rect x="60" y="213" width="205" height="107" rx="3" fill="#FFFFFF" stroke="#BDCDCf" stroke-width="1.6"/>
+<text x="162" y="249.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">多源公开资料</text>
+<text x="162" y="288.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">政策 · 基础 · 指南</text>
+<polyline points="279,266 332,266" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="332.00,266.00 321.00,261.50 321.00,270.50" fill="#193E53"/>
+<rect x="332" y="205" width="262" height="120" rx="7" fill="#FFFFFF" stroke="#BDCDCf" stroke-width="1.6"/>
+<text x="463" y="242.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">正文与元数据治理</text>
+<text x="463" y="286.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#5F747D">来源 · 时间 · 状态</text>
+<polyline points="594,266 648,266" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="648.00,266.00 637.00,261.50 637.00,270.50" fill="#193E53"/>
+<rect x="648" y="205" width="224" height="120" rx="7" fill="#FFFFFF" stroke="#BDCDCf" stroke-width="1.6"/>
+<text x="760" y="243.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">标题继承与切块</text>
+<text x="760" y="286.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#5F747D">文档标识与哈希</text>
+<polyline points="872,266 927,266" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="927.00,266.00 916.00,261.50 916.00,270.50" fill="#193E53"/>
+<path d="M 927 218 C 927 200.66666666666666 1136 200.66666666666666 1136 218 L 1136 312 C 1136 329.3333333333333 927 329.3333333333333 927 312 Z" fill="#FFFFFF" stroke="#193E53" stroke-width="1.7"/>
+<path d="M 927 218 C 927 234.9 1136 234.9 1136 218" fill="none" stroke="#193E53" stroke-width="1.2"/>
+<text x="1031.5" y="271.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">双路索引</text>
+<text x="1031.5" y="307.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">向量 / 词项</text>
+<rect x="35" y="404" width="1130" height="350" rx="14" fill="#EDF4F2" stroke="#EDF4F2" stroke-width="1.6"/>
+<text x="58" y="438.0" text-anchor="start" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#226958">查询时检索</text>
+<rect x="58" y="538" width="159" height="68" rx="34.0" fill="#FFFFFF" stroke="#193E53" stroke-width="1.6"/>
+<text x="137.5" y="572.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="400" fill="#193E53">用户查询</text>
+<rect x="276" y="488" width="250" height="76" rx="7" fill="#FFFFFF" stroke="#226958" stroke-width="1.6"/>
+<text x="401" y="513.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#226958">语义检索</text>
+<text x="401" y="546.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">预训练编码 / Chroma</text>
+<rect x="276" y="616" width="250" height="76" rx="7" fill="#FFFFFF" stroke="#226958" stroke-width="1.6"/>
+<text x="401" y="642.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#226958">词项检索</text>
+<text x="401" y="674.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#5F747D">BM25</text>
+<polyline points="217,572 247,572 247,526 276,526" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="276.00,526.00 265.00,521.50 265.00,530.50" fill="#226958"/>
+<polyline points="247,572 247,654 276,654" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="276.00,654.00 265.00,649.50 265.00,658.50" fill="#226958"/>
+<polyline points="1031,325 1031,385 400,385 400,488" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<polygon points="400.00,488.00 404.50,477.00 395.50,477.00" fill="#193E53"/>
+<polyline points="1031,385 555,385 555,654 526,654" fill="none" stroke="#193E53" stroke-width="2" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<polygon points="526.00,654.00 537.00,658.50 537.00,649.50" fill="#193E53"/>
+<polyline points="526,526 569,526 569,572 615,572" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="615.00,572.00 604.00,567.50 604.00,576.50" fill="#226958"/>
+<polyline points="526,654 569,654 569,572" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<rect x="615" y="517" width="232" height="111" rx="8" fill="#FFFFFF" stroke="#226958" stroke-width="1.6"/>
+<text x="731" y="550.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#226958">固定权重融合</text>
+<text x="731" y="594.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">语义 0.6 / 词项 0.4</text>
+<polyline points="847,572 901,572" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="901.00,572.00 890.00,567.50 890.00,576.50" fill="#226958"/>
+<rect x="901" y="506" width="236" height="133" rx="8" fill="#FFFFFF" stroke="#A96B3D" stroke-width="1.6" stroke-dasharray="7 6"/>
+<text x="1019" y="539.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="28" font-weight="600" fill="#A96B3D">可选重排序</text>
+<text x="1019" y="578.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="400" fill="#5F747D">失败时保留原序</text>
+<text x="1019" y="612.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="24" font-weight="400" fill="#5F747D">BGE cross-encoder</text>
+<polyline points="1019,639 1019,716 732,716 732,781" fill="none" stroke="#226958" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="732.00,781.00 736.50,770.00 727.50,770.00" fill="#226958"/>
+<rect x="340" y="782" width="784" height="66" rx="8" fill="#EDF2F6" stroke="#193E53" stroke-width="1.6"/>
+<text x="732" y="815.0" text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="27" font-weight="600" fill="#193E53">生成上下文与回答：证据片段 + 来源 + 适用条件</text>
+</svg>

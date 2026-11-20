@@ -1,0 +1,31 @@
+# 工具真实在途资源与终结快照（loop37）
+
+2026-11-04，Asia/Shanghai。先读PROJECT_MEMORY、持续推进合同、线上架构审查和进度台账。承接loop36实际等待取消，选择A03统一预算/取消的有限缺口：工具worker尚在运行时，RunBudget只有逻辑tool_calls，没有实际在途资源数；_raise_stop只看三类LLM在途，因此RUN_DEADLINE等可能错误给出may_still_run=false。loop36明确未实现该工具计数，本轮补齐而不称工具强杀/完整恢复。
+
+## 范围与合同
+
+只改src/agent/tool_runtime.py和run_journal.py。BoundedToolRuntime在绑定Run时，占现有真实槽后、提交future前登记tool_in_flight；登记失败原槽归还。提交失败及真实future完成均通过单次完成函数减计数/归槽，完成函数无journal/结果回写，重复callback不能负数或重复释放。等待超时/取消/父deadline不能提前减计数、归槽或future.cancel；真实工作完成才结束资源占用。无Run不创建或借用任何预算，原返回/超时/槽行为保持。
+
+RunBudget增加锁保护的begin/finish工具操作、summary字段tool_in_flight及固定scope=bound_tool_runtime_futures。资源数与逻辑tool_calls不同，不重复收费、不改调用上限、provider次数/参数/排序或等待切片。_raise_stop的may_still_run包括该资源数；JobCancelled类型及原停止优先级保持，不改HTTP取消端口的underlying_calls_stopped=null。
+
+RunJournal终结预算严格接受新非负整数及对应固定scope；RunBudget.summary和journal都标tool_count_observed_at=snapshot_creation。这是各次创建快照时的资源数，journal保存的是Run终结时快照，迟到worker只更新自身内存预算，不覆写终态journal，不冒称查询时的实时数或所有直接SDK/socket已停止。未知scope、bool、负数等不新增可信工具计数。已有预算字段/表/schema/owner lease/取消意图/状态与跨库交付不扩。
+
+## 验证
+
+先冻结两产品及65累计来源、当前release指纹；保存修前真实阻塞worker计数缺失、父deadline可能误报底层已停的反例。隔离SQLite/lease与合成transport，Event屏障、finally释放/join线程；覆盖成功/异常/native TimeoutError、提交失败、登记失败、容量拒绝、超时/取消/父deadline时保槽/计数、释放后新Run可用、并发同Run多个worker、重复完成回调、无Run兼容、严格journal筛选、终结快照不被迟到完成更新。
+
+实际城市增强入口在合成地点transport暂停时持久化取消：原Run/command cancelled、无迟到观测/final/STM，journal保终结时tool_in_flight=1；真实worker释放后内存为0、journal仍为1且明确快照。复用原测试normal enhanced/真实配置客户端的受控适配器，不调用新真实模型/地图，不消耗旧4次额度。
+
+实际release在上轮之后已限定更新7源出行上下文和单HTML健康提示；新的累计候选必须从最新release重建。冻结/列明相对loop36的这些已授权插队变化，不把SHA差异当未知覆盖。65源其余当前快照保持、限定AST/diff、35新出行合同及18页函数检查一并纳入；原76模块加本轮与35专项模块/基础任务门禁。root自检不称独立审阅，原浏览器/地图控制台阻断不重试或换通道。
+
+## 发布与回退
+
+首累计2174项在约31%时因既有正常公交命令回放等式失败主动停止，不计整套通过；核对没有遗留测试子进程。冻结2产品/测试及首候选manifest，独立复现原断言1真失败：新工具观察时点标记仅journal有而首次响应没有，导致同Run回放预算不一致。改为summary与journal统一固定snapshot_creation，准确表示每次快照时而不把运行中summary称终结；保旧回放等式，不删新资源数或放宽旧断言。原23专项、修前2失败及首不完整累计均保留，新产品后重建候选/相关验证。
+
+修正后首完整2174项为2168过/2失败/4旧跳过，99警告，359.52秒，两失败均来自此前用户出行修复与累计架构首次合并。其一loop13“缺起点且有目的地不构造工具”旧夹具已被用户批准的新默认当前位置合同取代：保家的地址/缺终点/双缺原0工具断言，只对目的地已知这一例改验真实工具前置定位守卫、1次逻辑工具且0路线provider，必须partial和PRECISE_LOCATION_REQUIRED，不把无定位当成功或删除覆盖。其二新直接路线分流无条件跳过了既有完整起终点路线的Jev expected合同，属于回归，不放宽旧断言。
+
+冻结router和原loop13测试及失败XML后，范围增加第三个产品routing/router.py：仅完整明确起终点、self.model=None时沿原_jev(expected=确定性路线)端口，保原开关/模型/阈值/对冲突与失败回退规则；目的地单独给出仍确定性且不调用Jev/生成模型，新增受控合同证明。**不修改或启用任何生产Jev配置**，不借概括loop授权切模型/阈值。三产品候选66源，新增工具专项24项（含单目的地Jev零调用）与35用户出行合同，原76+2模块；原根目录其他dirty仍隔离。回退第三源到冻结当前release、两工具源到loop36，保用户已上线默认起点等规则。
+
+第三源冻结时原始SHA比较未通过；规范换行后root原router与当前release文本/AST完全相同，仅CRLF/LF差异，保两SHA，不误称未知行为相同。恢复Jev后的首关联84项83过1失败，原trace断言发现返回Demand没复制调用后的routing.applied。补同其他既有分支一致的诊断复制；目的地单独给出的跳过诊断也在返回前刷新。保原trace断言，新增单目的地零Jev合同同时检查明确跳过原因，未改模型返回或阈值。
+
+本轮仅本地实现和隔离候选验证，不生产迁移/发布/重启。应用重启3/3已耗尽，未来加载须新具体批准，不能改计数、另起进程或stop/start绕过。保greenagent.top/data-prod/8001/命名隧道及网络。回退两产品到本轮冻结文件即可，不删取消表/历史/用户状态；工具资源计数退回旧边界，不回滚已提交产物。结束归档失败、来源/命令/测试/SHA，更新operations、PROJECT_MEMORY及台账，11项与automation保持ACTIVE。

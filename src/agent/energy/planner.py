@@ -45,6 +45,7 @@ from .policies import (
 )
 from .emission_factors import electricity_factor_for
 from .variants import annotate_action
+from .constraint_application import evaluate_candidates, blocked_application, bind_application
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +210,7 @@ class EnergyPlanner:
         #                GUARD_ZERO_USAGE → GUARD_EXTREME_VALUES 顺序) =====
         blocked_plan = self._check_guards(profile)
         if blocked_plan is not None:
+            blocked_plan.constraint_application = blocked_application(blocked_plan.id, blocked_plan.warning)
             logger.info(
                 "[planner] blocked plan for user=%s warning=%s",
                 profile.user_id, blocked_plan.warning,
@@ -244,18 +246,7 @@ class EnergyPlanner:
 
         # 3. 先 truncate 到 10(从主推荐池里截),再补齐每类至少 2 个(补完后不再 truncate,允许上限 12 — 任务要求 5-10,但每类至少 2 个 = 6 个起步;真实家庭常有 8-12 个)
         # Applicability beats category quotas. Unknown devices are not invented.
-        excluded = set(profile.already_doing or []) | set(profile.excluded_actions or [])
-        action_keys = [key for key in action_keys if key not in excluded
-                       and not (key.startswith("gas_") and profile.uses_gas is not True)
-                       and not (key == "water_repair_drip" and profile.has_drip is not True)
-                       and not (key == "led_replace_incandescent" and profile.has_incandescent is not True)
-                       and not (key == "ac_temp_up_1c" and profile.ac_temp_setting is not None and float(profile.ac_temp_setting) >= 26)]
-        # Generic water heaters may be gas-powered; do not assume electric control.
-        if not any(a in ("电热水器", "electric_water_heater") for a in profile.appliances):
-            action_keys = [k for k in action_keys if not k.startswith("water_heater_")]
-        action_keys = action_keys[:12]
-        if profile.priority == "comfort":
-            action_keys = [k for k in action_keys if k not in {"ac_temp_up_1c", "water_heater_temp_down", "electric_heater_temp", "water_bathing_shorter"}]
+        action_keys, constraint_application = evaluate_candidates(action_keys, profile)
 
         # 4. 拼装 EnergyAction
         actions: List[EnergyAction] = []
@@ -263,7 +254,7 @@ class EnergyPlanner:
             saving = APPLIANCE_SAVINGS[ak]
             action = self._action_from_template(ak, saving, profile, city_pricing)
             if ak == "water_bathing_shorter":
-                self._estimate_shower(action, profile)
+                self._estimate_shower(action, profile, city_pricing)
             details = annotate_action(action.to_dict(), profile.to_dict())
             action.fit_reason = details["fit_reason"]
             action.missing_information = details["missing_information"]
@@ -294,6 +285,7 @@ class EnergyPlanner:
             total_estimated_saving_co2_kg=round(total_co2, 2),
             created_at=datetime.utcnow().isoformat() + "Z",
             status=PlanStatus.ACTIVE.value,
+            constraint_application=bind_application(constraint_application, plan_id=plan_id),
         )
 
     def _tier_threshold_is_annual(self, city_pricing) -> bool:
@@ -444,27 +436,39 @@ class EnergyPlanner:
                                + (["estimated_saving_cny"] if unit_price is not None else [])) if annual else [],
         )
 
-    def _estimate_shower(self, action, profile):
+    def _estimate_shower(self, action, profile, city_pricing=None):
+        from .estimation import shower_scenario
         action.title = "尝试缩短一次淋浴"
         action.description = "在保持舒适的前提下，本周尝试把每次淋浴缩短1分钟；已经很短则保持原习惯。"
-        values = (profile.family_size, profile.shower_minutes, profile.shower_flow_lpm,
-                  profile.showers_per_person_week, profile.water_price_per_m3)
-        if any(v is None for v in values):
-            action.estimate_note = "补充家庭人数、淋浴分钟数、实测流量、每人每周次数和水价后，可计算用水估算。"
+        price, _, _ = self._pick_electricity_tier(profile, city_pricing)
+        estimate = shower_scenario(profile, price)
+        if estimate is None:
+            action.estimate_note = "补充家庭人数后可给出显式假设的用水情景估算。"
             return
-        people, minutes, flow, frequency, price = map(float, values)
-        reduction = min(1.0, max(0.0, minutes - 3.0))
-        water = people * reduction * flow * frequency * 52 / 1000
-        action.estimated_saving_water_m3 = round(water, 3)
-        action.estimated_saving_cny = round(water * price, 2)
+        action.estimate_details = estimate
+        action.estimated_saving_water_m3 = estimate["water_m3"]
         action.estimate_period = "year"
-        action.estimate_kind = "calculated"
-        action.quantified_fields = ["estimated_saving_water_m3", "estimated_saving_cny"]
-        action.source_ref = "profile:人数/实测流量/每周次数/水价 + formula:人数×缩短分钟×L/min×次数×52÷1000"
-        action.estimate_note = (f"估算口径：假设每次缩短{reduction:g}分钟且全年保持：{people:g}人×"
-                                f"{reduction:g}分钟×{flow:g}L/min×{frequency:g}次/周×52÷1000；"
-                                f"水价{price:g}元/m³。按家庭参数估算，非实测；"
-                                f"不推算热水能耗或减碳。")
+        action.estimate_kind = "reference" if estimate["status"] == "estimated_scenario" else "calculated"
+        action.quantified_fields = ["estimated_saving_water_m3"]
+        if estimate.get("saving_cny") is not None:
+            action.estimated_saving_cny = estimate["saving_cny"]
+            action.quantified_fields.append("estimated_saving_cny")
+        if estimate.get("carbon_kg") is not None:
+            action.estimated_saving_kwh = estimate["electricity_kwh"]
+            action.estimated_saving_co2_kg = estimate["carbon_kg"]
+            action.quantified_fields.extend(["estimated_saving_kwh", "estimated_saving_co2_kg"])
+        action.source_ref = estimate["source"] + " + profile:已填写值优先，未填参数采用已注明假设"
+        if estimate.get("factor"):
+            action.source_ref += " + official:" + estimate["factor"]["source_url"]
+        water_range = estimate["water_m3_range"]
+        action.estimate_note = (
+            f"估算口径：{estimate['formula']}；年节水情景约{water_range['low']:g}～{water_range['high']:g}m³；"
+            + "；".join(estimate["assumptions"])
+        )
+        if estimate.get("carbon_kg_range"):
+            carbon_range = estimate["carbon_kg_range"]
+            action.estimate_note += (f"；电热水情景年减排约{carbon_range['low']:g}～{carbon_range['high']:g}kgCO2，"
+                                     + estimate["heating_formula"])
 
     # ========== 守卫(Guard)逻辑 ==========
 

@@ -24,6 +24,20 @@ _scheduler: Optional[BackgroundScheduler] = None
 _lock = threading.Lock()
 
 
+def _profile_wiki_maintenance() -> None:
+    """Check links, evidence and manual proposals; never turns prose into facts."""
+    try:
+        from user_profile.wiki_store import get_wiki_store
+        store = get_wiki_store()
+        if store is not None:
+            store.refresh_all()
+            result = store.lint()
+            logger.info('profile_wiki_maintenance: checked=%s issues=%s',
+                        result.get('checked_pages', 0), len(result.get('issues') or []))
+    except Exception as error:
+        logger.warning('profile_wiki_maintenance_failed: %s', type(error).__name__)
+
+
 def _daily_kb_update() -> None:
     """每日 02:00:全量增量知识/政策更新,触发 KNOWLEDGE_UPDATED 事件 → RAG 重建
 
@@ -171,6 +185,20 @@ def _working_memory_heartbeat() -> None:
         logger.exception("[Scheduler] 工作记忆 heartbeat 失败: %s", e)
 
 
+def _mine_failures_job() -> None:
+    """每 5 小时:拉最近对话 + 反馈,挖掘失败点落盘 failure_report.json。
+
+    只读、确定性:失败不阻塞主路径,也不影响其它调度任务。
+    报告供 Claude 定时审阅 → 复现 → 补测例 → 修复。
+    """
+    try:
+        from observability.failure_miner import run_and_write
+        report = run_and_write(hours=5)
+        logger.info("[Scheduler] 失败点挖掘完成, findings=%d", report.get("findings_count", 0))
+    except Exception as e:
+        logger.warning("[Scheduler] 失败点挖掘失败: %s", type(e).__name__)
+
+
 def _async_rag_rebuild_on_startup() -> None:
     """P5-F:启动时确保 RAG 索引可用(仅当索引为空时才构建)
 
@@ -282,7 +310,7 @@ def start_scheduler() -> BackgroundScheduler:
             coalesce=True,
         )
 
-        # Developer-only, one-way Obsidian projection. No model calls or chat I/O.
+        # Dispatches legacy export or the incremental account Wiki according to config.
         from user_profile.obsidian_export import sync_configured_wiki
         from datetime import datetime
         sched.add_job(
@@ -291,9 +319,25 @@ def start_scheduler() -> BackgroundScheduler:
             max_instances=1, coalesce=True, next_run_time=datetime.now(),
         )
         sched.add_job(
+            _profile_wiki_maintenance,
+            CronTrigger.from_crontab('30 4 * * *', timezone='Asia/Shanghai'),
+            id='profile_wiki_maintenance', replace_existing=True,
+            max_instances=1, coalesce=True,
+        )
+        sched.add_job(
             _weekly_kb_refresh,
             CronTrigger.from_crontab("0 4 * * sun", timezone="Asia/Shanghai"),
             id="weekly_kb_refresh", replace_existing=True, max_instances=1, coalesce=True,
+        )
+
+        # 每 5 小时 — 失败点挖掘(对话 + 反馈 + 错误日志 → failure_report.json)
+        sched.add_job(
+            _mine_failures_job,
+            CronTrigger.from_crontab("23 */5 * * *", timezone="Asia/Shanghai"),
+            id="mine_failures",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
         )
 
         sched.start()

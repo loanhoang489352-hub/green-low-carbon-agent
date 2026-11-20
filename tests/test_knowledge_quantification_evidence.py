@@ -26,6 +26,10 @@ DOCUMENTS = {
     "evidence/2025_guangzhou_residential_electricity_methodology.md": "guangzhou_residential_electricity_2025",
     "evidence/2025_shenzhen_residential_electricity_methodology.md": "shenzhen_residential_electricity_2025",
     "evidence/2026_national_emission_factor_database_v2.md": "national_emission_factor_database_v2_2026",
+    "evidence/2018_beijing_transport_reference.md": "beijing_transport_reference_2018",
+}
+PROJECT_DOCUMENTS = {
+    "evidence/household_carbon_estimation.md": "household_carbon_estimation",
 }
 
 
@@ -49,7 +53,7 @@ def evidence_engine(tmp_path_factory):
     store._inmemory_docs = {}
     store._inmemory_embeddings = []
     base = tmp_path_factory.mktemp("official-carbon-kb")
-    for relative in DOCUMENTS:
+    for relative in {**DOCUMENTS, **PROJECT_DOCUMENTS}:
         destination = base / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / "knowledge_base" / relative, destination)
@@ -62,11 +66,11 @@ def evidence_engine(tmp_path_factory):
     return engine
 
 
-def test_official_documents_load_with_traceable_scalar_metadata(evidence_engine):
+def test_evidence_documents_load_with_traceable_scalar_metadata(evidence_engine):
     chunks = evidence_engine._bm25_documents
-    assert {item["metadata"]["slug"] for item in chunks} == set(DOCUMENTS.values())
+    assert {item["metadata"]["slug"] for item in chunks} == set(DOCUMENTS.values()) | set(PROJECT_DOCUMENTS.values())
     assert evidence_engine._vector_store.count() == len(chunks)
-    assert len({item["metadata"]["source_path"] for item in chunks}) == len(DOCUMENTS)
+    assert len({item["metadata"]["source_path"] for item in chunks}) == len(DOCUMENTS) + len(PROJECT_DOCUMENTS)
     for item in chunks:
         meta = item["metadata"]
         assert meta["source_url"].startswith("https://")
@@ -74,7 +78,12 @@ def test_official_documents_load_with_traceable_scalar_metadata(evidence_engine)
         assert meta["publisher"] and meta["published_at"] and meta["retrieved_at"]
         assert len(meta["content_hash"]) == 64
         assert meta["category"] in {"basic", "evidence"}
-        assert meta["authority_tier"] == "A"
+        if meta["slug"] in PROJECT_DOCUMENTS.values():
+            assert meta["authority_tier"] == "C"
+            assert meta["evidence_status"] == "project_scenario"
+            assert "本项目" in meta["publisher"]
+        else:
+            assert meta["authority_tier"] == "A"
         # YAML dates/lists must remain compatible with Chroma scalar metadata.
         assert all(isinstance(value, (str, int, float, bool)) for value in meta.values())
         assert not item["content"].startswith("---")
@@ -88,6 +97,8 @@ def test_official_documents_load_with_traceable_scalar_metadata(evidence_engine)
     ("广州 居民节电 温度修正 引导系数 0.3", "guangzhou_residential_electricity_2025"),
     ("深圳 居民低碳用电 常住人数 先进性系数 60%", "shenzhen_residential_electricity_2025"),
     ("国家温室气体排放因子数据库 第二版 上线", "national_emission_factor_database_v2_2026"),
+    ("2018 北京 历史 公交0.054 高碳0.25", "beijing_transport_reference_2018"),
+    ("月电费 粗估 淋浴物理情景 4.186 假设", "household_carbon_estimation"),
 ])
 def test_official_topics_retrievable_through_real_hybrid_path(evidence_engine, query, expected):
     results = evidence_engine.retrieve(query, top_k=5)
@@ -107,6 +118,10 @@ def test_historical_factor_and_unknown_expiry_are_not_misrepresented(evidence_en
     assert travel["valid_to"] == ""
     assert travel["gas_scope"] == "CO2"
     assert travel["evidence_status"] == "source_linked"
+    historical = by_slug["beijing_transport_reference_2018"]
+    assert historical["factor_data_year"] == 2018
+    assert historical["evidence_status"] == "verified_historical"
+    assert by_slug["household_carbon_estimation"]["evidence_status"] == "project_scenario"
 
 
 def test_unsourced_scores_and_universal_emission_tables_removed_from_basic():

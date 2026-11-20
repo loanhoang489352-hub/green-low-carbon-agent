@@ -63,15 +63,13 @@ PROMPT_EXPLAIN = """[画像事实]
 
 任务:用 JSON 输出以下内容:
 {{
-  "explanation": "3-5 句自然语言分析,基于画像事实说明为什么这 4 个 action 对当前用户最匹配。可引用知识图谱的 source_ref。",
-  "follow_up_questions": [
-    "问题 1(基于 ontology 不变量或用户画像缺失字段)",
-    "问题 2(可选)"
-  ],
+  "explanation": "2-3句、160字以内的中文分析，基于已有家庭事实解释优先行动的个人适配与取舍。只引用已提供的依据，不输出字段名或推理过程。",
+  "selected_action_ids": ["从已有plan.actions中选择最符合当前明确偏好的1至3个id，按先后顺序列出"],
+  "follow_up_questions": [],
   "confidence": 0.0-1.0  # 你对解释质量的自信度
 }}
 
-约束:不要在 explanation 中给出具体节省金额数字(那是模板的事)。只解释'为什么'。
+约束:先比较当前任务偏好、已确认设备、已在做和排除项，再从守卫已筛选的候选中选择。不要在 explanation 中给出具体节省金额或减排数字(计算结果已单独展示)。不推断尚未确认的设备使用季节、次数或功能，不保证无需改变任何习惯。字段补充由问卷管理，这里不重复追问。只输出选择结果与可核对的简明依据。
 """
 
 
@@ -129,6 +127,7 @@ class LLMReasonerResult:
     negotiation_note: str = ""
     used_template_fallback: bool = False
     raw_llm_response: str = ""
+    selected_action_ids: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -139,6 +138,7 @@ class LLMReasonerResult:
             "replacement_rationale": self.replacement_rationale,
             "negotiation_note": self.negotiation_note,
             "used_template_fallback": self.used_template_fallback,
+            "selected_action_ids": self.selected_action_ids,
         }
 
 
@@ -282,6 +282,9 @@ class LLMReasoner:
             raw = self.llm.chat(SYSTEM_PROMPT, user_prompt)
             parsed = self._parse_json_response(raw)
 
+            if not parsed and re.search(r'^\s*(?:```(?:json)?\s*)?\{', raw):
+                return LLMReasonerResult(used_template_fallback=True, raw_llm_response=raw)
+
             explanation_text = parsed.get("explanation", "").strip() if isinstance(parsed, dict) else ""
 
             # 真实 LLM 可能没严格返回 JSON,而是自然语言 — 兜底
@@ -299,6 +302,7 @@ class LLMReasoner:
                 )
             return LLMReasonerResult(
                 explanation=explanation_text,
+                selected_action_ids=parsed.get('selected_action_ids', []) if isinstance(parsed,dict) else [],
                 follow_up_questions=list(parsed.get("follow_up_questions") or []) if isinstance(parsed, dict) else [],
                 confidence=float(parsed.get("confidence", 0.0)) if isinstance(parsed, dict) else 0.0,
                 raw_llm_response=raw,
@@ -379,9 +383,11 @@ class LLMReasoner:
             cny = a.get("estimated_saving_cny")
             if cny is not None and cny > 0:
                 real_amounts.add(int(cny) if cny == int(cny) else cny)
-        # 提取 text 中"约 ¥X"模式
-        for m in re.finditer(r"约\s*[¥￥]?\s*(\d+(?:\.\d+)?)", text):
-            n = float(m.group(1))
+        # Currency markers/units are required. "约3人" or "约0.5kWh"
+        # are household/energy facts, not a fabricated monetary saving.
+        currency = r"(?:[¥￥]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*元)"
+        for m in re.finditer(currency, text):
+            n = float(m.group(1) or m.group(2))
             if n not in real_amounts and n > 0:
                 _log.warning("[llm_reasoner] explanation 含未在 plan 中的数字: %s", n)
                 return False

@@ -310,7 +310,8 @@ def test_4xx_auth_no_retry():
     assert isinstance(out, LLMResponse)
     # 验证只调用了 1 次(没重试)
     assert mock_client.chat.completions.create.call_count == 1
-    assert out.error == "auth_error"
+    assert out.error.startswith("auth_error:")
+    assert out.finish_reason == "error" and out.content == ""
 
 
 # ========== 7. 5xx 错误触发 retry ==========

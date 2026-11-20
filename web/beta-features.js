@@ -5,7 +5,7 @@
     const esc = value => escapeHtml(String(value == null ? '' : value));
     const notify = (message, type = 'info') => showFeedbackToast(message, type);
     let modelSettings = null;
-    let intake = { questions: [], answers: {}, index: 0 };
+    let intake = { questions: [], answers: {}, regions: {}, index: 0 };
 
     async function requestJson(url, options = {}) {
         const expectedSession = sessionId;
@@ -13,7 +13,7 @@
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders(), ...(options.headers || {}) } });
         const data = await response.json();
         if (sessionId !== expectedSession) throw new Error('账号已切换，请重新打开此页面。');
-        if (!response.ok) throw new Error(data.message || `请求失败 (${response.status})`);
+        if (!response.ok) throw new Error(data.error?.message || data.message || `请求失败 (${response.status})`);
         return data;
     }
 
@@ -33,23 +33,31 @@
     window.onProviderChange = function () {
         const provider = byId('api-provider-select').value;
         const saved = (modelSettings?.profiles || []).find(p => p.provider === provider);
+        const legacyOwner = localStorage.getItem('api_key_owner');
+        const legacy = modelSettings && !saved && (!legacyOwner || legacyOwner === userId)
+            && localStorage.getItem('api_provider') === provider ? localStorage.getItem('api_key') : null;
         byId('api-key-input').value = '';
         byId('api-key-input').placeholder = saved ? '已加密保存；只切换模型可留空' : '首次使用此提供商需填写 API Key';
         byId('api-model-input').value = saved?.model || modelSettings?.defaults?.[provider] || '';
         byId('model-recommend').textContent = saved ? '此提供商的密钥已保存。输入该账号有权限使用的模型 ID 即可切换。'
             : '首次配置请填写密钥和模型 ID。模型可用性由提供商及你的账号权限决定。';
+        if (legacy) {
+            byId('api-key-input').value = legacy;
+            byId('api-model-input').value = localStorage.getItem('api_model') || modelSettings.defaults?.[provider] || '';
+            byId('model-recommend').textContent = '检测到本机旧配置，尚未绑定当前账号。点击保存后才会加密迁入；取消或失败会保留旧配置。';
+        }
     };
 
     window.showApiKeyModal = async function () {
         if (!sessionId) { showAuthModal('login'); return; }
-        // Remove legacy plaintext browser credentials; the server stores encrypted per-account keys.
-        try { localStorage.removeItem('api_key'); } catch (_) {}
+        // Keep the only legacy copy until this account explicitly saves it.
+        modelSettings = null;
         byId('api-key-modal').classList.remove('hidden');
         byId('api-key-input').value = '';
         byId('model-recommend').textContent = '正在读取本账号的模型设置…';
         try {
             modelSettings = await requestJson('/api/settings/model');
-            byId('api-provider-select').value = modelSettings.provider || 'deepseek';
+            byId('api-provider-select').value = modelSettings.provider || localStorage.getItem('api_provider') || 'deepseek';
             window.onProviderChange();
         } catch (error) { byId('model-recommend').textContent = error.message; }
     };
@@ -59,6 +67,7 @@
         const provider = byId('api-provider-select').value;
         const model = byId('api-model-input').value.trim();
         const apiKey = byId('api-key-input').value.trim();
+        const owner = userId, ownerSession = sessionId;
         const button = document.querySelector('#api-key-modal .btn-save');
         button.disabled = true;
         try {
@@ -66,6 +75,14 @@
                 method: 'POST', body: JSON.stringify({ provider, model: model || null,
                     ...(apiKey ? { api_key: apiKey } : {}) })
             });
+            if (sessionId !== ownerSession || userId !== owner) throw new Error('账号已切换，请重新打开此页面。');
+            const legacyOwner = localStorage.getItem('api_key_owner');
+            if (apiKey && (!legacyOwner || legacyOwner === owner)
+                    && localStorage.getItem('api_key') === apiKey && localStorage.getItem('api_provider') === provider) {
+                localStorage.removeItem('api_key');
+                localStorage.removeItem('api_model');
+                localStorage.removeItem('api_key_owner');
+            }
             byId('api-key-input').value = '';
             hideApiKeyModal();
             notify(`已切换到 ${provider} / ${model || '默认模型'}，下一轮回答生效。`, 'success');
@@ -78,7 +95,7 @@
         hideOnboardingModal();
         try {
             const data = await requestJson('/api/onboarding/questions?version=2');
-            intake = { questions: data.questions || [], answers: {}, index: 0 };
+            intake = { questions: data.questions || [], answers: {}, regions: {}, index: 0 };
             if (!intake.questions.length) throw new Error('个性化设置暂时不可用');
             createDialog('profile-intake-dialog', `
                 <div class="beta-step-label" id="intake-progress"></div>
@@ -103,8 +120,55 @@
 
     function readIntakeValue() {
         const q = intake.questions[intake.index], input = byId('intake-value');
+        if (q.type === 'region_select') return;
+        const other = byId('intake-other-value');
+        if (other) { intake.answers[q.field] = { choice: 'other', text: other.value.trim() }; return; }
         if (input && input.value.trim()) intake.answers[q.field] = ['number', 'number_input'].includes(q.type) ? Number(input.value) : input.value.trim();
         else if (input) delete intake.answers[q.field];
+    }
+
+    function renderRegion(q, container) {
+        container.classList.add('beta-region-options');
+        const selected = intake.regions[q.field] || (intake.regions[q.field] = ['', '', '']);
+        const provinces = q.options || [];
+        const province = provinces.find(item => item.code === selected[0]);
+        const cities = province?.children || [];
+        const city = cities.find(item => item.code === selected[1]);
+        const districts = city?.children || [];
+        const groups = [provinces, cities, districts];
+        ['省 / 自治区 / 直辖市', '城市', '区县（可选）'].forEach((label, level) => {
+            const wrapper = document.createElement('label');
+            wrapper.textContent = label;
+            const select = document.createElement('select');
+            select.id = `intake-region-${level}`;
+            select.setAttribute('aria-label', label);
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = level === 2 ? '暂不细分区县' : `请选择${level === 0 ? '省级地区' : '城市'}`;
+            select.appendChild(placeholder);
+            for (const item of groups[level]) {
+                const option = document.createElement('option');
+                option.value = item.code; option.textContent = item.name; select.appendChild(option);
+            }
+            select.value = selected[level];
+            select.disabled = level > 0 && !groups[level].length;
+            select.onchange = () => {
+                selected[level] = select.value;
+                for (let i = level + 1; i < 3; i++) selected[i] = '';
+                const p = provinces.find(item => item.code === selected[0]);
+                const c = p?.children?.find(item => item.code === selected[1]);
+                const d = c?.children?.find(item => item.code === selected[2]);
+                if (p && (p.leaf === true || c)) {
+                    intake.answers[q.field] = [...new Set([p.name, c?.name, d?.name].filter(Boolean))].join('');
+                } else delete intake.answers[q.field];
+                renderIntake();
+                byId(`intake-region-${level}`).focus();
+            };
+            wrapper.appendChild(select); container.appendChild(wrapper);
+        });
+        const note = document.createElement('small');
+        note.textContent = '区县可不选；列表未覆盖的地区可先选到城市，或跳过这题。';
+        container.appendChild(note);
     }
 
     function renderIntake() {
@@ -115,7 +179,9 @@
         byId('intake-error').textContent = '';
         const options = byId('intake-options');
         options.innerHTML = '';
-        if (!q.options?.length || ['text', 'number', 'text_input', 'number_input'].includes(q.type)) {
+        options.classList.remove('beta-region-options');
+        if (q.type === 'region_select') renderRegion(q, options);
+        else if (!q.options?.length || ['text', 'number', 'text_input', 'number_input'].includes(q.type)) {
             options.innerHTML = `<input id="intake-value" aria-label="${esc(q.question)}" type="${['number', 'number_input'].includes(q.type) ? 'number' : 'text'}"
                 placeholder="${esc(q.placeholder || '可留空')}" value="${esc(intake.answers[q.field] ?? '')}">`;
         } else {
@@ -136,6 +202,26 @@
                 };
                 options.appendChild(button);
             }
+            if (q.allow_other) {
+                const value = intake.answers[q.field];
+                const selected = value?.choice === 'other';
+                const button = document.createElement('button');
+                button.type = 'button'; button.className = 'beta-option'; button.textContent = '其他';
+                button.setAttribute('aria-pressed', String(selected));
+                button.onclick = () => { if (!selected) intake.answers[q.field] = { choice: 'other', text: '' }; renderIntake(); byId('intake-other-value').focus(); };
+                options.appendChild(button);
+                if (selected) {
+                    const label = document.createElement('label'); label.className = 'beta-other-input';
+                    label.textContent = '请填写你的其他优先目标';
+                    const input = document.createElement('input'); input.id = 'intake-other-value';
+                    input.type = 'text'; input.maxLength = (q.other_max_length || 120) * 2;
+                    input.setAttribute('aria-describedby', 'intake-error');
+                    input.placeholder = '例如：照顾老人，避免长时间步行'; input.value = value.text || '';
+                    input.oninput = () => { intake.answers[q.field] = { choice: 'other', text: input.value }; };
+                    input.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); advanceIntake(false); } };
+                    label.appendChild(input); options.appendChild(label);
+                }
+            }
         }
         byId('intake-prev').disabled = intake.index === 0;
         byId('intake-next').textContent = intake.index === intake.questions.length - 1 ? '保存设置' : '下一步';
@@ -144,6 +230,17 @@
     async function advanceIntake(skip) {
         const q = intake.questions[intake.index];
         if (skip) delete intake.answers[q.field]; else readIntakeValue();
+        if (skip && q.type === 'region_select') delete intake.regions[q.field];
+        if (!skip && q.type === 'region_select' && intake.regions[q.field]?.[0] && !(q.field in intake.answers)) {
+            byId('intake-error').textContent = '请选择城市，或跳过这题。'; return;
+        }
+        if (!skip && intake.answers[q.field]?.choice === 'other' && (!intake.answers[q.field].text.trim()
+            || Array.from(intake.answers[q.field].text).length > (q.other_max_length || 120)
+            || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(intake.answers[q.field].text))) {
+            byId('intake-error').textContent = '请填写其他优先目标（1至120字的单行内容），或选择已有选项、跳过这题。';
+            byId('intake-other-value').setAttribute('aria-invalid','true');
+            byId('intake-other-value').focus(); return;
+        }
         if (intake.index < intake.questions.length - 1) { intake.index += 1; renderIntake(); return; }
         byId('intake-next').disabled = true;
         byId('intake-skip').disabled = true;
@@ -166,10 +263,13 @@
 
     const previousLoadProfile = window.loadProfile;
     window.loadProfile = async function () {
-        await previousLoadProfile();
-        if (!sessionId) return;
+        const owner = sessionId, identity = identityEpoch;
+        const base = await previousLoadProfile();
+        if (!base?.rendered || !owner || owner !== sessionId || identity !== identityEpoch) return base;
+        const generation = profileRequestVersion;
         try {
             const result = await requestJson(`/api/profile/${encodeURIComponent(userId || 'me')}`);
+            if (owner !== sessionId || identity !== identityEpoch || generation !== profileRequestVersion) return;
             const profile = result.profile || result;
             const domains = result.domain_summary?.domains || profile.domain_summary?.domains || profile.domains || {};
             const target = byId('profile-container');
@@ -182,24 +282,34 @@
                 water_heater:'热水器',dishwasher:'洗碗机',led_lights:'LED灯',easy:'方便省心',money:'省钱',eco:'尽量减碳',comfort:'舒适',
                 low_carbon_travel:'低碳出行',energy_saving:'家庭节能',diet_eco:'低碳饮食',green_consumption:'绿色消费',waste_classification:'垃圾分类',
                 vegetarian:'素食',secondhand:'优先二手',short:'简短直接',medium:'重点加步骤',long:'详细解释'};
-            let html = '<h2>我了解你的哪些方面</h2><p>按领域查看已保存的信息。推测与明确事实分开显示，你可以随时补充或更正。</p><div class="beta-domain-grid">';
+            let html = '<h2>我的生活资料</h2><p>按领域查看已保存的信息。推测与明确事实分开显示，你可以随时补充或更正。</p><div class="profile-domain-tabs" role="tablist" aria-label="资料领域"></div><div class="beta-domain-grid">';
+            const domainKeys=Object.keys(domains), initial=domains.home_energy?'home_energy':domainKeys[0];
             for (const [key, domain] of Object.entries(domains)) {
                 const fields = domain.fields || domain.facts || {};
                 const entries = Array.isArray(fields) ? fields.map((f, i) => [f.field || String(i), f]) : Object.entries(fields);
-                html += `<div class="beta-domain"><h3>${esc(domain.label || key)}</h3>`;
+                html += `<section class="beta-domain" data-domain="${esc(key)}" role="tabpanel" aria-label="${esc(domain.label || key)}" ${key!==initial?'hidden':''}><h3>${esc(domain.label || key)}</h3><div class="profile-facts-grid">`;
                 let visibleFacts = 0;
                 for (const [name, value] of entries) {
                     const fact = value && typeof value === 'object' && !Array.isArray(value) ? value : { value };
                     if (fact.value == null || fact.value === '' || Array.isArray(fact.value) && !fact.value.length) continue;
                     visibleFacts++;
-                    const displayValue = v => valueLabels[v] || (typeof v === 'boolean' ? (v ? '是' : '否') : String(v));
-                    const shown = fact.display || (Array.isArray(fact.value) ? fact.value.map(displayValue).join('、') : displayValue(fact.value));
+                    const cityNames={beijing:'北京',shanghai:'上海',chongqing:'重庆',guangzhou:'广州',shenzhen:'深圳',chengdu:'成都',hangzhou:'杭州',nanjing:'南京',tianjin:'天津',wuhan:'武汉'};
+                    const displayValue = v => cityNames[v] || valueLabels[v] || (typeof v === 'boolean' ? (v ? '是' : '否') : String(v));
+                    let shown = fact.display || (Array.isArray(fact.value) ? fact.value.map(displayValue).join('、') : displayValue(fact.value));
+                    const fieldName=name.split('.').pop(), units={family_size:'人',home_size_sqm:'m²',home_area:'m²',area:'m²',monthly_electricity_bill:'元/月',monthly_water_bill:'元/月',monthly_gas_bill:'元/月',ac_temp_setting:'°C',ac_temperature:'°C',shower_minutes:'分钟',water_price_per_m3:'元/m³'};
+                    if(!fact.display && typeof fact.value==='number' && units[fieldName])shown+=' '+units[fieldName];
                     const inferred = ['inferred', 'pending', 'unconfirmed'].includes(fact.status);
-                    html += `<div class="beta-fact"><span>${esc(fact.label || name)}</span><span class="beta-fact-value">${esc(shown)}
-                        <small>${inferred ? '待确认 · ' : ''}${esc(sourceLabels[fact.source] || fact.source || '已保存')}${fact.updated_at ? ' · ' + esc(String(fact.updated_at).slice(0, 10)) : ''}</small></span></div>`;
+                    const estimated = fact.estimated === true || fact.status === 'estimated';
+                    const period = {month:'每月',per_shower:'每次淋浴',week_per_person:'每人每周',year:'每年'}[fact.period] || fact.period;
+                    const time = fact.observed_at || fact.confirmed_at || fact.updated_at;
+                    const metadata = [estimated ? '用户估计' : inferred ? '待确认' : '已提供',
+                        fact.source_label || sourceLabels[fact.source] || '已有资料', period,
+                        time ? String(time).slice(0,19).replace('T',' ') : ''].filter(Boolean).join(' · ');
+                    html += `<div class="beta-fact"><span class="profile-fact-label">${esc(fact.label || name)}</span><div class="beta-fact-value"><strong>${esc(estimated && !String(shown).startsWith('约') ? '约 ' + shown : shown)}</strong><span class="profile-fact-status">${estimated?'估计':inferred?'待确认':'已提供'}</span>
+                        <details><summary>来源与时间</summary><small>${esc(metadata)}</small></details></div></div>`;
                 }
                 if (!visibleFacts) html += '<p>尚未确认此领域的信息，可在需要时补充。</p>';
-                html += '</div>';
+                html += '</div></section>';
             }
             const learned = profile.preference_learning || {};
             const inferred = (learned.inferred_interests || []).map(v => valueLabels[v] || v);
@@ -210,8 +320,26 @@
                 ${Number((profile.eco_profile?.feedback_preferences?.events || []).length)} 次回答反馈。
                 ${profile.updated_at ? '画像最近更新：' + esc(String(profile.updated_at).slice(0,19).replace('T',' ')) : ''}</p></div>`;
             panel.innerHTML = html;
-            target.replaceChildren(panel);
+            const tabs=panel.querySelector('.profile-domain-tabs');
+            for(const key of domainKeys){const button=document.createElement('button');button.type='button';button.role='tab';
+                button.id='profile-domain-tab-'+key;button.textContent=domains[key].label||key;
+                button.setAttribute('aria-controls','profile-domain-panel-'+key);
+                button.setAttribute('aria-selected',String(key===initial));button.tabIndex=key===initial?0:-1;
+                button.addEventListener('click',()=>{tabs.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-selected',String(b===button));b.tabIndex=b===button?0:-1;});
+                    panel.querySelectorAll('[data-domain]').forEach(section=>section.hidden=section.dataset.domain!==key);});
+                tabs.append(button);
+                const section=Array.from(panel.querySelectorAll('[data-domain]')).find(n=>n.dataset.domain===key);
+                section.id='profile-domain-panel-'+key;section.setAttribute('aria-labelledby',button.id);
+            }
+            tabs.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+                const buttons=Array.from(tabs.querySelectorAll('button')),index=buttons.indexOf(document.activeElement);if(index<0)return;
+                event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+                buttons[next].click();buttons[next].focus();});
+            // Keep the current commit/revision and complete household fields
+            // rendered by the base view. Domain overview augments that view.
+            target.prepend(panel);
         } catch (_) { /* Existing profile view remains usable if domain metadata is unavailable. */ }
+        return base;
     };
 
     window.loadPolicies = async function () {

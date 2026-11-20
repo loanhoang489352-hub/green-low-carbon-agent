@@ -1,0 +1,21 @@
+flowchart LR
+  INPUT[当前输入及身份] --> FACT[明确事实抽取与短事务提交]
+  FACT --> PROFILE[(主画像SQLite：字段＋证据＋图投影)]
+  PROFILE --> WIKI[分域Markdown投影＋后台模型总结]
+  WIKI --> WKRET[私人Wiki BM25＋少量直接邻页]
+  INPUT --> STM[(短期对话SQLite)]
+  STM --> HIST[最近3轮＋有界旧约束摘录]
+  STM --> CONS[记忆整合]
+  CONS --> WM[工作记忆JSON快照]
+  CONS --> LTM[(长期记忆SQLite＋向量)]
+  INPUT --> TASK[(每账户/会话任务包与补问状态)]
+  PROFILE --> PACK[各模型入口上下文装配]
+  WKRET --> PACK
+  HIST --> PACK
+  WM -.按入口消费.-> PACK
+  LTM -.按入口消费.-> PACK
+  TASK -.按入口消费.-> PACK
+  PUBLIC[公开源] --> DOC[公共Markdown＋政策SQLite]
+  DOC --> INDEX[标题分区与切块 → Chroma / BM25]
+  INDEX --> PACK
+  KG[(独立家庭解释KG：当前为空)] -.解释子图.-> PACK

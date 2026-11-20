@@ -1,0 +1,7 @@
+# 第66轮 可选graph失败语义闭包
+
+2026-11-14，依据第61轮发布审查第4点。graph.invoke普通异常被转成带intent=error和metadata.error的响应，core适配丢error，外层Run有可能done。本轮先用受控graph的真实chat和增强入口隔离复现，再最小修复。
+
+方案：LangGraphAgent.chat明确保留JobCancelled/asyncio.CancelledError/RuntimeLimit原对象重抛；普通invoke/响应构建失败转换固定GraphExecutionError（code=GRAPH_EXECUTION_FAILED），不把异常原文写公开响应。core对旧graph返回intent=error或metadata.error同样固定失败，先于trace成功、state assistant追加、推荐/计划展示。原正常响应合同保留。图依赖与provider均不联网，受控invoke取代真实服务，不能当真实graph执行验收。
+
+正常、普通Exception、graph返回旧error、空/错误metadata，以及三类控制异常、真实增强入口Run/command失败且无伪计划、首答/重放无重复执行为测试重点；保持第62/64轮改动和第58轮中断恢复。只改core的graph适配块及langgraph_agent必要代码、新测试；不发布、不改共享台账或候选61。源前副本及SHA、真实红绿/迭代失败写operations；回退两处限定变更，完整依赖和发布需主会话另审。

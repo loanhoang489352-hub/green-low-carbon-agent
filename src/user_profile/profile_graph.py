@@ -13,6 +13,7 @@ sys.path.insert(0, str(project_root / "src"))
 from typing import Dict, List, Any, Optional, Tuple
 from datetime import datetime
 from dataclasses import dataclass, field
+from copy import deepcopy
 
 try:
     import networkx as nx
@@ -562,8 +563,15 @@ class UserProfileGraph:
 
     def add_household_fact(self, field_name: str, value: Any,
                             ontology_type: str = "Household",
-                            confidence: float = 1.0,
-                            source: str = "chat_explicit") -> str:
+                            confidence: Optional[float] = 1.0,
+                            source: str = "chat_explicit", *,
+                            status: Optional[str] = None,
+                            estimated: bool = False,
+                            period: Optional[str] = None,
+                            observed_at: Optional[str] = None,
+                            confirmed_at: Optional[str] = None,
+                            revision: Optional[str] = None,
+                            authoritative: bool = False) -> str:
         """添加家庭事实(对应 ontology 的 Household/Appliance/Habit/Bill/Preference/Goal)
 
         Args:
@@ -572,34 +580,48 @@ class UserProfileGraph:
             ontology_type: 对应的 ontology 实体类型
             confidence: 0-1
             source: explicit / inferred / default
+            authoritative: current canonical profile projection, rather than a
+                competing extraction candidate. It replaces obsolete graph data.
         """
         node_id = f"energy_{field_name}"
+        status = status or ("estimated" if estimated else "confirmed"
+                            if source in ("chat_explicit", "user_form", "explicit") else "unconfirmed")
+        if status in ("unknown", "skipped", "missing"):
+            value, estimated = None, False
+        elif estimated or status == "estimated":
+            status, estimated = "estimated", True
+        props = {
+            "field": field_name, "value": deepcopy(value),
+            "ontology_type": ontology_type, "confidence": confidence,
+            "source": source, "status": status, "estimated": bool(estimated),
+            "period": period, "observed_at": observed_at,
+            "confirmed_at": confirmed_at, "revision": revision,
+        }
+        now = datetime.now().isoformat()
         if node_id in self.nodes:
-            # 已存在 → 更新(去重,取最高置信度)
+            # Candidate confidence cannot veto the current stored profile. For
+            # candidates, explicit equal-confidence corrections replace old data.
             existing = self.nodes[node_id]
-            if confidence <= existing.properties.get("confidence", 0):
-                return node_id  # 不更新
-            existing.properties["value"] = value
-            existing.properties["confidence"] = confidence
-            existing.properties["source"] = source
-            existing.updated_at = self._now
+            old_confidence = existing.properties.get("confidence") or 0.0
+            candidate_confidence = confidence or 0.0
+            explicit = source in ("chat_explicit", "user_form", "explicit")
+            if not authoritative and (candidate_confidence < old_confidence
+                    or candidate_confidence == old_confidence and not explicit):
+                return node_id
+            existing.properties = props
+            existing.updated_at = now
+            node = existing
         else:
             node = ProfileNode(
                 node_id=node_id,
                 node_type="household_fact",
-                properties={
-                    "field": field_name,
-                    "value": value,
-                    "ontology_type": ontology_type,
-                    "confidence": confidence,
-                    "source": source,
-                },
-                created_at=self._now,
-                updated_at=self._now,
+                properties=props,
+                created_at=now,
+                updated_at=now,
             )
             self.nodes[node_id] = node
-            if self._graph is not None:
-                self._graph.add_node(node_id, **node.to_dict())
+        if self._graph is not None:
+            self._graph.add_node(node_id, **node.to_dict())
 
         # 加边:user → household_fact
         user_node = f"user_{self.user_id}"
@@ -607,12 +629,18 @@ class UserProfileGraph:
                    for e in self.edges):
             edge = ProfileEdge(
                 source=user_node, target=node_id,
-                relation_type="HAS_HOUSEHOLD_FACT", weight=confidence,
-                created_at=self._now,
+                relation_type="HAS_HOUSEHOLD_FACT", weight=confidence or 0.0,
+                created_at=now,
             )
             self.edges.append(edge)
             if self._graph is not None:
-                self._graph.add_edge(user_node, node_id, relation="HAS_HOUSEHOLD_FACT", weight=confidence)
+                self._graph.add_edge(user_node, node_id, relation="HAS_HOUSEHOLD_FACT", weight=confidence or 0.0)
+        else:
+            for edge in self.edges:
+                if edge.source == user_node and edge.target == node_id and edge.relation_type == "HAS_HOUSEHOLD_FACT":
+                    edge.weight = confidence or 0.0
+            if self._graph is not None:
+                self._graph.add_edge(user_node, node_id, relation="HAS_HOUSEHOLD_FACT", weight=confidence or 0.0)
         return node_id
 
     def get_household_facts(self) -> Dict[str, Any]:

@@ -106,11 +106,13 @@ def propose(text, state, *, on_result=None):
                   for m in state.get('recent', [])[-4:]
                   if isinstance(m, dict) and m.get('role') in ('user', 'assistant')
                   and isinstance(m.get('content'), str)]
+        from agent.travel.state import classifier_projection
         payload = {
             'model': model,
             'state': mask_pii_in_dict({'message': text, 'recent': recent,
                 'active_domain': state.get('active_domain', ''),
-                'expected_slot': state.get('expected_slot')}),
+                'expected_slot': state.get('expected_slot'),
+                'travel_task': classifier_projection(state)}),
             'questions': {'route': {'type': 'choice', 'instructions': INSTRUCTIONS,
                                      'criteria': CRITERIA}},
         }

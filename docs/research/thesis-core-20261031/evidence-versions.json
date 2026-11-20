@@ -1,0 +1,84 @@
+{
+  "manuscript_revision_date": "2026-10-31",
+  "new_experiment_executed": false,
+  "rows": [
+    {
+      "path": "docs/research/thesis-rewrite-20261029/proposal-outline.json",
+      "sha256": "525e81ec740ea391422b2f955897c68be78aa72655c4c7bb668f5b4f4a2fe4a0",
+      "bytes": 2311
+    },
+    {
+      "path": "docs/research/thesis-rewrite-20261029/proposal-references.json",
+      "sha256": "acccbdb0aa73a73d05770aa28a3bd33485e4885f42a995eac1a2d64b013202a0",
+      "bytes": 45157
+    },
+    {
+      "path": "docs/research/thesis-rewrite-20261029/experiment-tests.xml",
+      "sha256": "aabc2d71c0e763769d4d92af08de0a205112f6eda854ff91c9fcf4c24fc38170",
+      "bytes": 28659
+    },
+    {
+      "path": "docs/research/thesis-rewrite-20261029/probe-stage-preferences.json",
+      "sha256": "7f5b71004acc65ea76d901e60c7c5ff9632b80484db3e67029bf0f559ccdd0a9",
+      "bytes": 20901
+    },
+    {
+      "path": "docs/research/thesis-visual-20261029/code-excerpts.json",
+      "sha256": "441b7c6e77d09ccfe1de7657856008c28ba1de677bb8f1bd7f13710869e40445",
+      "bytes": 7523
+    },
+    {
+      "path": "docs/research/thesis-visual-20261029/showcase/showcase-provenance.json",
+      "sha256": "e5af12c6d83fb006e43ef7dcc7b4d5e9a5fdb49e428532dd92833816e00ae78e",
+      "bytes": 3347
+    },
+    {
+      "path": "docs/research/thesis-argument-diagnosis-20261030/诊断报告.md",
+      "sha256": "47b0abf68b6e08f4ceecf2add00e7f1e886651e32d1e85e0baabfec8616149db",
+      "bytes": 27281
+    },
+    {
+      "path": "docs/research/thesis-argument-diagnosis-20261030/材料版本快照.json",
+      "sha256": "5fe4f13960c763e8fcca173ab7c4d0a25f3d13d4d7085ff7540223584f3354d3",
+      "bytes": 5856
+    },
+    {
+      "path": "docs/operations/context-state-repair-2026-10-31.md",
+      "sha256": "7bcf6516ec50d52bac3c8dec6d302cf953a9cb2f2ffa9939f07f9c24221a6879",
+      "bytes": 13548
+    }
+  ],
+  "evidence_layers": [
+    {
+      "material": "187项检查",
+      "version": "2026-10-29 14:21 +08:00",
+      "unit": "测试项",
+      "result": "186通过/1静态失败",
+      "use": "所覆盖输入下的规则与载荷"
+    },
+    {
+      "material": "偏好与阶段探针",
+      "version": "2026-10-29 14:27 +08:00",
+      "unit": "合成账户及兼容组件调用",
+      "result": "有界累积/隔离、五提示三列表",
+      "use": "组件机制观察，不代表全部实际路径"
+    },
+    {
+      "material": "附录代码",
+      "version": "2026-10-30冻结",
+      "unit": "3段36行连续源码",
+      "use": "实现解释，不追认为旧实验全套版本"
+    },
+    {
+      "material": "界面图片",
+      "version": "2026-10-30捕获复用",
+      "unit": "2张实际前端/合成API",
+      "use": "界面展示，无模型或用户效果"
+    },
+    {
+      "material": "10月31日系统发布",
+      "version": "对应operations",
+      "use": "说明后续版本边界；不移作本稿新增实验"
+    }
+  ]
+}

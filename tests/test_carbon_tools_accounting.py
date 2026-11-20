@@ -197,10 +197,13 @@ def test_react_route_supplies_server_identity_to_dispatch(monkeypatch):
     monkeypatch.setattr("agent.response.ResponseGenerator", Generator)
     monkeypatch.setattr("llm.get_llm_client", lambda: object())
     monkeypatch.setattr("agent.tool_dispatcher.run_react_loop", loop)
+    monkeypatch.setattr("agent.energy.delegation.get_delegation_level", lambda uid, **kw: 3)
     register_chat_routes(Registry())
     handler = SimpleNamespace(current_user={"user_id": "alice"}, send_json=lambda result: None)
-    routes["/api/agent/react"](handler, {"message": "查我的碳足迹", "user_id": "bob", "tool_names": ["carbon_footprint_query"]})
-    assert seen == {"profile_user": "alice", "ctx": {"user_id": "alice"}}
+    routes["/api/agent/react"](handler, {"message": "查我的碳足迹", "user_id": "bob", "delegation_level": 0,
+                                      "location": {"source": "forged"}, "tool_names": ["carbon_footprint_query"]})
+    assert seen == {"profile_user": "alice", "ctx": {"user_id": "alice", "city": "", "location": {},
+                                                     "delegation_level": 3}}
 
 
 def test_pet_route_keeps_identity_and_returns_input_error(monkeypatch):

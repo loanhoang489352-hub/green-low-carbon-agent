@@ -1,0 +1,13 @@
+# 第62轮：首答与命令重放的公开业务载荷一致性
+
+2026-11-14。父任务授权独立最小修复；只改root必要core/commands与专项测试，不触碰第61轮冻结候选、生产或共享记忆台账。
+
+## 已确认问题与目标
+
+core.chat_enhanced在保存assistant/command_result后才补profile_commit、profile_updates.updated_fields和understanding；commands._stable_command_payload已在之前冻结副本。故首答、STM回执和冷重放的业务字段可能不同。此前trace相等仅覆盖部分字段，不能证明完整公开载荷等价。
+
+将最终业务字段（profile提交回执、公开updated_fields、当前理解）在构造STM receipt前就放入response；保存后只补真实conversation_commit与run/command交付元数据。command_result_metadata仍只在消息事务成功后可见，预构造的conversation_commit仍使用既有稳定投影；写失败不生成成功回执。不得以此把interrupted改done，不改RunJournal/跨库语义、模型/排序或画像计算。
+
+新增真实首答/STM回执/冷重放深比较反例，逐一覆盖saved、unchanged、failed/partial画像回执、理解元数据、trace及公开字段副本；保存失败必须无receipt、失败语义保持。可选state读取异常必须在STM写入前失败，不能保存一个与最终业务结果不一致的成功回执。使用既有chat隔离夹具，合成DATA_DIR/空ENV_FILE、禁外网与生产DB，保留修前失败与修后结果。
+
+修改前备份两源、只对必要方法diff和其他方法AST核对；父任务负责移植/集成/发布。回退只恢复该方法的限定差异，不能整文件覆盖其他dirty改动。记录代码SHA、命令、正常/边界/异常结果及局限，不宣称整条Run/STM已原子或自然人收益。

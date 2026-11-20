@@ -233,15 +233,16 @@ class DynamicProfileUpdater:
         self_report = (not _HYPOTHETICAL.search(message) and not _QUESTION.search(message)
                        and not _HISTORICAL.search(message)
                        and bool(re.search(r"(?:^|[，,。；;\s])(?:我|我们|我家)", _QUOTED.sub("", message))))
-        stage_indicator = self._detect_behavior_stage(message) if self_report else None
-        if stage_indicator:
-            results["behavior_indicators"].append(stage_indicator)
+        # A topic-level keyword is not a person's stage across all behaviors.
+        # The canonical miner saves target-specific evidence/candidates under B2.
+        from user_profile.theory_profile import mine as mine_behavior_evidence
+        results['behavior_evidence_candidates'] = mine_behavior_evidence(message)
 
         knowledge_level = self._detect_knowledge_level(message, intent_type)
         if knowledge_level:
             results["knowledge_signals"].append(knowledge_level)
 
-        actions = self._extract_action_reports(message) if self_report else []
+        actions = self._extract_action_reports(message)
         results["action_reports"] = actions
 
         for action in actions:
@@ -302,14 +303,26 @@ class DynamicProfileUpdater:
 
     def _extract_action_reports(self, message: str) -> List[Dict]:
         """提取行动报告"""
+        from user_profile.conversation_facts import _HYPOTHETICAL, _QUESTION, _QUOTED, _HISTORICAL
+        clauses=[]
+        for clause in re.split(r'[，,。；;\n]',_QUOTED.sub('',message)):
+            clause=clause.strip()
+            if (not re.match(r'^(?:今天|昨天|刚才)?(?:我(?!朋友|同事|邻居)|我们|我家)',clause)
+                    or _HYPOTHETICAL.search(clause) or _QUESTION.search(clause) or _HISTORICAL.search(clause)
+                    or re.search(r'准备|打算|计划|将要|明天|后天|下周|下个月|想要|想尝试|稍后|待会|一会儿|要(?:坐|乘|骑|开|步行|走)',clause)
+                    or not re.search(r'已经|刚刚|刚才|昨天|了|过|没(?:有)?|未能',clause)):
+                continue
+            clauses.append(clause)
+        message='；'.join(clauses)
+        if not message:return []
         actions = []
 
         def explicitly_negated(phrase: str) -> bool:
-            pos = message.find(phrase)
-            if pos < 0:
-                return False
-            prefix = message[max(0, pos - 5):pos]
-            return any(token in prefix for token in ("没", "没有", "未", "不曾", "并未"))
+            occurrences = [m.start() for m in re.finditer(re.escape(phrase), message)]
+            return bool(occurrences) and all(
+                any(token in message[max(message.rfind('；',0,pos)+1,pos-5):pos]
+                    for token in ("没", "没有", "未", "不曾", "并未"))
+                for pos in occurrences)
 
         for action_type, configs in self.ACTION_TYPES.items():
             for action in configs.get("positive", []):

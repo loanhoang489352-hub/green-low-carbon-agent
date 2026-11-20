@@ -42,13 +42,15 @@ class Trace:
         return round((perf_counter() - self._clock_start) * 1000, 2)
 
     def _emit(self, entry: Dict[str, Any]) -> None:
+        from agent.run_context import record_current_step
+        record_current_step(entry)
         if self._on_step is not None:
             try:
                 self._on_step(dict(entry))
             except Exception:
                 pass
 
-    def add(self, step: str, label: str, detail: Any = None, status: str = "done") -> int:
+    def add(self, step: str, label: str, detail: Any = None, status: str = "done", *, emit: bool = True) -> int:
         """记录一步并(若有回调)实时发出。返回该步索引(便于后续 update 改成 done)。"""
         entry: Dict[str, Any] = {
             "id": len(self.steps),
@@ -65,14 +67,15 @@ class Trace:
         self.steps.append(entry)
         if status == "running":
             self._step_starts[entry['id']] = perf_counter()
-        self._emit(entry)
+        if emit:
+            self._emit(entry)
         return len(self.steps) - 1
 
     def start(self, step: str, label: str, detail: Any = None) -> int:
         """新增一步,状态 running(实时体现在 '思考中…')。返回索引。"""
         return self.add(step, label, detail, status="running")
 
-    def finish(self, index: int, detail: Any = None, status: str = "done") -> None:
+    def finish(self, index: int, detail: Any = None, status: str = "done", *, emit: bool = True) -> None:
         """把第 index 步从 running 改为 done(并实时重发)。避免"永远思考中"。”"""
         if 0 <= index < len(self.steps):
             entry = self.steps[index]
@@ -83,6 +86,12 @@ class Trace:
                 entry['finished_at'] = datetime.now(timezone.utc).isoformat()
             if detail is not None:
                 self.steps[index]["detail"] = detail
+            if emit:
+                self._emit(self.steps[index])
+
+    def publish(self, index: int) -> None:
+        """Publish a prepared step after the durable action it represents commits."""
+        if 0 <= index < len(self.steps):
             self._emit(self.steps[index])
 
     def update(self, index: int, status: Optional[str] = None, detail: Any = None) -> None:

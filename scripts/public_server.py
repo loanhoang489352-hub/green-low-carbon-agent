@@ -60,9 +60,22 @@ def read_env(path: Path) -> dict[str, str]:
 
 def write_json(path: Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    # A reader (or antivirus) can briefly hold state.json without rename sharing
+    # on Windows. A fixed temp name also races concurrent writers. Neither a
+    # short read lock nor another writer should kill a healthy supervisor.
+    tmp = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
+    try:
+        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+        for attempt in range(12):
+            try:
+                tmp.replace(path)
+                return
+            except PermissionError:
+                if attempt == 11:
+                    raise
+                time.sleep(min(0.02 * (attempt + 1), 0.2))
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def read_json(path: Path) -> dict:
@@ -258,6 +271,9 @@ def stop_owned_app(identity: dict, *, require_listener: bool = True) -> None:
     handles = []
     paused = False
     access = 0x0001 | 0x1000 | 0x100000
+    if not require_listener:
+        # NtSuspendProcess/NtResumeProcess require PROCESS_SUSPEND_RESUME.
+        access |= 0x0800
     launcher = kernel.OpenProcess(access, False, identity["pid"])
     if not launcher:
         raise RuntimeError("Owned app launcher is unavailable; nothing was stopped.")
@@ -336,9 +352,57 @@ def ready() -> bool:
 def edge_ready() -> bool:
     try:
         with build_opener(ProxyHandler({})).open("http://127.0.0.1:20249/ready", timeout=2) as response:
-            return response.status == 200
+            return response.status == 200 and json.load(response).get("readyConnections", 0) > 0
     except Exception:
         return False
+
+
+class TunnelWatchdog:
+    """Monotonic connection health and bounded retry policy, independent of processes."""
+
+    def __init__(self, startup_grace: float = 45, disconnected_timeout: float = 30,
+                 retry_min: float = 30, retry_max: float = 60):
+        self.startup_grace = startup_grace
+        self.disconnected_timeout = disconnected_timeout
+        self.retry_min = retry_min
+        self.retry_max = retry_max
+        self.started_at: float | None = None
+        self.disconnected_since: float | None = None
+        self.retry_at = 0.0
+        self.consecutive_failures = 0
+        self.last_failure: str | None = None
+
+    def can_start(self, now: float) -> bool:
+        return now >= self.retry_at
+
+    def started(self, now: float) -> None:
+        self.started_at = now
+        self.disconnected_since = now
+
+    def failure_reason(self, now: float, *, connected: bool, alive: bool) -> str | None:
+        if not alive:
+            return "process_exited"
+        if connected:
+            self.disconnected_since = None
+            self.consecutive_failures = 0
+            self.retry_at = now
+            return None
+        if self.disconnected_since is None:
+            self.disconnected_since = now
+        if self.started_at is None or now - self.started_at < self.startup_grace:
+            return None
+        if now - self.disconnected_since >= self.disconnected_timeout:
+            return "no_ready_connections"
+        return None
+
+    def failed(self, now: float, reason: str) -> None:
+        self.consecutive_failures += 1
+        # The exponent is capped as well, even after a prolonged network outage.
+        delay = min(self.retry_max, self.retry_min * 2 ** min(self.consecutive_failures - 1, 1))
+        self.retry_at = now + delay
+        self.started_at = None
+        self.disconnected_since = None
+        self.last_failure = reason
 
 
 def prepare() -> dict:
@@ -414,6 +478,12 @@ def child_environment() -> dict[str, str]:
                         "STRICT_API_KEYS": "true", "RATE_LIMIT_ENABLED": "true",
                         "TRUSTED_PROXY_IPS": "127.0.0.1", "RATE_LIMIT_MAX": "180",
                         "CORS_ORIGINS": "", "PYTHONIOENCODING": "utf-8"})
+    # 嵌入模型已在本地缓存时走离线模式:否则每次初始化都要重试连不上的 huggingface.co,
+    # 首个请求会被 DNS 重试拖住几十秒(生产网络到 huggingface.co 不可达)。
+    cache_root = Path(os.environ.get("HF_HOME") or (Path.home() / ".cache" / "huggingface" / "hub"))
+    if (cache_root / "models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2").is_dir():
+        environment["HF_HUB_OFFLINE"] = "1"
+        environment["TRANSFORMERS_OFFLINE"] = "1"
     return environment
 
 
@@ -546,16 +616,22 @@ def _home_cloudflared() -> Path:
 
 def named_tunnel_command(network: dict) -> list[str]:
     """Cloudflare named-tunnel command line (fixed hostname, no per-deploy URL)."""
-    name = network.get("tunnel_name", "")
+    tunnel = network.get("tunnel_uuid", "") or network.get("tunnel_name", "")
     hostname = network.get("hostname", "")
-    if not name or not hostname:
-        raise RuntimeError("network.json needs tunnel_name and hostname for mode=named.")
+    if not tunnel or not hostname:
+        raise RuntimeError("network.json needs tunnel_uuid/tunnel_name and hostname for mode=named.")
+    protocol = network.get("protocol", "auto")
+    if protocol not in ("http2", "quic", "auto"):
+        raise RuntimeError("Invalid tunnel protocol in .public-run/network.json.")
     if not TUNNEL_CONFIG.is_file():
         raise RuntimeError(
             "Missing .public-run/cloudflared-config.yml; run "
             "'python scripts/public_server.py tunnel-setup --name ... --hostname ...'.")
-    return [str(CLOUDFLARED), "tunnel", "--config", str(TUNNEL_CONFIG), "run", name,
-            "--no-autoupdate", "--metrics", "127.0.0.1:20249", "--loglevel", "info"]
+    # Global flags must precede the `tunnel run` subcommand; `run` takes exactly one arg (the tunnel id).
+    return [str(CLOUDFLARED), "--config", str(TUNNEL_CONFIG), "--no-autoupdate",
+            "--protocol", protocol, "--edge-ip-version", "4",
+            "--metrics", "127.0.0.1:20249", "--loglevel", "info",
+            "tunnel", "run", tunnel]
 
 
 def setup_named_tunnel(name: str, hostname: str) -> dict:
@@ -624,6 +700,7 @@ def run(run_id: str) -> None:
     tunnel_log = RUNTIME / f"tunnel-{run_id}-0.log"
     app_log = RUNTIME / f"app-{run_id}.log"
     restarts = {"server": 0, "tunnel": 0}
+    watchdog = TunnelWatchdog()
     try:
         while read_json(STOP).get("run_id") != run_id:
             if server is None or server.poll() is not None:
@@ -647,11 +724,7 @@ def run(run_id: str) -> None:
                     stop_child(server)
                     time.sleep(2)
                     continue
-            if tunnel is None or tunnel.poll() is not None:
-                if tunnel is not None:
-                    restarts["tunnel"] += 1
-                    if restarts["tunnel"] > 3:
-                        raise RuntimeError("Tunnel failed repeatedly; inspect tunnel log before restarting.")
+            if tunnel is None and watchdog.can_start(time.monotonic()):
                 tunnel_log = RUNTIME / f"tunnel-{run_id}-{restarts['tunnel']}.log"
                 if tunnel_mode == "named":
                     tunnel = spawn(named_tunnel_command(network), tunnel_log, cwd=RUNTIME)
@@ -667,22 +740,41 @@ def run(run_id: str) -> None:
                                     "--loglevel", "info"], tunnel_log, cwd=RUNTIME)
                 state.update(tunnel=process_identity(tunnel.pid), tunnel_log=str(tunnel_log),
                              public_url=None, status="connecting")
+                watchdog.started(time.monotonic())
                 write_json(STATE, state)
-            if tunnel_log.exists():
-                text = tunnel_log.read_text(encoding="utf-8", errors="replace")[-150000:]
-                if tunnel_mode == "named":
-                    hostname = network.get("hostname", "")
-                    addresses = [f"https://{hostname}"] if hostname else []
-                else:
-                    addresses = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", text)
-                state["candidate_url"] = addresses[-1] if addresses else None
-                # A printed URL alone is not proof of an established edge connection.
-                connected = edge_ready()
-                state["public_url"] = state["candidate_url"] if connected else None
-                state["status"] = "running" if connected and state.get("public_url") else "connecting"
-                (RUNTIME / "public-url.txt").write_text(
-                    state["public_url"] + "/\n" if state["public_url"] else "Tunnel is not connected yet.\n",
-                    encoding="utf-8")
+            alive = tunnel is not None and tunnel.poll() is None
+            connected = alive and edge_ready()
+            now = time.monotonic()
+            reason = watchdog.failure_reason(now, connected=connected, alive=alive) if tunnel else None
+            if reason:
+                # Stop only this supervisor's Popen tunnel; the healthy app stays running.
+                stop_child(tunnel)
+                tunnel = None
+                restarts["tunnel"] += 1
+                watchdog.failed(time.monotonic(), reason)
+                state["tunnel"] = None
+                connected = False
+                print(f"[public] Tunnel recovery: {reason}; retry in "
+                      f"{watchdog.retry_at - time.monotonic():.0f}s", flush=True)
+            text = (tunnel_log.read_text(encoding="utf-8", errors="replace")[-150000:]
+                    if tunnel_log.exists() else "")
+            if tunnel_mode == "named":
+                hostname = network.get("hostname", "")
+                addresses = [f"https://{hostname}"] if hostname else []
+            else:
+                addresses = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", text)
+            state["candidate_url"] = addresses[-1] if addresses else None
+            # A printed URL alone is not proof of an established edge connection.
+            state["public_url"] = state["candidate_url"] if connected else None
+            state["status"] = "running" if connected and state.get("public_url") else "connecting"
+            state["tunnel_recovery"] = {
+                "last_failure": watchdog.last_failure,
+                "consecutive_failures": watchdog.consecutive_failures,
+                "retry_after_seconds": round(max(0, watchdog.retry_at - time.monotonic()), 1),
+            }
+            (RUNTIME / "public-url.txt").write_text(
+                state["public_url"] + "/\n" if state["public_url"] else "Tunnel is not connected yet.\n",
+                encoding="utf-8")
             state.update(updated_at=utc_now(), restarts=restarts)
             write_json(STATE, state)
             time.sleep(2)
@@ -690,9 +782,16 @@ def run(run_id: str) -> None:
         state.update(status="failed", error=str(exc))
         print(f"[public] {exc}", flush=True)
     finally:
-        stop_child(tunnel)
-        stop_child(server)
-        state.update(stopped_at=utc_now(), status="failed" if state.get("status") == "failed" else "stopped",
+        cleanup_errors = []
+        for name, child in (("tunnel", tunnel), ("server", server)):
+            try:
+                stop_child(child)
+            except Exception as exc:
+                cleanup_errors.append(f"{name}: {type(exc).__name__}: {exc}")
+        if cleanup_errors:
+            state["cleanup_errors"] = cleanup_errors
+            print("[public] Runtime cleanup failed: " + "; ".join(cleanup_errors), flush=True)
+        state.update(stopped_at=utc_now(), status="failed" if cleanup_errors or state.get("status") == "failed" else "stopped",
                      public_url=None)
         write_json(STATE, state)
         (RUNTIME / "public-url.txt").write_text("Public tunnel is stopped.\n", encoding="utf-8")

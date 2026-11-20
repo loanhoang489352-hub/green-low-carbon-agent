@@ -14,9 +14,9 @@ DAILY_ACTION = (
     r'(?:最适合我(?:的)?|适合我(?:的)?|今天|现在)?(?:低碳|绿色|环保)(?:小)?(?:建议|小妙招|小贴士)'
 )
 NEGATIVE_PLAN = r'(?:不需要|不要|不用|不想)(?:再|给我)?(?:做|制定|生成)?(?:家庭)?(?:节能|出行)?(?:方案|规划|计划)'
-PLAN = r'制定|帮我|规划|计划|怎么省|如何省|怎么节|如何节|建议|降低|减少|省点|太高|太贵|给出|设计|策略'
+PLAN = r'制定|定制|帮我|规划|计划|怎么省|如何省|怎么节|如何节|建议|降低|减少|省点|太高|太贵|给出|设计|策略|(?:给我|来一份|出一份|要一份|想要|需要)(?:一个|一份)?(?:家庭)?(?:节能|节水|节电|节气)(?:方案|计划|建议)'
 GREEN_KNOWLEDGE_TOPIC = (
-    r'绿色|低碳|环保|环境保护|碳中和|碳达峰|碳排|碳足迹|碳交易|减排|温室气体|'
+    r'绿色|低碳|环保|环境保护|碳中和|碳达峰|碳排|碳足迹|碳交易|碳普惠|减排|温室气体|'
     r'节能|节电|节水|节气|省电|省水|省气|垃圾分类|回收|可再生能源|再生能源|清洁能源|'
     r'公交|地铁|骑行|步行|新能源汽车'
 )
@@ -53,7 +53,30 @@ def is_green_knowledge_query(text):
     if (re.search(r'本人画像|当前画像|我的(?:画像|情况|需求)|我家(?:的)?情况|适合我家', text)
             and re.search(r'方案|计划|路线|行程', text)):
         return False
-    return bool(re.search(GREEN_KNOWLEDGE_TOPIC, text) and re.search(KNOWLEDGE_REQUEST, text))
+    policy = bool(re.search(r'政策|补贴|碳普惠|环保规定', text) and
+                  re.search(GREEN_KNOWLEDGE_TOPIC, text) and
+                  re.search(r'本地|当地|最新|现行|目前|有哪些|有什么|查|了解|政策[？?。\s]*$', text))
+    return policy or bool(re.search(GREEN_KNOWLEDGE_TOPIC, text) and re.search(KNOWLEDGE_REQUEST, text))
+
+
+def is_location_question(text):
+    return bool(re.fullmatch(r'\s*(?:请问|告诉我|帮我看看)?\s*(?:我(?:现在|当前|此刻)?在(?:哪里|哪儿|哪)|'
+        r'我(?:的)?(?:当前|现在)?位置(?:在)?(?:哪里|哪儿|哪)?|当前位置(?:在)?(?:哪里|哪儿|哪)?|where am i)'
+        r'[?？。！!\s]*', str(text or ''), re.I))
+
+
+def knowledge_followup(text, state):
+    """A short confirmation belongs to the immediately preceding knowledge offer."""
+    if not re.fullmatch(r'\s*(?:需要|要|好的?|可以|请继续|继续|详细说说|展开说说)[吧。！!\s]*', str(text or '')):
+        return None
+    previous = state.get('last_decision') or {}
+    if previous.get('domain') != 'general' or previous.get('act') not in ('explain', 'advise') or previous.get('intent') != 'knowledge_query':
+        return None
+    recent = state.get('recent') or []
+    last = recent[-1] if recent else {}
+    offered = (last.get('role') == 'assistant' and
+        re.search(r'需要我|要不要我|希望我|(?:我可以|要我).{0,30}(?:帮|继续|详细)|需要.{0,40}[吗?？]', str(last.get('content') or '')))
+    return 'continue' if offered else 'clarify'
 
 
 def domain_of(text):

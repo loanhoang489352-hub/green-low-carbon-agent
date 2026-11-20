@@ -1,5 +1,6 @@
 import json
 import urllib.request
+import pytest
 
 from agent.tools.extended import TravelPlanningTool
 
@@ -58,12 +59,15 @@ def test_every_route_geometry_comes_from_its_provider(monkeypatch):
     assert all(r['navigation_url'].startswith('https://uri.amap.com/navigation?') for r in routes.values())
     assert routes['自驾']['cost_yuan'] is None
     assert routes['自驾']['cost_note'].startswith('未取得')
-    assert routes['自驾']['carbon_kg'] is None
-    assert routes['公交+地铁']['carbon_kg'] is None
+    assert routes['自驾']['carbon_kg'] == 3.75
+    assert routes['自驾']['carbon_status'] == 'estimated_scenario'
+    assert routes['自驾']['carbon_reference_scope']['reporting_year'] == 2018
+    assert routes['公交+地铁']['carbon_kg_range'] == {'low': 0, 'high': .5177}
+    assert routes['公交+地铁']['carbon_status'] == 'estimated_scenario'
     assert routes['骑行']['carbon_kg'] == 0
     assert routes['骑行']['carbon_boundary'] == 'direct_vehicle_operation_only'
     assert result.data['data_quality']['distance_duration'] == 'provider_observed'
-    assert result.data['data_quality']['carbon_routes_available'] == 2
+    assert result.data['data_quality']['carbon_routes_available'] == 4
     assert result.data['weather']['source'] == 'Open-Meteo current weather'
 
 
@@ -90,3 +94,28 @@ def test_unknown_cost_is_neutral_not_free():
     TravelPlanningTool()._recommend_route(routes)
     assert routes[0]['score_breakdown']['cost'] == 0.5
     assert routes[1]['score_breakdown']['cost'] == 1.0
+
+
+def test_provider_route_rounds_display_only_not_carbon_activity(monkeypatch):
+    tool = TravelPlanningTool()
+    monkeypatch.setattr(tool, '_read_json', lambda *a, **k: {
+        'status': '1', 'route': {'paths': [{'distance': '10043', 'duration': '1200',
+                                           'steps': [{'instruction': '真实路线'}]}]},
+    })
+    route = tool._gaode_simple_route('https://restapi.amap.com/v3/direction/driving',
+                                     '116.3,39.9', '116.4,39.9', 'test-key', '自驾')
+    assert route['distance_km'] == 10.0
+    assert route['route_distance_raw_km'] == 10.043
+    assert route['carbon_activity_distance_km'] == 10.043
+    assert route['carbon_kg'] == pytest.approx(10.043 * .25, abs=.000051)
+
+
+@pytest.mark.parametrize('distance', [None, True, 'nan', '-1'])
+def test_provider_route_without_valid_distance_is_not_fabricated(monkeypatch, distance):
+    tool = TravelPlanningTool()
+    monkeypatch.setattr(tool, '_read_json', lambda *a, **k: {
+        'status': '1', 'route': {'paths': [{'distance': distance, 'duration': '1200',
+                                           'steps': [{'instruction': '无有效距离'}]}]},
+    })
+    assert tool._gaode_simple_route('https://restapi.amap.com/v3/direction/driving',
+                                    '116.3,39.9', '116.4,39.9', 'test-key', '自驾') is None

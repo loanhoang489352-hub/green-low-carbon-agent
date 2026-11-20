@@ -20,6 +20,13 @@ class Manager:
         self.data.update(deepcopy(updates))
         return True
 
+    def mutate_profile(self, uid, callback):
+        current = deepcopy(self.data)
+        changed = callback(current)
+        if changed is not False:
+            self.data = deepcopy(changed if isinstance(changed, dict) else current)
+        return True
+
 
 def test_family_size_scales_shower_estimate():
     """审计#6 回归: 淋浴估算随家庭人数缩放;无模型的参考/定性动作不伪造人数乘数"""
@@ -122,7 +129,7 @@ def test_energy_chat_uses_main_profile_without_new_page(monkeypatch):
     monkeypatch.setattr(store, 'load_profile', lambda uid: None)
     monkeypatch.setattr(store, 'save_profile', lambda *args: True)
     monkeypatch.setattr(store, 'save_plan_variant', lambda *args, **kw: True)
-    monkeypatch.setattr(delegation, 'get_delegation_level', lambda uid: 1)
+    monkeypatch.setattr(delegation, 'get_delegation_level', lambda uid, **kw: 1)
     monkeypatch.setattr(weekly.WeeklyEnergy, 'exclusions', lambda *args: [])
     agent = GreenAgent.__new__(GreenAgent)
     agent.profile_manager = Manager({'basic_info': {'family_type': '2'},
@@ -131,7 +138,7 @@ def test_energy_chat_uses_main_profile_without_new_page(monkeypatch):
     assert '2人家庭' in result.message and '冰箱' in result.message
     assert '/energy.html' not in result.message
     assert '家里几个人' not in result.message
-    monkeypatch.setattr(delegation, 'get_delegation_level', lambda uid: 3)
+    monkeypatch.setattr(delegation, 'get_delegation_level', lambda uid, **kw: 3)
     before = deepcopy(agent.profile_manager.data)
     agent._handle_energy_planning('alice', '保持舒适优先', 'c1', None)
     assert agent.profile_manager.data == before

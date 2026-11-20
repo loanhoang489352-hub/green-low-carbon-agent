@@ -15,6 +15,13 @@ class ProfileManager:
         self.profile.update(deepcopy(changes))
         return True
 
+    def mutate_profile(self, user_id, callback):
+        current = deepcopy(self.profile)
+        changed = callback(current)
+        if changed is not False:
+            self.profile = deepcopy(changed if isinstance(changed, dict) else current)
+        return True
+
 
 def test_inferred_topics_never_overwrite_confirmed_interests_or_stage():
     manager = ProfileManager({'eco_profile': {'primary_interests': ['energy_saving'], 'behavior_stage': '维持'},

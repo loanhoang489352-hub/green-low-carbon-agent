@@ -1,0 +1,4849 @@
+[
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      233.95,
+      637.539
+    ],
+    "fontname": "BAAAAA+SimSun",
+    "adv": 26.0,
+    "upright": true,
+    "x0": 233.95,
+    "y0": 633.899,
+    "x1": 259.95,
+    "y1": 659.899,
+    "width": 26.0,
+    "height": 26.0,
+    "size": 26.0,
+    "mcid": 1,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "硕",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 181.99076377952804,
+    "bottom": 207.99076377952804,
+    "doctop": 181.99076377952804
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      259.95,
+      637.539
+    ],
+    "fontname": "BAAAAA+SimSun",
+    "adv": 26.0,
+    "upright": true,
+    "x0": 259.95,
+    "y0": 633.899,
+    "x1": 285.95,
+    "y1": 659.899,
+    "width": 26.0,
+    "height": 26.0,
+    "size": 26.0,
+    "mcid": 1,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "士",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 181.99076377952804,
+    "bottom": 207.99076377952804,
+    "doctop": 181.99076377952804
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      285.95,
+      637.539
+    ],
+    "fontname": "BAAAAA+SimSun",
+    "adv": 26.0,
+    "upright": true,
+    "x0": 285.95,
+    "y0": 633.899,
+    "x1": 311.95,
+    "y1": 659.899,
+    "width": 26.0,
+    "height": 26.0,
+    "size": 26.0,
+    "mcid": 1,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "学",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 181.99076377952804,
+    "bottom": 207.99076377952804,
+    "doctop": 181.99076377952804
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      311.95,
+      637.539
+    ],
+    "fontname": "BAAAAA+SimSun",
+    "adv": 26.0,
+    "upright": true,
+    "x0": 311.95,
+    "y0": 633.899,
+    "x1": 337.95,
+    "y1": 659.899,
+    "width": 26.0,
+    "height": 26.0,
+    "size": 26.0,
+    "mcid": 1,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "位",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 181.99076377952804,
+    "bottom": 207.99076377952804,
+    "doctop": 181.99076377952804
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      337.95,
+      637.539
+    ],
+    "fontname": "BAAAAA+SimSun",
+    "adv": 26.0,
+    "upright": true,
+    "x0": 337.95,
+    "y0": 633.899,
+    "x1": 363.95,
+    "y1": 659.899,
+    "width": 26.0,
+    "height": 26.0,
+    "size": 26.0,
+    "mcid": 1,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "论",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 181.99076377952804,
+    "bottom": 207.99076377952804,
+    "doctop": 181.99076377952804
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      363.95,
+      637.539
+    ],
+    "fontname": "BAAAAA+SimSun",
+    "adv": 26.0,
+    "upright": true,
+    "x0": 363.95,
+    "y0": 633.899,
+    "x1": 389.95,
+    "y1": 659.899,
+    "width": 26.0,
+    "height": 26.0,
+    "size": 26.0,
+    "mcid": 1,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "文",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 181.99076377952804,
+    "bottom": 207.99076377952804,
+    "doctop": 181.99076377952804
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      201.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 201.95,
+    "y0": 548.559,
+    "x1": 223.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "基",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      223.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 223.95,
+    "y0": 548.559,
+    "x1": 245.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "于",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      245.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 245.95,
+    "y0": 548.559,
+    "x1": 267.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "消",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      267.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 267.95,
+    "y0": 548.559,
+    "x1": 289.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "费",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      289.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 289.95,
+    "y0": 548.559,
+    "x1": 311.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "者",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      311.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 311.95,
+    "y0": 548.559,
+    "x1": 333.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "偏",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      333.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 333.95,
+    "y0": 548.559,
+    "x1": 355.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "好",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      355.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 355.95,
+    "y0": 548.559,
+    "x1": 377.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "建",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      377.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 377.95,
+    "y0": 548.559,
+    "x1": 399.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "模",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      399.95,
+      551.639
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 399.95,
+    "y0": 548.559,
+    "x1": 421.95,
+    "y1": 570.559,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 2,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "的",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 271.33076377952807,
+    "bottom": 293.33076377952807,
+    "doctop": 271.33076377952807
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      201.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 201.95,
+    "y0": 517.759,
+    "x1": 223.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "绿",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      223.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 223.95,
+    "y0": 517.759,
+    "x1": 245.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "色",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      245.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 245.95,
+    "y0": 517.759,
+    "x1": 267.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "智",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      267.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 267.95,
+    "y0": 517.759,
+    "x1": 289.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "能",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      289.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 289.95,
+    "y0": 517.759,
+    "x1": 311.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "体",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      311.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 311.95,
+    "y0": 517.759,
+    "x1": 333.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "设",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      333.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 333.95,
+    "y0": 517.759,
+    "x1": 355.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "计",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      355.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 355.95,
+    "y0": 517.759,
+    "x1": 377.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "与",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      377.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 377.95,
+    "y0": 517.759,
+    "x1": 399.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "实",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      399.95,
+      520.839
+    ],
+    "fontname": "CAAAAA+SimSun",
+    "adv": 22.0,
+    "upright": true,
+    "x0": 399.95,
+    "y0": 517.759,
+    "x1": 421.95,
+    "y1": 539.759,
+    "width": 22.0,
+    "height": 22.0,
+    "size": 22.0,
+    "mcid": 3,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "现",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 302.130763779528,
+    "bottom": 324.130763779528,
+    "doctop": 302.130763779528
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      166.2,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 11.552,
+    "upright": true,
+    "x0": 166.2,
+    "y0": 469.28299999999996,
+    "x1": 177.75199999999998,
+    "y1": 485.28299999999996,
+    "width": 11.551999999999992,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "D",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      177.75199999999998,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 177.75199999999998,
+    "y0": 469.28299999999996,
+    "x1": 184.83999999999997,
+    "y1": 485.28299999999996,
+    "width": 7.087999999999994,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      184.83999999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 6.224,
+    "upright": true,
+    "x0": 184.83999999999997,
+    "y0": 469.28299999999996,
+    "x1": 191.06399999999996,
+    "y1": 485.28299999999996,
+    "width": 6.2239999999999895,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "s",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      191.03199999999998,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 191.03199999999998,
+    "y0": 469.28299999999996,
+    "x1": 195.46399999999997,
+    "y1": 485.28299999999996,
+    "width": 4.431999999999988,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "i",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      195.464,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 195.464,
+    "y0": 469.28299999999996,
+    "x1": 203.464,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "g",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      203.464,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 203.464,
+    "y0": 469.28299999999996,
+    "x1": 211.464,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      211.464,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 211.464,
+    "y0": 469.28299999999996,
+    "x1": 215.464,
+    "y1": 485.28299999999996,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      215.464,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 215.464,
+    "y0": 469.28299999999996,
+    "x1": 222.552,
+    "y1": 485.28299999999996,
+    "width": 7.087999999999994,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "a",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      222.552,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 222.552,
+    "y0": 469.28299999999996,
+    "x1": 230.552,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      230.552,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 230.552,
+    "y0": 469.28299999999996,
+    "x1": 238.552,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "d",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      238.552,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 238.552,
+    "y0": 469.28299999999996,
+    "x1": 242.552,
+    "y1": 485.28299999999996,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      242.552,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 5.328,
+    "upright": true,
+    "x0": 242.552,
+    "y0": 469.28299999999996,
+    "x1": 247.88,
+    "y1": 485.28299999999996,
+    "width": 5.328000000000003,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "I",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      247.88,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 12.432,
+    "upright": true,
+    "x0": 247.88,
+    "y0": 469.28299999999996,
+    "x1": 260.312,
+    "y1": 485.28299999999996,
+    "width": 12.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "m",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      260.312,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 260.312,
+    "y0": 469.28299999999996,
+    "x1": 268.312,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "p",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      268.312,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 268.312,
+    "y0": 469.28299999999996,
+    "x1": 272.744,
+    "y1": 485.28299999999996,
+    "width": 4.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "l",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      272.712,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 272.712,
+    "y0": 469.28299999999996,
+    "x1": 279.8,
+    "y1": 485.28299999999996,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      279.848,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 12.432,
+    "upright": true,
+    "x0": 279.848,
+    "y0": 469.28299999999996,
+    "x1": 292.28000000000003,
+    "y1": 485.28299999999996,
+    "width": 12.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "m",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      292.248,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 292.248,
+    "y0": 469.28299999999996,
+    "x1": 299.336,
+    "y1": 485.28299999999996,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      299.336,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 299.336,
+    "y0": 469.28299999999996,
+    "x1": 307.336,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      307.336,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 307.336,
+    "y0": 469.28299999999996,
+    "x1": 311.76800000000003,
+    "y1": 485.28299999999996,
+    "width": 4.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "t",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      311.76800000000003,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 311.76800000000003,
+    "y0": 469.28299999999996,
+    "x1": 318.85600000000005,
+    "y1": 485.28299999999996,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "a",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      318.856,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 318.856,
+    "y0": 469.28299999999996,
+    "x1": 323.288,
+    "y1": 485.28299999999996,
+    "width": 4.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "t",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      323.288,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 323.288,
+    "y0": 469.28299999999996,
+    "x1": 327.72,
+    "y1": 485.28299999999996,
+    "width": 4.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "i",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      327.71999999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 327.71999999999997,
+    "y0": 469.28299999999996,
+    "x1": 335.71999999999997,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "o",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      335.71999999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 335.71999999999997,
+    "y0": 469.28299999999996,
+    "x1": 343.71999999999997,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      343.71999999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 343.71999999999997,
+    "y0": 469.28299999999996,
+    "x1": 347.71999999999997,
+    "y1": 485.28299999999996,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      347.71999999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 347.71999999999997,
+    "y0": 469.28299999999996,
+    "x1": 355.71999999999997,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "o",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      355.71999999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 5.328,
+    "upright": true,
+    "x0": 355.71999999999997,
+    "y0": 469.28299999999996,
+    "x1": 361.04799999999994,
+    "y1": 485.28299999999996,
+    "width": 5.3279999999999745,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "f",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      361.048,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 361.048,
+    "y0": 469.28299999999996,
+    "x1": 365.048,
+    "y1": 485.28299999999996,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      365.048,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 365.048,
+    "y0": 469.28299999999996,
+    "x1": 372.136,
+    "y1": 485.28299999999996,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "a",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      372.13599999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 372.13599999999997,
+    "y0": 469.28299999999996,
+    "x1": 376.13599999999997,
+    "y1": 485.28299999999996,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      376.13599999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 11.552,
+    "upright": true,
+    "x0": 376.13599999999997,
+    "y0": 469.28299999999996,
+    "x1": 387.688,
+    "y1": 485.28299999999996,
+    "width": 11.552000000000021,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "G",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      387.688,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 5.328,
+    "upright": true,
+    "x0": 387.688,
+    "y0": 469.28299999999996,
+    "x1": 393.01599999999996,
+    "y1": 485.28299999999996,
+    "width": 5.3279999999999745,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "r",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      392.9839999999999,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 392.9839999999999,
+    "y0": 469.28299999999996,
+    "x1": 400.07199999999995,
+    "y1": 485.28299999999996,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      400.07199999999995,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 400.07199999999995,
+    "y0": 469.28299999999996,
+    "x1": 407.15999999999997,
+    "y1": 485.28299999999996,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      407.20799999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 407.20799999999997,
+    "y0": 469.28299999999996,
+    "x1": 415.20799999999997,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      415.20799999999997,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 415.20799999999997,
+    "y0": 469.28299999999996,
+    "x1": 419.20799999999997,
+    "y1": 485.28299999999996,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      418.31199999999995,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 11.552,
+    "upright": true,
+    "x0": 418.31199999999995,
+    "y0": 469.28299999999996,
+    "x1": 429.864,
+    "y1": 485.28299999999996,
+    "width": 11.552000000000021,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "A",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      429.864,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 429.864,
+    "y0": 469.28299999999996,
+    "x1": 437.864,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "g",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      437.864,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 437.864,
+    "y0": 469.28299999999996,
+    "x1": 444.952,
+    "y1": 485.28299999999996,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      444.952,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 444.952,
+    "y0": 469.28299999999996,
+    "x1": 452.952,
+    "y1": 485.28299999999996,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      452.952,
+      472.739
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 452.952,
+    "y0": 469.28299999999996,
+    "x1": 457.384,
+    "y1": 485.28299999999996,
+    "width": 4.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 4,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "t",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 356.6067637795281,
+    "bottom": 372.6067637795281,
+    "doctop": 356.6067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      178.2,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 10.656,
+    "upright": true,
+    "x0": 178.2,
+    "y0": 446.883,
+    "x1": 188.856,
+    "y1": 462.883,
+    "width": 10.656000000000006,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "B",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      188.856,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 188.856,
+    "y0": 446.883,
+    "x1": 195.944,
+    "y1": 462.883,
+    "width": 7.087999999999994,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "a",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      195.944,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 6.224,
+    "upright": true,
+    "x0": 195.944,
+    "y0": 446.883,
+    "x1": 202.16799999999998,
+    "y1": 462.883,
+    "width": 6.2239999999999895,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "s",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      202.184,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 202.184,
+    "y0": 446.883,
+    "x1": 209.272,
+    "y1": 462.883,
+    "width": 7.087999999999994,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      209.272,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 209.272,
+    "y0": 446.883,
+    "x1": 217.272,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "d",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      217.272,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 217.272,
+    "y0": 446.883,
+    "x1": 221.272,
+    "y1": 462.883,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      221.272,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 221.272,
+    "y0": 446.883,
+    "x1": 229.272,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "o",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      229.272,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 229.272,
+    "y0": 446.883,
+    "x1": 237.272,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      237.272,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 237.272,
+    "y0": 446.883,
+    "x1": 241.272,
+    "y1": 462.883,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      241.272,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 10.656,
+    "upright": true,
+    "x0": 241.272,
+    "y0": 446.883,
+    "x1": 251.928,
+    "y1": 462.883,
+    "width": 10.656000000000006,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "C",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      251.928,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 251.928,
+    "y0": 446.883,
+    "x1": 259.928,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "o",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      259.928,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 259.928,
+    "y0": 446.883,
+    "x1": 267.928,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      267.928,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 6.224,
+    "upright": true,
+    "x0": 267.928,
+    "y0": 446.883,
+    "x1": 274.152,
+    "y1": 462.883,
+    "width": 6.2239999999999895,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "s",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      274.168,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 274.168,
+    "y0": 446.883,
+    "x1": 282.168,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "u",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      282.168,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 12.432,
+    "upright": true,
+    "x0": 282.168,
+    "y0": 446.883,
+    "x1": 294.6,
+    "y1": 462.883,
+    "width": 12.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "m",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      294.568,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 294.568,
+    "y0": 446.883,
+    "x1": 301.656,
+    "y1": 462.883,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      301.656,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 5.328,
+    "upright": true,
+    "x0": 301.656,
+    "y0": 446.883,
+    "x1": 306.984,
+    "y1": 462.883,
+    "width": 5.3279999999999745,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "r",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      306.98400000000004,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 306.98400000000004,
+    "y0": 446.883,
+    "x1": 310.98400000000004,
+    "y1": 462.883,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      310.98400000000004,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.896,
+    "upright": true,
+    "x0": 310.98400000000004,
+    "y0": 446.883,
+    "x1": 319.88000000000005,
+    "y1": 462.883,
+    "width": 8.896000000000015,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "P",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      319.88,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 5.328,
+    "upright": true,
+    "x0": 319.88,
+    "y0": 446.883,
+    "x1": 325.20799999999997,
+    "y1": 462.883,
+    "width": 5.3279999999999745,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "r",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      325.20799999999997,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 325.20799999999997,
+    "y0": 446.883,
+    "x1": 332.296,
+    "y1": 462.883,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      332.296,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 5.328,
+    "upright": true,
+    "x0": 332.296,
+    "y0": 446.883,
+    "x1": 337.62399999999997,
+    "y1": 462.883,
+    "width": 5.3279999999999745,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "f",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      337.592,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 337.592,
+    "y0": 446.883,
+    "x1": 344.68,
+    "y1": 462.883,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      344.67999999999995,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 5.328,
+    "upright": true,
+    "x0": 344.67999999999995,
+    "y0": 446.883,
+    "x1": 350.0079999999999,
+    "y1": 462.883,
+    "width": 5.3279999999999745,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "r",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      350.008,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 350.008,
+    "y0": 446.883,
+    "x1": 357.096,
+    "y1": 462.883,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      357.096,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 357.096,
+    "y0": 446.883,
+    "x1": 365.096,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      365.096,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 365.096,
+    "y0": 446.883,
+    "x1": 372.184,
+    "y1": 462.883,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "c",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      372.18399999999997,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 372.18399999999997,
+    "y0": 446.883,
+    "x1": 379.272,
+    "y1": 462.883,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      379.27199999999993,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.0,
+    "upright": true,
+    "x0": 379.27199999999993,
+    "y0": 446.883,
+    "x1": 383.27199999999993,
+    "y1": 462.883,
+    "width": 4.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": " ",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      383.27199999999993,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 14.224,
+    "upright": true,
+    "x0": 383.27199999999993,
+    "y0": 446.883,
+    "x1": 397.4959999999999,
+    "y1": 462.883,
+    "width": 14.22399999999999,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "M",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      397.46399999999994,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 397.46399999999994,
+    "y0": 446.883,
+    "x1": 405.46399999999994,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "o",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      405.46399999999994,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 405.46399999999994,
+    "y0": 446.883,
+    "x1": 413.46399999999994,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "d",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      413.46399999999994,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 7.088,
+    "upright": true,
+    "x0": 413.46399999999994,
+    "y0": 446.883,
+    "x1": 420.55199999999996,
+    "y1": 462.883,
+    "width": 7.088000000000022,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "e",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      420.5519999999999,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 420.5519999999999,
+    "y0": 446.883,
+    "x1": 424.9839999999999,
+    "y1": 462.883,
+    "width": 4.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "l",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      424.9839999999999,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 4.432,
+    "upright": true,
+    "x0": 424.9839999999999,
+    "y0": 446.883,
+    "x1": 429.41599999999994,
+    "y1": 462.883,
+    "width": 4.432000000000016,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "i",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      429.41599999999994,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 429.41599999999994,
+    "y0": 446.883,
+    "x1": 437.41599999999994,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "n",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      437.4159999999999,
+      450.339
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 437.4159999999999,
+    "y0": 446.883,
+    "x1": 445.4159999999999,
+    "y1": 462.883,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 5,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "g",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 379.00676377952806,
+    "bottom": 395.00676377952806,
+    "doctop": 379.00676377952806
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      263.95,
+      358.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 263.95,
+    "y0": 355.99899999999997,
+    "x1": 279.95,
+    "y1": 371.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 6,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "作",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 469.8907637795281,
+    "bottom": 485.8907637795281,
+    "doctop": 469.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      279.95,
+      358.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 279.95,
+    "y0": 355.99899999999997,
+    "x1": 295.95,
+    "y1": 371.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 6,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "者",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 469.8907637795281,
+    "bottom": 485.8907637795281,
+    "doctop": 469.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      295.95,
+      358.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 295.95,
+    "y0": 355.99899999999997,
+    "x1": 311.95,
+    "y1": 371.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 6,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "：",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 469.8907637795281,
+    "bottom": 485.8907637795281,
+    "doctop": 469.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      311.95,
+      358.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 311.95,
+    "y0": 355.99899999999997,
+    "x1": 327.95,
+    "y1": 371.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 6,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "待",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 469.8907637795281,
+    "bottom": 485.8907637795281,
+    "doctop": 469.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      327.95,
+      358.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 327.95,
+    "y0": 355.99899999999997,
+    "x1": 343.95,
+    "y1": 371.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 6,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "填",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 469.8907637795281,
+    "bottom": 485.8907637795281,
+    "doctop": 469.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      343.95,
+      358.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 343.95,
+    "y0": 355.99899999999997,
+    "x1": 359.95,
+    "y1": 371.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 6,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "写",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 469.8907637795281,
+    "bottom": 485.8907637795281,
+    "doctop": 469.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      263.95,
+      326.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 263.95,
+    "y0": 323.99899999999997,
+    "x1": 279.95,
+    "y1": 339.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 7,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "导",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 501.8907637795281,
+    "bottom": 517.890763779528,
+    "doctop": 501.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      279.95,
+      326.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 279.95,
+    "y0": 323.99899999999997,
+    "x1": 295.95,
+    "y1": 339.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 7,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "师",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 501.8907637795281,
+    "bottom": 517.890763779528,
+    "doctop": 501.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      295.95,
+      326.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 295.95,
+    "y0": 323.99899999999997,
+    "x1": 311.95,
+    "y1": 339.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 7,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "：",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 501.8907637795281,
+    "bottom": 517.890763779528,
+    "doctop": 501.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      311.95,
+      326.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 311.95,
+    "y0": 323.99899999999997,
+    "x1": 327.95,
+    "y1": 339.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 7,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "待",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 501.8907637795281,
+    "bottom": 517.890763779528,
+    "doctop": 501.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      327.95,
+      326.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 327.95,
+    "y0": 323.99899999999997,
+    "x1": 343.95,
+    "y1": 339.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 7,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "填",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 501.8907637795281,
+    "bottom": 517.890763779528,
+    "doctop": 501.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      343.95,
+      326.239
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 343.95,
+    "y0": 323.99899999999997,
+    "x1": 359.95,
+    "y1": 339.99899999999997,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 7,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "写",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 501.8907637795281,
+    "bottom": 517.890763779528,
+    "doctop": 501.8907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      263.95,
+      227.939
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 263.95,
+    "y0": 225.69899999999998,
+    "x1": 279.95,
+    "y1": 241.69899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 8,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "北",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 600.1907637795281,
+    "bottom": 616.1907637795281,
+    "doctop": 600.1907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      279.95,
+      227.939
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 279.95,
+    "y0": 225.69899999999998,
+    "x1": 295.95,
+    "y1": 241.69899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 8,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "京",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 600.1907637795281,
+    "bottom": 616.1907637795281,
+    "doctop": 600.1907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      295.95,
+      227.939
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 295.95,
+    "y0": 225.69899999999998,
+    "x1": 311.95,
+    "y1": 241.69899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 8,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "交",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 600.1907637795281,
+    "bottom": 616.1907637795281,
+    "doctop": 600.1907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      311.95,
+      227.939
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 311.95,
+    "y0": 225.69899999999998,
+    "x1": 327.95,
+    "y1": 241.69899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 8,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "通",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 600.1907637795281,
+    "bottom": 616.1907637795281,
+    "doctop": 600.1907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      327.95,
+      227.939
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 327.95,
+    "y0": 225.69899999999998,
+    "x1": 343.95,
+    "y1": 241.69899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 8,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "大",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 600.1907637795281,
+    "bottom": 616.1907637795281,
+    "doctop": 600.1907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      343.95,
+      227.939
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 343.95,
+    "y0": 225.69899999999998,
+    "x1": 359.95,
+    "y1": 241.69899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 8,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "学",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 600.1907637795281,
+    "bottom": 616.1907637795281,
+    "doctop": 600.1907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      267.15,
+      205.539
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 267.15,
+    "y0": 202.083,
+    "x1": 275.15,
+    "y1": 218.083,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 9,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "2",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 623.8067637795281,
+    "bottom": 639.8067637795281,
+    "doctop": 623.8067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      275.15,
+      205.539
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 275.15,
+    "y0": 202.083,
+    "x1": 283.15,
+    "y1": 218.083,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 9,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "0",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 623.8067637795281,
+    "bottom": 639.8067637795281,
+    "doctop": 623.8067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      283.15,
+      205.539
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 283.15,
+    "y0": 202.083,
+    "x1": 291.15,
+    "y1": 218.083,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 9,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "2",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 623.8067637795281,
+    "bottom": 639.8067637795281,
+    "doctop": 623.8067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      291.15,
+      205.539
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 291.15,
+    "y0": 202.083,
+    "x1": 299.15,
+    "y1": 218.083,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 9,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "6",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 623.8067637795281,
+    "bottom": 639.8067637795281,
+    "doctop": 623.8067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      302.35,
+      205.539
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 302.35,
+    "y0": 203.29899999999998,
+    "x1": 318.35,
+    "y1": 219.29899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 10,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "年",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 622.5907637795281,
+    "bottom": 638.5907637795281,
+    "doctop": 622.5907637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      321.55,
+      205.539
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 321.55,
+    "y0": 202.083,
+    "x1": 329.55,
+    "y1": 218.083,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 11,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "1",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 623.8067637795281,
+    "bottom": 639.8067637795281,
+    "doctop": 623.8067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      329.55,
+      205.539
+    ],
+    "fontname": "DAAAAA+TimesNewRomanPSMT",
+    "adv": 8.0,
+    "upright": true,
+    "x0": 329.55,
+    "y0": 202.083,
+    "x1": 337.55,
+    "y1": 218.083,
+    "width": 8.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 11,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "0",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 623.8067637795281,
+    "bottom": 639.8067637795281,
+    "doctop": 623.8067637795281
+  },
+  {
+    "matrix": [
+      1,
+      0,
+      0,
+      1,
+      340.75,
+      205.539
+    ],
+    "fontname": "EAAAAA+SimSun",
+    "adv": 16.0,
+    "upright": true,
+    "x0": 340.75,
+    "y0": 203.29899999999998,
+    "x1": 356.75,
+    "y1": 219.29899999999998,
+    "width": 16.0,
+    "height": 16.0,
+    "size": 16.0,
+    "mcid": 12,
+    "tag": "Span",
+    "object_type": "char",
+    "page_number": 1,
+    "ncs": "DeviceRGB",
+    "text": "月",
+    "stroking_color": [
+      0
+    ],
+    "non_stroking_color": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "top": 622.5907637795281,
+    "bottom": 638.5907637795281,
+    "doctop": 622.5907637795281
+  }
+]

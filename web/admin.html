@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>管理后台 · 绿色低碳智能体</title>
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body>
+  <!-- 登录屏 -->
+  <div id="login-screen" class="login-screen">
+    <form id="login-form" class="login-card">
+      <h1>绿色低碳智能体</h1>
+      <p class="subtitle">管理后台</p>
+      <input id="login-username" type="text" placeholder="用户名" autocomplete="username" required />
+      <input id="login-password" type="password" placeholder="密码" autocomplete="current-password" required />
+      <div id="login-error" class="error hidden"></div>
+      <button type="submit">登录</button>
+    </form>
+  </div>
+
+  <!-- 主应用 -->
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brand">绿色低碳智能体 <span class="tag">管理后台</span></div>
+      <div class="topbar-right">
+        <span id="who" class="who"></span>
+        <button id="logout" class="link-btn">退出</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button data-tab="overview" class="tab active">概览</button>
+      <button data-tab="users" class="tab">用户</button>
+      <button data-tab="conversations" class="tab">对话</button>
+      <button data-tab="feedback" class="tab">反馈</button>
+    </nav>
+
+    <main class="content">
+      <!-- 概览 -->
+      <section id="tab-overview" class="tab-panel">
+        <div id="overview-cards" class="cards"></div>
+        <div class="panel">
+          <h3>点踩原因分布(近 30 天)</h3>
+          <div id="overview-reasons" class="reason-list"></div>
+        </div>
+        <div class="panel">
+          <h3>最近负面反馈</h3>
+          <div id="overview-negative" class="negative-list"></div>
+        </div>
+      </section>
+
+      <!-- 用户 -->
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="panel">
+          <table class="data-table" id="users-table">
+            <thead>
+              <tr>
+                <th>用户名</th><th>城市</th><th>阶段</th><th>兴趣</th>
+                <th>引导</th><th>最近登录</th><th>状态</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 对话 -->
+      <section id="tab-conversations" class="tab-panel hidden">
+        <div class="toolbar">
+          <input id="conv-search" type="text" placeholder="搜索对话内容…" />
+          <button id="conv-search-btn" class="btn">搜索</button>
+        </div>
+        <div class="panel">
+          <table class="data-table" id="conversations-table">
+            <thead>
+              <tr><th>预览</th><th>用户</th><th>消息数</th><th>最后活动</th><th>操作</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 反馈 -->
+      <section id="tab-feedback" class="tab-panel hidden">
+        <div class="toolbar">
+          <select id="fb-type">
+            <option value="">全部类型</option>
+            <option value="like">点赞</option>
+            <option value="dislike">点踩</option>
+            <option value="comment">评论</option>
+          </select>
+          <select id="fb-days">
+            <option value="7">近 7 天</option>
+            <option value="30" selected>近 30 天</option>
+            <option value="90">近 90 天</option>
+          </select>
+          <button id="fb-refresh" class="btn">刷新</button>
+        </div>
+        <div id="feedback-cards" class="cards"></div>
+        <div class="panel">
+          <h3>点踩原因分布</h3>
+          <div id="feedback-reasons" class="reason-list"></div>
+        </div>
+        <div class="panel">
+          <h3>反馈明细</h3>
+          <table class="data-table" id="feedback-table">
+            <thead>
+              <tr><th>时间</th><th>用户</th><th>类型</th><th>原因</th><th>内容</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 对话详情抽屉 -->
+  <div id="conv-drawer" class="drawer hidden">
+    <div class="drawer-head">
+      <span id="conv-drawer-title">对话详情</span>
+      <button id="conv-drawer-close" class="link-btn">关闭</button>
+    </div>
+    <div id="conv-drawer-body" class="drawer-body"></div>
+  </div>
+
+  <!-- 用户详情抽屉 -->
+  <div id="user-drawer" class="drawer hidden">
+    <div class="drawer-head">
+      <span id="user-drawer-title">用户详情</span>
+      <button id="user-drawer-close" class="link-btn">关闭</button>
+    </div>
+    <div id="user-drawer-body" class="drawer-body"></div>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

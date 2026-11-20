@@ -10,6 +10,7 @@ from .demand import Demand, DialogueStateStore, advance_state, mode_is_shadow
 from .patterns import domain_of, planning_intent
 from .state_machine import DialogStateMachine
 from .router import Router
+from .task_context import task_message, task_prompt_message, set_task_status
 
 # 向后兼容别名:旧代码从 agent.understanding 导入 DemandInterpreter
 DemandInterpreter = Router
@@ -24,4 +25,7 @@ __all__ = [
     'DialogStateMachine',
     'Router',
     'DemandInterpreter',
+    'task_message',
+    'task_prompt_message',
+    'set_task_status',
 ]

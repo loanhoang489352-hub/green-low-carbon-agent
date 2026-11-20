@@ -1,0 +1,152 @@
+{
+  "observed_local": "2026-10-30T08:51:10.938173+08:00",
+  "head": "790b7333a454ce3f057c0ed352cf53441f389f8e",
+  "head_is_not_a_clean_workspace_snapshot": true,
+  "manuscript_docx_pdf_md_unchanged": true,
+  "files": [
+    {
+      "path": "output/thesis-rewrite-20261029/论文初稿_开题框架修订版.docx",
+      "sha256": "2bbc2f44dcc90f8d7c510d28f0ef8525135e1a6ccf6f4189151dcc1ca5b20111",
+      "bytes": 2527289,
+      "modified_local": "2026-10-30T00:42:55.416355+08:00"
+    },
+    {
+      "path": "output/thesis-rewrite-20261029/论文初稿_开题框架修订版.pdf",
+      "sha256": "4c472211b4d89f7a652ce1437f60a00765f6029ee460d10efc19d9afe25f7bd2",
+      "bytes": 2387553,
+      "modified_local": "2026-10-30T00:43:11.400833+08:00"
+    },
+    {
+      "path": "output/thesis-rewrite-20261029/论文初稿.md",
+      "sha256": "c5da1ee02389f5b8acc9452aea023a66d53aec1f48a5ed31a8af0a5dcadb2a70",
+      "bytes": 259603,
+      "modified_local": "2026-10-30T00:42:39.239214+08:00"
+    },
+    {
+      "path": "docs/research/thesis-rewrite-20261029/experiment-tests.xml",
+      "sha256": "aabc2d71c0e763769d4d92af08de0a205112f6eda854ff91c9fcf4c24fc38170",
+      "bytes": 28659,
+      "modified_local": "2026-10-29T14:21:42.315206+08:00"
+    },
+    {
+      "path": "docs/research/thesis-rewrite-20261029/probe-stage-preferences.json",
+      "sha256": "7f5b71004acc65ea76d901e60c7c5ff9632b80484db3e67029bf0f559ccdd0a9",
+      "bytes": 20901,
+      "modified_local": "2026-10-29T14:27:10.862008+08:00"
+    },
+    {
+      "path": "docs/research/thesis-rewrite-20261029/probe_stage_preferences.py",
+      "sha256": "4a7e6b6e35cbe255ff5f8e588b63e81178f87e0cb914eaabb359cc5a0a28f809",
+      "bytes": 11608,
+      "modified_local": "2026-10-29T14:26:55.194937+08:00"
+    },
+    {
+      "path": "src/agent/core.py",
+      "sha256": "5a996d337db279e7e678360df987031d9a699dfc29aca4c0c38b9baec975ebb2",
+      "bytes": 204592,
+      "modified_local": "2026-10-30T08:41:32.569853+08:00"
+    },
+    {
+      "path": "src/agent/response.py",
+      "sha256": "175e0ce99b292c469672a34aa98b8b859fa4ec47dedfb49a93b4b89acc831bde",
+      "bytes": 24846,
+      "modified_local": "2026-10-23T00:30:02.642651+08:00"
+    },
+    {
+      "path": "src/agent/context_pack.py",
+      "sha256": "b34996abf1f10f59afc0c55fbd49079b8caca3f9d537f526f531dee081c5987b",
+      "bytes": 16399,
+      "modified_local": "2026-10-29T23:36:34.770908+08:00"
+    },
+    {
+      "path": "src/agent/routing/task_context.py",
+      "sha256": "02e4fd15872e482b43a891132c7d482b0f4953ae5756ccbc356b2b6aa5ceade5",
+      "bytes": 11637,
+      "modified_local": "2026-10-29T22:08:53.328826+08:00"
+    },
+    {
+      "path": "src/llm/client.py",
+      "sha256": "ce2ff6e6c9bfb6df47f5e126d6ebb436af33baf55c292b14cae77f5842e4d039",
+      "bytes": 95322,
+      "modified_local": "2026-10-29T23:35:51.833473+08:00"
+    },
+    {
+      "path": "src/llm/__init__.py",
+      "sha256": "ca308e11575d63564d3de98f94de1402c6dcdabdd91a2dad5e588c6329883046",
+      "bytes": 6687,
+      "modified_local": "2026-10-15T08:47:17.668640+08:00"
+    },
+    {
+      "path": "src/llm/response_generator.py",
+      "sha256": "d8c8d48c203ae009f3e6746dbd6d4c2970cc132cce53d106502be06146a228f4",
+      "bytes": 10138,
+      "modified_local": "2026-06-17T12:59:58.539045+08:00"
+    },
+    {
+      "path": "src/rag/retriever.py",
+      "sha256": "e5c8be87da8825be1e81bbfbbf5480f4312c30d97417e92912d62bd9db284e6f",
+      "bytes": 10955,
+      "modified_local": "2026-10-11T16:40:38.824789+08:00"
+    },
+    {
+      "path": "src/user_profile/user_profile.py",
+      "sha256": "6b2660aa03949c16562ed9f288dda812265436f11683a05167b1f43c87d56e87",
+      "bytes": 45219,
+      "modified_local": "2026-10-15T08:51:22.918306+08:00"
+    },
+    {
+      "path": "src/user_profile/dynamic_updater.py",
+      "sha256": "2a087842ac24f85162c7323806100bf644d1333fb4e4dfd296444c4ee1503e81",
+      "bytes": 19841,
+      "modified_local": "2026-10-11T16:43:25.888026+08:00"
+    },
+    {
+      "path": "src/user_profile/learning_store.py",
+      "sha256": "e479686f6fb89113efa1535eb1b5f39eadeeff88421fa345a15d49e044ae77e4",
+      "bytes": 1947,
+      "modified_local": "2026-10-11T16:39:59.643076+08:00"
+    },
+    {
+      "path": "src/user_profile/personalized_recommender.py",
+      "sha256": "9533a6d204440dcbff53ed10d54d2b89892613cb81e213f3f36d1e9161732f22",
+      "bytes": 42518,
+      "modified_local": "2026-10-11T23:53:23.434036+08:00"
+    },
+    {
+      "path": "src/agent/energy/planner.py",
+      "sha256": "3dd09a0146375159775ee65203bf021181dbf1b33a28bb1b97e2ee5524849337",
+      "bytes": 32843,
+      "modified_local": "2026-10-14T22:44:12.097942+08:00"
+    },
+    {
+      "path": "src/agent/energy/policies.py",
+      "sha256": "5be2beb4d870a459470d35d800d11f210ae200f3db9c3423cd86482fcfdf5d41",
+      "bytes": 24612,
+      "modified_local": "2026-10-29T00:23:11.108544+08:00"
+    },
+    {
+      "path": "knowledge_base/basic/daily_living.md",
+      "sha256": "dc2f3f3d3bab5ac6d751fcd22b4617ccdca4b18f343476202d793b09ba10c1ca",
+      "bytes": 5790,
+      "modified_local": "2026-06-17T12:59:57.822538+08:00"
+    }
+  ],
+  "external_sources_checked": [
+    {
+      "reference": "p47",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/10170434/",
+      "depth": "metadata_and_abstract"
+    },
+    {
+      "reference": "p49",
+      "url": "https://www.sciencedirect.com/science/article/pii/074959789190020T/pdf",
+      "depth": "metadata_and_abstract"
+    },
+    {
+      "reference": "p50",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0065260108602142/pdf",
+      "depth": "metadata_and_publisher_summary"
+    }
+  ],
+  "no_tests_or_models_or_production_queries_executed": true
+}

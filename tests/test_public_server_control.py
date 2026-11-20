@@ -49,7 +49,10 @@ def test_prepare_isolated_assets_without_user_data(control):
     release = Path(result["release"])
     assert not (release / "data-dev").exists()
     assert not (release / "src/private.db").exists()
-    assert not list(control.PROD_DATA.iterdir())
+    assert sorted(p.relative_to(control.PROD_DATA).as_posix()
+                  for p in control.PROD_DATA.rglob('*') if p.is_file()) == ["knowledge_base/asset.txt"]
+    assert (control.PROD_DATA / "knowledge_base/asset.txt").read_bytes() == (control.ROOT / "knowledge_base/asset.txt").read_bytes()
+    assert not list(control.PROD_DATA.rglob('*.db'))
     assert json.loads((release / "manifest.json").read_text())["files"]
 
 

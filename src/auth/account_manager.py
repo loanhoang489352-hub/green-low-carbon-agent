@@ -119,19 +119,33 @@ def _migrate_accounts_table(conn, cursor) -> None:
             password_hash TEXT NOT NULL,
             created_at TEXT NOT NULL,
             last_login TEXT,
-            is_active INTEGER DEFAULT 1
+            is_active INTEGER DEFAULT 1,
+            is_admin INTEGER DEFAULT 0
         )
     """)
     # 旧表主键名可能是 id(老版本);只迁移新 schema 需要的列
     src_id = "id" if "id" in cols else "rowid"
     cursor.execute(
         "INSERT OR IGNORE INTO accounts_new "
-        "(account_id, username, password_hash, created_at, last_login, is_active) "
-        f"SELECT {src_id}, username, password_hash, created_at, last_login, is_active "
+        "(account_id, username, password_hash, created_at, last_login, is_active, is_admin) "
+        f"SELECT {src_id}, username, password_hash, created_at, last_login, is_active, 0 "
         "FROM accounts"
     )
     cursor.execute("DROP TABLE accounts")
     cursor.execute("ALTER TABLE accounts_new RENAME TO accounts")
+
+
+def _migrate_accounts_add_is_admin(conn, cursor) -> None:
+    """P17: 幂等迁移 — 已存在的新 schema 表补 is_admin 列(管理后台用)。
+
+    `CREATE TABLE IF NOT EXISTS` 不会给已建好的表补列,而 `_migrate_accounts_table`
+    只在旧主键(id)时重建。这里单独给已存在 accounts 表补 is_admin,避免
+    ALTER 列重复报错。
+    """
+    cursor.execute("PRAGMA table_info(accounts)")
+    cols = [r[1] for r in cursor.fetchall()]
+    if "is_admin" not in cols:
+        cursor.execute("ALTER TABLE accounts ADD COLUMN is_admin INTEGER DEFAULT 0")
 
 
 def _init_database():
@@ -147,10 +161,12 @@ def _init_database():
             password_hash TEXT NOT NULL,
             created_at TEXT NOT NULL,
             last_login TEXT,
-            is_active INTEGER DEFAULT 1
+            is_active INTEGER DEFAULT 1,
+            is_admin INTEGER DEFAULT 0
         )
     """)
     _migrate_accounts_table(conn, cursor)
+    _migrate_accounts_add_is_admin(conn, cursor)
 
     # 会话表
     cursor.execute("""
@@ -530,6 +546,7 @@ class AccountManager:
             "user_id": user_id or account_id,  # 兜底用 account_id
             "username": username,
             "session_id": token,
+            "is_admin": bool((info or {}).get("is_admin")),
         }
 
     def get_account_info(self, account_id: str) -> Optional[Dict[str, Any]]:
@@ -548,7 +565,7 @@ class AccountManager:
 
             cursor.execute(
                 """
-                SELECT account_id, username, created_at, last_login, is_active
+                SELECT account_id, username, created_at, last_login, is_active, is_admin
                 FROM accounts
                 WHERE account_id = ?
             """,
@@ -566,6 +583,7 @@ class AccountManager:
                 "created_at": row["created_at"],
                 "last_login": row["last_login"],
                 "is_active": bool(row["is_active"]),
+                "is_admin": bool(row["is_admin"]),
             }
 
         except Exception as e:
@@ -795,4 +813,62 @@ class AccountManager:
 
         except Exception as e:
             _auth_logger.warning(f"[Auth] 获取账号列表失败: {e}")
+            return []
+
+    def set_admin(self, account_id: str, is_admin: bool = True) -> bool:
+        """P17: 设置账号的管理员角色(管理后台鉴权用)。
+
+        Args:
+            account_id: 账号 ID
+            is_admin: True=授予管理员,False=取消
+
+        Returns:
+            是否命中该账号
+        """
+        try:
+            conn = _get_connection()
+            cursor = conn.cursor()
+            cursor.execute(
+                "UPDATE accounts SET is_admin = ? WHERE account_id = ?",
+                (1 if is_admin else 0, account_id),
+            )
+            conn.commit()
+            affected = cursor.rowcount > 0
+            conn.close()
+            return affected
+        except Exception as e:
+            _auth_logger.warning(f"[Auth] 设置管理员失败: {e}")
+            return False
+
+    def set_admin_by_username(self, username: str, is_admin: bool = True) -> bool:
+        """P17: 按用户名设置管理员角色(供 scripts/grant_admin.py 用)。"""
+        try:
+            conn = _get_connection()
+            cursor = conn.cursor()
+            cursor.execute("SELECT account_id FROM accounts WHERE username = ?", (username,))
+            row = cursor.fetchone()
+            conn.close()
+            if not row:
+                return False
+            return self.set_admin(row["account_id"], is_admin)
+        except Exception as e:
+            _auth_logger.warning(f"[Auth] 按用户名设置管理员失败: {e}")
+            return False
+
+    def list_admins(self) -> List[Dict[str, Any]]:
+        """P17: 列出所有管理员账号(不含密码)。"""
+        try:
+            conn = _get_connection()
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT account_id, username FROM accounts WHERE is_admin = 1 ORDER BY username"
+            )
+            rows = [
+                {"account_id": r["account_id"], "username": r["username"]}
+                for r in cursor.fetchall()
+            ]
+            conn.close()
+            return rows
+        except Exception as e:
+            _auth_logger.warning(f"[Auth] 列出管理员失败: {e}")
             return []

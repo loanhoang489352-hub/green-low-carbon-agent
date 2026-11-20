@@ -29,12 +29,17 @@ def test_form_backfill_and_repeat_reads_are_idempotent(tmp_path):
     path = str(tmp_path / 'profiles.db')
     m=UserProfileManager(path)
     m.update_basic_info('alice', {'family_type':'3','region':'北京'})
+    with sqlite3.connect(path) as c:
+        before_count = c.execute('SELECT count(*) FROM profile_fact_evidence').fetchone()[0]
+        before_graph = SQLiteGraphStore(c).load('alice')
     for _ in range(3):
         m.get_profile('alice', refresh=True)
     with sqlite3.connect(path) as c:
-        assert c.execute('SELECT count(*) FROM profile_fact_evidence').fetchone()[0]==2
+        assert c.execute('SELECT count(*) FROM profile_fact_evidence').fetchone()[0] == before_count
+        assert c.execute("SELECT count(*) FROM profile_fact_evidence WHERE user_id='alice' AND field IN ('family_size','city')").fetchone()[0] == 2
         graph=SQLiteGraphStore(c).load('alice')
-        assert len(graph['edges'])==2
+        assert len(graph['edges']) == len(before_graph['edges'])
+        assert len([node for node in graph['nodes'] if node['node_type'] == 'household_fact']) == 2
 
 
 def test_stale_evidence_does_not_confirm_changed_value():

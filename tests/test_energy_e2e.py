@@ -417,22 +417,24 @@ def test_plan_total_is_sum_of_actions(three_member_profile, planner):
 
 
 @pytest.mark.parametrize("city,appliances", [
-    ("beijing", ["空调", "热水器", "冰箱", "洗衣机"]),
-    ("shanghai", ["空调", "冰箱"]),
-    ("guangzhou", ["灯", "冰箱"]),
-    ("chengdu", ["空调"]),
-    ("default", ["灯"]),  # default 城市 + 至少 1 个电器 → 走兜底电价
+    ("beijing", ["空调", "热水器", "冰箱", "洗衣机", "燃气灶"]),
+    ("shanghai", ["空调", "冰箱", "燃气灶"]),
+    ("guangzhou", ["灯", "冰箱", "燃气灶"]),
+    ("chengdu", ["空调", "燃气灶"]),
+    ("default", ["灯", "燃气灶"]),  # default 城市 + 至少 1 个电器 → 走兜底电价
 ])
 def test_plan_covers_3_categories_every_city(city, appliances, planner):
-    """任意城市 + 任意电器组合都应覆盖 water/electricity/gas 三大类
+    """任意城市 + 含燃气设备的电器组合都应覆盖 water/electricity/gas 三大类
 
-    注:appliances=[] / city=None 等极端输入现在由 GUARD 拦住,不再兜底出方案。
+    注:燃气类行动仅在画像声明 uses_gas=True 时给出(不向未用燃气家庭推荐燃气措施);
+    appliances=[] / city=None 等极端输入由 GUARD 拦住,不再兜底出方案。
     """
     p = HouseholdProfile(
         user_id=f"city_{city}",
         family_size=2,
         city=city,
         appliances=appliances,
+        uses_gas=True,
     )
     plan = planner.generate_plan(p)
     # blocked plan 不验证类别覆盖
@@ -607,8 +609,14 @@ def test_http_energy_full_flow_each_delegation_level(isolated_http_energy_db, de
     action = actions[0]
     code, today = _dispatch_energy("GET", "/api/energy/today", user_id=uid)
     assert code == 200, today
-    card = today.get("today_card") or {}
-    assert card.get("actions") and {"goal", "reminder", "when_to_do", "judge"}.issubset(card)
+    card = today.get("today_card")
+    if delegation_level == 0:
+        # level 0 自动激活 active plan,今日卡可用
+        assert card is not None, today
+        assert card.get("actions") and {"goal", "reminder", "when_to_do", "judge"}.issubset(card)
+    else:
+        # level 1(draft)/2(variant)/3(echo) 尚未激活,今日卡为空
+        assert card is None, today
     code, completion = _dispatch_energy(
         "POST", f"/api/energy/actions/{action['id']}/complete",
         {"user_id": uid, "plan_id": plan_id, "completion_level": "full",
@@ -616,7 +624,7 @@ def test_http_energy_full_flow_each_delegation_level(isolated_http_energy_db, de
          "estimated_saving_kwh": action.get("estimated_saving_kwh", 0),
          "estimated_saving_co2_kg": action.get("estimated_saving_co2_kg", 0)}, uid,
     )
-    # 2/3 档可在确认前拦截,但必须是结构化业务响应,不能 500。
+    # 1/2/3 档可在激活/确认前拦截,但必须是结构化业务响应,不能 500。
     assert code in (200, 400, 403), completion
     code, stats = _dispatch_energy("GET", "/api/energy/stats", user_id=uid)
     assert code == 200, stats
@@ -624,9 +632,9 @@ def test_http_energy_full_flow_each_delegation_level(isolated_http_energy_db, de
     assert {"streak_days", "total_saving_cny", "total_saving_co2_kg"}.issubset(stats)
     assert stats["streak_days"] >= 0 and stats["total_saving_cny"] >= 0
     assert stats["total_saving_co2_kg"] >= 0
-    if delegation_level in (0, 1):
+    if delegation_level == 0:
+        # 打卡只记录执行并累计 streak,不自报收益入账(诚实原则)
         assert completion.get("streak_days", 0) >= 1
-        assert stats["total_saving_cny"] > 0 and stats["total_saving_co2_kg"] > 0
 
 
 @pytest.mark.parametrize("method,path", [

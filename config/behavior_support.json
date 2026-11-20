@@ -1,0 +1,8 @@
+{
+  "version": "B1-20261115",
+  "mode": "shadow",
+  "target": "eligible_opportunity_completion",
+  "source": "user_report",
+  "alpha": 1.0,
+  "beta": 1.0
+}

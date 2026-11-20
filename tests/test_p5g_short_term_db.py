@@ -9,6 +9,8 @@ P5-G: STM SQLite 持久化测试
 5. 单例 get_short_term_memory() 共享 DB
 """
 import sys
+import json
+import sqlite3
 from pathlib import Path
 
 project_root = Path(__file__).parent.parent
@@ -109,11 +111,15 @@ def test_singleton_uses_persistent_db(monkeypatch, tmp_path):
 
 
 def test_max_conversation_length_cap(stm_instance):
-    """超过 MAX_CONVERSATION_LENGTH 触发截断"""
+    """热窗口有界，完整归档不随热窗口截断。"""
     from memory.short_term import ShortTermMemory
     for i in range(ShortTermMemory.MAX_CONVERSATION_LENGTH + 10):
         stm_instance.add_message("c1", "user", f"msg-{i}")
     history = stm_instance.get_conversation_history("c1")
     assert len(history) == ShortTermMemory.MAX_CONVERSATION_LENGTH
+    with sqlite3.connect(stm_instance.db_path) as conn:
+        payload = json.loads(conn.execute('SELECT payload FROM conversations WHERE conversation_id=?', ('c1',)).fetchone()[0])
+    assert len(payload) == ShortTermMemory.MAX_CONVERSATION_LENGTH + 10
+    assert payload[0]['content'] == 'msg-0'
     # 最新消息应是 msg-N+N-1
     assert history[-1]["content"].startswith("msg-")

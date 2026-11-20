@@ -8,6 +8,13 @@ import sys
 
 # P5-A.2: 统一 LLM 契约,client.py 也 import LLMResponse
 from llm import LLMResponse
+from agent.run_context import checkpoint_current_run
+from agent.model_admission import native_model_call
+from agent.llm_wait import sync_llm_operation
+from agent.llm_stream import open_sdk_stream
+from agent.llm_async import async_llm_operation
+from agent.provider_runtime import (RUN_STOP_ERRORS, llm_transport_attempt,
+    provider_pause, async_provider_pause, checked_llm_call, checked_async_llm_call)
 
 # P5-B: 可观测性 — trace_id + 结构化日志 + 指标
 from observability import (
@@ -203,6 +210,15 @@ def _strip_reasoning(content: str) -> str:
     return text.strip()
 
 
+def _close_stream(stream):
+    close = getattr(stream, 'close', None)
+    if callable(close):
+        try:
+            close()
+        except Exception:
+            pass  # Cleanup must not replace the original stop/failure.
+
+
 def _with_retry(fn, max_retries: int, base_delay: float = 1.0, label: str = "llm"):
     """
     指数退避重试包装 (P5-C)
@@ -212,9 +228,13 @@ def _with_retry(fn, max_retries: int, base_delay: float = 1.0, label: str = "llm
     """
     last_exc = None
     for attempt in range(max_retries + 1):
+        checkpoint_current_run()
         try:
             return fn()
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
+            checkpoint_current_run()
             last_exc = e
             retryable = _is_retryable_error(e)
             if not retryable or attempt >= max_retries:
@@ -231,7 +251,7 @@ def _with_retry(fn, max_retries: int, base_delay: float = 1.0, label: str = "llm
                     "error": str(e)[:200],
                 },
             )
-            time.sleep(delay)
+            provider_pause(delay)
     raise last_exc  # pragma: no cover
 
 
@@ -245,6 +265,7 @@ class LLMClient:
         self.temperature = temperature
         self.max_tokens = max_tokens
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> str:
         """发送对话请求"""
         raise NotImplementedError
@@ -290,12 +311,18 @@ class LLMClient:
             if tools_param:
                 create_kwargs["tools"] = tools_param
                 create_kwargs["tool_choice"] = tool_choice
-            return self._client.chat.completions.create(**create_kwargs)
+            if provider == 'deepseek' and kwargs.get('thinking') in ({'type': 'disabled'}, {'type': 'enabled'}):
+                create_kwargs['extra_body'] = {'thinking': kwargs['thinking']}
+            def invoke(timeout):
+                create_kwargs['timeout'] = timeout
+                return self._client.chat.completions.create(**create_kwargs)
+            return sync_llm_operation(invoke, timeout_s)
 
         try:
-            response = _with_retry(
-                _do_call, max_retries=max_retries, base_delay=1.0, label=error_label
-            )
+            with native_model_call():
+                response = _with_retry(
+                    _do_call, max_retries=max_retries, base_delay=1.0, label=error_label
+                )
             latency_ms = round((time.time() - start) * 1000, 2)
             usage_dict = {
                 "prompt_tokens": getattr(response.usage, "prompt_tokens", 0) or 0,
@@ -338,6 +365,8 @@ class LLMClient:
                 # DeepSeek R1/reasoner 的链式推理(content 之外)
                 reasoning=getattr(response.choices[0].message, "reasoning_content", None) or "",
             )
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             latency_ms = round((time.time() - start) * 1000, 2)
             error_class = _classify_error(e)
@@ -388,16 +417,25 @@ class LLMClient:
         百度自研 REST、mock、以及任何流式失败的情况都退化为"一次性下发全文",
         前端渲染逻辑不变(只是不够"逐字")。
         """
+        checkpoint_current_run()
         trace_id = kwargs.pop("trace_id", None) or new_trace_id()
         sdk = getattr(self, "_client", None)
         if sdk is not None and not _should_use_mock(self):
             try:
                 got_any = False
-                for piece in self._call_openai_sdk_stream(messages, kwargs, trace_id):
-                    got_any = True
-                    yield piece
+                iterator = self._call_openai_sdk_stream(messages, kwargs, trace_id)
+                try:
+                    for piece in iterator:
+                        checkpoint_current_run()
+                        got_any = True
+                        yield piece
+                finally:
+                    iterator.close()
+                checkpoint_current_run()
                 if got_any:
                     return
+            except RUN_STOP_ERRORS:
+                raise
             except Exception as e:  # noqa: BLE001 - 任何流式问题都回退,不能吞掉回答
                 _logger.warning("chat_stream 流式失败,回退非流式: %s", e)
         resp = self.chat(messages, trace_id=trace_id, **kwargs)
@@ -405,6 +443,7 @@ class LLMClient:
         if text is None and isinstance(resp, str):
             text = resp
         if text:
+            checkpoint_current_run()
             yield text
 
     def _call_openai_sdk_stream(self, messages, kwargs, trace_id):
@@ -420,16 +459,28 @@ class LLMClient:
             "timeout": timeout_s,
             "stream": True,
         }
-        stream = _with_retry(
-            lambda: self._client.chat.completions.create(**create_kwargs),
-            max_retries=int(kwargs.get("max_retries", _llm_max_retries())),
-            base_delay=0.5,
-            label=f"{provider}流式",
-        )
+        def create_stream():
+            def create(timeout):
+                create_kwargs['timeout'] = timeout
+                return self._client.chat.completions.create(**create_kwargs)
+            return open_sdk_stream(create, timeout_s)
+        stream = None
+        completed = False
         piece_count = 0
         usage_dict = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         try:
-            for chunk in stream:
+            with native_model_call():
+                stream = _with_retry(create_stream,
+                    max_retries=int(kwargs.get('max_retries', _llm_max_retries())),
+                    base_delay=.5, label=f'{provider}流式')
+            iterator = iter(stream)
+            while True:
+                checkpoint_current_run()
+                try:
+                    chunk = next(iterator)
+                except StopIteration:
+                    break
+                checkpoint_current_run()
                 chunk_usage = getattr(chunk, "usage", None)
                 if chunk_usage is not None:
                     usage_dict = {
@@ -445,33 +496,49 @@ class LLMClient:
                 if text:
                     piece_count += 1
                     yield text
+            checkpoint_current_run()
+            completed = True
         finally:
-            latency_ms = round((time.time() - start) * 1000, 2)
-            _logger.info(
-                "llm_call",
-                extra={
-                    "event": "llm_call",
-                    "trace_id": trace_id,
-                    "provider": provider,
-                    "model": self.model,
-                    "latency_ms": latency_ms,
-                    "stream": True,
-                    "chunks": piece_count,
-                    "success": True,
-                },
-            )
+            interrupted = sys.exc_info()[0] is not None
+            cleanup_checked = False
             try:
-                get_metrics_collector().record(
-                    provider=provider,
-                    model=self.model,
-                    latency_ms=latency_ms,
-                    success=True,
-                    prompt_tokens=usage_dict["prompt_tokens"],
-                    completion_tokens=usage_dict["completion_tokens"],
-                    total_tokens=usage_dict["total_tokens"],
+                _close_stream(stream)
+                if not interrupted:
+                    checkpoint_current_run()
+                cleanup_checked = True
+            finally:
+                completed = completed and cleanup_checked
+                success = completed and piece_count > 0
+                latency_ms = round((time.time() - start) * 1000, 2)
+                _logger.info(
+                    "llm_call",
+                    extra={
+                        "event": "llm_call",
+                        "trace_id": trace_id,
+                        "provider": provider,
+                        "model": self.model,
+                        "latency_ms": latency_ms,
+                        "stream": True,
+                        "chunks": piece_count,
+                        "success": success,
+                        "completion_status": "complete" if success else "interrupted" if not completed else "empty",
+                    },
                 )
-            except Exception:
-                pass
+                try:
+                    get_metrics_collector().record(
+                        provider=provider,
+                        model=self.model,
+                        latency_ms=latency_ms,
+                        success=success,
+                        error=None if success else 'interrupted' if not completed else 'empty_stream',
+                        prompt_tokens=usage_dict["prompt_tokens"],
+                        completion_tokens=usage_dict["completion_tokens"],
+                        total_tokens=usage_dict["total_tokens"],
+                    )
+                except RUN_STOP_ERRORS:
+                    raise
+                except Exception:
+                    pass
 
 
 class OpenAIClient(LLMClient):
@@ -503,6 +570,8 @@ class OpenAIClient(LLMClient):
         except ImportError:
             _logger.warning("openai 包未安装,请运行: pip install openai")
             self._client = None
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             _logger.warning(f"OpenAI客户端初始化失败: {e}")
             self._client = None
@@ -511,6 +580,7 @@ class OpenAIClient(LLMClient):
         """检查API是否可用"""
         return self._client is not None
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """发送对话请求 (P5-A.2: 返回 LLMResponse, P5-B: 注入 trace_id + 记录 metrics)"""
         trace_id = kwargs.pop("trace_id", None) or new_trace_id()
@@ -522,6 +592,7 @@ class OpenAIClient(LLMClient):
             return self._mock_response(messages, trace_id=trace_id)
         return self._call_openai_sdk(messages, kwargs, error_label="OpenAI", trace_id=trace_id)
 
+    @checked_async_llm_call
     async def achat(
         self,
         messages: List[Dict[str, str]],
@@ -574,87 +645,94 @@ class OpenAIClient(LLMClient):
             "Content-Type": "application/json",
         }
 
-        last_error = None
-        for attempt in range(_llm_max_retries() + 1):
-            try:
-                async with httpx.AsyncClient(timeout=timeout_s) as client:
-                    resp = await client.post(url, json=payload, headers=headers)
-                    resp.raise_for_status()
-                    data = resp.json()
-                latency_ms = round((time.time() - start) * 1000, 2)
-                content = data["choices"][0]["message"]["content"]
-                usage = data.get("usage", {})
-                usage_dict = {
-                    "prompt_tokens": usage.get("prompt_tokens", 0),
-                    "completion_tokens": usage.get("completion_tokens", 0),
-                    "total_tokens": usage.get("total_tokens", 0),
-                }
-                # P5-B: 记 metrics
-                get_metrics_collector().record(
-                    provider=provider,
-                    model=self.model,
-                    latency_ms=latency_ms,
-                    success=True,
-                )
-                _logger.info(
-                    "llm_call",
-                    extra={
-                        "event": "llm_call",
-                        "trace_id": trace_id,
-                        "provider": provider,
-                        "model": self.model,
-                        "latency_ms": latency_ms,
-                        **usage_dict,
-                        "success": True,
-                        "async": True,
-                    },
-                )
+        with native_model_call():
+            last_error = None
+            for attempt in range(_llm_max_retries() + 1):
+                try:
+                    async def request(timeout):
+                        async with httpx.AsyncClient(timeout=timeout) as client:
+                            checkpoint_current_run()
+                            resp = await client.post(url, json=payload, headers=headers)
+                            checkpoint_current_run()
+                            resp.raise_for_status()
+                            return resp.json()
+                    data = await async_llm_operation(request, timeout_s)
+                    latency_ms = round((time.time() - start) * 1000, 2)
+                    content = data["choices"][0]["message"]["content"]
+                    usage = data.get("usage", {})
+                    usage_dict = {
+                        "prompt_tokens": usage.get("prompt_tokens", 0),
+                        "completion_tokens": usage.get("completion_tokens", 0),
+                        "total_tokens": usage.get("total_tokens", 0),
+                    }
+                    # P5-B: 记 metrics
+                    get_metrics_collector().record(
+                        provider=provider,
+                        model=self.model,
+                        latency_ms=latency_ms,
+                        success=True,
+                    )
+                    _logger.info(
+                        "llm_call",
+                        extra={
+                            "event": "llm_call",
+                            "trace_id": trace_id,
+                            "provider": provider,
+                            "model": self.model,
+                            "latency_ms": latency_ms,
+                            **usage_dict,
+                            "success": True,
+                            "async": True,
+                        },
+                    )
+                    return LLMResponse(
+                        content=content,
+                        model=self.model,
+                        usage=usage_dict,
+                        finish_reason=data["choices"][0].get("finish_reason", "stop"),
+                        latency_ms=latency_ms,
+                        request_id=trace_id,
+                    )
+                except RUN_STOP_ERRORS:
+                    raise
+                except Exception as e:
+                    last_error = e
+                    _logger.warning(
+                        "[OpenAI-async] attempt %d failed: %s",
+                        attempt + 1,
+                        e,
+                    )
+                    if attempt < _llm_max_retries():
+                        import asyncio
+
+                        await async_provider_pause(1.0 * (2**attempt))
+                    continue
+
+            # 全部重试失败
+            latency_ms = round((time.time() - start) * 1000, 2)
+            error_class = _classify_error(last_error) if last_error else "unknown"
+            get_metrics_collector().record(
+                provider=provider,
+                model=self.model,
+                latency_ms=latency_ms,
+                success=False,
+                error=error_class,
+            )
+            if last_error is not None and _is_config_error(last_error):
+                # 配置/参数/依赖类错误不降级 mock
                 return LLMResponse(
-                    content=content,
+                    content="",
                     model=self.model,
-                    usage=usage_dict,
-                    finish_reason=data["choices"][0].get("finish_reason", "stop"),
+                    usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+                    finish_reason="error",
                     latency_ms=latency_ms,
                     request_id=trace_id,
+                    error=f"async_config_error: {last_error}",
                 )
-            except Exception as e:
-                last_error = e
-                _logger.warning(
-                    "[OpenAI-async] attempt %d failed: %s",
-                    attempt + 1,
-                    e,
-                )
-                if attempt < _llm_max_retries():
-                    import asyncio
-
-                    await asyncio.sleep(1.0 * (2**attempt))  # 1s, 2s, 4s
-                continue
-
-        # 全部重试失败
-        latency_ms = round((time.time() - start) * 1000, 2)
-        error_class = _classify_error(last_error) if last_error else "unknown"
-        get_metrics_collector().record(
-            provider=provider,
-            model=self.model,
-            latency_ms=latency_ms,
-            success=False,
-            error=error_class,
-        )
-        if last_error is not None and _is_config_error(last_error):
-            # 配置/参数/依赖类错误不降级 mock
-            return LLMResponse(
-                content="",
-                model=self.model,
-                usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-                finish_reason="error",
-                latency_ms=latency_ms,
-                request_id=trace_id,
-                error=f"async_config_error: {last_error}",
-            )
-        mock_resp = self._mock_response(messages, trace_id=trace_id)
-        mock_resp.error = f"async_max_retries_exceeded: {last_error}"
-        mock_resp.finish_reason = "error"
-        return mock_resp
+            mock_resp = self._mock_response(messages, trace_id=trace_id)
+            mock_resp.error = f"async_max_retries_exceeded: {last_error}"
+            mock_resp.finish_reason = "error"
+            return mock_resp
 
     def _mock_response(
         self, messages: List[Dict[str, str]], trace_id: Optional[str] = None
@@ -730,6 +808,8 @@ class ZhipuClient(LLMClient):
         except ImportError:
             _logger.warning("zhipuai 包未安装,请运行: pip install zhipuai")
             self._client = None
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             _logger.warning(f"智谱AI客户端初始化失败: {e}")
             self._client = None
@@ -737,6 +817,7 @@ class ZhipuClient(LLMClient):
     def is_available(self) -> bool:
         return self._client is not None
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """发送对话请求 (P5-A.2: 返回 LLMResponse, P5-B: 注入 trace_id + 记录 metrics)"""
         trace_id = kwargs.pop("trace_id", None) or new_trace_id()
@@ -780,23 +861,29 @@ class BaiduClient(LLMClient):
                 f"&client_id={self.api_key}"
                 f"&client_secret={self.secret_key}"
             )
-            response = requests.get(auth_url)
-            if response.ok:
-                self._access_token = response.json().get("access_token")
+            def authenticate(timeout):
+                response = requests.get(auth_url, timeout=timeout)
+                return response.ok, response.json().get('access_token') if response.ok else None
+            ok, token = sync_llm_operation(authenticate, _llm_timeout())
+            if ok:
+                self._access_token = token
                 print(f"[OK] 百度文心一言客户端初始化成功 (模型: {self.model})")
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             _logger.warning(f"百度文心一言客户端初始化失败: {e}")
 
     def is_available(self) -> bool:
         return self._access_token is not None
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """发送对话请求 (P5-A.2: 返回 LLMResponse, P5-B: 注入 trace_id + 记录 metrics, P5-C: timeout + retry)"""
         trace_id = kwargs.pop("trace_id", None) or new_trace_id()
         provider = _provider_name(type(self).__name__)
         start = time.time()
-        timeout_s = _llm_timeout()
-        max_retries = _llm_max_retries()
+        timeout_s = float(kwargs.get("timeout", _llm_timeout()))
+        max_retries = max(0, int(kwargs.get("max_retries", _llm_max_retries())))
 
         # P6.G: LLM_MOCK=true 强制 mock
         if _should_use_mock(self):
@@ -817,12 +904,13 @@ class BaiduClient(LLMClient):
                 "temperature": kwargs.get("temperature", self.temperature),
                 "max_tokens": kwargs.get("max_tokens", self.max_tokens),
             }
-            return requests.post(url, json=payload, timeout=timeout_s)
+            return sync_llm_operation(lambda timeout: requests.post(url, json=payload, timeout=timeout), timeout_s)
 
         try:
-            response = _with_retry(
-                _do_request, max_retries=max_retries, base_delay=1.0, label="百度文心一言"
-            )
+            with native_model_call():
+                response = _with_retry(
+                    _do_request, max_retries=max_retries, base_delay=1.0, label="百度文心一言"
+                )
             latency_ms = round((time.time() - start) * 1000, 2)
             if response.ok:
                 result = response.json()
@@ -903,6 +991,8 @@ class BaiduClient(LLMClient):
             mock_resp.error = error_class
             mock_resp.finish_reason = "error"
             return mock_resp
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             latency_ms = round((time.time() - start) * 1000, 2)
             error_class = _classify_error(e)
@@ -976,6 +1066,8 @@ class AliClient(LLMClient):
         except ImportError:
             _logger.warning("openai 包未安装,请运行: pip install openai")
             self._client = None
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             _logger.warning(f"阿里通义千问客户端初始化失败: {e}")
             self._client = None
@@ -983,6 +1075,7 @@ class AliClient(LLMClient):
     def is_available(self) -> bool:
         return self._client is not None
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """发送对话请求 (P5-A.2: 返回 LLMResponse, P5-B: 注入 trace_id + 记录 metrics)"""
         trace_id = kwargs.pop("trace_id", None) or new_trace_id()
@@ -1049,6 +1142,8 @@ class MiniMaxClient(LLMClient):
         except ImportError:
             _logger.warning("openai 包未安装,请运行: pip install openai")
             self._client = None
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             _logger.warning(f"MiniMax客户端初始化失败: {e}")
             self._client = None
@@ -1056,12 +1151,14 @@ class MiniMaxClient(LLMClient):
     def is_available(self) -> bool:
         return self._client is not None
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """发送对话请求 (P5-A.2: 返回 LLMResponse,带指数退避重试; P5-B: 注入 trace_id + metrics; P5-C: timeout)"""
         trace_id = kwargs.pop("trace_id", None) or new_trace_id()
         provider = _provider_name(type(self).__name__)
         start = time.time()
-        timeout_s = _llm_timeout()
+        timeout_s = float(kwargs.get("timeout", _llm_timeout()))
+        max_attempts = max(1, int(kwargs.get("max_retries", self._max_retries - 1)) + 1)
 
         # P6.G: LLM_MOCK=true 强制 mock
         if _should_use_mock(self):
@@ -1070,152 +1167,165 @@ class MiniMaxClient(LLMClient):
         if not self._client:
             return self._mock_response(messages, trace_id=trace_id)
 
-        last_error = None
+        with native_model_call():
+            last_error = None
 
-        for attempt in range(self._max_retries):
-            try:
-                response = self._client.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    temperature=kwargs.get("temperature", self.temperature),
-                    max_tokens=kwargs.get("max_tokens", self.max_tokens),
-                    timeout=timeout_s,
-                    # OpenAI 2.x SDK 已不支持 max_retries,重试由 MiniMax 自有循环管
-                )
-                latency_ms = round((time.time() - start) * 1000, 2)
-                usage_dict = {
-                    "prompt_tokens": getattr(response.usage, "prompt_tokens", 0) or 0,
-                    "completion_tokens": getattr(response.usage, "completion_tokens", 0) or 0,
-                    "total_tokens": getattr(response.usage, "total_tokens", 0) or 0,
-                }
-                _logger.info(
-                    "llm_call",
-                    extra={
-                        "event": "llm_call",
-                        "trace_id": trace_id,
-                        "provider": provider,
-                        "model": response.model,
-                        "latency_ms": latency_ms,
-                        "prompt_tokens": usage_dict["prompt_tokens"],
-                        "completion_tokens": usage_dict["completion_tokens"],
-                        "total_tokens": usage_dict["total_tokens"],
-                        "finish_reason": response.choices[0].finish_reason or "stop",
-                        "success": True,
-                        "attempts": attempt + 1,
-                    },
-                )
-                get_metrics_collector().record(
-                    provider=provider,
-                    model=response.model,
-                    latency_ms=latency_ms,
-                    success=True,
-                    prompt_tokens=usage_dict["prompt_tokens"],
-                    completion_tokens=usage_dict["completion_tokens"],
-                    total_tokens=usage_dict["total_tokens"],
-                )
-                return LLMResponse(
-                    content=_strip_reasoning(response.choices[0].message.content),
-                    model=response.model,
-                    usage=usage_dict,
-                    finish_reason=response.choices[0].finish_reason or "stop",
-                    latency_ms=latency_ms,
-                    request_id=trace_id,
-                )
-
-            except Exception as e:
-                last_error = e
-
-                # P17: 瞬时错误(连接/超时/5xx/429/SSL)也指数退避重试,不只限流;
-                # 鉴权/参数类(4xx)不可重试,交给下方 _is_config_error 处理。
-                if _is_retryable_error(e):
-                    wait_time = self._rate_limit_delay * (2**attempt)  # 指数退避
-                    print(
-                        f"MiniMax API 请求失败({_classify_error(e)})，等待 {wait_time:.1f} 秒后重试 (尝试 {attempt + 1}/{self._max_retries})"
-                    )
-                    time.sleep(wait_time)
-                    continue
-                else:
-                    # 其他错误，直接返回 mock
+            for attempt in range(max_attempts):
+                try:
+                    request_options = {}
+                    if kwargs.get('thinking') in ({'type': 'disabled'}, {'type': 'adaptive'}):
+                        request_options['extra_body'] = {'thinking': kwargs['thinking']}
+                    if kwargs.get('reasoning_effort') in ('low', 'medium', 'high', 'xhigh', 'max'):
+                        request_options['reasoning_effort'] = kwargs['reasoning_effort']
+                    def invoke(timeout):
+                        return self._client.chat.completions.create(
+                            model=self.model,
+                            messages=messages,
+                            temperature=kwargs.get("temperature", self.temperature),
+                            max_tokens=kwargs.get("max_tokens", self.max_tokens),
+                            timeout=timeout,
+                            **request_options,
+                            # SDK retries remain disabled in the existing factory.
+                        )
+                    response = sync_llm_operation(invoke, timeout_s)
                     latency_ms = round((time.time() - start) * 1000, 2)
-                    error_class = _classify_error(e)
-                    _logger.warning(
-                        "llm_call_failed",
+                    usage_dict = {
+                        "prompt_tokens": getattr(response.usage, "prompt_tokens", 0) or 0,
+                        "completion_tokens": getattr(response.usage, "completion_tokens", 0) or 0,
+                        "total_tokens": getattr(response.usage, "total_tokens", 0) or 0,
+                    }
+                    _logger.info(
+                        "llm_call",
                         extra={
-                            "event": "llm_call_failed",
+                            "event": "llm_call",
                             "trace_id": trace_id,
                             "provider": provider,
-                            "model": self.model,
+                            "model": response.model,
                             "latency_ms": latency_ms,
-                            "error": str(e),
-                            "error_class": error_class,
-                            "success": False,
+                            "prompt_tokens": usage_dict["prompt_tokens"],
+                            "completion_tokens": usage_dict["completion_tokens"],
+                            "total_tokens": usage_dict["total_tokens"],
+                            "finish_reason": response.choices[0].finish_reason or "stop",
+                            "success": True,
                             "attempts": attempt + 1,
                         },
                     )
                     get_metrics_collector().record(
                         provider=provider,
-                        model=self.model,
+                        model=response.model,
                         latency_ms=latency_ms,
-                        success=False,
-                        error=error_class,
+                        success=True,
+                        prompt_tokens=usage_dict["prompt_tokens"],
+                        completion_tokens=usage_dict["completion_tokens"],
+                        total_tokens=usage_dict["total_tokens"],
                     )
-                    print(f"MiniMax API 调用失败 [{error_class}]: {e}")
-                    if _is_config_error(e):
-                        # 配置/参数/依赖类错误不降级 mock
-                        return LLMResponse(
-                            content="",
-                            model=self.model,
-                            usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-                            finish_reason="error",
-                            latency_ms=latency_ms,
-                            request_id=trace_id,
-                            error=f"{error_class}: {e}",
-                        )
-                    mock_resp = self._mock_response(messages, trace_id=trace_id)
-                    mock_resp.error = error_class
-                    mock_resp.finish_reason = "error"
-                    return mock_resp
+                    return LLMResponse(
+                        content=_strip_reasoning(response.choices[0].message.content),
+                        model=response.model,
+                        usage=usage_dict,
+                        finish_reason=response.choices[0].finish_reason or "stop",
+                        latency_ms=latency_ms,
+                        request_id=trace_id,
+                    )
 
-        # 所有重试都失败
-        latency_ms = round((time.time() - start) * 1000, 2)
-        error_class = _classify_error(last_error) if last_error else "max_retries_exceeded"
-        _logger.warning(
-            "llm_call_failed",
-            extra={
-                "event": "llm_call_failed",
-                "trace_id": trace_id,
-                "provider": provider,
-                "model": self.model,
-                "latency_ms": latency_ms,
-                "error": f"max retries {self._max_retries} exhausted: {last_error}",
-                "error_class": error_class,
-                "success": False,
-                "attempts": self._max_retries,
-            },
-        )
-        get_metrics_collector().record(
-            provider=provider,
-            model=self.model,
-            latency_ms=latency_ms,
-            success=False,
-            error=error_class,
-        )
-        print(f"MiniMax API 重试 {self._max_retries} 次后仍失败 [{error_class}]: {last_error}")
-        if last_error is not None and _is_config_error(last_error):
-            # 配置/参数/依赖类错误不降级 mock
-            return LLMResponse(
-                content="",
-                model=self.model,
-                usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-                finish_reason="error",
-                latency_ms=latency_ms,
-                request_id=trace_id,
-                error=f"{error_class}: {last_error}",
+                except RUN_STOP_ERRORS:
+                    raise
+                except Exception as e:
+                    last_error = e
+
+                    # P17: 瞬时错误(连接/超时/5xx/429/SSL)也指数退避重试,不只限流;
+                    # 鉴权/参数类(4xx)不可重试,交给下方 _is_config_error 处理。
+                    if _is_retryable_error(e):
+                        if attempt + 1 >= max_attempts:
+                            break
+                        wait_time = self._rate_limit_delay * (2**attempt)  # 指数退避
+                        print(
+                            f"MiniMax API 请求失败({_classify_error(e)})，等待 {wait_time:.1f} 秒后重试 (尝试 {attempt + 1}/{max_attempts})"
+                        )
+                        provider_pause(wait_time)
+                        continue
+                    else:
+                        # 其他错误，直接返回 mock
+                        latency_ms = round((time.time() - start) * 1000, 2)
+                        error_class = _classify_error(e)
+                        _logger.warning(
+                            "llm_call_failed",
+                            extra={
+                                "event": "llm_call_failed",
+                                "trace_id": trace_id,
+                                "provider": provider,
+                                "model": self.model,
+                                "latency_ms": latency_ms,
+                                "error": str(e),
+                                "error_class": error_class,
+                                "success": False,
+                                "attempts": attempt + 1,
+                            },
+                        )
+                        get_metrics_collector().record(
+                            provider=provider,
+                            model=self.model,
+                            latency_ms=latency_ms,
+                            success=False,
+                            error=error_class,
+                        )
+                        print(f"MiniMax API 调用失败 [{error_class}]: {e}")
+                        if _is_config_error(e):
+                            # 配置/参数/依赖类错误不降级 mock
+                            return LLMResponse(
+                                content="",
+                                model=self.model,
+                                usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+                                finish_reason="error",
+                                latency_ms=latency_ms,
+                                request_id=trace_id,
+                                error=f"{error_class}: {e}",
+                            )
+                        mock_resp = self._mock_response(messages, trace_id=trace_id)
+                        mock_resp.error = error_class
+                        mock_resp.finish_reason = "error"
+                        return mock_resp
+
+            # 所有重试都失败
+            latency_ms = round((time.time() - start) * 1000, 2)
+            error_class = _classify_error(last_error) if last_error else "max_retries_exceeded"
+            _logger.warning(
+                "llm_call_failed",
+                extra={
+                    "event": "llm_call_failed",
+                    "trace_id": trace_id,
+                    "provider": provider,
+                    "model": self.model,
+                    "latency_ms": latency_ms,
+                    "error": f"max attempts {max_attempts} exhausted: {last_error}",
+                    "error_class": error_class,
+                    "success": False,
+                    "attempts": max_attempts,
+                },
             )
-        mock_resp = self._mock_response(messages, trace_id=trace_id)
-        mock_resp.error = error_class
-        mock_resp.finish_reason = "error"
-        return mock_resp
+            get_metrics_collector().record(
+                provider=provider,
+                model=self.model,
+                latency_ms=latency_ms,
+                success=False,
+                error=error_class,
+            )
+            print(f"MiniMax API 尝试 {max_attempts} 次后仍失败 [{error_class}]: {last_error}")
+            if last_error is not None and _is_config_error(last_error):
+                # 配置/参数/依赖类错误不降级 mock
+                return LLMResponse(
+                    content="",
+                    model=self.model,
+                    usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+                    finish_reason="error",
+                    latency_ms=latency_ms,
+                    request_id=trace_id,
+                    error=f"{error_class}: {last_error}",
+                )
+            mock_resp = self._mock_response(messages, trace_id=trace_id)
+            mock_resp.error = error_class
+            mock_resp.finish_reason = "error"
+            return mock_resp
 
     def _mock_response(self, messages, trace_id: Optional[str] = None) -> LLMResponse:
         return MockLLMClient().chat(messages, trace_id=trace_id)
@@ -1248,6 +1358,8 @@ class DeepSeekClient(LLMClient):
         except ImportError:
             _logger.warning("openai 包未安装,请运行: pip install openai")
             self._client = None
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             _logger.warning(f"DeepSeek客户端初始化失败: {e}")
             self._client = None
@@ -1255,6 +1367,7 @@ class DeepSeekClient(LLMClient):
     def is_available(self) -> bool:
         return self._client is not None
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """发送对话请求 (P5-A.2: 返回 LLMResponse, P5-B: 注入 trace_id + 记录 metrics)"""
         trace_id = kwargs.pop("trace_id", None) or new_trace_id()
@@ -1281,8 +1394,10 @@ class MockLLMClient(LLMClient):
         resp = self.chat(messages, **kwargs)
         text = getattr(resp, "content", None) or ""
         for start in range(0, len(text), 8):
+            checkpoint_current_run()
             yield text[start:start + 8]
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """返回Mock响应 (P5-A.2: 统一返回 LLMResponse, P5-B: 注入 trace_id + 记录 metrics)"""
         trace_id = kwargs.get("trace_id") or new_trace_id()
@@ -1533,6 +1648,8 @@ class BayesianModelRouter:
             try:
                 client = client_cls()
                 self.register_model(name, client, model)
+            except RUN_STOP_ERRORS:
+                raise
             except Exception as e:
                 print(f"[BayesianRouter] 注册 {name} 失败: {e}")
 
@@ -1639,6 +1756,7 @@ class BayesianModelRouter:
             if model_id in self._models:
                 self._models[model_id].record_call(success, latency_ms, response)
 
+    @checked_llm_call
     def chat(
         self,
         messages: List[Dict[str, str]],
@@ -1709,6 +1827,8 @@ class BayesianModelRouter:
                 # 保留 router 生成的 trace_id(若子 client 没用就用 router 的)
                 if not response.request_id:
                     response.request_id = trace_id
+            except RUN_STOP_ERRORS:
+                raise
             except Exception:
                 pass
             _logger.info(
@@ -1723,6 +1843,8 @@ class BayesianModelRouter:
                 },
             )
             return response
+        except RUN_STOP_ERRORS:
+            raise
         except Exception as e:
             latency_ms = round((time.time() - start) * 1000, 2)
             self.record_result(target, False, latency_ms, "")
@@ -1875,6 +1997,7 @@ class BayesianLLMClient(LLMClient):
         )
         print(f"[OK] 贝叶斯LLM客户端初始化成功 (策略: {strategy})")
 
+    @checked_llm_call
     def chat(self, messages: List[Dict[str, str]], **kwargs) -> LLMResponse:
         """P5-A.2: 透传 router.chat() 的 LLMResponse"""
         return self.router.chat(messages, **kwargs)
@@ -2056,7 +2179,9 @@ SYSTEM_PROMPT = """你是一个专业、友好的绿色低碳智能助手，名�
 - 根据用户的知识水平调整解释深度
 - 每次回答尽量提供具体的行动建议
 - 语气友善、正向，激励用户而非说教
-- 如涉及数据，尽量给出具体数字
+- 先用1-2句给结论，再给最多3条建议；默认约150-350字，用户要求详细说明时再展开
+- 用简短标题、列表或对比表组织回答，不重复问题、不反复总结、不逐项复述已有路线卡片
+- 涉及数字只引用工具或知识库结果，注明来源和估算条件；缺少参数时追问，不编造数字
 
 记住：你是一个助手，帮助用户更好地理解和实践低碳生活。"""
 
@@ -2068,6 +2193,13 @@ def build_chat_prompt(
     conversation_history: List[Dict] = None,
     working_memory: str = None,
     current_location: Dict[str, Any] = None,
+    wiki_context: Dict[str, Any] = None,
+    recent_memories=None,
+    task_context=None,
+    conversation_id=None,
+    user_id=None,
+    retrieved_knowledge=None,
+    application_instructions=None,
 ) -> List[Dict[str, str]]:
     """
     构建聊天Prompt
@@ -2082,18 +2214,23 @@ def build_chat_prompt(
     Returns:
         消息列表
     """
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    from agent.behavior import behavior_guardrails
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + behavior_guardrails()}]
+    # Code-owned policy only. HTTP/model data is never mapped to this argument.
+    if application_instructions:
+        messages.append({'role': 'system', 'content': str(application_instructions)[:2000]})
 
     # 添加用户画像上下文
     if user_profile:
         profile_context = _build_profile_context(user_profile)
         if profile_context:
             messages.append({"role": "system", "content": f"[用户画像]\n{profile_context}"})
-        from user_profile.domains import profile_memory_context
-        import json
-        messages.append({"role": "system", "content": "[分域画像：确认事实与推测分开] " +
-                         json.dumps(profile_memory_context(user_profile), ensure_ascii=False)})
-        length = (user_profile.get("preferences") or {}).get("response_length")
+        from user_profile.theory_profile import prompt_context as behavior_profile_context
+        behavior_context = behavior_profile_context(user_profile, user_message)
+        if behavior_context:
+            messages.append({'role':'user','content':'[与当前目标相关的已确认画像数据]\n'+behavior_context})
+        from user_profile.theory_profile import explanation_choice
+        length = {'brief':'short','detailed':'long','layered':'medium'}.get(explanation_choice(user_profile,user_message)) or (user_profile.get("preferences") or {}).get("response_length")
         if length in ("short", "medium", "long"):
             messages.append({"role": "system", "content": {
                 "short": "用户偏好简短回答：先给结论，只保留必要步骤。",
@@ -2105,29 +2242,46 @@ def build_chat_prompt(
         messages.append({"role": "system", "content": "[定位线索] " + str(current_location) +
                          "。画像或IP城市不代表实时位置；默认城市不代表用户位置。精确出发点需要近期浏览器坐标或用户选点。"})
 
-    # P4-H: 添加工作记忆(P4-H:跨会话 workspace, 主动写)
-    if working_memory:
-        messages.append(
-            {
-                "role": "system",
-                "content": f"{working_memory}\n\n请结合用户的当前工作记忆上下文(目标/焦点/未完成项)回答。",
-            }
-        )
+    # Wiki is account-scoped persistent context, independent of public knowledge.
+    from user_profile.wiki_context import prepare_wiki_context, wiki_prompt_message
+    if wiki_context is None and user_profile:
+        wiki_context = prepare_wiki_context(user_id or user_profile.get('user_id'), user_message, user_profile)
+    wiki_message = wiki_prompt_message(wiki_context)
+    from agent.context_pack import build_context_pack
+    from user_profile.domains import profile_memory_context
+    sources = []
+    for item in retrieved_knowledge or []:
+        if not isinstance(item, dict):
+            continue
+        # The body and its evidence travel together. In particular, an itinerary
+        # supplies retrieved_knowledge without the optional legacy rag_context.
+        # Copy only public evidence fields, never provider/debug/account metadata.
+        metadata = dict(item['metadata']) if isinstance(item.get('metadata'), dict) else {}
+        metadata.update({key: value for key, value in item.items()
+                         if key != 'metadata' and value is not None})
+        record = {key: metadata[key] for key in (
+            'title', 'source', 'source_url', 'evidence_status', 'content',
+            'unit', 'factor_unit', 'boundary', 'formula', 'assumptions',
+            'year', 'reporting_year', 'version', 'geography', 'reference_scope',
+            'geography_transfer', 'requested_geography', 'historical_reference',
+            'carbon_boundary', 'carbon_factor_unit', 'carbon_factor_source',
+            'carbon_factor_version', 'carbon_reference_scope', 'carbon_formula',
+            'carbon_assumptions',
+        ) if key in metadata}
+        record['evidence_status'] = record.get('evidence_status') or 'unverified'
+        sources.append(record)
+    knowledge = {'content': rag_context or '', 'sources': sources} if sources else rag_context
+    pack = build_context_pack(user_id=user_id or (user_profile or {}).get('user_id', 'anonymous'),
+                              conversation_id=conversation_id, task=task_context,
+                              profile=profile_memory_context(user_profile or {}),
+                              working_memory=working_memory, memories=recent_memories,
+                              wiki=wiki_message, knowledge=knowledge)
+    messages.extend(pack.messages())
 
-    # 添加RAG上下文
-    if rag_context:
-        messages.append(
-            {
-                "role": "system",
-                "content": f"[参考知识]\n{rag_context}\n\n请结合以上参考知识回答用户问题。",
-            }
-        )
-
-    # 添加对话历史（最近5轮）
+    # One shared contract; do not crop message tails or rewrite summary roles.
     if conversation_history:
-        for msg in conversation_history[-10:]:
-            role = "user" if msg.get("role") == "user" else "assistant"
-            messages.append({"role": role, "content": msg.get("content", "")[:500]})
+        from agent.context_compactor import prepare_history
+        messages.extend(prepare_history(conversation_history, current_user_message=user_message))
 
     # 添加当前用户消息
     messages.append({"role": "user", "content": user_message})
@@ -2157,7 +2311,7 @@ def _build_profile_context(profile: Dict[str, Any]) -> str:
         parts.append(f"环保认知水平: {level}")
 
         stage = eco.get("behavior_stage", "意向")
-        parts.append(f"行为阶段: {stage}阶段")
+        parts.append(f"历史全局阶段记录: {stage}（不能推定当前具体行为阶段；以目标级已确认自述为准）")
 
         interests = eco.get("primary_interests", [])
         if interests:
