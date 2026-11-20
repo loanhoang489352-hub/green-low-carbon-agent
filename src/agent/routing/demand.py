@@ -187,7 +187,14 @@ def advance_state(state, demand, text):
     elif demand.relation in ('interrupt', 'switch') and state.get('energy_intake'):
         state['intake_paused'] = True
     if knowledge_focus:
-        state.update(active_domain='', expected_slot=None)
+        intake = state.get('travel_intake')
+        pending_travel_intake = isinstance(intake, dict) and bool(intake.get('queue'))
+        if pending_travel_intake:
+            # 出行澄清还在等答案:别清空 active_domain,否则问卷变成孤儿,
+            # 用户下一句回答接不上(2026-11-20 线上会话)。
+            state['active_domain'] = 'travel'
+        else:
+            state.update(active_domain='', expected_slot=None)
     state['last_decision'] = asdict(demand)
     return state
 

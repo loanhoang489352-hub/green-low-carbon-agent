@@ -1232,9 +1232,13 @@ class GreenAgent:
 
         # P6.S.23: 位置查询早返 — 调 best_location() 直接答 city,不让 LLM 瞎说
         if intent_result.intent == IntentType.LOCATION_QUERY:
-            return self._handle_location_query(
+            location_response = self._handle_location_query(
                 user_id, message, conversation_id, user_location=user_location
             )
+            suffix = self._pending_travel_intake_suffix(state)
+            if suffix:
+                location_response.message = (location_response.message or '') + suffix
+            return location_response
 
         # 检查是否配置了任何 API Key
         api_providers = [
@@ -1486,6 +1490,12 @@ class GreenAgent:
                 logging.getLogger(__name__).warning(
                     "[GreenAgent] QueryCache.set 异常(非致命): %s", e
                 )
+
+        if demand.relation == 'interrupt':
+            # 插话问别的事之后,把出行问卷没问完的那一项再问一遍。
+            suffix = self._pending_travel_intake_suffix(state)
+            if suffix:
+                response_data["message"] = (response_data.get("message") or '') + suffix
 
         state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": response_data["message"][:1500]}])[-6:]
         store.save(user_id, conversation_id, state)
@@ -2719,6 +2729,31 @@ class GreenAgent:
             DomainInvocation(user_id, conversation_id, message, trace, cancel_event, wiki_context))
 
     # ========== 出行澄清问卷(P18) ==========
+
+    def _pending_travel_intake_suffix(self, state) -> str:
+        """出行澄清还在等某个槽位时,返回把话题接回来的追问尾巴。
+
+        用户在问卷进行中插了一句别的问题(例如「我在哪」),答完之后要把还没问完的
+        那一项再问一次,否则这趟行程就断在那儿了(2026-11-20 线上会话)。
+        """
+        intake = state.get('travel_intake')
+        if not isinstance(intake, dict):
+            return ''
+        queue = [field for field in (intake.get('queue') or []) if isinstance(field, str)]
+        if not queue:
+            return ''
+        try:
+            from agent.travel.intake import ask_question
+            from agent.travel.state import request_state_for_task
+
+            task = (state.get('task_envelopes') or {}).get('travel') or {}
+            request_state = request_state_for_task(task) if task else {}
+            question = ask_question(queue[0], request_state, remaining=len(queue))
+        except Exception:
+            return ''
+        if not question:
+            return ''
+        return '\n\n接着刚才的问题：\n\n' + question
 
     def _handle_travel_intake(self, user_id, message, conversation_id, state, intent_result, trace=None):
         """出行澄清:关键槽位缺失时一次一问,补齐(或跳过)后再出方案。

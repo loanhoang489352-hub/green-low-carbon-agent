@@ -415,3 +415,70 @@ def test_point_to_point_route_is_not_interrupted(chat):
                                  start_new=True)
     assert result.tool_result is not None
     assert result.tool_result.get("request_kind") != "itinerary"
+
+
+# ---------------------------------------------------------------------------
+# 3. 上下文与意图:问卷进行中的回答不能被别的意图抢走(2026-11-20 线上会话复盘)
+# ---------------------------------------------------------------------------
+def test_current_location_answer_is_not_stolen_by_the_location_intent(chat):
+    """「当前位置」是出发地槽位的答案,不是位置查询。
+
+    线上会话里用户回「当前位置」,规则把它判成 location_query,问卷被打断,
+    行程再也没出方案,用户看到的只是一条定位信息。
+    """
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    assert "待几天" in first.message
+    second = agent.chat_enhanced("synthetic-a", "一天", first.conversation_id, user_city="北京")
+    assert "哪天出发" in second.message
+    third = agent.chat_enhanced("synthetic-a", "明天", second.conversation_id, user_city="北京")
+    assert "从哪里出发" in third.message
+
+    fourth = agent.chat_enhanced("synthetic-a", "当前位置", third.conversation_id, user_city="北京")
+    assert fourth.intent == "travel_planning", "问卷中的回答不该被判成位置查询"
+    assert "住宿" in fourth.message, "接住答案后要继续问下一项"
+    assert "浏览器定位显示" not in fourth.message
+
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    request_state = state["task_envelopes"]["travel"]["request_state"]
+    assert request_state["origin"] == "当前位置"
+    assert request_state["origin_kind"] == "current"
+    assert request_state["days"] == 1
+
+
+def test_a_side_question_does_not_orphan_the_intake(chat):
+    """插一句别的问题(「我在哪」)不能把问卷变成孤儿。"""
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    agent.chat_enhanced("synthetic-a", "一天", first.conversation_id, user_city="北京")
+    side = agent.chat_enhanced("synthetic-a", "我在哪", first.conversation_id, user_city="北京")
+    assert side.intent == "location_query"
+    assert "接着刚才的问题" in side.message, "答完别的问题要把行程接回来"
+
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    assert state["travel_intake"]["queue"], "插话之后问卷不能丢"
+    assert state["active_domain"] == "travel", "问卷进行中不能把活跃域清掉"
+
+    nxt = agent.chat_enhanced("synthetic-a", "明天", first.conversation_id, user_city="北京")
+    assert "从哪里出发" in nxt.message, "下一句仍然接得上问卷"
+
+
+def test_router_keeps_a_pending_intake_answer_out_of_the_location_branch():
+    from agent.intent import IntentRecognizer
+    from agent.routing.router import Router
+
+    state = {"active_domain": "travel",
+             "travel_intake": {"queue": ["origin", "lodging"], "collected": {}}}
+    demand = Router(IntentRecognizer()).understand("当前位置", state)
+    assert demand.intent == "travel_planning" and demand.domain == "travel"
+
+
+def test_interrupt_keeps_the_travel_intake_reachable():
+    from agent.routing.demand import Demand, advance_state
+
+    state = {"active_domain": "travel",
+             "travel_intake": {"queue": ["origin"], "collected": {}}}
+    state = advance_state(state, Demand(domain="general", act="explain", intent="location_query",
+                                        relation="interrupt", message="我在哪"), "我在哪")
+    assert state["active_domain"] == "travel"
+    assert state["travel_intake"]["queue"] == ["origin"]
