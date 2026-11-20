@@ -283,12 +283,28 @@ class MemoryConsolidator:
         except Exception:
             return 0
 
+    # 问卷问题的标记:出行/节能的提问都带「（例如 …）」,出行还带固定序号。
+    # 紧跟在问卷问题之后的用户消息是**本轮答案**,不是长期事实
+    # (2026-11-20 线上会话:「1」「北京南站」这类答案不该被巩固成长期记忆)。
+    INTAKE_QUESTION_MARKERS = ('（例如', '这是第')
+
     def _extract_important_memories(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         important = []
+        answered_question = False
         for msg in messages:
             if msg.get("role") != "user":
+                content = str(msg.get("content", "") or "")
+                answered_question = any(marker in content for marker in self.INTAKE_QUESTION_MARKERS)
                 continue
             content = msg.get("content", "")
+            metadata = msg.get("metadata") or {}
+            if metadata.get("intake_answer"):
+                answered_question = False
+                continue
+            if answered_question:
+                # 这是问卷的答案,只属于本轮任务,不进长期记忆。
+                answered_question = False
+                continue
             if not content or len(content) < 5:
                 continue
             importance = self.strategy.importance_score(msg)

@@ -73,4 +73,4 @@ def test_local_skill_manifest_and_standard_metadata_versions_match():
     import yaml
     package = ROOT / 'skills/low-carbon-travel'
     front = yaml.safe_load((package / 'SKILL.md').read_text(encoding='utf-8').split('---')[1])
-    assert front['metadata']['version'] == json.loads((package / 'skill.json').read_text(encoding='utf-8'))['version'] == '1.4.1'
+    assert front['metadata']['version'] == json.loads((package / 'skill.json').read_text(encoding='utf-8'))['version'] == '1.5.0'

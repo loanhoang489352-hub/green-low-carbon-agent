@@ -111,6 +111,14 @@ class Router:
                           relation=relation, evidence=text[:300], message=text,
                           routing=dict(self.jev_diagnostics), **kw)
 
+        # 对话动作优先:补槽位进行中时,这一轮先归当前槽位,
+        # 关键词快捷分支(位置/知识)不能抢走问卷答案(2026-11-20 线上会话)。
+        slot = self.state_machine.slot_answer(text, state, hints, profile, recurse=self.understand)
+        if slot is not None:
+            self._skip_jev('deterministic_control')
+            slot.routing = dict(self.jev_diagnostics)
+            return slot
+
         from .patterns import is_location_question, knowledge_followup, is_green_knowledge_query
         if is_location_question(text):
             self._skip_jev('deterministic_control')

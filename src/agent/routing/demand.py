@@ -178,7 +178,8 @@ def advance_state(state, demand, text):
         state['active_domain'] = demand.domain
         if demand.domain != 'energy' and state.get('energy_intake'):
             state['intake_paused'] = True
-        elif demand.domain == 'energy' and demand.relation == 'resume':
+        elif demand.domain == 'energy':
+            # 回到节能任务(用户在答补数问卷):「暂停」只是"先答完插话",不是死掉。
             state.pop('intake_paused', None)
         if demand.act == 'plan' and demand.relation != 'resume' and demand.rule != 'itinerary_navigation':
             goal = ((state.get('task_envelopes') or {}).get('travel') or {}).get('goal') if demand.domain == 'travel' else None
@@ -189,10 +190,15 @@ def advance_state(state, demand, text):
     if knowledge_focus:
         intake = state.get('travel_intake')
         pending_travel_intake = isinstance(intake, dict) and bool(intake.get('queue'))
+        energy = state.get('energy_intake')
+        pending_energy_intake = isinstance(energy, dict) and bool(energy.get('queue'))
         if pending_travel_intake:
             # 出行澄清还在等答案:别清空 active_domain,否则问卷变成孤儿,
             # 用户下一句回答接不上(2026-11-20 线上会话)。
             state['active_domain'] = 'travel'
+        elif pending_energy_intake:
+            # 节能补数问卷同理:插话之后还要能接着答。
+            state['active_domain'] = 'energy'
         else:
             state.update(active_domain='', expected_slot=None)
     state['last_decision'] = asdict(demand)

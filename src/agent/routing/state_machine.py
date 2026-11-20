@@ -97,16 +97,61 @@ class DialogStateMachine:
                           relation='continue', evidence=text[:300], message=text)
         return None
 
+    def slot_answer(self, text, state=None, hints=None, profile=None, recurse=None):
+        """对话动作优先:补槽位进行中时,这一轮默认属于当前槽位。
+
+        取消 / 换话题 / 知识问答仍然逃逸(交给后面的规则链与路由器),
+        否则用户一句「碳中和是什么」会被问卷吞掉。
+        """
+        from .dialogue_act import current as current_act
+        from .patterns import is_location_question
+        state = state or {}
+        act = current_act(state)
+        if not act:
+            return None
+        if re.fullmatch(r'\s*(?:取消|算了|不做了|停止|取消当前任务)[吧。！!\s]*', text):
+            return None
+        if is_location_question(text):
+            return None
+        if is_green_knowledge_query(text) or re.search(DAILY_ACTION, text):
+            return None
+        if re.search(r'天气|气温|下雨|下雪', text) and not re.search(TRAVEL, text):
+            return None
+        if self._starts_another_trip(text, state):
+            return None
+        domain = act.get('domain')
+        if domain == 'travel':
+            return self._travel_intake_answer(text, state, hints, profile, recurse)
+        if domain == 'energy':
+            return self._energy_intake_answer(text, state, hints, profile, recurse)
+        return None
+
+    def _starts_another_trip(self, text, state) -> bool:
+        """这一句是换目的地/要别的路线 —— 属于新的一趟行程,不是问卷答案。"""
+        try:
+            from agent.travel.intake import starts_another_trip
+        except Exception:
+            return False
+        task = (state.get('task_envelopes') or {}).get('travel') or {}
+        request_state = task.get('request_state') or {}
+        return starts_another_trip(text, request_state)
+
     def _travel_intake_answer(self, text, state, hints, profile, recurse):
         """出行澄清问卷进行中:这一句是某个槽位的答案,不是新行程。
 
         只认本问卷当前待答的槽位;反问句放行给知识问答,换话题(天气/取消)由前置规则先拦截;
         解析不出槽位也留在出行域,由问卷自己决定重问还是停止追问。
         """
+        from .dialogue_act import current as current_act
         intake = state.get('travel_intake')
-        if not isinstance(intake, dict) or state.get('active_domain') != 'travel':
+        act = current_act(state)
+        owns_turn = act.get('domain') == 'travel'
+        if not isinstance(intake, dict):
             return None
-        if state.get('intake_paused'):
+        if not owns_turn and state.get('active_domain') != 'travel':
+            return None
+        if state.get('intake_paused') and state.get('energy_intake'):
+            # 暂停的是节能问卷(它在等答案),出行这一轮不该抢。
             return None
         queue = [field for field in (intake.get('queue') or []) if isinstance(field, str)]
         if not queue:
@@ -224,11 +269,18 @@ class DialogStateMachine:
         # 节能补数问卷(P17)进行中:把任意非换话题的回答继续当作 energy/update,
         # 交给 core._handle_energy_intake_answer 解析并写回画像。
         # 换话题(天气/知识/假设/明确重新规划/继续)由前置规则先行拦截。
+        from .dialogue_act import current as current_act
         intake = state.get("energy_intake")
-        if not intake or state.get("active_domain", "") != "energy":
+        act = current_act(state)
+        owns_turn = act.get('domain') == 'energy'
+        if not intake:
             return None
-        if state.get('intake_paused'):
+        if not owns_turn and state.get("active_domain", "") != "energy":
             return None
+        if state.get('intake_paused') and not owns_turn and state.get('travel_intake'):
+            return None
+        # 「暂停」只是"先答完插话",不是死掉:只要这句话能解析成当前项的答案,
+        # 问卷就继续(2026-11-20 线上会话:插话后问卷停摆)。
         # 换话题守卫(2026-10 内测):问卷进行中,明确的日常小建议/知识问答/出行/天气
         # 不该被当成"补数回答"吞掉。这些前置规则已先试过,能到这里说明是它们未命中的
         # 变体(如"给我一个今天就能完成的低碳小行动"被 intake 答成"空调开几度?")。

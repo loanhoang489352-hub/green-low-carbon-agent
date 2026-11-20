@@ -120,6 +120,15 @@ class EnhancedAgentResponse(AgentResponse):
     recommendations: List[Dict] = field(default_factory=list)
 
 
+# 出行澄清各槽位的中文名(回复里回显"我记下了什么",见 _handle_travel_intake)。
+_SLOT_LABELS = {
+    'days': '待几天',
+    'trip_date': '出发日期',
+    'origin': '出发地',
+    'lodging': '住宿',
+}
+
+
 class GreenAgent:
     """绿色低碳智能体核心引擎"""
 
@@ -1235,7 +1244,7 @@ class GreenAgent:
             location_response = self._handle_location_query(
                 user_id, message, conversation_id, user_location=user_location
             )
-            suffix = self._pending_travel_intake_suffix(state)
+            suffix = self._pending_intake_suffix(state)
             if suffix:
                 location_response.message = (location_response.message or '') + suffix
             return location_response
@@ -1492,8 +1501,8 @@ class GreenAgent:
                 )
 
         if demand.relation == 'interrupt':
-            # 插话问别的事之后,把出行问卷没问完的那一项再问一遍。
-            suffix = self._pending_travel_intake_suffix(state)
+            # 插话问别的事之后,把问卷没问完的那一项再问一遍。
+            suffix = self._pending_intake_suffix(state)
             if suffix:
                 response_data["message"] = (response_data.get("message") or '') + suffix
 
@@ -2099,7 +2108,13 @@ class GreenAgent:
         state["energy_intake"] = {"queue": queue, "index": 0, "collected": {},
                                   "scope": "required" if set(queue) <= {"family_size", "appliances"} else "optional"}
         if not queue:
+            from agent.routing.dialogue_act import clear as clear_dialogue_act
+            clear_dialogue_act(state)
             return "目前没有需要补充的字段，可以直接按现有信息使用方案。"
+        from agent.routing.dialogue_act import set_slot_filling
+        from utils.helpers import get_current_datetime
+        set_slot_filling(state, 'energy', queue[0], attempts=0,
+                         asked_at=get_current_datetime(), queue=queue)
         from agent.energy.intake import ask_question
         return ("可以一次告诉我多个已知信息，也可以逐项补充。\n\n" + ask_question(queue[0])
                 + "\n\n（回复「不知道」跳过这项；「够了」停止补充。）")
@@ -2168,6 +2183,8 @@ class GreenAgent:
                               revision=self.profile_manager.get_profile(user_id, refresh=True).get('updated_at'))
             state.pop('energy_intake', None)
             state['expected_slot'] = None
+            from agent.routing.dialogue_act import clear as clear_dialogue_act
+            clear_dialogue_act(state)
             return self._handle_energy_planning(user_id, self._energy_task_message(state, user_id, conversation_id),
                 conversation_id, intent_result, llm_truly_available=llm_truly_available, trace=trace, auto_intake=False,
                 apply_message_hints=False, profile_overlay=state.get('household_preview') if not can_save else None)
@@ -2189,7 +2206,9 @@ class GreenAgent:
             if remaining and remaining[0] == field:
                 from agent.run_context import mark_waiting_for_user
                 mark_waiting_for_user(user_id, conversation_id)
-                return EnhancedAgentResponse(message='这条信息还不能作为该项数值。' + ask_question(field)
+                from agent.energy.intake import energy_disambiguation_question
+                return EnhancedAgentResponse(message='这条信息还不能作为该项数值。\n\n'
+                    + energy_disambiguation_question(field)
                     + '（也可以补充其他已知字段，或回复「够了」。）',
                     conversation_id=conversation_id, intent='energy_planning', timestamp=get_current_datetime(),
                     personalization_info={'energy_intake_active': True}, trace=trace.to_dict())
@@ -2243,11 +2262,17 @@ class GreenAgent:
             from agent.run_context import mark_waiting_for_user
             mark_waiting_for_user(user_id, conversation_id)
             state['energy_intake'] = {**intake, 'queue': remaining, 'index': 0, 'collected': collected}
+            from agent.routing.dialogue_act import set_slot_filling
+            from utils.helpers import get_current_datetime
+            set_slot_filling(state, 'energy', remaining[0], attempts=0,
+                             asked_at=get_current_datetime(), queue=remaining)
             return EnhancedAgentResponse(message=prefix + ask_question(remaining[0]) + '（可以一次补多项，或回复「够了」。）',
                 conversation_id=conversation_id, intent='energy_planning', timestamp=get_current_datetime(),
                 personalization_info={'energy_intake_active': True, 'remaining_fields': remaining}, trace=trace.to_dict())
         state.pop('energy_intake', None)
         state['expected_slot'] = None
+        from agent.routing.dialogue_act import clear as clear_dialogue_act
+        clear_dialogue_act(state)
         return self._handle_energy_planning(user_id, self._energy_task_message(state, user_id, conversation_id),
             conversation_id, intent_result, llm_truly_available=llm_truly_available, trace=trace, auto_intake=False,
             apply_message_hints=False, profile_overlay=overlay)
@@ -2730,6 +2755,29 @@ class GreenAgent:
 
     # ========== 出行澄清问卷(P18) ==========
 
+    def _pending_intake_suffix(self, state) -> str:
+        """插话之后,把还在等答案的那一项再问一遍(出行/节能通用)。"""
+        return self._pending_travel_intake_suffix(state) or self._pending_energy_intake_suffix(state)
+
+    def _pending_energy_intake_suffix(self, state) -> str:
+        """节能补数问卷还在等某个字段时,返回把话题接回来的追问尾巴。"""
+        intake = state.get('energy_intake')
+        if not isinstance(intake, dict):
+            return ''
+        queue = [field for field in (intake.get('queue') or []) if isinstance(field, str)]
+        if not queue:
+            return ''
+        index = intake.get('index', 0)
+        index = index if isinstance(index, int) and 0 <= index < len(queue) else 0
+        try:
+            from agent.energy.intake import ask_question
+            question = ask_question(queue[index])
+        except Exception:
+            return ''
+        if not question:
+            return ''
+        return '\n\n接着刚才的问题：\n\n' + question
+
     def _pending_travel_intake_suffix(self, state) -> str:
         """出行澄清还在等某个槽位时,返回把话题接回来的追问尾巴。
 
@@ -2761,10 +2809,13 @@ class GreenAgent:
         返回响应对象表示本轮只提问;返回 None 表示继续走正常行程规划。
         答案写回本会话的出行任务信封,不是永久画像;解析不出的回答只重问,不猜。
         """
+        from agent.routing.dialogue_act import clear as clear_dialogue_act
+        from agent.routing.dialogue_act import set_slot_filling
         from agent.travel.intake import (MAX_INTAKE_ATTEMPTS, apply_values,
-                                         ask_question, bucket_values, compute_queue, harvest_slots,
+                                         ask_question, bucket_values, compute_queue,
+                                         disambiguation_question, harvest_slots,
                                          has_plan, intake_auto_enabled, is_skip_message,
-                                         is_trip_request, parse_answer)
+                                         is_trip_request, parse_answer, slot_ordinal)
         from agent.travel.state import request_state_for_task
         store = getattr(self, '_dialogue_store', None)
         get_current_datetime = _get_module("helpers")[1]
@@ -2778,6 +2829,7 @@ class GreenAgent:
             if is_skip_message(message):
                 # 用户明说跳过:立刻结束问卷,按已有条件出方案。
                 state.pop('travel_intake', None)
+                clear_dialogue_act(state)
                 if request_state.get('kind') != 'itinerary':
                     # 城市行程被跳过时按当天 1 日给出方案,标为兜底假设而不是用户确认。
                     from agent.travel.intake import city_of
@@ -2790,6 +2842,17 @@ class GreenAgent:
                             store.save(user_id, conversation_id, state)
                 if trace is not None:
                     trace.add('plan', '出行条件澄清', {'summary': '用户要求跳过澄清,直接出方案。'})
+                return None
+            from agent.travel.intake import starts_another_trip
+            intake_city = intake.get('city') or request_state.get('city') or ''
+            if starts_another_trip(message, {'city': intake_city}):
+                # 改目的地 = 新的一趟行程:旧问卷作废,这一轮交给正常规划路径。
+                state.pop('travel_intake', None)
+                clear_dialogue_act(state)
+                if store is not None:
+                    store.save(user_id, conversation_id, state)
+                if trace is not None:
+                    trace.add('plan', '出行条件澄清', {'summary': '用户改为另一趟行程,结束当前澄清。'})
                 return None
             values = parse_answer(message, queue or None, request_state,
                                   current=queue[0] if queue else None)
@@ -2808,6 +2871,7 @@ class GreenAgent:
                 if attempts >= MAX_INTAKE_ATTEMPTS:
                     # 反复答不上来就不再追问:按默认假设出方案,别把用户困在问卷里。
                     state.pop('travel_intake', None)
+                    clear_dialogue_act(state)
                     defaults = {'days': 1} if not request_state.get('days') else {}
                     if defaults:
                         task = apply_values(task, defaults, request=request_state,
@@ -2818,19 +2882,31 @@ class GreenAgent:
                     if trace is not None:
                         trace.add('plan', '出行条件澄清', {'summary': '连续无法解析回答,停止追问并按假设出方案。'})
                     return None
+                now = get_current_datetime()
                 state['travel_intake'] = {'queue': remaining, 'collected': collected,
                                           'attempts': attempts,
-                                          'updated_at': get_current_datetime()}
+                                          'updated_at': now}
+                set_slot_filling(state, 'travel', remaining[0], attempts=attempts,
+                                 asked_at=now, queue=remaining,
+                                 question_no=slot_ordinal(remaining[0]))
                 question = ask_question(remaining[0], request_state, remaining=len(remaining))
                 if buckets:
-                    reply = '好，这些补齐后我按它们排方案。下一个：\n\n' + question
+                    filled = '、'.join(_SLOT_LABELS.get(name, name) for name in buckets)
+                    if queue and remaining[0] == queue[0]:
+                        # 答的不是正在问的那一项:这一项还得接着答。
+                        reply = f'好，{filled}我记下了。这一项还是：\n\n' + question
+                    else:
+                        reply = f'好，{filled}我记下了。下一项：\n\n' + question
                 else:
-                    reply = ('这句我没接住，先不猜。麻烦直接回答这一项：\n\n' + question)
+                    # 没接住就给具体候选(见 disambiguation_question),别把原题重发一遍。
+                    reply = ('这句我没接住，先不猜。\n\n'
+                             + disambiguation_question(remaining[0], request_state))
                 if trace is not None:
                     trace.add('plan', '出行条件澄清', {'summary': '本轮补齐出行条件：' + str(remaining[0]),
                                                         'remaining': len(remaining)})
                 return self._travel_intake_response(reply, user_id, conversation_id, intent_result, state)
             state.pop('travel_intake', None)
+            clear_dialogue_act(state)
             if trace is not None:
                 trace.add('plan', '出行条件已补齐', {'summary': '关键条件已确认,开始生成行程方案。'})
             return None
@@ -2858,8 +2934,13 @@ class GreenAgent:
         queue = compute_queue(request_state)
         if not queue:
             return None
+        now = get_current_datetime()
+        from agent.travel.intake import city_of
         state['travel_intake'] = {'queue': queue, 'collected': {}, 'attempts': 0,
-                                  'updated_at': get_current_datetime()}
+                                  'updated_at': now, 'city': city_of(request_state)}
+        from agent.routing.dialogue_act import set_slot_filling
+        set_slot_filling(state, 'travel', queue[0], attempts=0, asked_at=now, queue=queue,
+                         question_no=slot_ordinal(queue[0]))
         question = ask_question(queue[0], request_state, remaining=len(queue))
         intro = ('收到，帮你把这趟行程安排明白。先确认几个关键条件（一次问一个；'
                  '随时回「跳过」我就按默认假设直接给方案）：\n\n')

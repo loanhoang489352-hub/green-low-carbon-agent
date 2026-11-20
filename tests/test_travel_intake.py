@@ -482,3 +482,152 @@ def test_interrupt_keeps_the_travel_intake_reachable():
                                         relation="interrupt", message="我在哪"), "我在哪")
     assert state["active_domain"] == "travel"
     assert state["travel_intake"]["queue"] == ["origin"]
+
+
+# ---------------------------------------------------------------------------
+# 4. 槽位语义(2026-11-20 21:02 线上会话复盘)
+#    声明式槽位规格:裸值只落当前槽位、类型不合规不写、问题编号固定、
+#    没接住时给候选、问卷答案不进长期记忆。
+# ---------------------------------------------------------------------------
+def test_bare_one_is_the_duration_not_the_origin():
+    values = intake.parse_answer("1", ["days", "trip_date", "origin", "lodging"],
+                                 {"city": "南京"}, current="days")
+    assert values.get("days") == 1
+    assert "origin" not in values, "裸值只落当前槽位:问天数时「1」不是出发地"
+
+
+def test_bare_one_is_not_an_origin_even_when_the_origin_is_asked():
+    values = intake.parse_answer("1", ["days", "trip_date", "origin", "lodging"],
+                                 {"city": "南京"}, current="origin")
+    assert "origin" not in values
+    assert "days" not in values
+
+
+def test_apply_values_refuses_a_non_place_origin():
+    task = {"request_state": {"schema_version": 1, "kind": "route", "destination": "南京",
+                              "city": "南京", "sources": {}}}
+    updated = intake.apply_values(task, {"origin": "1", "origin_kind": "place"},
+                                  request={"city": "南京", "destination": "南京"})
+    state = updated["request_state"]
+    assert "origin" not in state
+    assert "origin" not in (state.get("sources") or {})
+
+
+def test_lodging_accepts_the_users_own_words():
+    assert intake.parse_answer("你帮我候选", ["lodging"], {}, current="lodging")[
+        "accommodation_request"] == "recommend"
+    assert intake.parse_answer("帮我挑几个", ["lodging"], {}, current="lodging")[
+        "accommodation_request"] == "recommend"
+    assert intake.parse_answer("当天往返", ["lodging"], {}, current="lodging")[
+        "trip_scope"] == "round_trip"
+
+
+def test_question_number_follows_the_slot_not_the_remaining_count():
+    assert "这是第 1 个问题" in intake.ask_question("days", {"city": "南京"})
+    assert "这是第 3 个问题" in intake.ask_question("origin", {"city": "南京"})
+    assert intake.ask_question("origin", {"city": "南京"}, remaining=1) == \
+        intake.ask_question("origin", {"city": "南京"}, remaining=4)
+
+
+def test_disambiguation_offers_options_instead_of_repeating_the_question():
+    text = intake.disambiguation_question("days", {"city": "南京"})
+    assert "选一个就行" in text
+    assert "1 天" in text and "2 天" in text
+    assert "跳过" in text
+
+
+def test_the_dialogue_act_is_written_while_the_intake_is_open(chat):
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    act = state.get("dialogue_act") or {}
+    assert act.get("kind") == "slot_filling"
+    assert act.get("domain") == "travel"
+    assert act.get("slot") == "days"
+    assert act.get("question_no") == 1
+
+    agent.chat_enhanced("synthetic-a", "2天", first.conversation_id, user_city="北京")
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    assert (state.get("dialogue_act") or {}).get("slot") == "trip_date"
+
+
+def test_bare_one_advances_the_intake_and_never_writes_a_dirty_origin(chat):
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    assert "待几天" in first.message
+    second = agent.chat_enhanced("synthetic-a", "1", first.conversation_id, user_city="北京")
+    assert "哪天出发" in second.message, "「1」应当被当作天数"
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    request_state = state["task_envelopes"]["travel"]["request_state"]
+    assert request_state["days"] == 1
+    assert request_state.get("origin") != "1"
+
+
+def test_the_2102_session_reaches_a_plan_without_a_dirty_origin(chat):
+    """复跑 21:02 线上会话的六轮:我要去南京 → 1 → 1 → 1天 → 明天 → 你帮我候选。
+
+    以前这一轮把「1」写成了出发地,出发地这一项根本没问,会话停在第 6 轮没出方案。
+    """
+    agent, provider = chat
+    conversation_id = None
+    replies = []
+    for text in ["我要去南京", "1", "1", "1天", "明天", "你帮我候选"]:
+        response = agent.chat_enhanced("synthetic-a", text, conversation_id, user_city="北京",
+                                       start_new=conversation_id is None)
+        conversation_id = response.conversation_id
+        replies.append(response)
+    state = agent._dialogue_store.load("synthetic-a", conversation_id)
+    request_state = state["task_envelopes"]["travel"]["request_state"]
+    assert request_state["days"] == 1
+    assert request_state["trip_date"]
+    assert request_state["accommodation_request"] == "recommend"
+    assert request_state.get("origin") != "1", "「1」绝不能被写成出发地"
+    assert "从哪里出发" in "".join(r.message for r in replies), "出发地这一项必须被问到"
+
+    final = agent.chat_enhanced("synthetic-a", "北京南站", conversation_id, user_city="北京")
+    assert final.tool_result is not None, "补齐后必须出方案"
+    state = agent._dialogue_store.load("synthetic-a", conversation_id)
+    request_state = state["task_envelopes"]["travel"]["request_state"]
+    assert request_state["origin"] == "北京南站"
+
+
+def test_energy_intake_survives_an_interruption():
+    """插话之后节能问卷只是「暂停」,不是死掉:用户回来回答仍然接得上。"""
+    from agent.intent import IntentRecognizer
+    from agent.routing.router import Router
+
+    state = {"active_domain": "energy",
+             "energy_intake": {"queue": ["family_size"], "index": 0, "collected": {}},
+             "intake_paused": True,
+             "dialogue_act": {"kind": "slot_filling", "domain": "energy", "slot": "family_size",
+                              "question_no": 1, "attempts": 0, "asked_at": None,
+                              "queue": ["family_size"]}}
+    demand = Router(IntentRecognizer()).understand("3口人", state)
+    assert demand.domain == "energy" and demand.act == "update"
+
+
+def test_intake_answers_never_reach_long_term_memory():
+    """问卷答案是本轮答案,不是长期事实(巩固流程必须跳过)。"""
+    from memory.consolidation import MemoryConsolidator, ThresholdStrategy
+
+    consolidator = MemoryConsolidator.__new__(MemoryConsolidator)
+    consolidator.strategy = ThresholdStrategy()
+    messages = [
+        {"role": "assistant", "content": "这次打算在南京待几天？（例如 2 或 2天）；这是第 1 个问题"},
+        {"role": "user", "content": "从北京南站出发，待2天"},
+        {"role": "assistant", "content": "好，出发地我记下了。下一项：\n\n住宿怎么安排？"},
+    ]
+    important = consolidator._extract_important_memories(messages)
+    assert all("北京南站" not in item["content"] for item in important), \
+        "问卷答案不得被巩固成长期记忆"
+
+
+def test_a_new_destination_starts_another_trip_instead_of_filling_the_slot(chat):
+    """问卷进行中改目的地 = 新的一趟行程,不是问卷答案。"""
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    assert "待几天" in first.message
+    second = agent.chat_enhanced("synthetic-a", "我要去上海", first.conversation_id, user_city="北京")
+    state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
+    assert "travel_intake" not in state, "改目的地后旧问卷作废"
+    assert "没接住" not in second.message

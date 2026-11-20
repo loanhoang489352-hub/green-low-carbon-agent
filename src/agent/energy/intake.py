@@ -15,6 +15,7 @@ import os
 import re
 from typing import Optional
 
+from agent.slots import SlotRegistry, SlotSpec
 from user_profile.quantities import has_water_price_unit, parse_monthly_bill, parse_water_price
 
 # (field, question, example, kind) 顺序即提问顺序:硬阻断优先,量化增益次之。
@@ -247,6 +248,56 @@ _UNIT_VALUES = {
     'shower_flow_lpm': _NUMBER + r"\s*(?:升|[lL])(?:\s*(?:/|每)\s*(?:分钟|分|min))?",
     'showers_per_person_week': _NUMBER + r"\s*(?:次|回)",
 }
+
+
+
+# ---------------------------------------------------------------------------
+# 声明式槽位规格(与出行共用 agent/slots.py 的语义)
+#   * 问题文案、示例、序号、候选统一由规格发布;
+#   * 没接住时给具体候选,而不是把原题重发一遍;
+#   * 解析仍走本模块既有的 strict_intake_answer / parse_intake_patch
+#     (带线索的值可落任何槽位、裸值只落当前槽位、类型与范围已校验),行为不变。
+# ---------------------------------------------------------------------------
+ENERGY_SLOT_OPTIONS = {
+    'family_size': ('2 口人', '3 口人', '4 口人'),
+    'appliances': ('空调、冰箱、电热水器', '只有空调和冰箱', '燃气灶和燃气热水器'),
+    'monthly_electricity_bill': ('100 元', '200 元', '300 元'),
+    'city': ('北京', '上海', '广州'),
+    'home_size_sqm': ('60 平', '90 平', '120 平'),
+    'ac_temp_setting': ('24 度', '26 度', '28 度'),
+    'uses_gas': ('用', '不用'),
+    'shower_minutes': ('5 分钟', '10 分钟', '15 分钟'),
+    'shower_flow_lpm': ('6 升/分钟', '8 升/分钟', '10 升/分钟'),
+    'showers_per_person_week': ('5 次', '7 次', '10 次'),
+    'water_price_per_m3': ('3 元', '5 元', '8 元'),
+}
+
+
+def _energy_spec(field: str, example: str, kind: str) -> SlotSpec:
+    question = dict((f, q) for f, q, _e, _k in INTAKE_FIELDS)[field]
+    ordinal = [f for f, _q, _e, _k in INTAKE_FIELDS].index(field) + 1
+    cue = _FIELD_CUES.get(field)
+    return SlotSpec(field=field, question=question, kind=kind, example=example,
+                    accepted=(example,), options=ENERGY_SLOT_OPTIONS.get(field, ()),
+                    cue=re.compile(cue) if cue else None,
+                    parse=(lambda text, *, current=False, request=None, _f=field:
+                           strict_intake_answer(_f, text, (request or {}).get('hints'))),
+                    ordinal=ordinal)
+
+
+ENERGY_SLOTS = SlotRegistry('energy')
+for _f, _q, _e, _k in INTAKE_FIELDS:
+    ENERGY_SLOTS.register(_energy_spec(_f, _e, _k))
+
+
+def energy_disambiguation_question(field: str) -> str:
+    """没接住时给具体候选(而不是把原题重发一遍)。"""
+    spec = ENERGY_SLOTS.get(field)
+    question = ask_question(field)
+    if spec is None or not spec.options:
+        return question
+    return (f"{question}\n选一个就行：{' / '.join(spec.options)}"
+            "（也可以回「不知道」跳过这项，或回「够了」直接出方案。）")
 
 
 def is_intake_question(text: str) -> bool:
