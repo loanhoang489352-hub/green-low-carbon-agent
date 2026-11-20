@@ -631,3 +631,14 @@ def test_a_new_destination_starts_another_trip_instead_of_filling_the_slot(chat)
     state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
     assert "travel_intake" not in state, "改目的地后旧问卷作废"
     assert "没接住" not in second.message
+
+
+def test_restating_a_known_condition_is_not_a_miss(chat):
+    """再说一次已经记下的条件(「1天」)不该掉进「没接住」的循环。"""
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    second = agent.chat_enhanced("synthetic-a", "1", first.conversation_id, user_city="北京")
+    assert "哪天出发" in second.message
+    third = agent.chat_enhanced("synthetic-a", "1天", second.conversation_id, user_city="北京")
+    assert "没接住" not in third.message, "已经记下的条件被重说时不该当成没接住"
+    assert "哪天出发" in third.message, "当前这一项仍然要问"

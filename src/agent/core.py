@@ -2857,6 +2857,14 @@ class GreenAgent:
             values = parse_answer(message, queue or None, request_state,
                                   current=queue[0] if queue else None)
             buckets = bucket_values(values)
+            restated = []
+            if not buckets:
+                # 用户可能是在重说已经记下的条件(例如又说了「1天」),或者补了别的槽位。
+                # 按全部槽位再读一遍:认下来,别让它掉进「没接住」的循环里。
+                extra = bucket_values(parse_answer(message, None, request_state))
+                restated = [name for name in extra if name in collected]
+                buckets = {name: bucket for name, bucket in extra.items() if name not in collected}
+            known_keys = {name: set(bucket or {}) for name, bucket in collected.items()}
             for field, bucket in buckets.items():
                 collected[field] = {**(collected.get(field) or {}), **bucket}
             if buckets:
@@ -2890,13 +2898,21 @@ class GreenAgent:
                                  asked_at=now, queue=remaining,
                                  question_no=slot_ordinal(remaining[0]))
                 question = ask_question(remaining[0], request_state, remaining=len(remaining))
-                if buckets:
-                    filled = '、'.join(_SLOT_LABELS.get(name, name) for name in buckets)
-                    if queue and remaining[0] == queue[0]:
-                        # 答的不是正在问的那一项:这一项还得接着答。
-                        reply = f'好，{filled}我记下了。这一项还是：\n\n' + question
+                same_slot = bool(queue) and remaining and remaining[0] == queue[0]
+                if buckets or restated:
+                    fresh = [name for name in buckets
+                             if any(key not in known_keys.get(name, set())
+                                    for key in (buckets[name] or {}))]
+                    if fresh:
+                        filled = '、'.join(_SLOT_LABELS.get(name, name) for name in fresh)
+                        lead = f'好，{filled}我记下了。'
+                    elif restated:
+                        names = '、'.join(_SLOT_LABELS.get(name, name) for name in restated)
+                        lead = f'{names}我这边记着呢（还是按之前说的）。'
                     else:
-                        reply = f'好，{filled}我记下了。下一项：\n\n' + question
+                        lead = ''
+                    tail = '这一项还是：\n\n' if same_slot else '下一项：\n\n'
+                    reply = lead + tail + question
                 else:
                     # 没接住就给具体候选(见 disambiguation_question),别把原题重发一遍。
                     reply = ('这句我没接住，先不猜。\n\n'
