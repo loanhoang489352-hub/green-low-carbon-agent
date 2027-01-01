@@ -156,6 +156,8 @@
             this.onDelta = opts.onDelta || function () {};
             this.onTrace = opts.onTrace || function () {};
             this.onStatus = opts.onStatus || function () {};
+            this.onStage = opts.onStage || function () {};
+            this.onContextUsage = opts.onContextUsage || function () {};
             this.onReconnect = opts.onReconnect || function () {};
             this.onItem = opts.onItem || function () {};
             this.onPlan = opts.onPlan || function () {};
@@ -418,12 +420,36 @@
                     this.status = 'running';
                     this.onStatus(data);
                     this.onTrace(data);
+                    try { global.dispatchEvent(new CustomEvent('ga:stream_stage', { detail: data })); } catch (_) {}
+                    break;
+                case 'stage':
+                case 'tool_start':
+                case 'tool_done':
+                    this.phase = data.label || data.phase || this.phase;
+                    this.status = 'running';
+                    this.onStage(Object.assign({ event: item.event }, data));
+                    this.onStatus(Object.assign({ phase: data.label || data.phase || this.phase, step: data.step || data.tool || data.stage }, data));
+                    try { global.dispatchEvent(new CustomEvent('ga:stream_stage', { detail: Object.assign({ event: item.event }, data) })); } catch (_) {}
+                    break;
+                case 'context_usage':
+                    this.onContextUsage(data);
+                    try { global.dispatchEvent(new CustomEvent('ga:context_usage', { detail: data })); } catch (_) {}
                     break;
                 case 'delta':
                     if (typeof data.text === 'string' && data.text) {
                         this.partialText += data.text;
                         this.onDelta(data.text);
                     }
+                    break;
+                case 'done':
+                    this.result = data;
+                    this.terminal = true;
+                    this.status = 'done';
+                    break;
+                case 'cancelled':
+                    this.error = Object.assign({ code: 'CANCELLED', message: '本轮已停止。' }, data);
+                    this.terminal = true;
+                    this.status = 'cancelled';
                     break;
                 case 'trace':
                     this.onTrace(data);

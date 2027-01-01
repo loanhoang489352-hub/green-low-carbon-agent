@@ -188,6 +188,41 @@
   - 生产库热备：`D:/green-agent/data-prod/.maintenance-backups/pre-memory-20270101-141635-3c679a/`（26 个 SQLite 库全部 `PRAGMA quick_check = ok`）
   - 线上只读验活：`python scripts/publish_skill_market_v2_20270101.py verify` -> **26/26 探针全过**（`http_ok: true`, `all_ok: true`, `local_ready: true`, `status: running`；`/`、`/skills.js`、`/skill-market-v2.css`、`/codex-ui.css` 等双端字节哈希精确一致；`/api/skills` 与 `/api/packs/detail` 匿名 `401` 门禁生效；发布目录确认 P0 安装路由放行、Pack 4-Tab 就绪）
   - **一键回滚命令**：`python scripts/publish_skill_market_v2_20270101.py rollback`（回切至 `20270101-125936-1732e1`）
+
+---
+
+## 十、聊天页现代 Composer 重构、端到端真流式输出与流式显化（2027-01-01 · `task_81941c3b9242`）
+
+- **状态**：**已受管发布上线 `20270101-143804-4a037b`（本地与公网 `https://greenagent.top` 28/28 只读探针全过，独立常驻进程运行）**。
+- **设计依据**：[chat-true-streaming-composer-20270101.md](../design/chat-true-streaming-composer-20270101.md) · **发布脚本**：`scripts/publish_chat_stream_v2_20270101.py`
+- **发布版本、备份与回滚**：
+  - 上线前基线：`20270101-141635-3c679a`（`manifest_sha256=fdbb65d2a30494fb11d4fff6ebf316e012b92a82a8eb72602d8ebfb9317120f0`，720 文件）
+  - **当前线上 Release**：`20270101-143804-4a037b`（`manifest_sha256=730ecde36609d20a8c17ffdc2e8cdcbe7173c198748f1f3751cb3e980e8d6d7d`，722 文件：12 份限定目标文件 + 710 份原样未改文件）
+  - 独立守护运行：`run_id=44179b5a9e6c4ee691212f473bc72e4b`（经 `Win32_Process` 独立拉起，`status=running`、`local_ready=true`、`restarts={server:0, tunnel:0}`，启动日志零报错）
+  - 生产库热备：`D:/green-agent/data-prod/.maintenance-backups/pre-memory-20270101-143804-4a037b/`（26 个 SQLite 库全部 `PRAGMA quick_check = ok`）
+  - 线上只读验活：`python scripts/publish_chat_stream_v2_20270101.py verify` -> **28/28 探针全过**（`http_ok: true`, `all_ok: true`；`/`、`/chat-composer-v2.css`、`/chat-composer-v2.js`、`/stream-client.js?v=20270101.1`、`/codex-stream.js?v=20270101.1`、`/skill-market-v2.css` 等双端 SHA-256 精确匹配，鉴权门禁正常）
+  - **一键回滚命令**：`python scripts/publish_chat_stream_v2_20270101.py rollback`（回切至 `20270101-141635-3c679a`）
+- **无用摆设清理与改造对照清单**：
+  1. `.welcome-pet`（已隐藏的重复宠物装饰节点）-> 清理移除，空态欢迎区升级为 3 列低碳场景卡片（低碳出行规划 / 家庭节能改造 / 低碳政策与碳排解读，每卡 3 条无敏感画像真实提问）。
+  2. `.codex-composer-hint`（静态重复底部提示文字）-> 清理移除，空间让给双层 Composer 底部真实功能工具栏。
+  3. `#command-menu`（旧单列 `/skill` 弹窗）-> 替换为 `#composer-slash-panel` 双栏快捷命令面板（顶部 `技能 | 编排包 | 指令 | 模式` 4 Tab + 左侧真实计数分类 + 右侧带来源徽章列表 + `Tab`/`↑↓`/`Enter`/`Esc` 键盘导航 + 底部「管理已安装技能」入口）。
+  4. `#turn-plan`（左侧孤立「先计划」按钮）-> 收敛整合至左下角 `智能路由` 模式切换 pill（`智能路由` / `先规划再确认` / `指定编排包`）。
+  5. `#voice-input-button`（无浏览器 `SpeechRecognition` 支持时的无效按钮）-> 仅在浏览器真实支持时展示，否则自动隐藏避免死按钮。
+  6. 保留真实联通后端的 `#new-chat-btn`、`#history-toggle-btn`、`#notes-open-btn`、`#memory-open-btn`、`#artifact-toggle-btn`。
+- **后端端到端真流式重构**：
+  - [client.py](file:///D:/green-agent/src/llm/client.py)：新增 `chat_stream_with_tools()`，支持 OpenAI-SDK 兼容接口的 `stream=True` 真 token 流与工具调用增量解析，每 chunk 校验 `cancel_event` 并即时 `_close_stream`。
+  - [tool_runtime.py](file:///D:/green-agent/src/agent/tool_runtime.py)：`BudgetedLLM` 透传 `chat_stream` 与 `chat_stream_with_tools`。
+  - [tool_dispatcher.py](file:///D:/green-agent/src/agent/tool_dispatcher.py)：新增 `_stream_llm_step()`，将无工具直答、ReAct 迭代步与 `max_steps` 收尾全部升级为真 token 流，彻底删除事后 `splitlines()` 伪打字机循环。
+  - [core.py](file:///D:/green-agent/src/agent/core.py)：修复 `chat_react` 仅在 `global_plan` 非空时才透传 `on_delta` 的伪流式根因，改为无条件透传 `on_delta` 与 `cancel_event`。
+  - [stream_runs.py](file:///D:/green-agent/src/server/stream_runs.py) & [runs.py](file:///D:/green-agent/src/server/routers/runs.py)：新增结构化 `stage`、`tool_start`/`tool_done` 与基于 `context_budget.estimate_request_tokens` 的真实 `context_usage` 事件；SSE 响应增加 `Content-Encoding: identity` 防止代理压缩缓冲。
+- **前端 Composer v2 与流式显化**：
+  - 新增 [chat-composer-v2.css](file:///D:/green-agent/web/chat-composer-v2.css) 与 [chat-composer-v2.js](file:///D:/green-agent/web/chat-composer-v2.js)（已同步注册于 [system.py](file:///D:/green-agent/src/server/routers/system.py) 静态白名单），升级 [stream-client.js](file:///D:/green-agent/web/stream-client.js)、[codex-stream.js](file:///D:/green-agent/web/codex-stream.js) 与 [index.html](file:///D:/green-agent/web/index.html)。
+  - 实时渲染 `delta`（`requestAnimationFrame` 即时落盘无人工节流）+ 柔和呼吸光标 + 实时阶段条（完成后收起为阶段耗时摘要，停止生成时移除光标并附「已停止生成」标注且保留已输出正文）+ `context_usage` 驱动右下角 SVG 上下文占用圆环与 tooltip。
+- **全量隔离验收结果**：
+  1. Python 隔离回归（30 组套件，含新增 [test_true_streaming_20270101.py](file:///D:/green-agent/tests/test_true_streaming_20270101.py)）：**455 passed, 0 failed in 56.43s**。
+  2. Playwright 4 视口 E2E（[chat_stream_ui_20270101.cjs](file:///D:/green-agent/tests/chat_stream_ui_20270101.cjs) + [market_safety_20270101.cjs](file:///D:/green-agent/tests/market_safety_20270101.cjs)）：**8/8 视口全过**（`1280×800`、`360×740`、`1440×900`、`390×844`）。
+  3. 验收截图保存于 `D:/green-agent/.dev-run/chat-stream-ui-20270101/`：`welcome-composer-1280.png`、`slash-palette-1280.png`、`context-ring-tooltip-1280.png`、`streaming-live-1280.png`、`chat-mobile-360.png`。
+
 - **四大核心成果**：
   1. **P0 根因修复（`安装失败：资源不存在`）**：定位 `src/server/app.py` `_public_gateway_blocks()` 拦截了 `PUBLIC_GATEWAY=true` 下所有 `/api/skills` 写请求并返回 HTTP 404；现放行受鉴权技能生命周期端点，同时在 `src/server/routers/skills.py` 增加公网准入守卫（仅允许已通过 `gate=="approved"` 的精选本地包，拒绝远程/未审来源返回 403），`src/skill_market/catalog.py` 输出规范相对来源 `local:skills/<name>` 以兼容本地与受管 release 目录。
   2. **`skill-creator` 全量体检与整改**：全量扫描 10 个 `skills/*` 目录并修复 `profile-intake`、`profile-mining`、`typesafe-ai`（补齐 `When to use`、`metadata`、`allow-implicit-invocation` 与 Tier 3 `references/usage-boundaries.md`，保持 `validate_package` 100% 通过）；`src/skill_market/files.py` 为内置核心技能关联展示 `SKILL.md` + `references/` + `impl/<file>.py`，告别裸露单文件 `builtin.py`；未改动已锁定的 `skills/low-carbon-travel`（SHA-256 保持不变）。

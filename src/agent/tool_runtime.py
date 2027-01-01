@@ -290,5 +290,23 @@ class BudgetedLLM:
             self.last_limit = exc.code
             raise
 
+    def chat_stream(self, *args, **kwargs):
+        from agent.model_admission import reserve_model_call
+        try:
+            with reserve_model_call(self.budget):
+                yield from self.client.chat_stream(*args, **kwargs)
+        except RuntimeLimit as exc:
+            self.last_limit = exc.code
+            raise
+
+    def chat_stream_with_tools(self, *args, **kwargs):
+        from agent.model_admission import reserve_model_call
+        try:
+            with reserve_model_call(self.budget):
+                return self.client.chat_stream_with_tools(*args, **kwargs)
+        except RuntimeLimit as exc:
+            self.last_limit = exc.code
+            raise
+
     def __getattr__(self, key):
         return getattr(self.client, key)

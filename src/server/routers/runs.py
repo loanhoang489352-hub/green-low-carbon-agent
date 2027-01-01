@@ -182,6 +182,7 @@ def register_run_routes(registry) -> None:
 
         handler.send_response(200)
         handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        handler.send_header("Content-Encoding", "identity")
         handler.send_header("Cache-Control", "no-cache, no-store")
         handler.send_header("Connection", "keep-alive")
         handler.send_header("X-Accel-Buffering", "no")

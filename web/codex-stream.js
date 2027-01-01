@@ -244,6 +244,7 @@
         let lastRenderAt = 0;
         let finished = false;
         let currentLabel = statusEl ? (statusEl.textContent || '连接中…') : '连接中…';
+        const stagesSeen = [];
         const startedAt = performance.now();
 
         // 升级状态条为 Codex 微光 + 实时耗时结构
@@ -311,13 +312,9 @@
         function tick() {
             rafId = 0;
             if (finished) return;
-            const backlog = rawText.length - revealedLen;
-            if (backlog <= 0) return;
-            const step = computeStep(backlog);
-            revealedLen = Math.min(rawText.length, revealedLen + step);
-            paint(false);
             if (revealedLen < rawText.length) {
-                rafId = global.requestAnimationFrame(tick);
+                revealedLen = rawText.length;
+                paint(true);
             }
         }
 
@@ -340,10 +337,12 @@
             },
             setStatus: function (label) {
                 if (!label) return;
-                currentLabel = String(label);
+                const text = String(label);
+                currentLabel = text;
+                if (stagesSeen[stagesSeen.length - 1] !== text) stagesSeen.push(text);
                 renderStatusDom();
             },
-            finish: function () {
+            finish: function (finishOpts) {
                 if (finished) return;
                 finished = true;
                 if (rafId) { global.cancelAnimationFrame(rafId); rafId = 0; }
@@ -351,7 +350,21 @@
                 revealedLen = rawText.length;
                 if (rawText) paint(true);
                 if (caretEl && caretEl.parentNode) caretEl.remove();
-                if (statusEl) statusEl.setAttribute('data-active', 'false');
+                if (statusEl) {
+                    statusEl.setAttribute('data-active', 'false');
+                    const sec = ((performance.now() - startedAt) / 1000).toFixed(1);
+                    const summaryLabel = (finishOpts && finishOpts.cancelled)
+                        ? ('已停止生成 · 用时 ' + sec + 's')
+                        : ('已完成' + (stagesSeen.length ? ' · ' + stagesSeen.slice(-2).join(' → ') : '') + ' · 用时 ' + sec + 's');
+                    const labelNode = statusEl.querySelector('.turn-live-label');
+                    if (labelNode) labelNode.textContent = summaryLabel;
+                }
+                if (finishOpts && finishOpts.cancelled && bubble && !bubble.querySelector('.ga-stopped-badge')) {
+                    const badge = document.createElement('div');
+                    badge.className = 'ga-stopped-badge';
+                    badge.textContent = '已停止生成';
+                    bubble.appendChild(badge);
+                }
             },
             destroy: function () {
                 finished = true;

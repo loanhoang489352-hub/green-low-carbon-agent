@@ -50,6 +50,10 @@ TERMINAL_STATUSES = (STATUS_DONE, STATUS_FAILED, STATUS_CANCELLED)
 
 # 事件类型
 EVENT_STATUS = "status"      # 真实阶段(取代前端的伪状态)
+EVENT_STAGE = "stage"        # 结构化阶段事件(intent/retrieval/skills/tool/generate)
+EVENT_TOOL_START = "tool_start"
+EVENT_TOOL_DONE = "tool_done"
+EVENT_CONTEXT_USAGE = "context_usage"  # 真实上下文 Token 占用
 EVENT_DELTA = "delta"        # 正文增量
 EVENT_TRACE = "trace"        # 执行步骤明细
 EVENT_RESULT = "result"      # 最终结果
@@ -787,6 +791,41 @@ def execute_run(
     start_buffer = _ContinuationStart(continuation_prefix)
     start_new = bool(request.get("start_new"))
 
+    def _stage_kind(step_name: str) -> str:
+        s = str(step_name or "").lower()
+        if s in ("intent", "start"):
+            return "intent"
+        if s in ("memory", "profile", "rag", "live_search"):
+            return "retrieval"
+        if "skill" in s:
+            return "skills"
+        if s in ("tool", "travel_planning", "energy_planning"):
+            return "tool"
+        if s in ("llm", "react", "plan"):
+            return "generate"
+        return s or "stage"
+
+    def _emit_context_usage(extra_text: str = "") -> None:
+        try:
+            from agent.context_budget import estimate_request_tokens
+            max_tokens = 32768
+            msgs = [{"role": "user", "content": str(message or "")}]
+            if extra_text:
+                msgs.append({"role": "assistant", "content": str(extra_text)})
+            est = estimate_request_tokens(msgs)
+            used = int(est.get("total_tokens") or 0) + 1200
+            pct = min(100, max(1, round((used / max_tokens) * 100)))
+            store.append_event(stream_id, EVENT_CONTEXT_USAGE, {
+                "used_tokens": used,
+                "max_tokens": max_tokens,
+                "percent": pct,
+                "used_k": round(used / 1000.0, 1),
+                "max_k": round(max_tokens / 1000.0, 1),
+                "source": "context_budget",
+            })
+        except Exception:
+            pass
+
     def emit_status(step: str, label: str, status: str = "running", extra: Optional[Dict] = None) -> None:
         payload = {
             "phase": phase_label(step, label),
@@ -797,6 +836,12 @@ def execute_run(
         if extra:
             payload.update(extra)
         store.append_event(stream_id, EVENT_STATUS, payload)
+        store.append_event(stream_id, EVENT_STAGE, {
+            "stage": _stage_kind(step),
+            "step": step,
+            "label": payload["phase"],
+            "status": status,
+        })
 
     def bind_conversation():
         # GreenAgent allocates a new id before its first trace step. Save it
@@ -837,6 +882,22 @@ def execute_run(
                 "detail": entry.get("detail"),
             },
         )
+        stage_kind = _stage_kind(step)
+        store.append_event(stream_id, EVENT_STAGE, {
+            "stage": stage_kind,
+            "step": step,
+            "label": phase_label(step, label),
+            "status": status,
+            "elapsed_ms": entry.get("elapsed_ms") or entry.get("duration_ms"),
+        })
+        if stage_kind == "tool":
+            ev_type = EVENT_TOOL_START if status == "running" else EVENT_TOOL_DONE
+            store.append_event(stream_id, ev_type, {
+                "tool": step,
+                "label": label or phase_label(step, label),
+                "status": status,
+                "elapsed_ms": entry.get("elapsed_ms") or entry.get("duration_ms"),
+            })
 
     def on_delta(piece: str) -> None:
         bind_conversation()
@@ -870,6 +931,7 @@ def execute_run(
         if cancel_event.is_set():
             raise JobCancelled()
         emit_status("start", "准备本轮处理", "running")
+        _emit_context_usage()
         if callable(agent) and not hasattr(agent, 'chat_enhanced'):
             agent = agent()
         if cancel_event.is_set():
@@ -944,6 +1006,7 @@ def execute_run(
         "profile_updates": getattr(response, "profile_updates", {}),
         "trace": getattr(response, "trace", []),
     }
+    _emit_context_usage(str(result.get("message") or ""))
     store.update_run(stream_id, conversation_id=str(result.get("conversation_id") or ""))
     if not store.finish_run(stream_id, STATUS_DONE, result=result, emit_terminal=True):
         return

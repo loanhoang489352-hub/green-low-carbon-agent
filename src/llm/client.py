@@ -540,6 +540,143 @@ class LLMClient:
                 except Exception:
                     pass
 
+    def chat_stream_with_tools(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        tools: Optional[List[Dict[str, Any]]] = None,
+        tool_choice: str = "auto",
+        on_delta=None,
+        cancel_event=None,
+        trace_id: Optional[str] = None,
+        **kwargs,
+    ) -> "LLMResponse":
+        """True token streaming for both plain answers and OpenAI-format tool calls.
+
+        Emits each text chunk via `on_delta(piece)` as soon as it arrives from the
+        upstream provider and checks `cancel_event` on every chunk so cancellation
+        immediately closes the upstream stream without consuming further tokens.
+        """
+        from agent.trace import JobCancelled
+
+        def _check_cancel():
+            checkpoint_current_run()
+            if cancel_event is not None and cancel_event.is_set():
+                raise JobCancelled()
+
+        _check_cancel()
+        trace_id = trace_id or new_trace_id()
+        sdk = getattr(self, "_client", None)
+        if sdk is None or _should_use_mock(self):
+            if not tools and callable(on_delta) and hasattr(self, "chat_stream"):
+                parts: List[str] = []
+                it = self.chat_stream(messages, trace_id=trace_id, **kwargs)
+                try:
+                    for piece in it:
+                        _check_cancel()
+                        if piece:
+                            parts.append(piece)
+                            on_delta(piece)
+                finally:
+                    _close_stream(it)
+                resp = LLMResponse(content="".join(parts), model=getattr(self, "model", ""))
+                setattr(resp, "_streamed", len(parts) > 0)
+                return resp
+            return self.chat(messages, tools=tools, tool_choice=tool_choice, trace_id=trace_id, **kwargs)
+
+        timeout_s = float(kwargs.get("timeout", _llm_timeout()))
+        create_kwargs: Dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": kwargs.get("temperature", self.temperature),
+            "max_tokens": kwargs.get("max_tokens", self.max_tokens),
+            "timeout": timeout_s,
+            "stream": True,
+        }
+        if tools:
+            create_kwargs["tools"] = tools
+            create_kwargs["tool_choice"] = tool_choice
+
+        def create_stream():
+            def create(timeout):
+                create_kwargs["timeout"] = timeout
+                return self._client.chat.completions.create(**create_kwargs)
+            return open_sdk_stream(create, timeout_s)
+
+        stream = None
+        content_parts: List[str] = []
+        reasoning_parts: List[str] = []
+        tool_acc: Dict[int, Dict[str, Any]] = {}
+        piece_count = 0
+        try:
+            with native_model_call():
+                stream = _with_retry(
+                    create_stream,
+                    max_retries=int(kwargs.get("max_retries", _llm_max_retries())),
+                    base_delay=0.5,
+                    label=f"{_provider_name(type(self).__name__)}流式工具",
+                )
+            iterator = iter(stream)
+            while True:
+                _check_cancel()
+                try:
+                    chunk = next(iterator)
+                except StopIteration:
+                    break
+                _check_cancel()
+                choices = getattr(chunk, "choices", None) or []
+                if not choices:
+                    continue
+                delta = getattr(choices[0], "delta", None)
+                if delta is None:
+                    continue
+                raz = getattr(delta, "reasoning_content", None)
+                if raz:
+                    reasoning_parts.append(raz)
+                tc_deltas = getattr(delta, "tool_calls", None) or []
+                for tc in tc_deltas:
+                    idx = int(getattr(tc, "index", 0) or 0)
+                    slot = tool_acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+                    tc_id = getattr(tc, "id", None)
+                    if tc_id:
+                        slot["id"] = tc_id
+                    fn = getattr(tc, "function", None)
+                    if fn is not None:
+                        if getattr(fn, "name", None):
+                            slot["name"] += fn.name
+                        if getattr(fn, "arguments", None):
+                            slot["arguments"] += fn.arguments
+                text = getattr(delta, "content", None)
+                if text:
+                    content_parts.append(text)
+                    piece_count += 1
+                    if callable(on_delta) and not tool_acc:
+                        on_delta(text)
+        finally:
+            _close_stream(stream)
+
+        parsed_tools = []
+        for idx in sorted(tool_acc):
+            item = tool_acc[idx]
+            raw_args = item["arguments"] or "{}"
+            try:
+                args_obj = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+            except Exception:
+                args_obj = {}
+            parsed_tools.append({
+                "id": item["id"] or f"call_{idx}",
+                "name": item["name"],
+                "arguments": args_obj if isinstance(args_obj, dict) else {},
+            })
+        resp = LLMResponse(
+            content="".join(content_parts),
+            model=getattr(self, "model", ""),
+            tool_calls=parsed_tools or None,
+            reasoning="".join(reasoning_parts) or None,
+        )
+        setattr(resp, "_streamed", piece_count > 0 and not parsed_tools)
+        return resp
+
 
 class OpenAIClient(LLMClient):
     """OpenAI API 客户端"""

@@ -358,6 +358,7 @@ def run_react_loop(
     plan_steps: Optional[List[Dict[str, Any]]] = None,
     on_reflection=None,
     on_delta=None,
+    cancel_event=None,
     allow_dynamic_unlock: bool = True,
     strict_allowed_tools: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
@@ -375,18 +376,80 @@ def run_react_loop(
         tool_names, max_steps, tool_choice, trace_id,
         ctx, reflect, trace, budget,
         plan_steps=plan_steps, on_reflection=on_reflection,
-        on_delta=on_delta, allow_dynamic_unlock=allow_dynamic_unlock,
+        on_delta=on_delta, cancel_event=cancel_event,
+        allow_dynamic_unlock=allow_dynamic_unlock,
         strict_allowed_tools=strict_allowed_tools,
     )
     result["budget"] = budget.summary()
     return result
 
 
+def _stream_llm_step(
+    llm_client,
+    messages,
+    *,
+    tools=None,
+    tool_choice: str = "auto",
+    trace_id=None,
+    on_delta=None,
+    cancel_event=None,
+):
+    """Invoke LLM with true token streaming whenever `on_delta` is supplied."""
+    from types import SimpleNamespace
+    from agent.trace import JobCancelled
+
+    if cancel_event is not None and cancel_event.is_set():
+        raise JobCancelled()
+
+    raw_client = getattr(llm_client, "client", llm_client)
+    has_stream = callable(getattr(raw_client, "chat_stream", None))
+    has_tool_stream = callable(getattr(raw_client, "chat_stream_with_tools", None))
+
+    if callable(on_delta):
+        if not tools and has_stream:
+            parts: List[str] = []
+            iterator = llm_client.chat_stream(messages, trace_id=trace_id)
+            try:
+                for piece in iterator:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise JobCancelled()
+                    if piece:
+                        parts.append(piece)
+                        on_delta(piece)
+            finally:
+                close_fn = getattr(iterator, "close", None)
+                if callable(close_fn):
+                    try:
+                        close_fn()
+                    except Exception:
+                        pass
+            return SimpleNamespace(
+                content="".join(parts),
+                tool_calls=None,
+                reasoning="",
+                error=None,
+                _streamed=len(parts) > 0,
+            )
+        if tools and has_tool_stream:
+            return llm_client.chat_stream_with_tools(
+                messages,
+                tools=tools,
+                tool_choice=tool_choice,
+                on_delta=on_delta,
+                cancel_event=cancel_event,
+                trace_id=trace_id,
+            )
+
+    if tools:
+        return llm_client.chat(messages, tools=tools, tool_choice=tool_choice, trace_id=trace_id)
+    return llm_client.chat(messages, trace_id=trace_id)
+
+
 def _run_react_loop_impl(
     messages, llm_client, tool_names, max_steps, tool_choice, trace_id,
     ctx, reflect, trace, budget, *,
-    plan_steps=None, on_reflection=None, on_delta=None, allow_dynamic_unlock=True,
-    strict_allowed_tools=None,
+    plan_steps=None, on_reflection=None, on_delta=None, cancel_event=None,
+    allow_dynamic_unlock=True, strict_allowed_tools=None,
 ):
     """
     P6.S.17: 简单的 ReAct 循环
@@ -420,11 +483,17 @@ def _run_react_loop_impl(
             'max_tool_calls': budget.max_tool_calls,
         })
     if not tools:
-        # 没 tool 可用,直接单步 chat
+        # 没 tool 可用,直接单步真流式输出
         index = trace.start("llm", "结合上下文生成回答") if trace is not None else None
         try:
-            resp = llm_client.chat(messages, trace_id=trace_id)
+            resp = _stream_llm_step(
+                llm_client, messages, trace_id=trace_id,
+                on_delta=on_delta, cancel_event=cancel_event,
+            )
         except Exception as e:
+            from agent.trace import JobCancelled
+            if isinstance(e, JobCancelled):
+                raise
             failure = _model_failure(e)
             if trace is not None: trace.finish(index, {"summary": failure['content']}, status="error")
             return {**failure, "messages": messages, "steps": 1, "tool_calls": [], "reasonings": []}
@@ -456,13 +525,19 @@ def _run_react_loop_impl(
     for step in range(1, max_steps + 1):
         index = trace.start("llm", f"第 {step} 步：生成回答或选择工具") if trace is not None else None
         try:
-            resp = llm_client.chat(
+            resp = _stream_llm_step(
+                llm_client,
                 messages,
                 tools=tools,
                 tool_choice=tool_choice,
                 trace_id=trace_id,
+                on_delta=on_delta,
+                cancel_event=cancel_event,
             )
         except Exception as e:
+            from agent.trace import JobCancelled
+            if isinstance(e, JobCancelled):
+                raise
             failure = _model_failure(e)
             if trace is not None: trace.finish(index, {"summary": failure['content']}, status="error")
             return {
@@ -570,13 +645,11 @@ def _run_react_loop_impl(
                 except Exception as e:
                     if trace is not None: trace.finish(check_step, status="error")
                     _logger.warning("[P16] reflection 失败(非致命): %s", e)
-            if callable(on_delta) and content:
-                for line in str(content).splitlines(keepends=True):
-                    if line:
-                        try:
-                            on_delta(line)
-                        except Exception:
-                            break
+            if callable(on_delta) and content and not getattr(resp, "_streamed", False):
+                try:
+                    on_delta(str(content))
+                except Exception:
+                    pass
             return {
                 "content": content,
                 "messages": messages,
@@ -793,7 +866,10 @@ def _run_react_loop_impl(
     _logger.warning("[P6.S.17.ReAct] 达 max_steps=%d, 强制收尾", max_steps)
     final_step = trace.start("llm", "根据已有工具结果整理最终回答") if trace is not None else None
     try:
-        resp = llm_client.chat(messages, trace_id=trace_id)
+        resp = _stream_llm_step(
+            llm_client, messages, trace_id=trace_id,
+            on_delta=on_delta, cancel_event=cancel_event,
+        )
         error = getattr(resp, 'error', None)
         if error or not (resp.content or '').strip():
             failure = _model_failure(error or 'empty response')

@@ -2723,15 +2723,19 @@ class GreenAgent:
         )
         if skill_route is not None and skill_route.allowed_tools_enforced is not None:
             react_kwargs["strict_allowed_tools"] = list(skill_route.allowed_tools_enforced)
+        if on_delta is not None:
+            react_kwargs["on_delta"] = on_delta
+        _run_ctx = current_run()
+        if _run_ctx is not None and getattr(_run_ctx, "cancel_event", None) is not None:
+            react_kwargs["cancel_event"] = _run_ctx.cancel_event
         if use_cog and global_plan is not None:
             react_kwargs["plan_steps"] = [s.to_dict() for s in global_plan.steps]
             react_kwargs["on_reflection"] = _capture_reflection
-            react_kwargs["on_delta"] = on_delta
         try:
             result = run_react_loop(messages, llm, **react_kwargs)
         except TypeError:
             # Backward compatibility with test monkeypatches of run_react_loop using fixed signatures
-            for extra_k in ("plan_steps", "on_reflection", "on_delta", "max_tool_calls", "strict_allowed_tools"):
+            for extra_k in ("plan_steps", "on_reflection", "on_delta", "cancel_event", "max_tool_calls", "strict_allowed_tools"):
                 react_kwargs.pop(extra_k, None)
             result = run_react_loop(messages, llm, **react_kwargs)
 
