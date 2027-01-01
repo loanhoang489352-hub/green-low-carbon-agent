@@ -41,6 +41,19 @@ def _visible(name):
             and not lower.endswith(('.pem', '.key', '.db', '.sqlite', '.sqlite3', '.pyc', '.pyo')))
 
 
+_BUILTIN_SKILL_DIRS = {
+    'low_carbon_travel': 'low-carbon-travel',
+    'energy_planning': 'energy-planning',
+    'policy_query': 'policy-query',
+    'profile_intake': 'profile-intake',
+    'profile_mining': 'profile-mining',
+    'profile_update': 'profile-update',
+    'carbon_accounting': 'carbon-accounting',
+    'daily_behavior_coaching': 'daily-behavior-coaching',
+    'memory_continuity': 'memory-continuity',
+}
+
+
 def _reparse(path):
     return path.is_symlink() or getattr(path, 'is_junction', lambda: False)()
 
@@ -93,13 +106,18 @@ class SkillFiles:
             path = Path(record.get('path') or '')
             bases, single = [self.installed], False
         elif scope == 'builtin':
-            try:
-                path = self.builtin_resolver(name)
-            except (OSError, TypeError):
-                path = None
-            if path is None:
-                raise FileBrowseError('NOT_FOUND', '未找到内置技能定义文件。', 404)
-            path, bases, single = Path(path), [self.project / 'src' / 'agent' / 'skills'], True
+            slug = _BUILTIN_SKILL_DIRS.get(name)
+            skill_dir = (self.project / 'skills' / slug) if slug else None
+            if skill_dir and skill_dir.is_dir() and (skill_dir / 'SKILL.md').is_file():
+                path, bases, single = skill_dir, [self.project / 'skills'], False
+            else:
+                try:
+                    path = self.builtin_resolver(name)
+                except (OSError, TypeError):
+                    path = None
+                if path is None:
+                    raise FileBrowseError('NOT_FOUND', '未找到内置技能定义文件。', 404)
+                path, bases, single = Path(path), [self.project / 'src' / 'agent' / 'skills'], True
         else:
             return None, False
         path = path.absolute()
@@ -177,7 +195,27 @@ class SkillFiles:
                     pass
             item['reason'] = '' if item['previewable'] else '文件超过128KiB预览上限。' if size > MAX_BYTES else '此文件不提供文本预览。'
             result['files'].append(item)
-        result['files'].sort(key=lambda item: (item['path'].lower() != 'skill.md', item['path'].lower()))
+        # For builtin skills backed by a 3-tier skills/<slug>/ dir, also expose the host impl under impl/<file>
+        if origin['scope'] == 'builtin' and not single:
+            try:
+                impl_path = self.builtin_resolver(origin['name'])
+            except (OSError, TypeError):
+                impl_path = None
+            if impl_path and Path(impl_path).is_file():
+                impl_path = Path(impl_path).absolute()
+                skills_src_base = (self.project / 'src' / 'agent' / 'skills').absolute()
+                if impl_path.is_relative_to(skills_src_base) and not _reparse(impl_path):
+                    sz = impl_path.stat().st_size
+                    if sz <= MAX_BYTES:
+                        body = impl_path.read_bytes()
+                        result['files'].append({
+                            'path': f'impl/{impl_path.name}',
+                            'size': len(body),
+                            'previewable': True,
+                            'sha256': hashlib.sha256(body).hexdigest(),
+                            'reason': '',
+                        })
+        result['files'].sort(key=lambda item: (item['path'].lower() != 'skill.md', item['path'].startswith('impl/'), item['path'].lower()))
         return result
 
     def read(self, entry_id, origin_id, relative, expected_sha):
@@ -197,9 +235,18 @@ class SkillFiles:
             raise FileBrowseError('CONFLICT', '文件已更新，请刷新文件目录。', 409)
         _, _, origin = self._select(entry_id, inventory['origin_id'])
         package, single = self._package(origin)
-        path = package if single else package.joinpath(*PurePosixPath(relative).parts)
-        if _reparse(path) or any(_reparse(p) for p in path.parents if p.is_relative_to(package)) or not path.resolve().is_relative_to(package.resolve() if not single else package.parent.resolve()):
-            raise FileBrowseError('FORBIDDEN', '文件链接不允许读取。', 403)
+        if origin['scope'] == 'builtin' and not single and relative.startswith('impl/'):
+            impl_path = self.builtin_resolver(origin['name'])
+            if not impl_path or Path(impl_path).name != PurePosixPath(relative).name:
+                raise FileBrowseError('NOT_FOUND', '内置实现文件不存在。', 404)
+            path = Path(impl_path).absolute()
+            skills_src_base = (self.project / 'src' / 'agent' / 'skills').absolute()
+            if _reparse(path) or not path.resolve().is_relative_to(skills_src_base.resolve()):
+                raise FileBrowseError('FORBIDDEN', '文件链接不允许读取。', 403)
+        else:
+            path = package if single else package.joinpath(*PurePosixPath(relative).parts)
+            if _reparse(path) or any(_reparse(p) for p in path.parents if p.is_relative_to(package)) or not path.resolve().is_relative_to(package.resolve() if not single else package.parent.resolve()):
+                raise FileBrowseError('FORBIDDEN', '文件链接不允许读取。', 403)
         with path.open('rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise FileBrowseError('FORBIDDEN', '仅允许读取普通文件。', 403)

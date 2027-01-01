@@ -1,17 +1,16 @@
 ---
 name: typesafe-ai
 license: MIT
-description: >
-  Build AI-powered software with TypeSafe: small units of AI intelligence you
-  can use like programming primitives. Its System One models, including Jev,
-  turn natural language and application state into typed judgments and
-  probabilities that code can combine. Use when a feature needs programmable
-  common sense, when brainstorming what AI could make possible in an app, or
-  when an LLM prompt-and-parse step could become a structured decision.
-  Applications include routing, ranking, extraction, verification, and
-  interactive experiences; these are starting points, not the limits.
-  Read live docs and cookbooks to find useful patterns and discover new combinations.
+description: "Build AI-powered software with TypeSafe System One primitives (including Jev) for typed judgments, routing, ranking, extraction, and verification."
+metadata:
+  version: "1.0.0"
+  category: "developer"
+  allow-implicit-invocation: "false"
 ---
+
+## When to use
+
+仅在开发者显式调用（`allow_implicit_invocation: false`）进行 TypeSafe / Jev 决策原语开发参考时使用；不参与普通用户出行或节能对话路由。边界详见 [usage-boundaries.md](references/usage-boundaries.md)。
 
 # Build with TypeSafe
 

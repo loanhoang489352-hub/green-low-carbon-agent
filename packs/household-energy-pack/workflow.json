@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "household-energy-pack",
+  "name": "家庭深度节能改造编排包",
+  "simple_request_policy": {
+    "description": "单个家电耗电常识问答可直接响应，但涉及个性化节能方案、费用精算与报告交付必须走完整基线核对与人工卡点，严禁绕过。",
+    "allow_short_circuit_for_simple_faq": true,
+    "unexec_boundary": "未确认家电清单、未知电水气基线账单标记为 UNEXEC/待补充，不得擅自填 0 或虚构节电金额。"
+  },
+  "global_instructions": {
+    "scope": "覆盖家庭用电/用水/用气诊断、阶梯峰谷电价与以旧换新国补测算、舒适度软降权排序与交互式节能报告交付。",
+    "execution_loop": "按 steps[] 逐阶段推进；仅注入当前阶段规范，禁止跨阶段泄露；步间通过结构化回执交接。",
+    "anti_forgetting_rules": [
+      "用户排除项（excluded_actions）与已在做行动（already_doing）跨轮强制保留。",
+      "估算字段（estimated=true）须持续标注假设区间，不得升级为精确值。"
+    ],
+    "artifact_paths": [
+      "reports/energy_plan_report.html"
+    ],
+    "sub_skill_boundary": "仅加载当前步选中原子技能，运行期强制 scripts_enabled=false。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "家庭画像与基线盘点",
+      "goal": "读取已确认家庭画像（人口、面积、家电、月度电水气费用、舒适度偏好与排除项），缺失项标注待确认。",
+      "skills": ["energy-planning", "profile-intake"],
+      "stage_spec_dir": "01-家庭画像与基线阶段",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对家庭基线资料与排除项。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "电价因子与国补政策核验",
+      "goal": "核查所在省市电网排放因子、阶梯/峰谷电价及现行以旧换新国补政策依据，严禁编造条款。",
+      "skills": ["policy-query", "carbon-accounting"],
+      "stage_spec_dir": "02-电价国补与可行性阶段",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请确认适用地区电价/补贴假设及候选改造设备范围，确认后进入排序精算。"
+      }
+    },
+    {
+      "step": 3,
+      "step_name": "四维效用排序与障碍自救",
+      "goal": "按省钱/减碳/舒适/省事四维排序，尊重舒适优先软降权与遇阻替代方案。",
+      "skills": ["energy-planning", "daily-behavior-coaching"],
+      "stage_spec_dir": "03-效用排序与障碍自救阶段",
+      "human_checkpoint": {
+        "required": false,
+        "message": "审阅推荐行动清单与替代项。"
+      }
+    },
+    {
+      "step": 4,
+      "step_name": "交互式节能报告交付",
+      "goal": "经用户确认后交付沙箱审校通过的交互式家庭节能 HTML 报告，保持估算边界诚实。",
+      "skills": ["energy-planning"],
+      "stage_spec_dir": "04-节能报告交付阶段",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请确认采纳本次家庭节能方案，确认后生成完整交互式 HTML 报告。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "多候选原子 Skill 必须先确认选择再按需加载，严禁全量加载或越权扩展工具集。"
+  },
+  "mounted_skills": [
+    "energy-planning",
+    "carbon-accounting",
+    "policy-query",
+    "profile-intake",
+    "daily-behavior-coaching"
+  ]
+}

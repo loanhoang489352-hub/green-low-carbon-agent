@@ -1,7 +1,17 @@
 ---
 name: profile-mining
 description: Mine current user profile facts and preferences from explicit self-reports in green-agent conversations, with domain isolation and evidence-backed updates.
+allowed-tools: household_profile
+metadata:
+  runtime-name: "profile_mining"
+  version: "1.0.0"
+  category: "profile"
+  allow-implicit-invocation: "true"
 ---
+
+## When to use
+
+触发短语：对话画像提取 / 偏好更新 / 显式事实记录。仅针对用户第一人称显式陈述生效；严格排除假设句、示例、试用、第三人称转述与疑问句。
 
 Use the executable `ProfileMiningSkill` registered by `plugins/profile_skills.py`; the chat also calls the shared persistence entrypoint before routing. `execute(SkillContext)` accepts an injected `profile_manager` in metadata for isolated tests. `candidate_only=True` observes candidates without writing.
 

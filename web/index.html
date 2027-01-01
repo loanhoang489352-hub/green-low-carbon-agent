@@ -2426,6 +2426,7 @@
     </style>
     <link rel="stylesheet" href="/visual-system.css?v=20261206.7">
     <link rel="stylesheet" href="/codex-ui.css?v=20261220.1">
+    <link rel="stylesheet" href="/skill-market-v2.css?v=20270101.2">
     <link rel="stylesheet" href="/turn-guide.css?v=20261220.7">
     <link rel="stylesheet" href="/company-panel.css?v=20261221.1">
 
@@ -2597,9 +2598,10 @@
                     <div class="market-total"><strong id="skill-count">—</strong><span>当前可用</span></div>
                 </div>
                 <div class="market-views" id="skill-views" role="tablist" aria-label="技能市场视图">
-                    <button type="button" class="market-view-tab active" role="tab" data-view="discover" aria-selected="true">发现</button>
-                    <button type="button" class="market-view-tab" role="tab" data-view="packs" aria-selected="false">场景方案</button>
+                    <button type="button" class="market-view-tab active" role="tab" data-view="discover" aria-selected="true">技能市场</button>
+                    <button type="button" class="market-view-tab" role="tab" data-view="installed" aria-selected="false">已安装技能</button>
                     <button type="button" class="market-view-tab" role="tab" data-view="mine" aria-selected="false">我的技能</button>
+                    <button type="button" class="market-view-tab" role="tab" data-view="packs" aria-selected="false">技能包（编排包）</button>
                 </div>
                 <div class="market-toolbar">
                     <label class="market-search"><span class="market-search-icon" aria-hidden="true">⌕</span><input type="search" id="skill-search" placeholder="搜索用途、名称或领域" aria-label="搜索技能" /></label>
@@ -2612,6 +2614,10 @@
                         <option value="installed">已安装</option>
                         <option value="remote">远程目录</option>
                     </select>
+                    <div class="market-layout-toggle" id="skill-layout-toggle" role="group" aria-label="视图切换">
+                        <button type="button" class="market-layout-btn active" data-layout="grid" aria-pressed="true" title="卡片视图" aria-label="卡片视图">⊞</button>
+                        <button type="button" class="market-layout-btn" data-layout="list" aria-pressed="false" title="列表视图" aria-label="列表视图">☰</button>
+                    </div>
                     <button class="market-scope" type="button" id="skill-refresh">刷新目录</button>
                     <button class="market-scope" type="button" id="skill-dev-toggle" aria-pressed="false" title="显示内部开发技能与自检工具">开发者视图</button>
                     <button class="market-scope" type="button" id="skill-doctor" hidden>自检</button>
@@ -2740,7 +2746,7 @@
     <script src="/company-panel.js?v=20261221.1"></script>
     <script src="/codex-stream.js?v=20261218.4"></script>
     <script src="/memory-continuity.js?v=20261219.3"></script>
-    <script src="/skills.js?v=20270101.1"></script>
+    <script src="/skills.js?v=20270101.2"></script>
     <script>
         // 全局变量
         let userId = localStorage.getItem('green_agent_user_id') || null;

@@ -94,12 +94,33 @@ def register_skill_market_routes(registry) -> None:
     # ---------- 安装 / 卸载 ----------
 
     def skills_install(handler, data):
+        import os
+        from pathlib import Path
+        from paths import PROJECT_ROOT
         user_id = _current_user_id(handler)
         source = str(data.get("source") or "").strip()
         name = data.get("name")
         force = bool(data.get("force"))
         if not source:
             raise APIError("BAD_REQUEST", "请提供安装来源(source)。")
+        # 公网实例严格限制: 仅允许安装已通过质量门禁(gate=approved)的官方本地技能包
+        if os.environ.get("PUBLIC_GATEWAY", "false").lower() in ("1", "true", "yes", "on"):
+            from skill_market import SkillCatalog
+            approved_locals = SkillCatalog().local_entries()
+            def _norm_local(src: str) -> str:
+                if not src.startswith("local:"):
+                    return ""
+                p = Path(src[len("local:"):]).expanduser()
+                if not p.is_absolute():
+                    p = (PROJECT_ROOT / p).resolve()
+                else:
+                    p = p.resolve()
+                return p.as_posix().lower()
+            req_norm = _norm_local(source)
+            matched = [e for e in approved_locals if e.get("gate") == "approved" and _norm_local(str(e.get("source") or "")) == req_norm and req_norm]
+            if not matched:
+                _audit(user_id, "skill.install", source, status=403)
+                raise APIError("FORBIDDEN", "公网环境仅允许安装已通过人工审核的官方本地技能包。", status=403)
         installer = SkillInstaller()
         try:
             record = installer.install(source, name=str(name) if name else None, force=force)
@@ -214,6 +235,8 @@ def register_skill_market_routes(registry) -> None:
     def packs_detail(handler, data=None):
         from urllib.parse import parse_qs, urlparse
         from skill_market.packs import DomainPackCatalog
+        from skill_market.pack_workflow import load_pack_four_tabs
+        from paths import PROJECT_ROOT
 
         _current_user_id(handler)
         query = parse_qs(urlparse(handler.path).query)
@@ -221,7 +244,31 @@ def register_skill_market_routes(registry) -> None:
         pack = DomainPackCatalog().get_pack(pack_id)
         if not pack:
             raise APIError("NOT_FOUND", f"未找到领域能力包: {pack_id}")
+        pack_dir = PROJECT_ROOT / "packs" / pack_id
+        if pack_dir.is_dir():
+            tabs = load_pack_four_tabs(pack_dir)
+            pack = {**pack, **tabs}
         handler.send_json({"pack": pack})
+
+    def packs_file(handler, data=None):
+        from urllib.parse import parse_qs, urlparse
+        from skill_market.pack_workflow import read_pack_doc_file, PackWorkflowError
+        from paths import PROJECT_ROOT
+
+        _current_user_id(handler)
+        query = parse_qs(urlparse(handler.path).query)
+        pack_id = (query.get("pack_id", [""])[0] or "").strip()
+        rel_path = (query.get("path", [""])[0] or "").strip()
+        if not pack_id or "/" in pack_id or "\\" in pack_id or ".." in pack_id:
+            raise APIError("BAD_REQUEST", "无效的技能包标识")
+        pack_dir = PROJECT_ROOT / "packs" / pack_id
+        if not pack_dir.is_dir():
+            raise APIError("NOT_FOUND", f"未找到领域能力包: {pack_id}")
+        try:
+            payload = read_pack_doc_file(pack_dir, rel_path)
+        except PackWorkflowError as exc:
+            raise APIError("BAD_REQUEST", str(exc)) from None
+        handler.send_json({"pack_id": pack_id, **payload})
 
     def skills_catalog_refresh(handler, data):
         _current_user_id(handler)
@@ -235,7 +282,9 @@ def register_skill_market_routes(registry) -> None:
     registry.add_route("GET", "/api/packs", packs_list, auth_required=True,
                        description="领域能力包目录(JSON编排DAG/知识库/MCP/HTML报告)")
     registry.add_route("GET", "/api/packs/detail", packs_detail, auth_required=True,
-                       description="领域能力包详情与DAG拓扑")
+                       description="领域能力包详情、JSON流程编排与四Tab数据")
+    registry.add_route("GET", "/api/packs/file", packs_file, auth_required=True,
+                       description="技能包全局要求与阶段规范只读预览")
     registry.add_route("GET", "/api/skills/installed", skills_installed, auth_required=True,
                        description="已安装技能清单")
     registry.add_route('GET', '/api/skills/files', skill_files, auth_required=True, description='技能包来源与文件目录')

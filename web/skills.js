@@ -1,17 +1,15 @@
 /*
- * skills.js —— 技能市场前端
+ * skills.js —— 技能市场前端 v2
  *
- * 目录来源:builtin(进程内已注册) / local(仓库内技能包) / installed(已安装) / remote(远程目录)
- * 安装来源语法:
- *   local:skills/<包名>            本地目录
- *   gh:owner/repo[/子目录][@分支]   GitHub 仓库
- *   url:https://…/包.zip           直链压缩包
+ * 目录来源: builtin(进程内已注册) / system(只读指导) / local(仓库内技能包) / installed(已安装) / remote(远程目录) / pack(技能包)
+ * 详情支持: IDE 级可折叠目录树 + Markdown 渲染预览 + 版本/来源切换器 + 技能包四 Tab（执行流程/全局要求/阶段规范/技能）
  */
 (function (global) {
     'use strict';
 
     const state = {
         view: 'discover',
+        layout: 'grid',
         scope: 'all',
         query: '',
         category: 'all',
@@ -33,6 +31,7 @@
     };
     let detailTrigger = null;
     const strings = value => Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+    const normSlug = value => String(value || '').trim().toLowerCase().replace(/_/g, '-');
 
     function authHeaders() {
         const token = global.localStorage.getItem('green_agent_session_id');
@@ -61,7 +60,6 @@
         let payload = {};
         try { payload = await response.json(); } catch (_) {}
         if (!response.ok) {
-            // 错误信封是 {"ok":false,"error":{code,message}} —— 直接用 error 会渲染成 [object Object]
             const message = (window.StreamClient && window.StreamClient.extractErrorMessage)
                 ? window.StreamClient.extractErrorMessage(payload, response.status)
                 : (payload.error && payload.error.message) || payload.message || ('HTTP ' + response.status);
@@ -73,8 +71,44 @@
         return payload;
     }
 
+    function copyPlainText(text, button, defaultLabel) {
+        const raw = String(text == null ? '' : text);
+        const done = () => {
+            if (!button) return;
+            const prev = defaultLabel || button.dataset.defaultLabel || button.textContent;
+            button.dataset.defaultLabel = prev;
+            button.textContent = '已复制';
+            button.setAttribute('data-copied', 'true');
+            setTimeout(() => {
+                if (button.isConnected) {
+                    button.textContent = prev;
+                    button.removeAttribute('data-copied');
+                }
+            }, 1800);
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(raw).then(done).catch(() => fallbackCopy(raw, done));
+        } else {
+            fallbackCopy(raw, done);
+        }
+    }
+
+    function fallbackCopy(raw, onDone) {
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = raw;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+        } catch (_) {}
+        onDone();
+    }
+
     function scopeLabel(scope) {
-        return { pack: '领域能力包', builtin: '内置', system: '系统指导', local: '仓库内', installed: '已安装', remote: '远程' }[scope] || scope;
+        return { pack: '编排技能包', builtin: '内置', system: '系统指导', local: '仓库内', installed: '已安装', remote: '远程' }[scope] || scope;
     }
 
     function categoryLabel(category) {
@@ -85,16 +119,17 @@
         }[category] || category || '综合';
     }
 
-    function roleLabel(role, locked) {
-        if (locked) return '核心守卫 · 不可跳过';
-        return { critical: '核心必经', enrichment: '可选增强', guard: '安全门禁', delivery: '报告交付' }[role] || '执行节点';
-    }
-
-    function retrievalModeLabel(mode) {
-        return {
-            '3way_rrf_plus_ontology': '三路融合检索 + 本体知识图谱',
-            'hybrid_rrf': '向量与关键词混合检索'
-        }[mode] || mode || '三路融合检索';
+    function categoryIcon(category, isPack, readonly) {
+        if (isPack) return { emoji: '🧩', cls: 'is-pack' };
+        if (readonly) return { emoji: '📘', cls: 'is-readonly' };
+        const map = {
+            travel: { emoji: '🚲', cls: '' },
+            energy: { emoji: '⚡', cls: 'is-energy' },
+            policy: { emoji: '📜', cls: 'is-policy' },
+            carbon: { emoji: '🌿', cls: '' },
+            profile: { emoji: '👤', cls: 'is-policy' }
+        };
+        return map[category] || { emoji: '🌱', cls: '' };
     }
 
     function isInternalDevEntry(entry) {
@@ -181,6 +216,9 @@
     function matchesView(entry) {
         if (!entry) return false;
         if (state.view === 'packs') return entry.kind === 'domain_pack';
+        if (state.view === 'installed') {
+            return entry.kind !== 'domain_pack' && (entry.scope === 'installed' || isFaultyEntry(entry));
+        }
         if (state.view === 'mine') {
             if (entry.kind === 'domain_pack') return false;
             return entry.scope === 'installed' || entry.scope === 'builtin' || entry.scope === 'system' || isFaultyEntry(entry);
@@ -245,55 +283,256 @@
         return PACK_DEMO_PROMPTS[(pack && pack.domain) || ''] || ('帮我体验' + ((pack && pack.name_cn) || '绿色低碳助手'));
     }
 
-    function renderPackDagSvg(dag) {
-        const nodes = Array.isArray(dag && dag.nodes) ? dag.nodes : [];
-        if (!nodes.length) return '';
-        const boxW = 148, boxH = 44, gapX = 28, padX = 16, padY = 18;
-        const cols = Math.min(4, nodes.length);
-        const rows = Math.ceil(nodes.length / cols);
-        const width = padX * 2 + cols * boxW + Math.max(0, cols - 1) * gapX;
-        const height = padY * 2 + rows * boxH + Math.max(0, rows - 1) * 32;
-        const pos = {};
-        const rects = nodes.map((n, idx) => {
-            const r = Math.floor(idx / cols), c = idx % cols;
-            const x = padX + c * (boxW + gapX), y = padY + r * (boxH + 32);
-            pos[n.id] = { x: x + boxW / 2, y: y + boxH / 2, right: x + boxW, left: x, top: y, bottom: y + boxH };
-            const fill = n.locked ? '#e3f4ea' : (n.role === 'enrichment' ? '#eef5fb' : '#ffffff');
-            const stroke = n.locked ? '#157347' : (n.role === 'enrichment' ? '#3b7ea1' : '#b7d4c2');
-            const title = (n.locked ? '🔒 ' : '') + String(n.label || n.id).slice(0, 14);
-            return '<g class="pack-dag-node' + (idx === 0 ? ' is-selected' : '') + '" tabindex="0" role="button" data-dag-node-id="' + escapeHtml(n.id) + '" aria-label="查看编排节点 ' + escapeHtml(n.label || n.id) + '">' +
-                '<rect x="' + x + '" y="' + y + '" width="' + boxW + '" height="' + boxH +
-                '" rx="10" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.5"/>' +
-                '<text x="' + (x + boxW / 2) + '" y="' + (y + 26) + '" text-anchor="middle" font-size="11.5" font-weight="600" fill="#173b2f">' +
-                escapeHtml(title) + '</text></g>';
-        }).join('');
-        const edges = (Array.isArray(dag.edges) ? dag.edges : []).map(e => {
-            const a = pos[e.from], b = pos[e.to];
-            if (!a || !b) return '';
-            const sameRow = Math.abs(a.y - b.y) < 4;
-            const d = sameRow
-                ? 'M ' + a.right + ' ' + a.y + ' L ' + (b.left - 4) + ' ' + b.y
-                : 'M ' + a.x + ' ' + a.bottom + ' C ' + a.x + ' ' + (a.bottom + 16) + ', ' + b.x + ' ' + (b.top - 16) + ', ' + b.x + ' ' + (b.top - 4);
-            return '<path d="' + d + '" fill="none" stroke="#5b9a7a" stroke-width="1.5" marker-end="url(#pack-arrow)"/>';
-        }).join('');
-        return '<svg class="pack-dag-svg" viewBox="0 0 ' + width + ' ' + height + '" role="group" aria-label="多技能编排流程图">' +
-            '<defs><marker id="pack-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">' +
-            '<polygon points="0 0, 8 3, 0 6" fill="#5b9a7a"/></marker></defs>' + edges + rects + '</svg>';
+    /* ---------------- Markdown & JSON 安全渲染器 ---------------- */
+
+    function renderInlineMd(escaped) {
+        return escaped
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*([^*]+)\*/g, '<em>$1</em>');
     }
+
+    function renderMarkdown(rawText) {
+        const text = String(rawText || '').replace(/\r\n/g, '\n');
+        let body = text;
+        let frontmatterHtml = '';
+
+        const fmMatch = text.match(/^---\n([\s\S]*?)\n---\n?/);
+        if (fmMatch) {
+            body = text.slice(fmMatch[0].length);
+            const fmLines = fmMatch[1].split('\n').filter(l => l.trim() && !l.trim().startsWith('#'));
+            const items = fmLines.map(line => {
+                const idx = line.indexOf(':');
+                if (idx < 0) return '<div class="md-frontmatter-item">' + escapeHtml(line.trim()) + '</div>';
+                const k = line.slice(0, idx).trim();
+                const v = line.slice(idx + 1).trim();
+                return '<div class="md-frontmatter-item"><strong>' + escapeHtml(k) + '</strong>: ' + escapeHtml(v) + '</div>';
+            }).join('');
+            if (items) {
+                frontmatterHtml = '<div class="md-frontmatter-card"><div class="md-frontmatter-card-title">Frontmatter 元数据</div><div class="md-frontmatter-grid">' + items + '</div></div>';
+            }
+        }
+
+        const lines = body.split('\n');
+        const out = [];
+        let i = 0;
+        while (i < lines.length) {
+            const line = lines[i];
+            if (line.trim().startsWith('```')) {
+                const codeLines = [];
+                i++;
+                while (i < lines.length && !lines[i].trim().startsWith('```')) {
+                    codeLines.push(lines[i]);
+                    i++;
+                }
+                i++;
+                out.push('<pre class="md-code-block"><code>' + escapeHtml(codeLines.join('\n')) + '</code></pre>');
+                continue;
+            }
+            if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|[\s\-:|]+\|/.test(lines[i + 1])) {
+                const parseRow = row => row.trim().replace(/^\||\|$/g, '').split('|').map(c => renderInlineMd(escapeHtml(c.trim())));
+                const headers = parseRow(line);
+                i += 2;
+                const rows = [];
+                while (i < lines.length && /^\s*\|/.test(lines[i])) {
+                    rows.push(parseRow(lines[i]));
+                    i++;
+                }
+                out.push('<table><thead><tr>' + headers.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+                    rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
+                continue;
+            }
+            const hMatch = line.match(/^(#{1,4})\s+(.*)$/);
+            if (hMatch) {
+                const level = hMatch[1].length;
+                out.push('<h' + level + '>' + renderInlineMd(escapeHtml(hMatch[2])) + '</h' + level + '>');
+                i++;
+                continue;
+            }
+            if (/^\s*[-*]\s+/.test(line)) {
+                const items = [];
+                while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+                    items.push('<li>' + renderInlineMd(escapeHtml(lines[i].replace(/^\s*[-*]\s+/, ''))) + '</li>');
+                    i++;
+                }
+                out.push('<ul>' + items.join('') + '</ul>');
+                continue;
+            }
+            if (/^\s*\d+\.\s+/.test(line)) {
+                const items = [];
+                while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+                    items.push('<li>' + renderInlineMd(escapeHtml(lines[i].replace(/^\s*\d+\.\s+/, ''))) + '</li>');
+                    i++;
+                }
+                out.push('<ol>' + items.join('') + '</ol>');
+                continue;
+            }
+            if (!line.trim()) {
+                i++;
+                continue;
+            }
+            const para = [];
+            while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|```|\s*[-*]\s+|\s*\d+\.\s+|\s*\|)/.test(lines[i])) {
+                para.push(renderInlineMd(escapeHtml(lines[i])));
+                i++;
+            }
+            out.push('<p>' + para.join('<br/>') + '</p>');
+        }
+        return frontmatterHtml + '<div class="md-rendered">' + out.join('') + '</div>';
+    }
+
+    function highlightJsonLine(rawLine) {
+        const escaped = escapeHtml(rawLine);
+        return escaped
+            .replace(/(&quot;[^&]*?&quot;)(\s*:)/g, '<span class="json-k">$1</span>$2')
+            .replace(/:\s*(&quot;[^&]*?&quot;)/g, ': <span class="json-s">$1</span>')
+            .replace(/:\s*(true|false|null)\b/g, ': <span class="json-b">$1</span>')
+            .replace(/:\s*(-?\d+(?:\.\d+)?)\b/g, ': <span class="json-n">$1</span>');
+    }
+
+    function renderHighlightedJson(obj, activeStepNum) {
+        const pretty = JSON.stringify(obj || {}, null, 2);
+        const lines = pretty.split('\n');
+        let inTargetStep = false;
+        return lines.map((line, idx) => {
+            if (activeStepNum != null) {
+                if (new RegExp('"step"\\s*:\\s*' + activeStepNum + '\\b').test(line)) inTargetStep = true;
+                else if (inTargetStep && /"step"\s*:\s*\d+/.test(line)) inTargetStep = false;
+            }
+            return '<div class="json-line' + (inTargetStep ? ' is-hl' : '') + '" data-ln="' + (idx + 1) + '">' +
+                '<span class="json-ln">' + (idx + 1) + '</span>' +
+                '<span>' + highlightJsonLine(line) + '</span></div>';
+        }).join('');
+    }
+
+    /* ---------------- IDE 可折叠目录树 ---------------- */
+
+    function fileIconMeta(filename) {
+        const lower = String(filename || '').toLowerCase();
+        if (lower.endsWith('.md')) return { icon: '📄', cls: 'ext-md' };
+        if (lower.endsWith('.py')) return { icon: '🐍', cls: 'ext-py' };
+        if (lower.endsWith('.json')) return { icon: '{}', cls: 'ext-json' };
+        if (lower.endsWith('.sh') || lower.endsWith('.js') || lower.endsWith('.cjs')) return { icon: '⚙', cls: 'ext-py' };
+        return { icon: '📃', cls: '' };
+    }
+
+    function buildFileTree(files) {
+        const root = { name: '', path: '', folders: new Map(), files: [] };
+        (Array.isArray(files) ? files : []).forEach(file => {
+            const parts = String(file.path || '').split('/').filter(Boolean);
+            if (!parts.length) return;
+            let node = root;
+            for (let i = 0; i < parts.length - 1; i++) {
+                const seg = parts[i];
+                if (!node.folders.has(seg)) {
+                    node.folders.set(seg, { name: seg, path: parts.slice(0, i + 1).join('/'), folders: new Map(), files: [] });
+                }
+                node = node.folders.get(seg);
+            }
+            node.files.push(Object.assign({}, file, { name: parts[parts.length - 1] }));
+        });
+        return root;
+    }
+
+    function countFilesInNode(node) {
+        let total = node.files.length;
+        node.folders.forEach(sub => { total += countFilesInNode(sub); });
+        return total;
+    }
+
+    function renderIdeTree(container, rootNode, onSelectFile, queryText) {
+        container.replaceChildren();
+        const q = String(queryText || '').trim().toLowerCase();
+        const fileButtons = new Map();
+
+        function renderNode(node, parentEl, depth) {
+            const sortedFiles = node.files.slice().sort((a, b) => {
+                if (a.name === 'SKILL.md') return -1;
+                if (b.name === 'SKILL.md') return 1;
+                return a.name.localeCompare(b.name);
+            });
+            const sortedFolders = Array.from(node.folders.values()).sort((a, b) => a.name.localeCompare(b.name));
+
+            sortedFiles.forEach(file => {
+                if (q && !String(file.path || file.name).toLowerCase().includes(q)) return;
+                const icon = fileIconMeta(file.name);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'ide-tree-row ide-tree-file';
+                btn.setAttribute('role', 'treeitem');
+                btn.setAttribute('aria-selected', 'false');
+                btn.dataset.filePath = file.path;
+                btn.style.setProperty('--depth', String(depth));
+                btn.innerHTML = '<span class="ide-tree-arrow" aria-hidden="true"></span>' +
+                    '<span class="ide-tree-icon ' + icon.cls + '" aria-hidden="true">' + icon.icon + '</span>' +
+                    '<span class="ide-tree-name">' + escapeHtml(file.name) + '</span>';
+                btn.title = file.path + (file.size ? (' · ' + file.size + ' 字节') : '');
+                btn.addEventListener('click', () => onSelectFile(file, btn));
+                parentEl.appendChild(btn);
+                fileButtons.set(file.path, btn);
+            });
+
+            sortedFolders.forEach(folder => {
+                const wrap = document.createElement('div');
+                wrap.className = 'ide-tree-folder';
+                const childrenBox = document.createElement('div');
+                childrenBox.className = 'ide-tree-children';
+                childrenBox.setAttribute('role', 'group');
+
+                renderNode(folder, childrenBox, depth + 1);
+                if (q && childrenBox.children.length === 0) return;
+
+                const expanded = depth === 0 || Boolean(q);
+                childrenBox.hidden = !expanded;
+
+                const folderBtn = document.createElement('button');
+                folderBtn.type = 'button';
+                folderBtn.className = 'ide-tree-row ide-tree-folder-btn';
+                folderBtn.setAttribute('role', 'treeitem');
+                folderBtn.setAttribute('aria-expanded', String(expanded));
+                folderBtn.dataset.folderPath = folder.path;
+                folderBtn.style.setProperty('--depth', String(depth));
+                folderBtn.innerHTML = '<span class="ide-tree-arrow" aria-hidden="true">' + (expanded ? '▾' : '▸') + '</span>' +
+                    '<span class="ide-tree-icon ext-folder" aria-hidden="true">📁</span>' +
+                    '<span class="ide-tree-name">' + escapeHtml(folder.name) + '</span>' +
+                    '<span class="ide-tree-count">' + countFilesInNode(folder) + '</span>';
+                folderBtn.addEventListener('click', () => {
+                    const next = folderBtn.getAttribute('aria-expanded') !== 'true';
+                    folderBtn.setAttribute('aria-expanded', String(next));
+                    const arrow = folderBtn.querySelector('.ide-tree-arrow');
+                    if (arrow) arrow.textContent = next ? '▾' : '▸';
+                    childrenBox.hidden = !next;
+                });
+                wrap.appendChild(folderBtn);
+                wrap.appendChild(childrenBox);
+                parentEl.appendChild(wrap);
+            });
+        }
+
+        renderNode(rootNode, container, 0);
+        return fileButtons;
+    }
+
+    /* ---------------- 列表与卡片渲染 ---------------- */
 
     function renderPackCard(pack, index) {
         const hasHtml = !!(pack.report_capability && pack.report_capability.enabled);
+        const stepCount = (pack.four_tabs && pack.four_tabs.workflow && Array.isArray(pack.four_tabs.workflow.steps))
+            ? pack.four_tabs.workflow.steps.length : (pack.skill_count || 0);
+        const icon = categoryIcon(pack.domain, true, false);
         const pills = [
-            '<span class="pack-pill">🧩 ' + (pack.skill_count || 0) + ' 步编排</span>',
+            '<span class="pack-pill">🧩 ' + stepCount + ' 步流程</span>',
             '<span class="pack-pill">🛡 ' + (pack.gate_count || 0) + ' 道核验</span>',
             hasHtml ? '<span class="pack-pill pack-pill-highlight">📊 交互报告</span>' : ''
         ].filter(Boolean).join('');
         const prompt = packDemoPrompt(pack);
         return '<div class="skill-card domain-pack-card" tabindex="0" role="group" aria-label="' + escapeHtml(pack.name_cn || pack.pack_id) +
             '" data-entry-index="' + index + '" data-name="' + escapeHtml(pack.pack_id) + '" data-kind="domain_pack">' +
-            '<div class="skill-card-head"><span class="skill-category">' + escapeHtml(categoryLabel(pack.domain)) +
-            '</span><span class="skill-scope-label pack-scope-badge">领域方案包</span></div>' +
+            '<div class="skill-card-top"><div class="skill-card-icon ' + icon.cls + '" aria-hidden="true">' + icon.emoji + '</div>' +
+            '<div class="skill-card-title-wrap"><div class="skill-card-head"><span class="skill-category">' + escapeHtml(categoryLabel(pack.domain)) +
+            '</span><span class="skill-scope-label">编排技能包</span></div>' +
             '<h3>' + escapeHtml(pack.name_cn || pack.pack_id) + '</h3>' +
+            '<div class="skill-card-slug">' + escapeHtml(pack.pack_id) + '</div></div></div>' +
             '<p class="pack-desc-clamp">' + escapeHtml(pack.description || '') + '</p>' +
             '<div class="pack-pills">' + pills + '</div>' +
             '<div class="skill-actions">' +
@@ -315,14 +554,15 @@
     function renderGrid() {
         const grid = document.getElementById('skill-grid');
         if (!grid) return;
-        const entries = state.entries.map((entry, index) => ({entry, index})).filter(({entry}) => {
+        grid.classList.toggle('is-list-view', state.layout === 'list');
+        const entries = state.entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => {
             if (!state.devMode && isInternalDevEntry(entry)) return false;
             if (!matchesView(entry)) return false;
             const catOk = state.category === 'all' || (entry.category || entry.domain || 'general') === state.category;
             const kindOk = state.kind === 'all' || (state.kind === 'pack' ? entry.kind === 'domain_pack' : entry.kind !== 'domain_pack');
             return catOk && kindOk;
         });
-        if (state.view === 'mine') {
+        if (state.view === 'mine' || state.view === 'installed') {
             entries.sort((a, b) => {
                 const rank = item => isFaultyEntry(item.entry) ? 0 : (item.entry.scope === 'installed' ? 1 : (item.entry.scope === 'builtin' ? 2 : 3));
                 return rank(a) - rank(b);
@@ -330,7 +570,7 @@
         }
         const count = document.getElementById('skill-count');
         if (count) count.textContent = String(entries.length);
-        grid.innerHTML = entries.length ? entries.map(({entry, index}) =>
+        grid.innerHTML = entries.length ? entries.map(({ entry, index }) =>
             entry.kind === 'domain_pack' ? renderPackCard(entry, index) : renderCard(entry, index)
         ).join('') :
             '<div class="market-empty">没有匹配的技能或领域能力包。<button type="button" class="market-reset" data-market-reset>清除筛选</button></div>';
@@ -345,7 +585,7 @@
         const canInstall = !readonly && !faulty && entry.installable === true;
         const isBuiltin = entry.scope === 'builtin';
         const isInstalled = entry.scope === 'installed';
-        const isExtension = isInstalled || entry.scope === 'local' || entry.scope === 'remote';
+        const icon = categoryIcon(entry.category, false, readonly);
         const actions = [];
 
         const isPendingReview = entry.review_status === 'pending';
@@ -428,9 +668,11 @@
             '" data-effective-active="' + String(Boolean(!faulty && (entry.effective_active !== undefined ? entry.effective_active : (isBuiltin || (isInstalled && entry.enabled))))) +
             '" data-action-target="' + escapeHtml(actionTarget) +
             '" data-name="' + escapeHtml(entry.name) + '">' +
-            '<div class="skill-card-head"><span class="skill-category">' + escapeHtml(categoryLabel(entry.category)) +
+            '<div class="skill-card-top"><div class="skill-card-icon ' + icon.cls + '" aria-hidden="true">' + icon.emoji + '</div>' +
+            '<div class="skill-card-title-wrap"><div class="skill-card-head"><span class="skill-category">' + escapeHtml(categoryLabel(entry.category)) +
             '</span><span class="skill-scope-label">' + escapeHtml(scopeLabel(entry.scope)) + '</span></div>' +
             '<h3>' + escapeHtml(entry.name_cn || entry.name) + '</h3>' +
+            '<div class="skill-card-slug">' + escapeHtml(entry.name) + '</div></div></div>' +
             '<div class="skill-badges-row">' + modeBadge + versionBadge + reviewBadge + stateBadge + restrictedBadge + '</div>' +
             '<p>' + escapeHtml(entry.description || '（无说明）') + '</p>' +
             ((faulty || isRejectedReview) ? '<div class="skill-error-banner" role="alert">' +
@@ -442,7 +684,7 @@
             '</div>';
     }
 
-    /* ---------------- 详情弹窗 ---------------- */
+    /* ---------------- 详情弹窗公共逻辑 ---------------- */
 
     function closeDetail() {
         const overlay = document.getElementById('skill-detail-overlay');
@@ -492,6 +734,57 @@
         overlay.querySelector('[data-role="close"]').focus();
     }
 
+    /* ---------------- 技能包四 Tab 详情页（图 5~8） ---------------- */
+
+    function buildFallbackFourTabs(pack) {
+        if (pack && pack.four_tabs && pack.four_tabs.workflow) return pack.four_tabs;
+        const dag = (pack && pack.orchestration_dag) || {};
+        const nodes = Array.isArray(dag.nodes) ? dag.nodes : [];
+        const steps = nodes.map((n, idx) => ({
+            step: idx + 1,
+            step_name: n.label || n.id || ('步骤 ' + (idx + 1)),
+            goal: n.locked ? '核心守卫阶段：强制执行真实数据与合规核验。' : '按需执行该阶段能力并输出结构化结果。',
+            skills: [n.id || 'default'],
+            human_checkpoint: { required: Boolean(n.locked && idx === 1), message: '请确认关键参数后再继续下一步' }
+        }));
+        return {
+            pack_id: pack.pack_id,
+            updated_at: '2027-01-01',
+            workflow: {
+                pack_id: pack.pack_id,
+                version: pack.version || '1.0.0',
+                simple_request_policy: { description: '简单请求可在不违反人工卡点的前提下快速响应。' },
+                global_instructions: { objective: pack.description || '' },
+                steps: steps,
+                skill_routing_rule: { mode: 'explicit_confirm_on_ambiguity', load_on_demand: true }
+            },
+            global_requirements: {
+                injection_mode: 'full_context',
+                injection_label: '全量注入上下文 · 每个会话可见',
+                platform: { title: '平台要求（官方维护）', content: '# 平台安全与合规红线\n- 严禁绕过人工确认卡点\n- 严禁越权调用未授权工具\n- 所有数据与引用须可核验' },
+                business: { title: '业务要求', content: '# 业务跨阶段约定\n- ' + (pack.description || '按阶段输出可执行、可核查的低碳方案。') }
+            },
+            stage_specs: {
+                injection_mode: 'directory_only',
+                injection_label: '仅目录注入上下文 · 使用时按需加载',
+                stages: steps.map((s, idx) => ({
+                    stage_id: '0' + (idx + 1) + '-' + s.step_name,
+                    title: s.step_name,
+                    files: [{ path: 'stage_specs/0' + (idx + 1) + '/spec.md', name: 'spec.md', content: '# ' + s.step_name + '\n\n' + s.goal }]
+                }))
+            },
+            mounted_skills: (pack.skills || []).map(s => ({
+                id: s.id,
+                name: s.id,
+                name_cn: s.name_cn || s.id,
+                version: s.version || '1.0.0',
+                description: s.description || '该技能包挂载的原子能力。',
+                role: s.role || 'critical',
+                scope: 'builtin'
+            }))
+        };
+    }
+
     function openPackDetail(pack) {
         const trigger = document.activeElement;
         closeDetail();
@@ -500,72 +793,307 @@
         overlay.className = 'auth-modal-overlay';
         overlay.id = 'skill-detail-overlay';
         overlay.onclick = (event) => { if (event.target === overlay) closeDetail(); };
-        const dag = pack.orchestration_dag || {};
-        const dagNodes = Array.isArray(dag.nodes) ? dag.nodes : [];
-        const gatesHtml = (dag.gates || []).map(g => '<li><strong>' + escapeHtml(g.label || g.id) + '</strong></li>').join('');
-        const skillsHtml = (pack.skills || []).map(s => '<li><strong>' + escapeHtml(s.name_cn || s.id) + '</strong>' +
-            ' <span class="pack-role">' + escapeHtml(roleLabel(s.role, s.mandatory)) + '</span></li>').join('');
-        const mcpHtml = (pack.mcp_bindings || []).map(m => '<li><strong>' + escapeHtml(m.server) + '</strong>：' +
-            (m.tools || []).map(t => '<code>' + escapeHtml(t) + '</code>').join(' ') + '</li>').join('');
-        const kb = pack.knowledge_bindings || {};
-        const dagJson = JSON.stringify(pack.orchestration_dag || {}, null, 2);
+
         const demoPrompt = packDemoPrompt(pack);
-        overlay.innerHTML =
-            '<div class="auth-modal-content skill-detail pack-detail-modal" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">' +
-            '<div class="pack-modal-head"><div><h2 id="skill-detail-title">' + escapeHtml(pack.name_cn || pack.pack_id) + '</h2>' +
-            '<div class="skill-meta">领域方案包 · v' + escapeHtml(pack.version || '1.0.0') + ' · ' + escapeHtml(categoryLabel(pack.domain)) + '</div></div>' +
-            '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
-            '<div class="skill-desc">' + escapeHtml(pack.description || '') + '</div>' +
-            '<section class="pack-detail-section"><h3>交互式多技能编排流程（点击节点查看详情）</h3>' +
-            '<div class="pack-dag-legend"><span>🔒 核心守卫（不可跳过）</span><span>🧩 必经步骤</span><span>✨ 可选增强</span></div>' +
-            renderPackDagSvg(dag) +
-            '<div class="pack-node-inspector" id="pack-node-inspector" role="status">点击上方任意流程节点，查看该步骤的职责与门禁约束。</div></section>' +
-            '<section class="pack-detail-section"><h3>包含能力清单（' + (pack.skill_count || 0) + ' 项）</h3><ul class="pack-bullet-list">' + skillsHtml + '</ul></section>' +
-            (gatesHtml ? '<section class="pack-detail-section"><h3>安全与准确性核验门禁（自动修复 ≤' + (dag.max_repair_passes || 2) + ' 轮）</h3><ul class="pack-bullet-list">' + gatesHtml + '</ul></section>' : '') +
-            '<details class="pack-json-box"><summary>查看底层知识库、MCP 与 JSON 编排架构（高级）</summary>' +
-            '<ul class="pack-bullet-list" style="margin-top:8px;">' +
-            '<li><strong>检索模式</strong>：' + escapeHtml(retrievalModeLabel(kb.retrieval_mode)) + '</li>' +
-            '<li><strong>本体知识域</strong>：' + escapeHtml((kb.neo4j_ontology_domains || []).join('、') || '通用') + '</li>' +
-            '<li><strong>权威语料</strong>：' + escapeHtml((kb.curated_docs || []).join('；') || '全库') + '</li>' +
-            mcpHtml + '</ul>' +
-            '<pre tabindex="0"><code>' + escapeHtml(dagJson) + '</code></pre></details>' +
-            '<div class="skill-actions pack-modal-footer">' +
-            '<button type="button" class="pack-try-btn" data-role="try-pack">查看示例</button>' +
-            '<button type="button" class="ghost" data-role="close">关闭</button></div></div>';
-        function inspectNode(nodeId) {
-            const node = dagNodes.find(n => n.id === nodeId) || dagNodes[0];
-            if (!node) return;
-            overlay.querySelectorAll('.pack-dag-node').forEach(g => g.classList.toggle('is-selected', g.dataset.dagNodeId === node.id));
-            const box = overlay.querySelector('#pack-node-inspector');
-            if (!box) return;
-            const skillMeta = (pack.skills || []).find(s => s.id === node.id || s.name_cn === node.label);
-            const rLabel = roleLabel(node.role, node.locked);
-            box.textContent = '当前节点：' + (node.label || node.id) + ' · ' + rLabel +
-                (skillMeta && skillMeta.description ? ' — ' + skillMeta.description : (node.locked ? '（系统强制执行，保障碳排与约束口径真实可核查）' : '（按需编排执行）'));
+        const icon = categoryIcon(pack.domain, true, false);
+        let fourTabs = buildFallbackFourTabs(pack);
+        let activeTab = 'workflow';
+        let activeStepNum = (fourTabs.workflow.steps && fourTabs.workflow.steps[0]) ? fourTabs.workflow.steps[0].step : 1;
+        let jsonCollapsed = global.innerWidth <= 560;
+        let platformExpanded = true;
+        let stageQuery = '';
+        let stagePreviewMode = 'render';
+        let currentStageFile = null;
+        let currentStageRaw = '';
+
+        function renderModal() {
+            const wf = fourTabs.workflow || {};
+            const steps = Array.isArray(wf.steps) ? wf.steps : [];
+            const gr = fourTabs.global_requirements || {};
+            const ss = fourTabs.stage_specs || {};
+            const mounted = Array.isArray(fourTabs.mounted_skills) && fourTabs.mounted_skills.length
+                ? fourTabs.mounted_skills : (pack.skills || []);
+
+            const stepsHtml = steps.map(s => {
+                const selected = s.step === activeStepNum;
+                const cp = s.human_checkpoint && s.human_checkpoint.required;
+                const skillChips = (Array.isArray(s.skills) ? s.skills : []).map(sk =>
+                    '<span class="pack-step-skill-chip">' + escapeHtml(sk) + '</span>'
+                ).join('');
+                return '<button type="button" class="pack-step-card' + (selected ? ' is-selected' : '') + '" data-step-num="' + escapeHtml(s.step) + '">' +
+                    '<div class="pack-step-top"><span class="pack-step-num">Step ' + escapeHtml(s.step) + ' · ' + escapeHtml(s.step_name || '') + '</span>' +
+                    (cp ? '<span class="pack-step-checkpoint">✋ 人工确认卡点</span>' : '') + '</div>' +
+                    '<div class="pack-step-goal">' + escapeHtml(s.goal || '') + '</div>' +
+                    (skillChips ? '<div class="pack-step-skills">' + skillChips + '</div>' : '') +
+                    '</button>';
+            }).join('');
+
+            const mountedHtml = mounted.map(sk => {
+                const skIcon = categoryIcon(pack.domain, false, false);
+                return '<div class="pack-mounted-card">' +
+                    '<div class="skill-card-top"><div class="skill-card-icon ' + skIcon.cls + '" aria-hidden="true">' + skIcon.emoji + '</div>' +
+                    '<div class="skill-card-title-wrap"><h4>' + escapeHtml(sk.name_cn || sk.name || sk.id) + '</h4>' +
+                    '<div class="skill-card-slug">' + escapeHtml(sk.id || sk.name || '') + '</div></div></div>' +
+                    '<div class="skill-badges-row">' +
+                    '<span class="skill-badge skill-badge-version">v' + escapeHtml(sk.version || '1.0.0') + '</span>' +
+                    '<span class="skill-badge skill-badge-builtin">' + escapeHtml(scopeLabel(sk.scope || 'builtin')) + '</span>' +
+                    '<span class="skill-badge skill-badge-active">已挂载</span>' +
+                    '</div>' +
+                    '<p>' + escapeHtml(sk.description || '该技能包挂载的原子能力。') + '</p>' +
+                    '</div>';
+            }).join('');
+
+            overlay.innerHTML =
+                '<div class="auth-modal-content skill-detail sm-detail-modal pack-detail-modal" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">' +
+                '<div class="sm-modal-header">' +
+                '<div class="sm-modal-head-left">' +
+                '<button type="button" class="sm-modal-back" data-role="close" aria-label="返回市场">← 返回</button>' +
+                '<div class="skill-card-icon ' + icon.cls + '" aria-hidden="true">' + icon.emoji + '</div>' +
+                '<div class="sm-modal-title-block"><div class="sm-modal-title-row">' +
+                '<h2 id="skill-detail-title">' + escapeHtml(pack.name_cn || pack.pack_id) + '</h2>' +
+                '<span class="skill-category">' + escapeHtml(categoryLabel(pack.domain)) + '</span>' +
+                '<span class="skill-badge skill-badge-version">v' + escapeHtml(pack.version || '1.0.0') + '</span>' +
+                '</div><div class="sm-modal-sub">' +
+                '<span>' + escapeHtml(pack.pack_id) + '</span><span>·</span>' +
+                '<span>更新于 ' + escapeHtml(fourTabs.updated_at || '2027-01-01') + '</span>' +
+                '</div></div></div>' +
+                '<div class="sm-modal-head-right"><button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
+                '</div>' +
+
+                '<div class="sm-detail-tabs" role="tablist" aria-label="技能包详情标签">' +
+                '<button type="button" class="sm-detail-tab' + (activeTab === 'workflow' ? ' active' : '') + '" role="tab" data-pack-tab="workflow" aria-selected="' + String(activeTab === 'workflow') + '">执行流程</button>' +
+                '<button type="button" class="sm-detail-tab' + (activeTab === 'global' ? ' active' : '') + '" role="tab" data-pack-tab="global" aria-selected="' + String(activeTab === 'global') + '">全局要求</button>' +
+                '<button type="button" class="sm-detail-tab' + (activeTab === 'stages' ? ' active' : '') + '" role="tab" data-pack-tab="stages" aria-selected="' + String(activeTab === 'stages') + '">阶段规范</button>' +
+                '<button type="button" class="sm-detail-tab' + (activeTab === 'skills' ? ' active' : '') + '" role="tab" data-pack-tab="skills" aria-selected="' + String(activeTab === 'skills') + '">技能（' + mounted.length + '）</button>' +
+                '</div>' +
+
+                '<div class="sm-modal-body">' +
+                // Tab 1: Workflow
+                '<section class="sm-tab-panel" data-panel="workflow"' + (activeTab === 'workflow' ? '' : ' hidden') + '>' +
+                '<div class="pack-workflow-split">' +
+                '<div class="pack-json-card">' +
+                '<div class="pack-json-head"><span>执行步骤配置（JSON）</span><div class="pack-json-head-actions">' +
+                '<button type="button" data-action="toggle-json" aria-expanded="' + String(!jsonCollapsed) + '">' + (jsonCollapsed ? '展开 JSON' : '折叠 JSON') + '</button>' +
+                '<button type="button" data-action="copy-json">复制 JSON</button>' +
+                '</div></div>' +
+                '<pre class="pack-json-pre"' + (jsonCollapsed ? ' hidden' : '') + ' tabindex="0"><code>' + renderHighlightedJson(wf, activeStepNum) + '</code></pre>' +
+                '</div>' +
+                '<div class="pack-steps-flow" role="list" aria-label="步骤与人工卡点流">' + stepsHtml + '</div>' +
+                '</div></section>' +
+
+                // Tab 2: Global Requirements
+                '<section class="sm-tab-panel" data-panel="global"' + (activeTab === 'global' ? '' : ' hidden') + '>' +
+                '<div class="pack-inject-bar"><span class="pack-inject-chip is-full" data-role="global-inject-chip">全量注入上下文 · 每个会话可见</span></div>' +
+                '<div class="pack-req-card">' +
+                '<button type="button" class="pack-req-head" data-action="toggle-platform-req" aria-expanded="' + String(platformExpanded) + '">' +
+                '<span>' + escapeHtml((gr.platform && gr.platform.title) || '平台要求（官方维护）') + '</span><span>' + (platformExpanded ? '▾ 收起' : '▸ 展开') + '</span></button>' +
+                '<div class="pack-req-body" data-role="platform-req-body"' + (platformExpanded ? '' : ' hidden') + '>' +
+                renderMarkdown((gr.platform && gr.platform.content) || '') + '</div></div>' +
+                '<div class="pack-req-card">' +
+                '<div class="pack-req-head" style="cursor:default;"><span>' + escapeHtml((gr.business && gr.business.title) || '业务要求（跨阶段约定）') + '</span></div>' +
+                '<div class="pack-req-body">' + renderMarkdown((gr.business && gr.business.content) || '') + '</div></div>' +
+                '</section>' +
+
+                // Tab 3: Stage Specs
+                '<section class="sm-tab-panel" data-panel="stages"' + (activeTab === 'stages' ? '' : ' hidden') + '>' +
+                '<div class="pack-inject-bar"><span class="pack-inject-chip is-dir" data-role="stage-inject-chip">仅目录注入上下文 · 使用时按需加载</span></div>' +
+                '<div class="ide-browser">' +
+                '<div class="ide-tree-pane" data-role="stage-tree-pane">' +
+                '<button type="button" class="ide-mobile-tree-toggle" data-action="toggle-mobile-tree" aria-expanded="true"><span>阶段规范目录</span><span>▾</span></button>' +
+                '<div class="ide-tree-head"><span>阶段目录树</span><span>' + (Array.isArray(ss.stages) ? ss.stages.length : 0) + ' 个阶段</span></div>' +
+                '<input type="search" class="ide-tree-search" data-role="stage-search" placeholder="搜索阶段规范文件…" value="' + escapeHtml(stageQuery) + '" aria-label="搜索阶段规范文件" />' +
+                '<nav class="ide-file-tree" role="tree" aria-label="阶段规范目录" data-role="stage-tree"></nav>' +
+                '</div>' +
+                '<div class="ide-preview-pane">' +
+                '<div class="ide-preview-bar"><div><div class="ide-preview-path" data-role="stage-path">选择左侧规范文件</div><div class="ide-preview-meta-sub" data-role="stage-meta">按需加载 · 只读预览</div></div>' +
+                '<div class="ide-preview-tools">' +
+                '<button type="button" class="' + (stagePreviewMode === 'render' ? 'is-active' : '') + '" data-stage-mode="render">渲染视图</button>' +
+                '<button type="button" class="' + (stagePreviewMode === 'raw' ? 'is-active' : '') + '" data-stage-mode="raw">原文</button>' +
+                '<button type="button" data-action="copy-stage-file">复制文件内容</button>' +
+                '</div></div>' +
+                '<div class="ide-preview-body" data-role="stage-preview"></div>' +
+                '</div></div></section>' +
+
+                // Tab 4: Mounted Skills
+                '<section class="sm-tab-panel" data-panel="skills"' + (activeTab === 'skills' ? '' : ' hidden') + '>' +
+                '<div class="pack-skills-grid">' + mountedHtml + '</div></section>' +
+                '</div>' +
+
+                '<div class="skill-actions sm-modal-footer">' +
+                '<button type="button" class="pack-try-btn" data-role="try-pack">查看示例</button>' +
+                '<button type="button" class="ghost" data-role="close">关闭</button>' +
+                '</div></div>';
+
+            // Bind tab switching
+            overlay.querySelectorAll('[data-pack-tab]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activeTab = btn.dataset.packTab;
+                    renderModal();
+                });
+            });
+            // Bind close & try-pack
+            overlay.querySelectorAll('[data-role="close"]').forEach(btn => btn.addEventListener('click', closeDetail));
+            const tryBtn = overlay.querySelector('[data-role="try-pack"]');
+            if (tryBtn) tryBtn.addEventListener('click', () => preview(demoPrompt));
+
+            // Tab 1 bindings
+            const toggleJsonBtn = overlay.querySelector('[data-action="toggle-json"]');
+            if (toggleJsonBtn) {
+                toggleJsonBtn.addEventListener('click', () => {
+                    jsonCollapsed = !jsonCollapsed;
+                    renderModal();
+                });
+            }
+            const copyJsonBtn = overlay.querySelector('[data-action="copy-json"]');
+            if (copyJsonBtn) {
+                copyJsonBtn.addEventListener('click', () => copyPlainText(JSON.stringify(wf, null, 2), copyJsonBtn, '复制 JSON'));
+            }
+            overlay.querySelectorAll('.pack-step-card').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activeStepNum = Number(btn.dataset.stepNum);
+                    renderModal();
+                });
+            });
+
+            // Tab 2 bindings
+            const platBtn = overlay.querySelector('[data-action="toggle-platform-req"]');
+            if (platBtn) {
+                platBtn.addEventListener('click', () => {
+                    platformExpanded = !platformExpanded;
+                    renderModal();
+                });
+            }
+
+            // Tab 3 bindings (Stage tree + Markdown preview)
+            if (activeTab === 'stages') {
+                const stageTreeEl = overlay.querySelector('[data-role="stage-tree"]');
+                const stageSearchEl = overlay.querySelector('[data-role="stage-search"]');
+                const stagePane = overlay.querySelector('[data-role="stage-tree-pane"]');
+                const mobileToggle = overlay.querySelector('[data-action="toggle-mobile-tree"]');
+                if (mobileToggle && stagePane) {
+                    mobileToggle.addEventListener('click', () => {
+                        const collapsed = stagePane.classList.toggle('is-mobile-collapsed');
+                        mobileToggle.setAttribute('aria-expanded', String(!collapsed));
+                    });
+                }
+
+                const flatFiles = [];
+                (Array.isArray(ss.stages) ? ss.stages : []).forEach(st => {
+                    (Array.isArray(st.files) ? st.files : []).forEach(f => {
+                        flatFiles.push({
+                            path: (st.title || st.stage_id) + '/' + (f.name || String(f.path).split('/').pop()),
+                            realPath: f.path,
+                            content: f.content,
+                            size: f.size
+                        });
+                    });
+                });
+
+                function paintStagePreview() {
+                    const bodyEl = overlay.querySelector('[data-role="stage-preview"]');
+                    const pathEl = overlay.querySelector('[data-role="stage-path"]');
+                    if (!bodyEl) return;
+                    if (pathEl && currentStageFile) pathEl.textContent = currentStageFile.realPath || currentStageFile.path;
+                    if (stagePreviewMode === 'raw') {
+                        bodyEl.innerHTML = '<pre class="ide-code-pre"><code>' + escapeHtml(currentStageRaw) + '</code></pre>';
+                    } else {
+                        bodyEl.innerHTML = renderMarkdown(currentStageRaw);
+                    }
+                }
+
+                async function selectStageFile(file, btn) {
+                    currentStageFile = file;
+                    stageTreeEl.querySelectorAll('.ide-tree-file').forEach(b => {
+                        b.classList.toggle('is-active', b === btn);
+                        b.setAttribute('aria-selected', String(b === btn));
+                    });
+                    if (typeof file.content === 'string' && file.content) {
+                        currentStageRaw = file.content;
+                        paintStagePreview();
+                        return;
+                    }
+                    const bodyEl = overlay.querySelector('[data-role="stage-preview"]');
+                    if (bodyEl) bodyEl.innerHTML = '<p>加载中…</p>';
+                    try {
+                        const q = new URLSearchParams({ pack_id: pack.pack_id, path: file.realPath || file.path });
+                        const doc = await api('/api/packs/file?' + q);
+                        currentStageRaw = doc.content || '';
+                    } catch (_) {
+                        currentStageRaw = '# ' + (file.name || file.path) + '\n\n（离线合成模式：未连接到实时文件接口）';
+                    }
+                    paintStagePreview();
+                }
+
+                const treeRoot = buildFileTree(flatFiles);
+                const btnMap = renderIdeTree(stageTreeEl, treeRoot, selectStageFile, stageQuery);
+                if (flatFiles.length) {
+                    const target = currentStageFile
+                        ? (flatFiles.find(f => f.path === currentStageFile.path) || flatFiles[0])
+                        : flatFiles[0];
+                    const targetBtn = btnMap.get(target.path);
+                    if (targetBtn) selectStageFile(target, targetBtn);
+                }
+
+                if (stageSearchEl) {
+                    stageSearchEl.addEventListener('input', () => {
+                        stageQuery = stageSearchEl.value;
+                        renderIdeTree(stageTreeEl, treeRoot, selectStageFile, stageQuery);
+                    });
+                }
+                overlay.querySelectorAll('[data-stage-mode]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        stagePreviewMode = btn.dataset.stageMode;
+                        overlay.querySelectorAll('[data-stage-mode]').forEach(b => b.classList.toggle('is-active', b === btn));
+                        paintStagePreview();
+                    });
+                });
+                const copyStageBtn = overlay.querySelector('[data-action="copy-stage-file"]');
+                if (copyStageBtn) {
+                    copyStageBtn.addEventListener('click', () => copyPlainText(currentStageRaw, copyStageBtn, '复制文件内容'));
+                }
+            }
         }
-        if (dagNodes.length) inspectNode(dagNodes[0].id);
-        overlay.querySelectorAll('.pack-dag-node').forEach(g => {
-            g.addEventListener('click', () => inspectNode(g.dataset.dagNodeId));
-            g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inspectNode(g.dataset.dagNodeId); } });
-        });
-        overlay.querySelectorAll('[data-role="close"]').forEach(btn => btn.addEventListener('click', closeDetail));
-        const tryBtn = overlay.querySelector('[data-role="try-pack"]');
-        if (tryBtn) tryBtn.addEventListener('click', () => preview(demoPrompt));
+
+        renderModal();
         document.body.appendChild(overlay);
         document.addEventListener('keydown', detailKeydown);
-        (tryBtn || overlay.querySelector('[data-role="close"]')).focus({ preventScroll: true });
+        (overlay.querySelector('[data-role="try-pack"]') || overlay.querySelector('[data-role="close"]')).focus({ preventScroll: true });
+
+        // Hydrate full four_tabs from /api/packs/detail if available
+        api('/api/packs/detail?pack_id=' + encodeURIComponent(pack.pack_id)).then(data => {
+            if (!overlay.isConnected) return;
+            if (data && data.four_tabs && data.four_tabs.workflow) {
+                fourTabs = data.four_tabs;
+                renderModal();
+            }
+        }).catch(() => {});
     }
 
-    function openDetail(rawEntry) {
+    /* ---------------- 技能详情页（图 2 IDE 级目录树 + 版本切换器） ---------------- */
+
+    function findSiblingVersions(entry) {
+        const slug = normSlug(entry && entry.name);
+        if (!slug) return [];
+        const siblings = state.entries.filter(e => e && e.kind !== 'domain_pack' && normSlug(e.name) === slug);
+        const seen = new Set();
+        return siblings.filter(e => {
+            const k = entryKey(e);
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+        });
+    }
+
+    function openDetail(rawEntry, initialTab) {
         if (!rawEntry || typeof rawEntry !== 'object') return;
         if (rawEntry.kind === 'domain_pack') { openPackDetail(rawEntry); return; }
-        const entry = effectiveEntry(rawEntry);
-        const readonly = isReadonlyGuidance(entry);
-        const faulty = isFaultyEntry(entry);
-        const reasons = getErrorReasons(entry);
-        const perms = readonly ? [] : strings(entry.permissions);
-        const permMap = perms.length ? getPermissionMap(entry) : {};
-        const denied = getDeniedPermissions(entry);
+
+        let currentRaw = rawEntry;
+        let activeTab = initialTab || 'overview';
+        let fileCountLabel = '加载中…';
+        let previewMode = 'render';
+        let currentFileRaw = '';
+        let currentFilePath = '';
 
         const trigger = document.activeElement;
         closeDetail();
@@ -575,123 +1103,275 @@
         overlay.id = 'skill-detail-overlay';
         overlay.onclick = (event) => { if (event.target === overlay) closeDetail(); };
 
-        const rows = [];
-        const addRow = (label, value) => {
-            if (value === undefined || value === null || value === '' ) return;
-            rows.push('<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value) + '</dd>');
-        };
-        addRow('标识', entry.name);
-        addRow('版本', entry.version);
-        addRow('来源', scopeLabel(entry.scope) + (entry.scope === 'installed' ? '（已安装）' : (entry.scope === 'builtin' ? '（内置 · 只读）' : '')));
-        addRow('执行模式', readonly ? '只读指导（无脚本/无工具调用）' : '可执行技能');
-        addRow('实际生效', faulty ? '未生效（' + reasons.join('；') + '）' : (entry.effective_active === false ? '未生效' : '生效中'));
-        addRow('分类', entry.category);
-        addRow('作者', entry.author);
-        addRow('许可', entry.license);
-        addRow('依赖工具', readonly ? '无' : strings(entry.tools).join('、'));
-        if (!readonly) addRow('申请权限', perms.join('、') || '无');
-        addRow('触发短语', entry.when_to_use);
-        addRow('安装源', entry.source);
-        addRow('校验和', entry.checksum);
-        addRow('主页', entry.homepage);
-        addRow('标签', strings(entry.tags).join('、'));
-        if (Array.isArray(entry.origins)) addRow('全部来源', entry.origins.filter(item => item && typeof item === 'object').map(item => scopeLabel(item.scope) + ' · ' + item.name + ' · v' + item.version).join('\n'));
+        function renderSkillModal() {
+            const entry = effectiveEntry(currentRaw);
+            const readonly = isReadonlyGuidance(entry);
+            const faulty = isFaultyEntry(entry);
+            const reasons = getErrorReasons(entry);
+            const perms = readonly ? [] : strings(entry.permissions);
+            const permMap = perms.length ? getPermissionMap(entry) : {};
+            const denied = getDeniedPermissions(entry);
+            const isBuiltin = entry.scope === 'builtin';
+            const icon = categoryIcon(entry.category, false, readonly);
+            const siblings = findSiblingVersions(entry);
 
-        let securityBlock = '';
-        if (faulty) {
-            securityBlock = '<div class="skill-error-banner" role="alert"><strong>准入校验未通过 / 运行异常</strong><br/>原因：' +
-                escapeHtml(reasons.join('；')) + '。已阻止生效，可重试、回退或移除该扩展。</div>';
-        } else if (readonly) {
-            securityBlock = '<div class="skill-readonly-notice" data-role="readonly-notice"><strong>只读指导技能</strong>：仅提供规范与方法说明，无脚本执行、无工具调用，无需权限授权。</div>';
-        } else if (perms.length) {
-            const checksHtml = perms.map(p => {
-                const checked = permMap[p] !== false;
-                return '<label class="skill-perm-item"><input type="checkbox" data-perm="' + escapeHtml(p) + '"' +
-                    (checked ? ' checked' : '') + ' /><span>' + escapeHtml(p) + '</span></label>';
-            }).join('');
-            securityBlock =
-                '<fieldset class="skill-perm-checklist" data-role="perm-checklist"><legend>逐项权限授权（可执行技能）</legend>' +
-                checksHtml +
-                '<div class="skill-restricted-notice" data-role="restricted-notice"' + (denied.length ? '' : ' hidden') + '>' +
-                '<span class="skill-badge skill-badge-restricted" data-state="restricted">受限态</span> ' +
-                '已拒绝部分权限（<span data-role="denied-list">' + escapeHtml(denied.join('、')) + '</span>），该技能将处于受限态，相关能力不可调用。</div>' +
-                '</fieldset>';
+            const statusText = faulty ? '准入拒绝 / 异常'
+                : (isBuiltin ? '内置生效中'
+                    : (entry.scope === 'installed' ? (entry.enabled ? '已启用' : '已停用') : (entry.installable ? '可安装' : '只读指导')));
+            const trustText = isBuiltin ? '内置托管 · 0 权限'
+                : (readonly ? '只读指导 · 无脚本'
+                    : ((entry.gate === 'approved' ? '人工过审' : '待审') + ' · ' + perms.length + ' 项权限'));
+
+            const switcherHtml = siblings.length > 1
+                ? '<div class="sm-version-switcher" role="group" aria-label="切换版本与来源" data-role="version-switcher">' +
+                  siblings.map((sib, idx) => {
+                      const active = entryKey(sib) === entryKey(entry);
+                      const label = (sib.scope === 'builtin' ? '内置' : '扩展') + ' v' + (sib.version || '-');
+                      return '<button type="button" class="sm-ver-btn' + (active ? ' active' : '') +
+                          '" data-sib-idx="' + idx + '" aria-pressed="' + String(active) + '">' + escapeHtml(label) + '</button>';
+                  }).join('') + '</div>'
+                : '';
+
+            const rows = [];
+            const addRow = (label, value) => {
+                if (value === undefined || value === null || value === '') return;
+                rows.push('<dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value) + '</dd>');
+            };
+            addRow('标识', entry.name);
+            addRow('版本', entry.version);
+            addRow('来源', scopeLabel(entry.scope));
+            addRow('执行模式', readonly ? '只读指导（无脚本/无工具调用）' : '可执行技能');
+            addRow('实际生效', faulty ? '未生效（' + reasons.join('；') + '）' : (entry.effective_active === false ? '未生效' : '生效中'));
+            addRow('依赖工具', readonly ? '无' : strings(entry.tools).join('、'));
+            if (!readonly) addRow('申请权限', perms.join('、') || '无');
+            addRow('触发短语', entry.when_to_use);
+            addRow('安装源', entry.source);
+            addRow('校验和', entry.checksum);
+
+            let securityBlock = '';
+            if (faulty) {
+                securityBlock = '<div class="skill-error-banner" role="alert"><strong>准入校验未通过 / 运行异常</strong><br/>原因：' +
+                    escapeHtml(reasons.join('；')) + '。已阻止生效，可重试、回退或移除该扩展。</div>';
+            } else if (readonly) {
+                securityBlock = '<div class="skill-readonly-notice" data-role="readonly-notice"><strong>只读指导技能</strong>：仅提供规范与方法说明，无脚本执行、无工具调用，无需权限授权。</div>';
+            } else if (perms.length) {
+                const checksHtml = perms.map(p => {
+                    const checked = permMap[p] !== false;
+                    return '<label class="skill-perm-item"><input type="checkbox" data-perm="' + escapeHtml(p) + '"' +
+                        (checked ? ' checked' : '') + ' /><span>' + escapeHtml(p) + '</span></label>';
+                }).join('');
+                securityBlock =
+                    '<fieldset class="skill-perm-checklist" data-role="perm-checklist"><legend>逐项权限授权（可执行技能）</legend>' +
+                    checksHtml +
+                    '<div class="skill-restricted-notice" data-role="restricted-notice"' + (denied.length ? '' : ' hidden') + '>' +
+                    '<span class="skill-badge skill-badge-restricted" data-state="restricted">受限态</span> ' +
+                    '已拒绝部分权限（<span data-role="denied-list">' + escapeHtml(denied.join('、')) + '</span>），该技能将处于受限态，相关能力不可调用。</div>' +
+                    '</fieldset>';
+            }
+
+            const actions = ['<button type="button" class="ghost" data-role="close">关闭</button>'];
+            if (faulty) {
+                actions.push('<button type="button" class="ghost" data-role="try-skill" disabled aria-disabled="true">不可试用</button>');
+                actions.push('<button type="button" class="ghost" data-role="retry">重试</button>');
+                actions.push('<button type="button" class="ghost" data-role="rollback">回退</button>');
+                actions.push('<button type="button" class="danger" data-role="uninstall">移除</button>');
+            } else if (entry.scope === 'installed') {
+                actions.push('<button type="button" class="ghost" data-role="toggle" data-enabled="' +
+                    (entry.enabled ? '1' : '0') + '">' + (entry.enabled ? '禁用' : '启用') + '</button>');
+                actions.push('<button type="button" class="danger" data-role="uninstall">卸载</button>');
+            } else if (!readonly && entry.installable) {
+                actions.push('<button type="button" data-role="install">安装</button>');
+            }
+
+            overlay.innerHTML =
+                '<div class="auth-modal-content skill-detail sm-detail-modal" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title" data-active-scope="' + escapeHtml(entry.scope || '') + '" data-active-version="' + escapeHtml(entry.version || '') + '">' +
+                '<div class="sm-modal-header">' +
+                '<div class="sm-modal-head-left">' +
+                '<div class="skill-card-icon ' + icon.cls + '" aria-hidden="true">' + icon.emoji + '</div>' +
+                '<div class="sm-modal-title-block"><div class="sm-modal-title-row">' +
+                '<h2 id="skill-detail-title">' + escapeHtml(entry.name_cn || entry.name) + '</h2>' +
+                '<span class="skill-category">' + escapeHtml(categoryLabel(entry.category)) + '</span>' +
+                '<span class="skill-badge skill-badge-version" data-role="detail-version-badge">v' + escapeHtml(entry.version || '-') + '</span>' +
+                '<span class="skill-badge ' + (isBuiltin ? 'skill-badge-builtin' : (readonly ? 'skill-badge-readonly' : 'skill-badge-executable')) + '" data-role="detail-scope-badge">' +
+                (isBuiltin ? '内置 · 只读' : (readonly ? '只读指导' : '扩展 · 可执行')) + '</span>' +
+                '</div><div class="sm-modal-sub"><span>' + escapeHtml(entry.name) + '</span><span>·</span><span>' + escapeHtml(entry.source || scopeLabel(entry.scope)) + '</span></div></div></div>' +
+                '<div class="sm-modal-head-right">' + switcherHtml +
+                '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
+                '</div>' +
+
+                '<div class="sm-stat-grid">' +
+                '<div class="sm-stat-card"><div class="sm-stat-label">当前状态</div><div class="sm-stat-value">' + escapeHtml(statusText) + '</div></div>' +
+                '<div class="sm-stat-card"><div class="sm-stat-label">版本号</div><div class="sm-stat-value">v' + escapeHtml(entry.version || '-') + '</div></div>' +
+                '<div class="sm-stat-card"><div class="sm-stat-label">信任层级 / 权限</div><div class="sm-stat-value">' + escapeHtml(trustText) + '</div></div>' +
+                '<div class="sm-stat-card"><div class="sm-stat-label">文件数</div><div class="sm-stat-value" data-role="stat-file-count">' + escapeHtml(fileCountLabel) + '</div></div>' +
+                '</div>' +
+
+                '<div class="sm-detail-tabs" role="tablist" aria-label="技能详情标签">' +
+                '<button type="button" class="sm-detail-tab' + (activeTab === 'overview' ? ' active' : '') + '" role="tab" data-detail-tab="overview" aria-selected="' + String(activeTab === 'overview') + '">概览</button>' +
+                '<button type="button" class="sm-detail-tab' + (activeTab === 'files' ? ' active' : '') + '" role="tab" data-detail-tab="files" aria-selected="' + String(activeTab === 'files') + '">文件</button>' +
+                '<button type="button" class="sm-detail-tab' + (activeTab === 'security' ? ' active' : '') + '" role="tab" data-detail-tab="security" aria-selected="' + String(activeTab === 'security') + '">安全与权限</button>' +
+                '</div>' +
+
+                '<div class="sm-modal-body">' +
+                // Overview Tab
+                '<section class="sm-tab-panel" data-panel="overview"' + (activeTab === 'overview' ? '' : ' hidden') + '>' +
+                '<div class="skill-desc">' + escapeHtml(entry.description || '（无说明）') + '</div>' +
+                securityBlock +
+                '<dl>' + rows.join('') + '</dl>' +
+                '</section>' +
+
+                // Files Tab (IDE Tree + Markdown Renderer)
+                '<section class="sm-tab-panel skill-files" data-panel="files"' + (activeTab === 'files' ? '' : ' hidden') + ' aria-label="技能包文件">' +
+                '<div class="skill-file-origins" style="margin-bottom:8px;"></div>' +
+                '<p class="skill-file-status" role="status" style="margin:0 0 8px;font-size:12px;color:#5b7269;">正在读取文件目录…</p>' +
+                '<div class="ide-browser">' +
+                '<div class="ide-tree-pane" data-role="skill-tree-pane">' +
+                '<button type="button" class="ide-mobile-tree-toggle" data-action="toggle-mobile-tree" aria-expanded="true"><span>文件目录树</span><span>▾</span></button>' +
+                '<div class="ide-tree-head"><span>目录结构</span><span data-role="tree-file-total">—</span></div>' +
+                '<nav class="ide-file-tree skill-file-tree" role="tree" aria-label="文件目录"></nav>' +
+                '</div>' +
+                '<div class="ide-preview-pane">' +
+                '<div class="ide-preview-bar"><div><div class="ide-preview-path" data-role="file-path">选择左侧文件</div><div class="ide-preview-meta-sub skill-file-meta"></div></div>' +
+                '<div class="ide-preview-tools">' +
+                '<button type="button" class="' + (previewMode === 'render' ? 'is-active' : '') + '" data-preview-mode="render">渲染视图</button>' +
+                '<button type="button" class="' + (previewMode === 'raw' ? 'is-active' : '') + '" data-preview-mode="raw">原文</button>' +
+                '<button type="button" data-action="copy-file">复制文件内容</button>' +
+                '</div></div>' +
+                '<div class="ide-preview-body" data-role="file-preview-body"><pre class="ide-code-pre"><code></code></pre></div>' +
+                '</div></div></section>' +
+
+                // Security Tab
+                '<section class="sm-tab-panel" data-panel="security"' + (activeTab === 'security' ? '' : ' hidden') + '>' +
+                '<div class="skill-readonly-notice"><strong>安全门禁与溯源信息</strong><br/>审核门禁：' +
+                escapeHtml(entry.gate || 'approved') + ' · 执行模式：' + escapeHtml(readonly ? '只读指导' : '可执行技能') +
+                ' · 校验和：' + escapeHtml(entry.checksum || '宿主内置校验') + '</div>' +
+                '<dl>' + rows.join('') + '</dl>' +
+                '</section>' +
+                '</div>' +
+
+                '<div class="skill-actions sm-modal-footer">' + actions.join('') + '</div>' +
+                '</div>';
+
+            // Bind version switcher
+            overlay.querySelectorAll('.sm-ver-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const sib = siblings[Number(btn.dataset.sibIdx)];
+                    if (!sib) return;
+                    currentRaw = sib;
+                    fileCountLabel = '加载中…';
+                    renderSkillModal();
+                });
+            });
+
+            // Bind detail tabs
+            overlay.querySelectorAll('[data-detail-tab]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    activeTab = btn.dataset.detailTab;
+                    overlay.querySelectorAll('[data-detail-tab]').forEach(t => {
+                        const isAct = t.dataset.detailTab === activeTab;
+                        t.classList.toggle('active', isAct);
+                        t.setAttribute('aria-selected', String(isAct));
+                    });
+                    overlay.querySelectorAll('.sm-tab-panel').forEach(p => {
+                        p.hidden = p.dataset.panel !== activeTab;
+                    });
+                });
+            });
+
+            // Bind permission checkboxes
+            overlay.querySelectorAll('input[type="checkbox"][data-perm]').forEach(box => {
+                box.addEventListener('change', () => {
+                    const map = getPermissionMap(entry);
+                    map[box.dataset.perm] = box.checked;
+                    const nowDenied = getDeniedPermissions(entry);
+                    const notice = overlay.querySelector('[data-role="restricted-notice"]');
+                    const deniedList = overlay.querySelector('[data-role="denied-list"]');
+                    if (deniedList) deniedList.textContent = nowDenied.join('、');
+                    if (notice) notice.hidden = nowDenied.length === 0;
+                    renderGrid();
+                });
+            });
+
+            // Bind preview mode & copy
+            overlay.querySelectorAll('[data-preview-mode]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    previewMode = btn.dataset.previewMode;
+                    overlay.querySelectorAll('[data-preview-mode]').forEach(b => b.classList.toggle('is-active', b === btn));
+                    paintSkillFileBody(overlay, currentFilePath, currentFileRaw, previewMode);
+                });
+            });
+            const copyFileBtn = overlay.querySelector('[data-action="copy-file"]');
+            if (copyFileBtn) {
+                copyFileBtn.addEventListener('click', () => copyPlainText(currentFileRaw, copyFileBtn, '复制文件内容'));
+            }
+            const mobileTreeBtn = overlay.querySelector('[data-action="toggle-mobile-tree"]');
+            const treePane = overlay.querySelector('[data-role="skill-tree-pane"]');
+            if (mobileTreeBtn && treePane) {
+                mobileTreeBtn.addEventListener('click', () => {
+                    const collapsed = treePane.classList.toggle('is-mobile-collapsed');
+                    mobileTreeBtn.setAttribute('aria-expanded', String(!collapsed));
+                });
+            }
+
+            // Bind footer actions
+            overlay.querySelectorAll('button[data-role]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    const role = button.dataset.role;
+                    if (button.disabled) return;
+                    closeDetail();
+                    if (role === 'install') installSkill(entry.source, entry.name);
+                    else if (role === 'uninstall') uninstallSkill(entry.name);
+                    else if (role === 'toggle') toggleSkill(entry.name, button.dataset.enabled === '1');
+                    else if (role === 'retry') retrySkill(entry.name);
+                    else if (role === 'rollback') rollbackSkill(entry.name);
+                });
+            });
+
+            browseFiles(overlay, entry, null, (filePath, content) => {
+                currentFilePath = filePath;
+                currentFileRaw = content;
+                paintSkillFileBody(overlay, filePath, content, previewMode);
+            }, (count) => {
+                fileCountLabel = count + ' 个文件';
+                const stat = overlay.querySelector('[data-role="stat-file-count"]');
+                if (stat) stat.textContent = fileCountLabel;
+                const tot = overlay.querySelector('[data-role="tree-file-total"]');
+                if (tot) tot.textContent = count + ' 项';
+            });
         }
 
-        const actions = ['<button type="button" class="ghost" data-role="close">关闭</button>'];
-        if (faulty) {
-            actions.push('<button type="button" class="ghost" data-role="try-skill" disabled aria-disabled="true">不可试用</button>');
-            actions.push('<button type="button" class="ghost" data-role="retry">重试</button>');
-            actions.push('<button type="button" class="ghost" data-role="rollback">回退</button>');
-            actions.push('<button type="button" class="danger" data-role="uninstall">移除</button>');
-        } else if (entry.scope === 'installed') {
-            actions.push('<button type="button" class="ghost" data-role="toggle" data-enabled="' +
-                (entry.enabled ? '1' : '0') + '">' + (entry.enabled ? '禁用' : '启用') + '</button>');
-            actions.push('<button type="button" class="danger" data-role="uninstall">卸载</button>');
-        } else if (!readonly && entry.installable) {
-            actions.push('<button type="button" data-role="install">安装</button>');
-        }
-
-        overlay.innerHTML =
-            '<div class="auth-modal-content skill-detail" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">' +
-            '<h2 id="skill-detail-title">' + escapeHtml(entry.name_cn || entry.name) + '</h2>' +
-            '<div class="skill-meta">v' + escapeHtml(entry.version || '-') + ' · ' +
-            escapeHtml(scopeLabel(entry.scope)) + ' · ' + (readonly ? '只读指导' : (entry.scope === 'builtin' ? '内置 · 只读' : '扩展 · 可执行')) + '</div>' +
-            '<div class="skill-desc">' + escapeHtml(entry.description || '（无说明）') + '</div>' +
-            securityBlock +
-            '<dl>' + rows.join('') + '</dl>' +
-            '<section class="skill-files" aria-label="技能包文件"><h3>技能包文件</h3>' +
-            '<div class="skill-file-origins"></div><p class="skill-file-status" role="status">正在读取文件目录…</p>' +
-            '<div class="skill-file-browser"><nav class="skill-file-tree" aria-label="文件目录"></nav>' +
-            '<div class="skill-file-preview"><p class="skill-file-meta"></p><pre tabindex="0"><code></code></pre></div></div></section>' +
-            '<div class="skill-actions">' + actions.join('') + '</div>' +
-            '</div>';
-
-        overlay.querySelectorAll('input[type="checkbox"][data-perm]').forEach(box => {
-            box.addEventListener('change', () => {
-                const map = getPermissionMap(entry);
-                map[box.dataset.perm] = box.checked;
-                const nowDenied = getDeniedPermissions(entry);
-                const notice = overlay.querySelector('[data-role="restricted-notice"]');
-                const deniedList = overlay.querySelector('[data-role="denied-list"]');
-                if (deniedList) deniedList.textContent = nowDenied.join('、');
-                if (notice) notice.hidden = nowDenied.length === 0;
-                renderGrid();
-            });
-        });
-
-        overlay.querySelectorAll('button[data-role]').forEach((button) => {
-            button.addEventListener('click', async () => {
-                const role = button.dataset.role;
-                if (button.disabled) return;
-                closeDetail();
-                if (role === 'install') installSkill(entry.source, entry.name);
-                else if (role === 'uninstall') uninstallSkill(entry.name);
-                else if (role === 'toggle') toggleSkill(entry.name, button.dataset.enabled === '1');
-                else if (role === 'retry') retrySkill(entry.name);
-                else if (role === 'rollback') rollbackSkill(entry.name);
-            });
-        });
+        renderSkillModal();
         document.body.appendChild(overlay);
         document.addEventListener('keydown', detailKeydown);
         overlay.querySelector('[data-role="close"]').focus({ preventScroll: true });
-        browseFiles(overlay, entry);
     }
 
-    async function browseFiles(overlay, entry, originId) {
+    function paintSkillFileBody(overlay, filePath, content, mode) {
+        const body = overlay.querySelector('[data-role="file-preview-body"]');
+        if (!body) return;
+        const isMd = String(filePath || '').toLowerCase().endsWith('.md');
+        if (isMd && mode === 'render') {
+            body.innerHTML = renderMarkdown(content);
+        } else {
+            body.innerHTML = '<pre class="ide-code-pre" tabindex="0"><code>' + escapeHtml(content) + '</code></pre>';
+        }
+    }
+
+    async function browseFiles(overlay, entry, originId, onFileLoaded, onCount) {
         const section = overlay.querySelector('.skill-files');
+        if (!section) return;
         const token = global.localStorage.getItem('green_agent_session_id');
         const seq = (section._sequence || 0) + 1; section._sequence = seq;
         const current = () => overlay.isConnected && section._sequence === seq && token === global.localStorage.getItem('green_agent_session_id');
         const status = section.querySelector('.skill-file-status');
         const tree = section.querySelector('.skill-file-tree');
-        const code = section.querySelector('code');
         const meta = section.querySelector('.skill-file-meta');
+        const pathEl = section.querySelector('[data-role="file-path"]');
         const originBox = section.querySelector('.skill-file-origins');
-        tree.replaceChildren(); code.textContent = ''; meta.textContent = ''; status.textContent = '正在读取文件目录…';
+        tree.replaceChildren(); meta.textContent = ''; status.textContent = '正在读取文件目录…';
         if (!entry.entry_id) { status.textContent = '当前目录版本尚未提供文件浏览标识，请刷新页面。'; return; }
         try {
-            const params = new URLSearchParams({entry_id: entry.entry_id});
+            const params = new URLSearchParams({ entry_id: entry.entry_id });
             if (originId) params.set('origin_id', originId);
             const payload = await api('/api/skills/files?' + params);
             if (!current()) return;
@@ -700,45 +1380,53 @@
                 const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost';
                 button.textContent = origin.label || origin.name || '来源';
                 button.setAttribute('aria-pressed', String(origin.origin_id === payload.origin_id));
-                button.addEventListener('click', () => browseFiles(overlay, entry, origin.origin_id)); originBox.appendChild(button);
+                button.addEventListener('click', () => browseFiles(overlay, entry, origin.origin_id, onFileLoaded, onCount));
+                originBox.appendChild(button);
             });
             if (payload.available === false) {
                 status.textContent = payload.reason || '此来源没有可浏览的本地快照。';
-                if (typeof payload.source_url === 'string' && /^https:\/\/github\.com\//.test(payload.source_url)) {
-                    const link = document.createElement('a'); link.href = payload.source_url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-                    link.textContent = '查看源仓库'; tree.appendChild(link);
-                }
+                if (typeof onCount === 'function') onCount(0);
                 return;
             }
             const files = Array.isArray(payload.files) ? payload.files : [];
-            status.textContent = files.length ? '只读浏览 · v' + (payload.version || '-') + (payload.truncated ? ' · 目录达到显示上限，部分文件未列出' : '') : '当前技能包没有可浏览的文件。';
+            if (typeof onCount === 'function') onCount(files.length);
+            status.textContent = files.length ? '只读浏览 · v' + (payload.version || '-') + (payload.truncated ? ' · 目录达到显示上限' : '') : '当前技能包没有可浏览的文件。';
             let selection = 0;
-            async function preview(file, button) {
+            async function previewFile(file, button) {
                 const mine = ++selection;
-                tree.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-                code.textContent = '读取中…'; meta.textContent = file.path || '';
-                if (!file.previewable) { code.textContent = file.reason || '此文件不提供文本预览。'; return; }
+                tree.querySelectorAll('.ide-tree-file').forEach(b => {
+                    b.classList.toggle('is-active', b === button);
+                    b.setAttribute('aria-selected', String(b === button));
+                });
+                if (pathEl) pathEl.textContent = file.path || '';
+                meta.textContent = '读取中…';
+                if (!file.previewable) {
+                    if (typeof onFileLoaded === 'function') onFileLoaded(file.path, file.reason || '此文件不提供文本预览。');
+                    meta.textContent = file.size + ' 字节';
+                    return;
+                }
                 try {
-                    const args = new URLSearchParams({entry_id: entry.entry_id, origin_id: payload.origin_id, path: file.path, sha256: file.sha256});
+                    const args = new URLSearchParams({ entry_id: entry.entry_id, origin_id: payload.origin_id, path: file.path, sha256: file.sha256 });
                     const data = await api('/api/skills/file?' + args);
                     if (!current() || mine !== selection) return;
-                    meta.textContent = data.path + ' · ' + data.size + ' 字节 · SHA-256 ' + data.sha256;
-                    code.textContent = typeof data.content === 'string' ? data.content : '未返回文本内容。';
+                    meta.textContent = data.size + ' 字节 · SHA-256 ' + String(data.sha256 || '').slice(0, 12);
+                    if (typeof onFileLoaded === 'function') onFileLoaded(data.path || file.path, typeof data.content === 'string' ? data.content : '');
                 } catch (error) {
-                    if (current() && mine === selection) code.textContent = error.message + (error.httpStatus === 409 ? ' 请关闭后重新打开该技能。' : '');
+                    if (current() && mine === selection && typeof onFileLoaded === 'function') {
+                        onFileLoaded(file.path, error.message);
+                    }
                 }
             }
-            const buttons = [];
-            files.forEach(file => {
-                const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost skill-file-item';
-                button.textContent = file.path; button.title = file.path + ' · ' + file.size + ' 字节';
-                button.addEventListener('click', () => preview(file, button)); tree.appendChild(button); buttons.push(button);
-            });
-            const first = files.findIndex(f => f.path === 'SKILL.md' && f.previewable);
-            const initial = first >= 0 ? first : files.findIndex(f => f.previewable);
-            if (initial >= 0) preview(files[initial], buttons[initial]);
-        } catch (error) { if (current()) status.textContent = '文件目录读取失败：' + error.message; }
+            const rootNode = buildFileTree(files);
+            const btnMap = renderIdeTree(tree, rootNode, previewFile, '');
+            const initial = files.find(f => f.path === 'SKILL.md' && f.previewable) || files.find(f => f.previewable);
+            if (initial && btnMap.get(initial.path)) previewFile(initial, btnMap.get(initial.path));
+        } catch (error) {
+            if (current()) status.textContent = '文件目录读取失败：' + error.message;
+        }
     }
+
+    /* ---------------- 市场加载与变更操作 ---------------- */
 
     async function loadSkillMarket() {
         const grid = document.getElementById('skill-grid');
@@ -898,12 +1586,8 @@
             if (!packages.length) { toast('没有已安装的技能包', 'info'); return; }
             const broken = packages.filter(p => !p.ok);
             const warned = packages.filter(p => p.ok && (p.warnings || []).length);
-            const lines = packages.map(p => p.name + '：' + (p.ok ? '正常' : '异常') +
-                (p.warnings && p.warnings.length ? '（' + p.warnings.join('；') + '）' : '') +
-                (p.problems && p.problems.length ? '（' + p.problems.join('；') + '）' : ''));
             toast('技能自检：' + (broken.length ? broken.length + ' 个异常' : '全部正常') +
                 (warned.length ? '，' + warned.length + ' 个有提醒' : ''), broken.length ? 'error' : 'success');
-            console.log('[skills] doctor\n' + lines.join('\n'));
         } catch (error) {
             toast('自检失败：' + error.message, 'error');
         }
@@ -923,7 +1607,7 @@
     }
 
     function setView(view) {
-        if (!['discover', 'packs', 'mine'].includes(view)) view = 'discover';
+        if (!['discover', 'installed', 'mine', 'packs'].includes(view)) view = 'discover';
         state.view = view;
         const bar = document.getElementById('skill-views');
         if (bar) {
@@ -947,6 +1631,21 @@
                 const btn = event.target.closest('button[data-view]');
                 if (!btn) return;
                 setView(btn.dataset.view);
+            });
+        }
+        const layoutToggle = document.getElementById('skill-layout-toggle');
+        if (layoutToggle && !layoutToggle.dataset.marketBound) {
+            layoutToggle.dataset.marketBound = '1';
+            layoutToggle.addEventListener('click', event => {
+                const btn = event.target.closest('button[data-layout]');
+                if (!btn) return;
+                state.layout = btn.dataset.layout === 'list' ? 'list' : 'grid';
+                layoutToggle.querySelectorAll('button[data-layout]').forEach(b => {
+                    const active = b.dataset.layout === state.layout;
+                    b.classList.toggle('active', active);
+                    b.setAttribute('aria-pressed', String(active));
+                });
+                renderGrid();
             });
         }
         if (grid && !grid.dataset.marketBound) {
@@ -995,7 +1694,6 @@
                     }
                     return;
                 }
-                // 点卡片本体 → 打开详情(原来点卡片没反应,只能干看着)
                 const card = event.target.closest('.skill-card');
                 if (card) {
                     const entry = state.entries[Number(card.dataset.entryIndex)];

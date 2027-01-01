@@ -142,9 +142,17 @@ def _public_gateway_blocks(method: str, path: str) -> bool:
     if any(path == prefix or path.startswith(prefix + "/") for prefix in internal):
         return True
     if path.startswith("/api/skills") and method.upper() != "GET":
-        # 技能市场的写操作会引入外部代码(装包=执行第三方代码):
-        # 公网实例只开放只读目录,安装/卸载只在本地或管理侧执行。
-        return True
+        # 公网实例允许已鉴权用户对经审核放行的本地官方技能包执行安装/启停/回退/卸载
+        # (由 skills_install 强制校验 gate==approved 且禁止 gh:/url:/未审路径);
+        # 仍拦截远程目录刷新等管理写操作。
+        allowed_skill_writes = {
+            "/api/skills/install",
+            "/api/skills/uninstall",
+            "/api/skills/toggle",
+            "/api/skills/update",
+            "/api/skills/rollback",
+        }
+        return path not in allowed_skill_writes
     # Policy refresh writes shared knowledge and is a developer operation.
     return method.upper() != "GET" and (path == "/api/policy" or path.startswith("/api/policy/"))
 

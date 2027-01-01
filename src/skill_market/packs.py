@@ -186,6 +186,10 @@ class DomainPackCatalog:
                 summary = manifest.to_summary()
                 summary["validation_errors"] = errors
                 summary["healthy"] = not errors
+                if (pack_file.parent / "workflow.json").is_file():
+                    from .pack_workflow import load_pack_four_tabs
+                    tabs = load_pack_four_tabs(pack_file.parent)
+                    summary.update(tabs)
                 if domain and domain != "all" and manifest.domain != domain:
                     continue
                 if q:

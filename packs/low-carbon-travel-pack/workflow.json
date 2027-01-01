@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "low-carbon-travel-pack",
+  "name": "多日低碳出行全流程编排包",
+  "simple_request_policy": {
+    "description": "单次简单点到点路线查询可跳过多日行程重排，但仍须遵守真实地图取证、极端天气禁骑与碳排口径红线；凡命中 human_checkpoint.required=true 的步骤严禁短路绕过。",
+    "allow_short_circuit_for_simple_route": true,
+    "unexec_boundary": "未查询路段、未核验景点与票务余票一律标记为 UNEXEC/待核验，严禁填 0 或编造。"
+  },
+  "global_instructions": {
+    "scope": "覆盖城市通勤、跨城到达与多日绿色行程全周期编排。",
+    "execution_loop": "按 steps[] 顺序推进；每步仅加载当前阶段规范与选中原子技能，完成后输出结构化交接回执再进入下一步。",
+    "anti_forgetting_rules": [
+      "已确认站点与作用域约束（如不骑行/预算优先）跨步骤持久化，不得静默丢失。",
+      "零候选或工具超时须进入受控澄清，不得重置前序已确认站点。"
+    ],
+    "artifact_paths": [
+      "reports/travel_plan_report.html"
+    ],
+    "sub_skill_boundary": "子技能仅限在当前步候选白名单内按需加载，运行期强制 scripts_enabled=false。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "需求澄清与约束锁定",
+      "goal": "确认出发地、目的地城市、天数、日期、方式排除与偏好权重；缺项一次一问，不推断补值。",
+      "skills": ["low-carbon-travel", "profile-mining"],
+      "stage_spec_dir": "01-需求澄清阶段",
+      "human_checkpoint": {
+        "required": false,
+        "message": "确认出行核心条件与排除方式后进入路线取证。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "站点与实况路线核验",
+      "goal": "调用真实地图与气象接口核验每站 POI、相邻路段几何及实时天气；严寒/雨雪自动熔断骑行。",
+      "skills": ["low-carbon-travel"],
+      "stage_spec_dir": "02-路线与数据核验阶段",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请核对已匹配站点与未核验站点清单，确认后再进入碳排对比与最终报告生成。"
+      }
+    },
+    {
+      "step": 3,
+      "step_name": "碳排核算与四维效用排序",
+      "goal": "按 config/carbon_factors.json 核算同口径碳排，缺失值保持未知；按碳排/费用/时长/天气四维排序并结合政策补贴说明。",
+      "skills": ["carbon-accounting", "policy-query"],
+      "stage_spec_dir": "03-碳排对比与排序阶段",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对多方案碳排口径与排序理由。"
+      }
+    },
+    {
+      "step": 4,
+      "step_name": "交互式报告交付与行为复盘",
+      "goal": "交付确定性离线可用 HTML 出行报告与 If-Then 执行意图提示；B1 行为反馈需另获同意。",
+      "skills": ["low-carbon-travel", "daily-behavior-coaching"],
+      "stage_spec_dir": "04-报告交付与复盘阶段",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请确认最终低碳出行方案，确认后生成交互式 HTML 报告并记录本次选择。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "当某一步存在多个候选原子 Skill 时，先向用户或上层调度确认选择，仅按需加载选中 Skill 的 Tier 2/3，严禁全量预加载。"
+  },
+  "mounted_skills": [
+    "low-carbon-travel",
+    "carbon-accounting",
+    "policy-query",
+    "profile-mining",
+    "daily-behavior-coaching"
+  ]
+}

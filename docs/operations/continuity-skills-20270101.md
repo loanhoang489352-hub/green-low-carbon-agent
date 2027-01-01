@@ -175,3 +175,30 @@
   ```
   （将 `.public-run/release.json` 回切至 `20261231-022242-79ce66`；工作树未执行 `git commit/push`，其余无关未提交文件完整保留）。
 
+---
+
+## 九、P0 安装修复、skill-creator 全量体检、Pack JSON 流程编排与技能市场 UI v2 重塑（2027-01-01 · `task_3a20842da4da`）
+
+- **状态**：**已受管发布上线 `20270101-141635-3c679a`（本地与公网 `https://greenagent.top` 26/26 只读探针全过，独立常驻进程运行）**。
+- **设计依据**：[skill-market-pack-workflow-20270101.md](../design/skill-market-pack-workflow-20270101.md) · **体检报告**：[skill-health-audit-20270101.md](skill-health-audit-20270101.md) · **发布脚本**：`scripts/publish_skill_market_v2_20270101.py`
+- **发布版本、备份与回滚**：
+  - 上线前基线：`20270101-125936-1732e1`（`manifest_sha256=cc741e59d476e2345ad12425cbfcb4eadd22e15586cf757a349c831b80f5a6de`，703 文件）
+  - **当前线上 Release**：`20270101-141635-3c679a`（`manifest_sha256=fdbb65d2a30494fb11d4fff6ebf316e012b92a82a8eb72602d8ebfb9317120f0`，720 文件：28 份限定目标文件 + 692 份原样未改文件；另于 `src/server/routers/system.py` 注册 `/skill-market-v2.css` 静态白名单路由）
+  - 独立守护运行：`run_id=6ffa3efb0a2c4e098b911974a17667a7`（经 `Win32_Process` 独立拉起，端口 `127.0.0.1:8001` + `https://greenagent.top`，`restarts={server:0, tunnel:0}`，启动日志零报错）
+  - 生产库热备：`D:/green-agent/data-prod/.maintenance-backups/pre-memory-20270101-141635-3c679a/`（26 个 SQLite 库全部 `PRAGMA quick_check = ok`）
+  - 线上只读验活：`python scripts/publish_skill_market_v2_20270101.py verify` -> **26/26 探针全过**（`http_ok: true`, `all_ok: true`, `local_ready: true`, `status: running`；`/`、`/skills.js`、`/skill-market-v2.css`、`/codex-ui.css` 等双端字节哈希精确一致；`/api/skills` 与 `/api/packs/detail` 匿名 `401` 门禁生效；发布目录确认 P0 安装路由放行、Pack 4-Tab 就绪）
+  - **一键回滚命令**：`python scripts/publish_skill_market_v2_20270101.py rollback`（回切至 `20270101-125936-1732e1`）
+- **四大核心成果**：
+  1. **P0 根因修复（`安装失败：资源不存在`）**：定位 `src/server/app.py` `_public_gateway_blocks()` 拦截了 `PUBLIC_GATEWAY=true` 下所有 `/api/skills` 写请求并返回 HTTP 404；现放行受鉴权技能生命周期端点，同时在 `src/server/routers/skills.py` 增加公网准入守卫（仅允许已通过 `gate=="approved"` 的精选本地包，拒绝远程/未审来源返回 403），`src/skill_market/catalog.py` 输出规范相对来源 `local:skills/<name>` 以兼容本地与受管 release 目录。
+  2. **`skill-creator` 全量体检与整改**：全量扫描 10 个 `skills/*` 目录并修复 `profile-intake`、`profile-mining`、`typesafe-ai`（补齐 `When to use`、`metadata`、`allow-implicit-invocation` 与 Tier 3 `references/usage-boundaries.md`，保持 `validate_package` 100% 通过）；`src/skill_market/files.py` 为内置核心技能关联展示 `SKILL.md` + `references/` + `impl/<file>.py`，告别裸露单文件 `builtin.py`；未改动已锁定的 `skills/low-carbon-travel`（SHA-256 保持不变）。
+  3. **技能包 JSON 流程编排引擎（CE-7.1 ~ CE-7.4 全覆盖）**：新增 `src/skill_market/pack_workflow.py`（`PackWorkflowEngine`、`load_pack_four_tabs`、`read_pack_doc_file`）及 `/api/packs/detail`、`/api/packs/file`，为 `packs/low-carbon-travel-pack` 与 `packs/household-energy-pack` 落地 `workflow.json`、`global_requirements/{platform,business}.md` 与 `stage_specs/<stage>/*.md` 四层资产；强制验证人工卡点不可绕过与令牌绑定（CE-7.1）、阶段规范仅目录注入与离场不驻留（CE-7.2）、多候选停机确认与步间回执契约（CE-7.3）、权限四层交集只收不扩与递归校验（CE-7.4）。
+  4. **前端技能市场 v2、IDE 可折叠目录树详情页与技能包四 Tab UI**：新增 `web/skill-market-v2.css`，升级 `web/index.html` 与 `web/skills.js`：
+     - 顶部 `技能市场 | 已安装技能 | 我的技能 | 技能包（编排包）` + 搜索 + 卡片/列表切换，全面消除原生灰按钮；
+     - 技能详情页：4 格状态卡 + 顶部版本/来源切换器（`内置 v2.0.0` / `扩展 v1.5.2` 同步刷新）+ `概览 | 文件 | 安全与权限` Tab；`文件` Tab 左侧 IDE 可折叠目录树（`SKILL.md` 置顶、文件夹 `aria-expanded` 折叠、彩色图标、缩进递进）+ 右侧 Frontmatter 卡片/Markdown 渲染/等宽 `pre > code` + 渲染/原文切换 + `复制文件内容`（反馈“已复制”）；
+     - 技能包详情页四 Tab：`执行流程`（桌面左右分栏高亮行号 JSON + 步骤卡点点击联动；360px 手机端 JSON 默认折叠）、`全局要求`（`全量注入上下文` 徽章 + 可展开平台/业务要求）、`阶段规范`（`仅目录注入上下文` 徽章 + 可搜索阶段树 + 按需预览）、`技能`（桌面 3 列等高网格，手机零溢出）。
+- **验证与截图证据**：
+  1. 全量隔离 Python 回归（29 组套件）：**451 passed, 0 failed in 52.12s**（含 `test_pack_workflow_and_install_20270101`、`test_skill_standard_20261115`、`test_skill_market_quality_20261206`、`test_skill_files_20261115` 及既有全部 24 组回归）。
+  2. 4 视口 Playwright E2E（`tests/market_safety_20270101.cjs`）：**4/4 视口全过**（`1280×800`、`360×740`、`1440×900`、`390×844`），全部反回退 CSS/DOM/键盘/沙箱断言通过。
+  3. 关键截图已保存于 `D:/green-agent/.dev-run/skill-ui-verify-20270101/`：`market-list-1280.png`、`skill-detail-tree-1280.png`、`pack-workflow-1280.png`、`pack-global-1280.png`、`pack-stage-specs-1280.png`、`pack-skills-1280.png`、`market-mobile-360.png`、`pack-mobile-360.png`。
+
+

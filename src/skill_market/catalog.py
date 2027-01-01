@@ -403,7 +403,11 @@ class SkillCatalog:
             "executable" if (executable or manifest.requires_tools or has_scripts) else "readonly_guidance"
         )
         name = manifest.name or pkg_dir.name
-        source = f"local:{pkg_dir.as_posix()}"
+        try:
+            rel_pkg = pkg_dir.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+            source = f"local:{rel_pkg}"
+        except ValueError:
+            source = f"local:{pkg_dir.as_posix()}"
         return {
             "scope": scope,
             "name": name,
