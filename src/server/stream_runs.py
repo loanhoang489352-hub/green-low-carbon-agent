@@ -940,6 +940,11 @@ def execute_run(
         if request.get("command_id"):
             extra_kwargs["command_id"] = request["command_id"]
             extra_kwargs["command_fingerprint"] = request.get("command_fingerprint")
+        _locale = str(request.get("locale") or request.get("language") or "").strip()
+        if _locale:
+            extra_kwargs["locale"] = _locale
+        if isinstance(request.get("context_sources"), list):
+            extra_kwargs["context_sources"] = request["context_sources"]
         location = request.get("location")
         if request.get("location_context") is not None:
             from server.routers.chat import request_location
@@ -949,18 +954,34 @@ def execute_run(
             turn = (user_id, conversation_id, request["original_message"], continuation_prefix[-4000:])
         token = _continuation.set(turn)
         try:
-            response = agent.chat_enhanced(
-                user_id,
-                message,
-                conversation_id,
-                trace=trace,
-                user_location=location or None,
-                start_new=start_new,
-                on_delta=on_delta,
-                cancel_event=cancel_event,
-                plan_action=request.get("plan_action"),
-                **extra_kwargs,
-            )
+            try:
+                response = agent.chat_enhanced(
+                    user_id,
+                    message,
+                    conversation_id,
+                    trace=trace,
+                    user_location=location or None,
+                    start_new=start_new,
+                    on_delta=on_delta,
+                    cancel_event=cancel_event,
+                    plan_action=request.get("plan_action"),
+                    **extra_kwargs,
+                )
+            except TypeError:
+                extra_kwargs.pop("locale", None)
+                extra_kwargs.pop("context_sources", None)
+                response = agent.chat_enhanced(
+                    user_id,
+                    message,
+                    conversation_id,
+                    trace=trace,
+                    user_location=location or None,
+                    start_new=start_new,
+                    on_delta=on_delta,
+                    cancel_event=cancel_event,
+                    plan_action=request.get("plan_action"),
+                    **extra_kwargs,
+                )
         finally:
             _continuation.reset(token)
             tail = start_buffer.feed("", final=True)
@@ -993,6 +1014,13 @@ def execute_run(
         _log.warning("[stream-run] %s failed: %s", stream_id, type(exc).__name__)
         return
 
+    from agent.execution_trace_v2 import build_structured_trace
+    structured_trace = build_structured_trace(
+        intent=getattr(response, "intent", "react"),
+        tool_result=getattr(response, "tool_result", None),
+        raw_trace=getattr(response, "trace", []),
+        personalization=getattr(response, "personalization_info", {}),
+    )
     result = {
         "message": trim_overlap(continuation_prefix, getattr(response, "message", "")),
         "conversation_id": getattr(response, "conversation_id", conversation_id),
@@ -1005,6 +1033,7 @@ def execute_run(
         "personalization": getattr(response, "personalization_info", {}),
         "profile_updates": getattr(response, "profile_updates", {}),
         "trace": getattr(response, "trace", []),
+        "structured_trace": structured_trace,
     }
     _emit_context_usage(str(result.get("message") or ""))
     store.update_run(stream_id, conversation_id=str(result.get("conversation_id") or ""))

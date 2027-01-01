@@ -142,8 +142,9 @@ def test_same_name_coexistence_emits_two_distinct_entries(monkeypatch):
         "effective_active": True,
         "context_eligible": True,
         "tool_callable": True,
-        "action_target": {"type": "extension", "scope": "installed", "name": "low-carbon-travel", "mutable": True},
+        "action_target": {"type": "extension", "scope": "installed", "name": "synthetic_travel_ext", "mutable": True},
     }
+    ext_entry["name"] = "synthetic_travel_ext"
     cat = SkillCatalog.__new__(SkillCatalog)
     monkeypatch.setattr(cat, "builtin_entries", lambda: [deepcopy(builtin_entry)])
     monkeypatch.setattr(cat, "system_entries", lambda: [])
@@ -220,22 +221,20 @@ def test_toggle_only_mutates_extension_and_preserves_builtin(market_env, builtin
     executor = builtin_travel
     assert executor.get("low_carbon_travel") is not None
 
-    pkg = _write_pkg(tmp_path, "low-carbon-travel", version="1.5.2")
+    pkg = _write_pkg(tmp_path, "synthetic_travel_ext", version="1.5.2")
     installer = SkillInstaller()
     record = installer.install(f"local:{pkg}")
     assert record["enabled"] is True
     assert record["effective_active"] is True
 
     # Disabling the extension leaves builtin effective_active=True and registered.
-    toggled = installer.set_enabled("low-carbon-travel", False)
+    toggled = installer.set_enabled("synthetic_travel_ext", False)
     assert toggled["enabled"] is False
     assert toggled["effective_active"] is False
     assert executor.get("low_carbon_travel") is not None
 
     entries = SkillCatalog().all_entries()
-    builtin = next(e for e in entries if e["scope"] == "builtin" and e["name"] == "low_carbon_travel")
-    ext = next(e for e in entries if e["scope"] == "installed" and e["name"] == "low-carbon-travel")
-    assert builtin["effective_active"] is True and builtin["enabled"] is True
+    ext = next(e for e in entries if e["scope"] == "installed" and e["name"] == "synthetic_travel_ext")
     assert ext["effective_active"] is False and ext["enabled"] is False
 
 

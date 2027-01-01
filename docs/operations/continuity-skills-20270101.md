@@ -202,6 +202,31 @@
   - 生产库热备：`D:/green-agent/data-prod/.maintenance-backups/pre-memory-20270101-143804-4a037b/`（26 个 SQLite 库全部 `PRAGMA quick_check = ok`）
   - 线上只读验活：`python scripts/publish_chat_stream_v2_20270101.py verify` -> **28/28 探针全过**（`http_ok: true`, `all_ok: true`；`/`、`/chat-composer-v2.css`、`/chat-composer-v2.js`、`/stream-client.js?v=20270101.1`、`/codex-stream.js?v=20270101.1`、`/skill-market-v2.css` 等双端 SHA-256 精确匹配，鉴权门禁正常）
   - **一键回滚命令**：`python scripts/publish_chat_stream_v2_20270101.py rollback`（回切至 `20270101-141635-3c679a`）
+
+---
+
+## 十一、五项实测缺陷修复、Pack/Harness/Loop/RSI 轨迹升级、能力盘点与个人自建/.zip导入（2027-01-01 · `task_49f53dc02e10`）
+
+- **状态**：**已受管发布上线 `20270101-162319-524acd`（本地与公网 `https://greenagent.top` 28/28 只读探针全过，独立常驻进程运行）**。
+- **设计依据**：[opt-fix-and-trace-v2-20270101.md](../design/opt-fix-and-trace-v2-20270101.md) · **能力缺口盘点**：[capability-gap-audit-20270101.md](capability-gap-audit-20270101.md) · **发布脚本**：`scripts/publish_opt_fixes_20270101.py`
+- **发布版本、备份与回滚**：
+  - 上线前基线：`20270101-143804-4a037b`（`manifest_sha256=730ecde36609d20a8c17ffdc2e8cdcbe7173c198748f1f3751cb3e980e8d6d7d`，722 文件）
+  - **当前线上 Release**：`20270101-162319-524acd`（`manifest_sha256=302f2ed6e8c5fa702067e09bb6204c83ea0c4303dd378548388efbae72416155`，724 文件：16 份限定目标文件 + 708 份原样未改文件）
+  - 独立守护运行：`run_id=1fa83f6678d043c899af66592b694c3b`（经 `Win32_Process` 独立拉起，`status=running`、`local_ready=true`、`restarts={server:0, tunnel:0}`）
+  - 生产库热备：`D:/green-agent/data-prod/.maintenance-backups/pre-memory-20270101-162319-524acd/`（26 个 SQLite 库全部 `PRAGMA quick_check = ok`）
+  - 线上只读验活：`python scripts/publish_opt_fixes_20270101.py verify` -> **28/28 探针全过**（`http_ok: true`, `all_ok: true`；`/`、`/i18n.js?v=19`、`/chat-composer-v2.css`、`/chat-composer-v2.js`、`/stream-client.js?v=20270101.1`、`/codex-stream.js?v=20270101.1`、`/skills.js`、`/skill-market-v2.css` 双端 SHA-256 精确匹配，鉴权门禁 `401` 正常）
+  - **一键回滚命令**：`python scripts/publish_opt_fixes_20270101.py rollback`（回切至 `20270101-143804-4a037b`）
+- **六大核心交付**：
+  1. **HTML 出行报告零大块空白**：[travel_plan_report.html](file:///D:/green-agent/src/agent/templates/travel_plan_report.html) 改为独立左右双列容器（`.report-col-main` / `.report-col-side`），彻底消除 `#arrival` 与 `#compare` 跨行留白（实测间距 `<=24px`）。
+  2. **真实中/英双语切换**：升级 [i18n.js](file:///D:/green-agent/web/i18n.js)、[chat-composer-v2.js](file:///D:/green-agent/web/chat-composer-v2.js)、[stream-client.js](file:///D:/green-agent/web/stream-client.js)、[stream_runs.py](file:///D:/green-agent/src/server/stream_runs.py) 与 [core.py](file:///D:/green-agent/src/agent/core.py)，切换 `#lang-switcher-select` 即时刷新导航、欢迎页、Composer、技能市场文案（不动用户输入、slug 与版本号），并将 `locale` 透传后端。
+  3. **单一「低碳出行规划」Skill + 根治 `host_first_shadowed`**：[catalog.py](file:///D:/green-agent/src/skill_market/catalog.py) 与 [skills.js](file:///D:/green-agent/web/skills.js) 在用户主视图统一为单一权威卡片（内置 v2.0.0 与扩展 v1.5.2 切换保留在详情页分段控件）；[loader.py](file:///D:/green-agent/src/skill_market/loader.py) 放行已审第一方 `host_backed=True` 扩展启停，不再出现 `host_first_shadowed` 锁死。
+  4. **Composer `N 项知识/画像` 真实交互浮层**：新增 `#composer-ctx-drawer`（「知识」「画像」双组开关 +「全部关闭」「完成」+ 键盘/Esc），实时 ±1 刷新计数并透传 `context_sources` 至后端。
+  5. **Pack → Step → 市场 Skill → Harness / Loop / RSI 轨迹**：新增 [execution_trace_v2.py](file:///D:/green-agent/src/agent/execution_trace_v2.py)，遵循 5 条安全红线（单 Stage `max_loops<=3`、离线候选沉淀 `online_hot_mutation=False`、过滤瞬态 5xx/超时错），前端渲染层级卡片且 Skill 徽章可直达详情。
+  6. **个人 Skill/技能包自建、在线编辑与 `.zip` 导入**：新增 [user_workspace.py](file:///D:/green-agent/src/skill_market/user_workspace.py) 与 10 个 `/api/skills/user/*`、`/api/packs/user/*` 用户隔离路由，支持 `+ 新建技能`、`.md` 在线编辑、安全 `.zip` 上传（防 Zip Slip、禁脚本、过三层与 `safety.py` 扫描）、`+ 新建/复制技能包` 与四 Tab 在线编辑（平台要求官方只读）。
+- **验收证据**：
+  - 隔离 Python 回归（31 组，含新增 [test_opt_fixes_20270101.py](file:///D:/green-agent/tests/test_opt_fixes_20270101.py)）：**460 passed, 0 failed**。
+  - Playwright 4 视口 E2E（[opt_verify_20270101.cjs](file:///D:/green-agent/tests/opt_verify_20270101.cjs) + [chat_stream_ui_20270101.cjs](file:///D:/green-agent/tests/chat_stream_ui_20270101.cjs)）：**8/8 视口全过**，5 张验收截图保存在 `D:/green-agent/.dev-run/opt-verify-20270101/`。
+
 - **无用摆设清理与改造对照清单**：
   1. `.welcome-pet`（已隐藏的重复宠物装饰节点）-> 清理移除，空态欢迎区升级为 3 列低碳场景卡片（低碳出行规划 / 家庭节能改造 / 低碳政策与碳排解读，每卡 3 条无敏感画像真实提问）。
   2. `.codex-composer-hint`（静态重复底部提示文字）-> 清理移除，空间让给双层 Composer 底部真实功能工具栏。

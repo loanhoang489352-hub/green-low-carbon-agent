@@ -54,7 +54,20 @@ def register_skill_market_routes(registry) -> None:
         catalog = SkillCatalog()
         entries = catalog.search(q, scope=scope) if q else catalog.all_entries(scope=scope, refresh=refresh)
         from skill_market.packs import DomainPackCatalog
+        from skill_market.user_workspace import list_user_packs, list_user_skills
         packs = DomainPackCatalog().list_packs(query=q)
+        if scope in ("all", "user", "installed"):
+            u_skills = list_user_skills(user_id)
+            if q:
+                ql = q.lower()
+                u_skills = [s for s in u_skills if ql in s["name"].lower() or ql in s["name_cn"].lower() or ql in s["description"].lower()]
+            entries = list(entries) + u_skills
+        if scope in ("all", "pack", "user"):
+            u_packs = list_user_packs(user_id)
+            if q:
+                ql = q.lower()
+                u_packs = [p for p in u_packs if ql in p["pack_id"].lower() or ql in p.get("name_cn", "").lower()]
+            packs = list(packs) + u_packs
         handler.send_json(
             {
                 "skills": entries,
@@ -277,6 +290,105 @@ def register_skill_market_routes(registry) -> None:
         entries = SkillCatalog().remote_entries(refresh=True)
         handler.send_json({"status": "refreshed", "count": len(entries), "skills": entries})
 
+    def _run_user_ws(handler, fn):
+        from skill_market.user_workspace import UserWorkspaceError
+        try:
+            handler.send_json(fn())
+        except UserWorkspaceError as exc:
+            raise APIError(exc.code, exc.message, status=exc.status) from None
+
+    def user_skill_create(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import create_user_skill
+        _run_user_ws(handler, lambda: {"skill": create_user_skill(
+            user_id,
+            slug=body.get("slug", ""),
+            name_cn=body.get("name_cn", ""),
+            category=body.get("category", "general"),
+            description=body.get("description", ""),
+            skill_md=body.get("skill_md"),
+        )})
+
+    def user_skill_save_file(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import save_user_skill_file
+        _run_user_ws(handler, lambda: {"file": save_user_skill_file(
+            user_id, body.get("slug", ""), body.get("path", ""), body.get("content", "")
+        )})
+
+    def user_skill_upload_zip(handler, data=None):
+        import base64
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import import_user_skill_zip
+        raw_b64 = str(body.get("zip_base64") or "")
+        try:
+            raw_bytes = base64.b64decode(raw_b64, validate=True)
+        except Exception:
+            raise APIError("BAD_ZIP", "无效的 Base64 压缩包内容", status=400) from None
+        _run_user_ws(handler, lambda: {"skill": import_user_skill_zip(
+            user_id, body.get("slug", ""), raw_bytes, name_cn=body.get("name_cn", "")
+        )})
+
+    def user_skill_delete(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import delete_user_skill
+        _run_user_ws(handler, lambda: delete_user_skill(user_id, body.get("slug", "")))
+
+    def user_pack_create(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import create_user_pack
+        _run_user_ws(handler, lambda: {"pack": create_user_pack(
+            user_id,
+            pack_id=body.get("pack_id", ""),
+            name_cn=body.get("name_cn", ""),
+            domain=body.get("domain", "travel"),
+            description=body.get("description", ""),
+            clone_from=body.get("clone_from"),
+        )})
+
+    def user_pack_workflow(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import update_user_pack_workflow
+        _run_user_ws(handler, lambda: {"four_tabs": update_user_pack_workflow(
+            user_id, body.get("pack_id", ""), body.get("workflow")
+        )})
+
+    def user_pack_business(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import update_user_pack_business
+        _run_user_ws(handler, lambda: {"four_tabs": update_user_pack_business(
+            user_id, body.get("pack_id", ""), body.get("content", "")
+        )})
+
+    def user_pack_stage_file(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import save_user_pack_stage_file
+        _run_user_ws(handler, lambda: {"four_tabs": save_user_pack_stage_file(
+            user_id, body.get("pack_id", ""), body.get("stage_dir", ""), body.get("filename", "spec.md"), body.get("content", "")
+        )})
+
+    def user_pack_skills(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import update_user_pack_skills
+        _run_user_ws(handler, lambda: {"four_tabs": update_user_pack_skills(
+            user_id, body.get("pack_id", ""), body.get("skills")
+        )})
+
+    def user_pack_delete(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import delete_user_pack
+        _run_user_ws(handler, lambda: delete_user_pack(user_id, body.get("pack_id", "")))
+
     registry.add_route("GET", "/api/skills", skills_list, auth_required=True,
                        description="技能市场目录(builtin/local/installed/remote + packs)")
     registry.add_route("GET", "/api/packs", packs_list, auth_required=True,
@@ -303,6 +415,16 @@ def register_skill_market_routes(registry) -> None:
                        description="技能包自检(清单/入口/依赖/校验和/权限)")
     registry.add_route("POST", "/api/skills/catalog/refresh", skills_catalog_refresh,
                        auth_required=True, description="刷新远程技能目录缓存")
+    registry.add_route("POST", "/api/skills/user/create", user_skill_create, auth_required=True, description="新建个人自建技能")
+    registry.add_route("POST", "/api/skills/user/file", user_skill_save_file, auth_required=True, description="在线编辑个人技能 Markdown 文件")
+    registry.add_route("POST", "/api/skills/user/upload-zip", user_skill_upload_zip, auth_required=True, description="上传 .zip 创建或更新个人技能")
+    registry.add_route("POST", "/api/skills/user/delete", user_skill_delete, auth_required=True, description="删除个人自建技能")
+    registry.add_route("POST", "/api/packs/user/create", user_pack_create, auth_required=True, description="新建或复制个人技能包")
+    registry.add_route("POST", "/api/packs/user/workflow", user_pack_workflow, auth_required=True, description="编辑个人技能包 workflow.json")
+    registry.add_route("POST", "/api/packs/user/business", user_pack_business, auth_required=True, description="编辑个人技能包业务要求")
+    registry.add_route("POST", "/api/packs/user/stage-file", user_pack_stage_file, auth_required=True, description="新建或编辑个人技能包阶段规范")
+    registry.add_route("POST", "/api/packs/user/skills", user_pack_skills, auth_required=True, description="编辑个人技能包挂载原子技能")
+    registry.add_route("POST", "/api/packs/user/delete", user_pack_delete, auth_required=True, description="删除个人技能包")
 
 
 __all__ = ["register_skill_market_routes"]

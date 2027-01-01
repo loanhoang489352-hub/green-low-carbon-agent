@@ -79,6 +79,43 @@
   }
 
   // ========== DOM 替换 ==========
+  const SELECTOR_I18N = {
+    zh: [
+      ['.header-info h1', '绿色低碳智能体'],
+      ['.tab[data-tab="chat"]', '◉ 对话'],
+      ['.tab[data-tab="profile"]', '◇ 我的资料'],
+      ['.tab[data-tab="policy"]', '▤ 绿色资讯'],
+      ['.tab[data-tab="skills"]', '✦ 技能市场'],
+      ['#new-chat-btn', '＋ 新对话'],
+      ['#history-toggle-btn', '🗂 历史对话'],
+      ['#notes-open-btn', '▤ 笔记'],
+      ['#memory-open-btn', '记忆'],
+      ['#skills-tab .market-hero h2', '技能市场与方案包'],
+      ['#skills-tab .market-eyebrow', '绿色低碳能力中心'],
+      ['#skill-views [data-view="discover"]', '技能市场'],
+      ['#skill-views [data-view="installed"]', '已安装技能'],
+      ['#skill-views [data-view="mine"]', '我的技能'],
+      ['#skill-views [data-view="packs"]', '技能包（编排包）']
+    ],
+    en: [
+      ['.header-info h1', 'Green Low-Carbon Agent'],
+      ['.tab[data-tab="chat"]', '◉ Chat'],
+      ['.tab[data-tab="profile"]', '◇ Profile'],
+      ['.tab[data-tab="policy"]', '▤ Green Policy'],
+      ['.tab[data-tab="skills"]', '✦ Skill Market'],
+      ['#new-chat-btn', '+ New Chat'],
+      ['#history-toggle-btn', '🗂 History'],
+      ['#notes-open-btn', '▤ Notes'],
+      ['#memory-open-btn', 'Memory'],
+      ['#skills-tab .market-hero h2', 'Skill Market & Packs'],
+      ['#skills-tab .market-eyebrow', 'GREEN AGENT CAPABILITIES'],
+      ['#skill-views [data-view="discover"]', 'Discover'],
+      ['#skill-views [data-view="installed"]', 'Installed'],
+      ['#skill-views [data-view="mine"]', 'My Skills'],
+      ['#skill-views [data-view="packs"]', 'Workflow Packs']
+    ]
+  };
+
   function applyI18n(loc) {
     const dict = I18N[loc] || I18N.zh;
 
@@ -99,12 +136,21 @@
       if (txt !== undefined) el.setAttribute("placeholder", txt);
     });
 
+    // 2b. 核心导航与工作区文案即时双语刷新(不动用户输入、技能 slug 与版本号)
+    (SELECTOR_I18N[loc] || SELECTOR_I18N.zh).forEach(([sel, txt]) => {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = txt;
+    });
+
     // 3. 同步切换器状态
     const sel = document.getElementById("lang-switcher-select");
     if (sel) sel.value = loc;
 
-    // 4. 写 cookie 供后端 Accept-Language 用
+    // 4. 写 cookie 供后端 Accept-Language 用并广播 locale 变更
     document.cookie = `lang=${loc}; path=/; max-age=31536000`;
+    try {
+      window.dispatchEvent(new CustomEvent("ga:locale_changed", { detail: { locale: loc } }));
+    } catch (_) {}
   }
 
   // ========== 浮动语言切换器 ==========

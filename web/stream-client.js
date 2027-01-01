@@ -212,6 +212,14 @@
             if (this.location) body.location = this.location;
             if (this.commandId) body.command_id = this.commandId;
             if (this.planAction) body.plan_action = this.planAction;
+            try {
+                const loc = global.localStorage.getItem('green_agent_locale') || '';
+                if (loc) body.locale = loc;
+                const extras = global.ChatComposerV2 && typeof global.ChatComposerV2.getPayloadExtras === 'function'
+                    ? global.ChatComposerV2.getPayloadExtras() : null;
+                if (extras && Array.isArray(extras.context_sources)) body.context_sources = extras.context_sources;
+                if (extras && extras.routing_mode) body.routing_mode = extras.routing_mode;
+            } catch (_) {}
             const request = {
                 method: 'POST',
                 headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers),

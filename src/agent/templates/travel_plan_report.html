@@ -32,6 +32,7 @@ nav a{padding:10px 8px}
 .btn-print-ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.32);margin-left:auto}
 .btn-print-ghost:hover{background:rgba(255,255,255,.26);color:#fff}
 .grid{display:grid;grid-template-columns:1.28fr 1fr;gap:16px;margin:16px 0;align-items:start}
+.report-col-main,.report-col-side{display:flex;flex-direction:column;gap:16px;min-width:0}
 .stack{display:grid;gap:12px}
 button,input,select{font:inherit;max-width:100%;border-radius:10px;border:1px solid #b1c9c1;padding:8px 12px;background:#fff;color:var(--green)}
 button,input,summary,select,a{cursor:pointer;min-height:44px;touch-action:manipulation}
@@ -86,6 +87,7 @@ dt{color:var(--muted);font-weight:600}dd{margin:0}
 <nav><a href="#actions">准备出发 ↓</a><a href="#compare">{{ '逐日查看' if itinerary else '查看走法' }} ↓</a><a href="#audit">核验依据</a><button type="button" class="btn-print-ghost" id="btn-travel-print">打印 / PDF</button></nav>
 </section>
 <div class="grid">
+<div class="report-col-main">
 {% if itinerary and arrival %}
 <section class="stack" id="arrival">
 <div class="head"><h2>先到目的地</h2><small>单程 · 各条路线任选其一</small></div>
@@ -149,6 +151,8 @@ dt{color:var(--muted);font-weight:600}dd{margin:0}
 {% endfor %}
 </div>
 </section>
+</div>
+<div class="report-col-side">
 <section class="stack" id="actions" tabindex="-1">
 <div class="head"><h2>出发准备</h2><span class="pill">{{ stage }}</span></div>
 {% set actions={'无意向':'先看用时和费用，暂时不用做决定。','意向':'找出最重要的一项取舍，再决定是否尝试。','准备':'选个出发前方便查看提醒的时间。','行动':'先选出可能遇到的困难，准备一个备用办法。','维持':'把提醒放在熟悉的日常活动前，遇到变化再调整。'} %}
@@ -174,7 +178,7 @@ dt{color:var(--muted);font-weight:600}dd{margin:0}
 <div class="ttm-track">{% for st in actions %}<span class="ttm-step {{ 'active' if st==stage else '' }}">{{ st }}</span>{% endfor %}</div>
 {% if has_difficulty %}<p>{{ adaptive_diff.band_label }} · 估计完成率 {{ adaptive_diff.posterior_pct }}%</p><p>{{ adaptive_diff.reason }} {{ adaptive_diff.recovery_message }}</p>{% endif %}
 <p class="small">阶段只用来调整提示。选择备选或导出日历不会自动打卡。</p>
-</details></section></div>
+</details></section></div></div>
 <details id="audit" class="audit"><summary>核验与估算依据　{{ '6/6 门禁全过' if verified else '尚未全部核验' }}</summary>
 <div class="gate-grid">{% for g in gates %}<div>{{ g.label }} · {{ '通过' if g.passed else '待复核' }}</div>{% endfor %}</div>
 <div class="stack small">

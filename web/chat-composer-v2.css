@@ -509,6 +509,155 @@
   border-color: #9ed4b6;
 }
 
+/* Context Sources Interactive Checklist Drawer (`N 项知识/画像`) */
+.ctx-drawer {
+  max-width: 390px;
+  left: 0;
+  right: auto;
+  padding: 12px;
+}
+.ctx-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f2920;
+}
+.ctx-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: #163b2f;
+}
+.ctx-toggle-row:hover {
+  background: #eef9f3;
+}
+.ctx-toggle-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: #0f6950;
+  cursor: pointer;
+}
+.ctx-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e3eee8;
+}
+.ctx-drawer-btn {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid #cfe0d6;
+  background: #ffffff;
+  color: #163b2f;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctx-drawer-btn.is-primary {
+  background: #0f6950;
+  border-color: #0f6950;
+  color: #ffffff;
+}
+
+/* Structured Execution Trace v2 (Pack -> Step -> Market Skill Badges -> Harness / Loop / RSI) */
+.ga-trace-v2 {
+  margin: 0 0 10px;
+  border: 1px solid #d5e6dc;
+  border-radius: 14px;
+  background: #f9fcfb;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+.ga-trace-v2-head {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 0;
+  background: #eff8f3;
+  color: #0f2920;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.ga-trace-v2-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ga-tv2-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  border: 1px solid transparent;
+}
+.ga-tv2-pill.is-pack { background: #dcfce7; color: #166534; border-color: #86efac; }
+.ga-tv2-pill.is-harness-ok { background: #e0f2fe; color: #075985; border-color: #bae6fd; }
+.ga-tv2-pill.is-harness-fail { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+.ga-tv2-pill.is-loop { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+.ga-tv2-pill.is-rsi { background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; }
+.ga-trace-v2-body {
+  padding: 8px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ga-trace-v2-body[hidden] {
+  display: none !important;
+}
+.ga-tv2-step {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e1ede6;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ga-tv2-step-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ga-tv2-skill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid #b8dec8;
+  background: #edf7f1;
+  color: #0b4f3d;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ga-tv2-skill-btn:hover {
+  background: #0f6950;
+  color: #ffffff;
+  border-color: #0f6950;
+}
+
 /* 4. Frontend True Streaming Visibility (Live Stage Bar + Breathing Cursor + Stopped Tag) */
 .ga-live-stage-bar {
   display: inline-flex;

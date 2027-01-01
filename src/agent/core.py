@@ -759,7 +759,7 @@ class GreenAgent:
     def chat_enhanced(
         self, user_id: str, message: str, conversation_id: str = None, trace=None, user_city=None,
         user_location=None, start_new: bool = False, on_delta=None, cancel_event=None, plan_action=None,
-        command_id=None, command_fingerprint=None,
+        command_id=None, command_fingerprint=None, locale: str = None, context_sources=None,
     ) -> EnhancedAgentResponse:
         """统一会话入口:所有分支使用最近对话,并保存真实用户输入与最终回复。
 

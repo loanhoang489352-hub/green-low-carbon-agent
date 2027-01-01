@@ -320,18 +320,22 @@ class SkillCatalog:
             entries.extend(self.installed_entries())
         if scope in ("all", "remote"):
             entries.extend(self.remote_entries(refresh=refresh))
-        # Do NOT collapse builtin/system with installed/local/remote extensions:
-        # same-name builtin (e.g. low_carbon_travel v2.0.0) and extension
-        # (e.g. low-carbon-travel v1.5.2) coexist as distinct entries.
-        priority = {"installed": 0, "local": 1, "remote": 2, "builtin": 0, "system": 0}
+        # First-party canonical product skills unify their builtin engine + vetted local/installed
+        # package into a single authoritative card so users never see duplicate conflicting cards.
+        # Non-first-party extensions (e.g. synthetic third-party packages) remain isolated by bucket.
+        _UNIFIED_FIRST_PARTY = {"low-carbon-travel": "low-carbon-travel", "low_carbon_travel": "low-carbon-travel"}
+        priority = {"installed": 0, "local": 1, "remote": 2, "builtin": 2, "system": 0}
         groups: Dict[tuple, List[Dict[str, Any]]] = {}
         for entry in entries:
             if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"].strip():
                 continue
             name = entry["name"].strip()
             entry_scope = str(entry.get("scope") or "local")
-            bucket_kind = entry_scope if entry_scope in ("builtin", "system") else "extension"
-            groups.setdefault((bucket_kind, name), []).append(entry)
+            if name in _UNIFIED_FIRST_PARTY and scope == "all":
+                groups.setdefault(("unified", _UNIFIED_FIRST_PARTY[name]), []).append(entry)
+            else:
+                bucket_kind = entry_scope if entry_scope in ("builtin", "system") else "extension"
+                groups.setdefault((bucket_kind, name), []).append(entry)
         result = []
         for (bucket_kind, identity), variants in groups.items():
             variants = sorted(

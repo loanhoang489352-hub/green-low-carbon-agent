@@ -220,14 +220,26 @@
             return entry.kind !== 'domain_pack' && (entry.scope === 'installed' || isFaultyEntry(entry));
         }
         if (state.view === 'mine') {
-            if (entry.kind === 'domain_pack') return false;
-            return entry.scope === 'installed' || entry.scope === 'builtin' || entry.scope === 'system' || isFaultyEntry(entry);
+            if (entry.kind === 'domain_pack') return Boolean(entry.user_owned);
+            return entry.scope === 'user' || entry.user_owned || entry.scope === 'installed' || entry.scope === 'builtin' || entry.scope === 'system' || isFaultyEntry(entry);
         }
         return true;
     }
 
     function visibleEntries() {
-        return state.entries.filter(entry => (state.devMode || !isInternalDevEntry(entry)) && matchesView(entry));
+        const filtered = state.entries.filter(entry => (state.devMode || !isInternalDevEntry(entry)) && matchesView(entry));
+        // Unify first-party low_carbon_travel (builtin) & low-carbon-travel (local/installed)
+        // into one authoritative card in user-facing views (both remain switchable inside Detail modal).
+        const seenUnified = new Set();
+        return filtered.filter(entry => {
+            if (!entry || entry.kind === 'domain_pack') return true;
+            const slug = normSlug(entry.name);
+            if (slug === 'low-carbon-travel' && !state.devMode) {
+                if (seenUnified.has(slug)) return false;
+                seenUnified.add(slug);
+            }
+            return true;
+        });
     }
 
     function evaluateMutationResponse(payload, fallbackName) {
@@ -555,9 +567,14 @@
         const grid = document.getElementById('skill-grid');
         if (!grid) return;
         grid.classList.toggle('is-list-view', state.layout === 'list');
+        const seenUnified = new Set();
         const entries = state.entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => {
             if (!state.devMode && isInternalDevEntry(entry)) return false;
             if (!matchesView(entry)) return false;
+            if (entry && entry.kind !== 'domain_pack' && normSlug(entry.name) === 'low-carbon-travel' && !state.devMode) {
+                if (seenUnified.has('low-carbon-travel')) return false;
+                seenUnified.add('low-carbon-travel');
+            }
             const catOk = state.category === 'all' || (entry.category || entry.domain || 'general') === state.category;
             const kindOk = state.kind === 'all' || (state.kind === 'pack' ? entry.kind === 'domain_pack' : entry.kind !== 'domain_pack');
             return catOk && kindOk;
@@ -616,11 +633,13 @@
         actions.push('<button type="button" class="ghost" data-action="detail" data-name="' +
             escapeHtml(entry.name) + '">详情</button>');
 
-        const modeBadge = isBuiltin
-            ? '<span class="skill-badge skill-badge-builtin">内置 · 只读</span>'
-            : (readonly
-                ? '<span class="skill-badge skill-badge-readonly">只读指导</span>'
-                : '<span class="skill-badge skill-badge-executable">扩展 · 可执行</span>');
+        const modeBadge = entry.user_owned || entry.scope === 'user'
+            ? '<span class="skill-badge skill-badge-active" data-user-owned="true">个人自建</span>'
+            : (isBuiltin
+                ? '<span class="skill-badge skill-badge-builtin">内置 · 只读</span>'
+                : (readonly
+                    ? '<span class="skill-badge skill-badge-readonly">只读指导</span>'
+                    : '<span class="skill-badge skill-badge-executable">扩展 · 可执行</span>'));
         const versionBadge = entry.version ? '<span class="skill-badge skill-badge-version">v' + escapeHtml(entry.version) + '</span>' : '';
         const reviewBadge = isPendingReview
             ? '<span class="skill-badge skill-badge-muted" data-review="pending">审核中</span>'
@@ -685,6 +704,32 @@
     }
 
     /* ---------------- 详情弹窗公共逻辑 ---------------- */
+
+    function isEnLocale() {
+        try { return global.localStorage.getItem('green_agent_locale') === 'en'; } catch (_) { return false; }
+    }
+
+    function fullscreenButtonHtml(isFs) {
+        const en = isEnLocale();
+        const label = isFs ? (en ? 'Exit Fullscreen' : '退出全屏') : (en ? 'Fullscreen' : '全屏');
+        return '<button type="button" class="sm-modal-fullscreen-btn" data-role="toggle-fullscreen" aria-pressed="' + String(Boolean(isFs)) + '" title="' + label + '">' + (isFs ? '⤢ ' : '⛶ ') + label + '</button>';
+    }
+
+    function bindFullscreenToggle(overlay) {
+        const btn = overlay && overlay.querySelector('[data-role="toggle-fullscreen"]');
+        const modal = overlay && overlay.querySelector('.sm-detail-modal');
+        if (!btn || !modal) return;
+        btn.addEventListener('click', () => {
+            const next = !modal.classList.contains('is-fullscreen');
+            modal.classList.toggle('is-fullscreen', next);
+            overlay.classList.toggle('is-fullscreen', next);
+            btn.setAttribute('aria-pressed', String(next));
+            const en = isEnLocale();
+            const label = next ? (en ? 'Exit Fullscreen' : '退出全屏') : (en ? 'Fullscreen' : '全屏');
+            btn.title = label;
+            btn.textContent = (next ? '⤢ ' : '⛶ ') + label;
+        });
+    }
 
     function closeDetail() {
         const overlay = document.getElementById('skill-detail-overlay');
@@ -857,7 +902,7 @@
                 '<span>' + escapeHtml(pack.pack_id) + '</span><span>·</span>' +
                 '<span>更新于 ' + escapeHtml(fourTabs.updated_at || '2027-01-01') + '</span>' +
                 '</div></div></div>' +
-                '<div class="sm-modal-head-right"><button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
+                '<div class="sm-modal-head-right">' + fullscreenButtonHtml(overlay.classList.contains('is-fullscreen')) + '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
                 '</div>' +
 
                 '<div class="sm-detail-tabs" role="tablist" aria-label="技能包详情标签">' +
@@ -931,7 +976,8 @@
                     renderModal();
                 });
             });
-            // Bind close & try-pack
+            // Bind close & try-pack & fullscreen
+            bindFullscreenToggle(overlay);
             overlay.querySelectorAll('[data-role="close"]').forEach(btn => btn.addEventListener('click', closeDetail));
             const tryBtn = overlay.querySelector('[data-role="try-pack"]');
             if (tryBtn) tryBtn.addEventListener('click', () => preview(demoPrompt));
@@ -1196,6 +1242,7 @@
                 (isBuiltin ? '内置 · 只读' : (readonly ? '只读指导' : '扩展 · 可执行')) + '</span>' +
                 '</div><div class="sm-modal-sub"><span>' + escapeHtml(entry.name) + '</span><span>·</span><span>' + escapeHtml(entry.source || scopeLabel(entry.scope)) + '</span></div></div></div>' +
                 '<div class="sm-modal-head-right">' + switcherHtml +
+                fullscreenButtonHtml(overlay.classList.contains('is-fullscreen')) +
                 '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
                 '</div>' +
 
@@ -1252,7 +1299,8 @@
                 '<div class="skill-actions sm-modal-footer">' + actions.join('') + '</div>' +
                 '</div>';
 
-            // Bind version switcher
+            // Bind version switcher & fullscreen
+            bindFullscreenToggle(overlay);
             overlay.querySelectorAll('.sm-ver-btn').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const sib = siblings[Number(btn.dataset.sibIdx)];
@@ -1732,6 +1780,16 @@
         }
         const refresh = document.getElementById('skill-refresh');
         if (refresh) refresh.addEventListener('click', refreshCatalog);
+        const createSkillBtn = document.getElementById('skill-create-btn');
+        if (createSkillBtn && !createSkillBtn.dataset.marketBound) {
+            createSkillBtn.dataset.marketBound = '1';
+            createSkillBtn.addEventListener('click', openCreateSkillModal);
+        }
+        const createPackBtn = document.getElementById('pack-create-btn');
+        if (createPackBtn && !createPackBtn.dataset.marketBound) {
+            createPackBtn.dataset.marketBound = '1';
+            createPackBtn.addEventListener('click', openCreatePackModal);
+        }
         const devToggle = document.getElementById('skill-dev-toggle');
         if (devToggle && !devToggle.dataset.marketBound) {
             devToggle.dataset.marketBound = '1';
@@ -1802,6 +1860,116 @@
         paint();
     }
 
+    function openCreateSkillModal() {
+        const trigger = document.activeElement;
+        closeDetail();
+        detailTrigger = trigger;
+        const overlay = document.createElement('div');
+        overlay.className = 'auth-modal-overlay';
+        overlay.id = 'skill-detail-overlay';
+        overlay.onclick = ev => { if (ev.target === overlay) closeDetail(); };
+        overlay.innerHTML =
+            '<div class="auth-modal-content skill-detail sm-detail-modal" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">' +
+            '<div class="sm-modal-header"><div class="sm-modal-title-block"><h2 id="skill-detail-title">新建个人技能 / .zip 导入</h2>' +
+            '<div class="sm-modal-sub">保存在你的个人隔离空间，不影响官方内置技能；运行期强制禁脚本。</div></div>' +
+            '<div class="sm-modal-head-right">' + fullscreenButtonHtml(false) +
+            '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div></div>' +
+            '<div class="sm-modal-body" style="display:flex;flex-direction:column;gap:10px;">' +
+            '<label style="font-size:12.5px;font-weight:600;">技能名称<input type="text" id="us-name" placeholder="例如：校园骑行通勤助手" style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbdcd3;border-radius:9px;"/></label>' +
+            '<label style="font-size:12.5px;font-weight:600;">Slug 标识（小写字母/数字/连字符）<input type="text" id="us-slug" placeholder="例如：campus-bike-commute" style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbdcd3;border-radius:9px;"/></label>' +
+            '<label style="font-size:12.5px;font-weight:600;">一句话描述<input type="text" id="us-desc" placeholder="简述适用场景与边界" style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbdcd3;border-radius:9px;"/></label>' +
+            '<label style="font-size:12.5px;font-weight:600;">SKILL.md 正文（留空自动生成标准模板）<textarea id="us-md" rows="5" style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbdcd3;border-radius:9px;font-family:monospace;font-size:12px;"></textarea></label>' +
+            '<div style="padding:10px;border:1px dashed #9ed4b6;border-radius:10px;background:#f4faf7;">' +
+            '<strong style="font-size:12.5px;color:#0f5c45;">或上传 .zip 技能包导入/更新（防 Zip Slip · 严禁脚本）</strong>' +
+            '<input type="file" id="us-zip" accept=".zip" style="display:block;margin-top:6px;font-size:12px;"/></div>' +
+            '</div>' +
+            '<div class="skill-actions sm-modal-footer">' +
+            '<button type="button" class="ghost" data-role="close">取消</button>' +
+            '<button type="button" class="sm-btn-primary" id="us-submit">创建并保存</button>' +
+            '</div></div>';
+        bindFullscreenToggle(overlay);
+        overlay.querySelectorAll('[data-role="close"]').forEach(b => b.addEventListener('click', closeDetail));
+        overlay.querySelector('#us-submit').addEventListener('click', async () => {
+            const slug = overlay.querySelector('#us-slug').value.trim();
+            const name_cn = overlay.querySelector('#us-name').value.trim();
+            const description = overlay.querySelector('#us-desc').value.trim();
+            const skill_md = overlay.querySelector('#us-md').value;
+            const zipInput = overlay.querySelector('#us-zip');
+            try {
+                if (zipInput && zipInput.files && zipInput.files[0]) {
+                    const buf = await zipInput.files[0].arrayBuffer();
+                    const bytes = new Uint8Array(buf);
+                    let bin = '';
+                    bytes.forEach(b => { bin += String.fromCharCode(b); });
+                    await api('/api/skills/user/upload-zip', {
+                        method: 'POST',
+                        body: JSON.stringify({ slug, name_cn, zip_base64: btoa(bin) })
+                    });
+                    toast('已通过 .zip 导入个人技能 ' + slug, 'success');
+                } else {
+                    await api('/api/skills/user/create', {
+                        method: 'POST',
+                        body: JSON.stringify({ slug, name_cn, description, skill_md })
+                    });
+                    toast('已创建个人技能 ' + (name_cn || slug), 'success');
+                }
+                closeDetail();
+                await loadSkillMarket();
+            } catch (err) {
+                toast('保存失败：' + err.message, 'error');
+            }
+        });
+        document.body.appendChild(overlay);
+        document.addEventListener('keydown', detailKeydown);
+        overlay.querySelector('#us-name').focus();
+    }
+
+    function openCreatePackModal() {
+        const trigger = document.activeElement;
+        closeDetail();
+        detailTrigger = trigger;
+        const overlay = document.createElement('div');
+        overlay.className = 'auth-modal-overlay';
+        overlay.id = 'skill-detail-overlay';
+        overlay.onclick = ev => { if (ev.target === overlay) closeDetail(); };
+        overlay.innerHTML =
+            '<div class="auth-modal-content skill-detail sm-detail-modal" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">' +
+            '<div class="sm-modal-header"><div class="sm-modal-title-block"><h2 id="skill-detail-title">新建 / 复制个人编排技能包</h2>' +
+            '<div class="sm-modal-sub">支持独立编辑流程 JSON、业务要求、阶段规范与挂载技能；平台要求官方只读。</div></div>' +
+            '<div class="sm-modal-head-right">' + fullscreenButtonHtml(false) +
+            '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div></div>' +
+            '<div class="sm-modal-body" style="display:flex;flex-direction:column;gap:10px;">' +
+            '<label style="font-size:12.5px;font-weight:600;">技能包名称<input type="text" id="up-name" placeholder="例如：周末绿色出游个人包" style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbdcd3;border-radius:9px;"/></label>' +
+            '<label style="font-size:12.5px;font-weight:600;">Pack ID（小写字母/数字/连字符）<input type="text" id="up-id" placeholder="例如：my-weekend-travel-pack" style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbdcd3;border-radius:9px;"/></label>' +
+            '<label style="font-size:12.5px;font-weight:600;">从官方编排包复制（可选）<select id="up-clone" style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbdcd3;border-radius:9px;"><option value="">从空白模板新建</option><option value="low-carbon-travel-pack">复制：绿色低碳出行全能包</option><option value="household-energy-pack">复制：个性化家庭节能全能包</option></select></label>' +
+            '</div>' +
+            '<div class="skill-actions sm-modal-footer">' +
+            '<button type="button" class="ghost" data-role="close">取消</button>' +
+            '<button type="button" class="sm-btn-primary" id="up-submit">创建技能包</button>' +
+            '</div></div>';
+        bindFullscreenToggle(overlay);
+        overlay.querySelectorAll('[data-role="close"]').forEach(b => b.addEventListener('click', closeDetail));
+        overlay.querySelector('#up-submit').addEventListener('click', async () => {
+            const pack_id = overlay.querySelector('#up-id').value.trim();
+            const name_cn = overlay.querySelector('#up-name').value.trim();
+            const clone_from = overlay.querySelector('#up-clone').value || null;
+            try {
+                await api('/api/packs/user/create', {
+                    method: 'POST',
+                    body: JSON.stringify({ pack_id, name_cn, clone_from })
+                });
+                toast('已创建个人技能包 ' + (name_cn || pack_id), 'success');
+                closeDetail();
+                await loadSkillMarket();
+            } catch (err) {
+                toast('创建失败：' + err.message, 'error');
+            }
+        });
+        document.body.appendChild(overlay);
+        document.addEventListener('keydown', detailKeydown);
+        overlay.querySelector('#up-name').focus();
+    }
+
     global.SkillMarket = {
         preview,
         load: loadSkillMarket,
@@ -1814,6 +1982,8 @@
         doctor: runDoctor,
         refresh: refreshCatalog,
         openDetail: openDetail,
+        openCreateSkillModal: openCreateSkillModal,
+        openCreatePackModal: openCreatePackModal,
         closeDetail: closeDetail,
         renderOrchestrationBanner: renderOrchestrationBanner,
         bind: bind

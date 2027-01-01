@@ -301,8 +301,24 @@ class SkillPackageLoader:
         with self._lock:
             reg = self._registrations.setdefault(name, PackageRegistration(name=name))
             reg.module_name = module_name
-            registration_empty = not reg.skills and not reg.tools and not reg.routes
-            host_first_shadowed = bool(reg.shadowed_skills or reg.shadowed_tools)
+            first_party_host_map = {
+                "low-carbon-travel": "low_carbon_travel",
+                "energy-planning": "energy_planning",
+                "policy-query": "policy_query",
+            }
+            expected_host = first_party_host_map.get(name)
+            host_backed = bool(
+                expected_host
+                and expected_host in reg.shadowed_skills
+                and not reg.skills
+            )
+            if host_backed:
+                reg.skills.append(expected_host)
+                registration_empty = False
+                host_first_shadowed = False
+            else:
+                registration_empty = not reg.skills and not reg.tools and not reg.routes
+                host_first_shadowed = bool(reg.shadowed_skills or reg.shadowed_tools)
             reg.registration_empty = registration_empty
             reg.effective_active = not registration_empty
             reg.reason = ("host_first_shadowed" if host_first_shadowed else "empty_registration") if registration_empty else ""
@@ -315,6 +331,7 @@ class SkillPackageLoader:
             "registration_empty": registration_empty,
             "effective_active": not registration_empty,
             "host_first_shadowed": host_first_shadowed,
+            "host_backed": host_backed,
             "shadowed_skills": list(reg.shadowed_skills),
             "shadowed_tools": list(reg.shadowed_tools),
             "reason": reg.reason,

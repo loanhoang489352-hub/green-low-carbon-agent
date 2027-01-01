@@ -74,9 +74,19 @@
         { id: 'cmd:notes', name: '打开会话笔记', slug: '/notes', badge: '指令', cat: '常用指令', action: () => global.openChatNotes?.() }
     ];
 
+    const CTX_SOURCE_DEFAULTS = [
+        { id: 'kb_policy', group: 'knowledge', label_zh: '绿色政策与阶梯电价知识库', label_en: 'Green Policy & Tariff KB', enabled: true },
+        { id: 'kb_carbon', group: 'knowledge', label_zh: '权威交通与电力碳排因子库', label_en: 'Official Carbon Factor DB', enabled: false },
+        { id: 'profile_domain', group: 'profile', label_zh: '当前领域用户画像分域', label_en: 'Domain-Scoped User Profile', enabled: true },
+        { id: 'memory_recent', group: 'profile', label_zh: '跨会话近期行为与偏好记忆', label_en: 'Recent Cross-Session Memory', enabled: false }
+    ];
+
     const state = {
+        locale: (function () { try { return global.localStorage.getItem('green_agent_locale') || 'zh'; } catch (_) { return 'zh'; } })(),
         routingMode: 'smart',
         attached: [], // [{id, label, kind: 'context'|'skill'|'pack'}]
+        ctxSources: CTX_SOURCE_DEFAULTS.map(x => Object.assign({}, x)),
+        ctxDrawerOpen: false,
         modelName: '默认模型',
         ctxUsage: { used_tokens: 1200, max_tokens: 32768, percent: 4, used_k: 1.2, max_k: 32.8 },
         slashOpen: false,
@@ -171,6 +181,13 @@
         atPopover.setAttribute('role', 'dialog');
         atPopover.setAttribute('aria-label', '引用上下文菜单');
 
+        const ctxDrawer = document.createElement('div');
+        ctxDrawer.className = 'composer-popover ctx-drawer';
+        ctxDrawer.id = 'composer-ctx-drawer';
+        ctxDrawer.hidden = true;
+        ctxDrawer.setAttribute('role', 'dialog');
+        ctxDrawer.setAttribute('aria-label', '知识与画像上下文开关');
+
         const bottomBar = document.createElement('div');
         bottomBar.className = 'composer-bottom-bar';
         bottomBar.innerHTML =
@@ -197,6 +214,7 @@
         wrapper.parentNode.insertBefore(card, wrapper);
         card.appendChild(slashPopover);
         card.appendChild(atPopover);
+        card.appendChild(ctxDrawer);
         card.appendChild(attachedBar);
         card.appendChild(wrapper);
         card.appendChild(bottomBar);
@@ -214,8 +232,8 @@
             setRoutingMode(next.id);
         });
 
-        // Bind Context Pill & @ button
-        document.getElementById('composer-ctx-pill').addEventListener('click', () => toggleAtMenu());
+        // Bind Context Pill (`N 项知识/画像`) -> dedicated interactive checklist drawer
+        document.getElementById('composer-ctx-pill').addEventListener('click', () => toggleCtxDrawer());
         document.getElementById('composer-at-btn').addEventListener('click', () => toggleAtMenu());
         document.getElementById('composer-slash-btn').addEventListener('click', () => toggleSlashMenu());
 
@@ -285,8 +303,18 @@
             if (state.slashOpen && !slashPopover.contains(ev.target) && ev.target.id !== 'composer-slash-btn' && ev.target.id !== 'message-input') {
                 closeSlashMenu();
             }
-            if (state.atOpen && !atPopover.contains(ev.target) && ev.target.id !== 'composer-at-btn' && ev.target.id !== 'composer-ctx-pill') {
+            if (state.atOpen && !atPopover.contains(ev.target) && ev.target.id !== 'composer-at-btn') {
                 closeAtMenu();
+            }
+            if (state.ctxDrawerOpen && !ctxDrawer.contains(ev.target) && !ev.target.closest('#composer-ctx-pill')) {
+                closeCtxDrawer();
+            }
+        });
+        document.addEventListener('keydown', ev => {
+            if (ev.key === 'Escape' && state.ctxDrawerOpen) {
+                ev.preventDefault();
+                closeCtxDrawer();
+                document.getElementById('composer-ctx-pill')?.focus();
             }
         });
 
@@ -305,8 +333,13 @@
     function renderAttachedChips() {
         const bar = document.getElementById('composer-attached-chips');
         const countEl = document.querySelector('#composer-ctx-pill [data-role="ctx-count"]');
-        const ctxCount = 2 + state.attached.filter(x => x.kind === 'context').length;
-        if (countEl) countEl.textContent = ctxCount + ' 项知识/画像';
+        const enabledSources = state.ctxSources.filter(s => s.enabled).length;
+        const ctxCount = enabledSources + state.attached.filter(x => x.kind === 'context').length;
+        if (countEl) {
+            countEl.textContent = state.locale === 'en'
+                ? (ctxCount + ' Knowledge/Profile')
+                : (ctxCount + ' 项知识/画像');
+        }
         if (!bar) return;
         bar.innerHTML = state.attached.map((item, idx) =>
             '<span class="composer-chip' + (item.kind !== 'context' ? ' is-skill' : '') + '" data-attached-id="' + escapeHtml(item.id) + '">' +
@@ -319,6 +352,144 @@
                 renderAttachedChips();
             });
         });
+    }
+
+    function renderCtxDrawer() {
+        const drawer = document.getElementById('composer-ctx-drawer');
+        if (!drawer) return;
+        const isEn = state.locale === 'en';
+        const kbItems = state.ctxSources.filter(s => s.group === 'knowledge');
+        const profItems = state.ctxSources.filter(s => s.group === 'profile');
+        const rowHtml = it =>
+            '<label class="ctx-toggle-row">' +
+            '<span>' + escapeHtml(isEn ? it.label_en : it.label_zh) + '</span>' +
+            '<input type="checkbox" data-ctx-src="' + escapeHtml(it.id) + '"' + (it.enabled ? ' checked' : '') + ' /></label>';
+        drawer.innerHTML =
+            '<div class="ctx-drawer-head"><span>' + (isEn ? 'Mounted Knowledge & Profile' : '本轮挂载的知识与画像') + '</span></div>' +
+            '<div class="at-group-title">' + (isEn ? 'Knowledge' : '知识') + '</div>' +
+            kbItems.map(rowHtml).join('') +
+            '<div class="at-group-title">' + (isEn ? 'Profile' : '画像') + '</div>' +
+            profItems.map(rowHtml).join('') +
+            '<div class="ctx-drawer-footer">' +
+            '<button type="button" class="ctx-drawer-btn" data-action="ctx-disable-all">' + (isEn ? 'Turn Off All' : '全部关闭') + '</button>' +
+            '<button type="button" class="ctx-drawer-btn is-primary" data-action="ctx-done">' + (isEn ? 'Done' : '完成') + '</button>' +
+            '</div>';
+        drawer.querySelectorAll('input[data-ctx-src]').forEach(box => {
+            box.addEventListener('change', () => {
+                const item = state.ctxSources.find(s => s.id === box.dataset.ctxSrc);
+                if (item) item.enabled = box.checked;
+                renderAttachedChips();
+            });
+        });
+        drawer.querySelector('[data-action="ctx-disable-all"]')?.addEventListener('click', ev => {
+            ev.stopPropagation();
+            state.ctxSources.forEach(s => { s.enabled = false; });
+            renderCtxDrawer();
+            renderAttachedChips();
+        });
+        drawer.querySelector('[data-action="ctx-done"]')?.addEventListener('click', ev => {
+            ev.stopPropagation();
+            closeCtxDrawer();
+        });
+    }
+
+    function openCtxDrawer() {
+        closeSlashMenu();
+        closeAtMenu();
+        state.ctxDrawerOpen = true;
+        const drawer = document.getElementById('composer-ctx-drawer');
+        if (drawer) {
+            drawer.hidden = false;
+            renderCtxDrawer();
+            drawer.querySelector('input[type="checkbox"]')?.focus();
+        }
+    }
+    function closeCtxDrawer() {
+        state.ctxDrawerOpen = false;
+        const drawer = document.getElementById('composer-ctx-drawer');
+        if (drawer) drawer.hidden = true;
+    }
+    function toggleCtxDrawer() {
+        if (state.ctxDrawerOpen) closeCtxDrawer();
+        else openCtxDrawer();
+    }
+
+    function renderStructuredTrace(container, traceData) {
+        if (!container || !traceData || !Array.isArray(traceData.steps)) return;
+        const isEn = state.locale === 'en';
+        const hSum = traceData.harness_summary || { passed: 0, total: 0 };
+        const lSum = traceData.loop_summary || { attempts: 1, max_loops: 2, repaired: false };
+        const allOk = hSum.passed === hSum.total;
+        const wrap = document.createElement('div');
+        wrap.className = 'ga-trace-v2';
+        wrap.dataset.packId = traceData.pack_id || '';
+        const stepsHtml = traceData.steps.map(st => {
+            const skillBtns = (st.skills || []).map(sk =>
+                '<button type="button" class="ga-tv2-skill-btn" data-open-skill="' + escapeHtml(sk.slug) + '">' +
+                escapeHtml(sk.label) + ' <span style="opacity:.75;">' + escapeHtml(sk.slug) + '</span></button>'
+            ).join('');
+            const checksHtml = (st.harness_checks || []).map(c =>
+                '<span class="ga-tv2-pill ' + (c.passed ? 'is-harness-ok' : 'is-harness-fail') + '">' +
+                (c.passed ? '✓ ' : '✕ ') + escapeHtml(c.name) + '</span>'
+            ).join('');
+            const loopHtml = st.loop
+                ? '<span class="ga-tv2-pill is-loop">Loop ' + escapeHtml(st.loop.attempts) + '/' + escapeHtml(st.loop.max_loops) + ' · ' + escapeHtml(st.loop.note || st.loop.status) + '</span>'
+                : '';
+            const rsiHtml = st.rsi
+                ? '<span class="ga-tv2-pill is-rsi">RSI · ' + escapeHtml(st.rsi.summary || '已记录') + '</span>'
+                : '';
+            return '<div class="ga-tv2-step" data-step="' + escapeHtml(st.step) + '">' +
+                '<div class="ga-tv2-step-top"><strong>Step ' + escapeHtml(st.step) + ' · ' + escapeHtml(st.step_name) + '</strong>' +
+                '<div class="ga-trace-v2-badges">' + skillBtns + '</div></div>' +
+                '<div class="ga-trace-v2-badges">' + checksHtml + loopHtml + rsiHtml + '</div></div>';
+        }).join('');
+        wrap.innerHTML =
+            '<button type="button" class="ga-trace-v2-head" aria-expanded="true">' +
+            '<span>🧩 ' + escapeHtml(traceData.pack_name || traceData.pack_id) + ' · ' + traceData.steps.length + (isEn ? ' Steps' : ' 阶段') + '</span>' +
+            '<span class="ga-trace-v2-badges">' +
+            '<span class="ga-tv2-pill ' + (allOk ? 'is-harness-ok' : 'is-harness-fail') + '">Harness ' + hSum.passed + '/' + hSum.total + '</span>' +
+            '<span class="ga-tv2-pill is-loop">Loop ' + lSum.attempts + '/' + lSum.max_loops + '</span>' +
+            '<span class="ga-tv2-pill is-rsi">RSI</span></span></button>' +
+            '<div class="ga-trace-v2-body">' + stepsHtml + '</div>';
+        const headBtn = wrap.querySelector('.ga-trace-v2-head');
+        const bodyEl = wrap.querySelector('.ga-trace-v2-body');
+        headBtn.addEventListener('click', () => {
+            const next = headBtn.getAttribute('aria-expanded') !== 'true';
+            headBtn.setAttribute('aria-expanded', String(next));
+            bodyEl.hidden = !next;
+        });
+        wrap.querySelectorAll('[data-open-skill]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const slug = btn.dataset.openSkill;
+                document.querySelector('.tab[data-tab="skills"]')?.click();
+                setTimeout(() => {
+                    const card = document.querySelector('#skill-grid .skill-card[data-name="' + slug + '"] button[data-action="detail"]');
+                    if (card) card.click();
+                }, 150);
+            });
+        });
+        container.prepend(wrap);
+    }
+
+    function applyComposerLocale(loc) {
+        state.locale = loc === 'en' ? 'en' : 'zh';
+        const isEn = state.locale === 'en';
+        const textarea = document.getElementById('message-input');
+        if (textarea) {
+            textarea.placeholder = isEn
+                ? 'Type @ to cite profile, history, or policy KB; type / for skills or workflow packs'
+                : '输入 @ 引用画像、历史对话、政策/知识等上下文；输入 / 触发技能或编排包';
+        }
+        const modeLabel = document.querySelector('#composer-mode-pill [data-role="mode-label"]');
+        if (modeLabel && state.routingMode === 'smart') {
+            modeLabel.textContent = isEn ? 'Smart Routing' : '智能路由';
+        }
+        const welcomeH2 = document.querySelector('#welcome h2');
+        const welcomeP = document.querySelector('#welcome > p');
+        if (welcomeH2) welcomeH2.textContent = isEn ? 'What would you like to improve today?' : '今天，想先改善哪一件事？';
+        if (welcomeP) welcomeP.textContent = isEn ? 'Low-carbon travel, home energy savings, and policy guidance with live streaming.' : '低碳出行规划、家庭节能改造与政策解读，实时取证并流式作答。';
+        renderAttachedChips();
+        if (state.ctxDrawerOpen) renderCtxDrawer();
     }
 
     function attachChip(item) {
@@ -557,6 +728,9 @@
         global.addEventListener('ga:context_usage', ev => {
             if (ev && ev.detail) updateContextUsage(ev.detail);
         });
+        global.addEventListener('ga:locale_changed', ev => {
+            if (ev && ev.detail && ev.detail.locale) applyComposerLocale(ev.detail.locale);
+        });
         global.addEventListener('ga:stream_stage', ev => {
             const detail = (ev && ev.detail) || {};
             const liveBar = document.querySelector('.message.assistant:last-of-type .ga-live-stage-bar');
@@ -571,6 +745,7 @@
         renderWelcomeCards();
         upgradeComposer();
         bindStreamingEvents();
+        if (state.locale === 'en') applyComposerLocale('en');
     }
 
     global.ChatComposerV2 = {
@@ -580,9 +755,14 @@
         closeSlashMenu,
         openAtMenu,
         closeAtMenu,
+        openCtxDrawer,
+        closeCtxDrawer,
+        renderStructuredTrace,
+        applyComposerLocale,
         setRoutingMode,
         getPayloadExtras: () => ({
             routing_mode: state.routingMode,
+            context_sources: state.ctxSources.filter(s => s.enabled).map(s => s.id),
             attached_refs: state.attached.slice()
         })
     };

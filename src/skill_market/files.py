@@ -77,6 +77,13 @@ class SkillFiles:
         for entry in self.catalog.all_entries():
             if entry.get('entry_id') == entry_id:
                 return entry
+        for scope in ('builtin', 'local', 'installed'):
+            try:
+                for entry in self.catalog.all_entries(scope=scope):
+                    if entry.get('entry_id') == entry_id:
+                        return entry
+            except TypeError:
+                break
         raise FileBrowseError('NOT_FOUND', '技能不存在，请刷新目录。', 404)
 
     def _origins(self, entry):

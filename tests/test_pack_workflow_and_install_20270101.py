@@ -84,7 +84,7 @@ def test_builtin_skill_files_exposes_skill_md_tree_and_impl_folder():
     if not ex.get("low_carbon_travel"):
         ex.register(LowCarbonTravelSkill())
     cat = SkillCatalog()
-    builtins = [e for e in cat.all_entries() if e.get("scope") == "builtin" and e.get("name") == "low_carbon_travel"]
+    builtins = [e for e in cat.all_entries(scope="builtin") if e.get("scope") == "builtin" and e.get("name") == "low_carbon_travel"]
     assert builtins
     inv = SkillFiles(catalog=cat).inventory(builtins[0]["entry_id"])
     paths = [f["path"] for f in inv["files"]]
