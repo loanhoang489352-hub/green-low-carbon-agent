@@ -197,7 +197,7 @@ class DynamicProfileUpdater:
         self._feedback_history: Dict[str, List[Dict]] = {}
 
     def analyze_message(
-        self, user_id: str, message: str, intent_type: str, entities: List[str] = None
+        self, user_id: str, message: str, intent_type: str, entities: List[str] = None, *, persist: bool = True
     ) -> Dict[str, Any]:
         """
         分析用户消息，提取偏好信息
@@ -226,8 +226,9 @@ class DynamicProfileUpdater:
         interests = self._detect_interests(message_lower)
         results["detected_interests"] = interests
 
-        for interest_id, score in interests:
-            self._update_interest_score(user_id, interest_id, score)
+        if persist:
+            for interest_id, score in interests:
+                self._update_interest_score(user_id, interest_id, score)
 
         from user_profile.conversation_facts import _HYPOTHETICAL, _QUESTION, _HISTORICAL, _QUOTED
         self_report = (not _HYPOTHETICAL.search(message) and not _QUESTION.search(message)
@@ -245,8 +246,9 @@ class DynamicProfileUpdater:
         actions = self._extract_action_reports(message)
         results["action_reports"] = actions
 
-        for action in actions:
-            self._record_action(user_id, action)
+        if persist:
+            for action in actions:
+                self._record_action(user_id, action)
 
         return results
 

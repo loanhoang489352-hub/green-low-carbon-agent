@@ -261,11 +261,19 @@ class RAGEngine:
                 with open(md_file, "r", encoding="utf-8") as f:
                     content = f.read()
 
+                # 分类存储路由：跳过抓取噪声首页，标记 storage_class
+                from knowledge.storage_router import classify_document
+                rel_posix = md_file.relative_to(base_path).as_posix()
+                routing = classify_document(rel_posix, content)
+                if routing.is_noisy_dump or not routing.store_in_vector:
+                    continue
+
                 # 解析 YAML front matter（如果有）
                 metadata = normalize_document_metadata(self._parse_metadata(content), content)
                 metadata["source_path"] = str(md_file.relative_to(base_path))
                 metadata["source"] = metadata["source_path"]
                 metadata["category"] = md_file.parent.name if len(md_file.parts) > 1 else "root"
+                metadata["storage_class"] = routing.storage_class
 
                 # 分块
                 chunks = self._chunk_document(content, metadata)
@@ -381,6 +389,20 @@ class RAGEngine:
         if not content:
             return []
 
+        # A small, already-normalized section is exactly one chunk. Avoid a
+        # heavyweight splitter import on a cold rebuild of short wiki notes.
+        if len(content) < chunk_size:
+            lines = content.split("\n")
+            marker, _, heading = lines[0].partition(" ")
+            if (marker in ("#", "##", "###") and heading and heading == heading.strip()
+                    and all(line and line.isprintable() and line == line.strip() for line in lines)
+                    and all(not line.startswith(("#", "`", "~")) for line in lines[1:])):
+                return [{
+                    "id": self._stable_chunk_id(metadata.get("source", "unknown"), 0),
+                    "content": content,
+                    "metadata": {**metadata, f"h{len(marker)}": heading},
+                }]
+
         # 2) 兜底:导入失败或 markdown 极少时,退化到段落切分
         try:
             from langchain_text_splitters import (
@@ -410,7 +432,7 @@ class RAGEngine:
         char_splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=overlap,
-            separators=["\n\n", "\n", "。", "!", "?", "!", "?", ";", ";", ",", " ", ""],
+            separators=["\n\n", "\n", "。", "！", "？", "；", "，", "!", "?", ";", ",", " ", ""],
             length_function=len,
         )
 
@@ -513,6 +535,20 @@ class RAGEngine:
         top_k = top_k or self.config.default_top_k
         initial_top_k = top_k * self.config.initial_fetch_multiplier
 
+        # Wave 1 (D3-A): 10-minute in-memory TTL cache for identical read-only queries (zero ranking/weight change)
+        _cache_key = None
+        try:
+            _cache_key = (str(query or "").strip(), int(top_k), json.dumps(filter_metadata or {}, sort_keys=True, ensure_ascii=False))
+        except Exception:
+            _cache_key = None
+        if not hasattr(self, "_retrieve_cache"):
+            self._retrieve_cache = {}
+        if _cache_key and _cache_key in self._retrieve_cache:
+            _c_ts, _c_res = self._retrieve_cache[_cache_key]
+            if (start_time - _c_ts) <= 600.0:
+                return list(_c_res)
+            self._retrieve_cache.pop(_cache_key, None)
+
         # 第一阶段: 初筛(放宽,召回率高)
         results = self._retriever.retrieve(
             query=query,
@@ -523,22 +559,42 @@ class RAGEngine:
         candidate_count = len(results)
         rerank_applied = False
 
-        # 第二阶段: P8.R1 BGE-reranker 精排(top-20 → 重排 → 送入后置过滤)
-        # 优先用 RAGEngine 上的 Reranker(若 enabled),再退到 retriever 自带的
+        # 第二阶段: P8.R1 BGE-reranker 精排(已预热就绪时执行; Wave 1 D3-A: 8s 软超时保护避免 42s 阻塞主链路)
+        rerank_ms = 0.0
         engine_reranker = self.reranker
         if results and engine_reranker and engine_reranker.enabled:
+            _r_loaded = False
             try:
-                calls_before = engine_reranker.stats.get("total_calls", 0)
-                results = engine_reranker.rerank(query, results, top_k=len(results))
-                rerank_applied = engine_reranker.stats.get("total_calls", 0) > calls_before
-            except Exception as e:
-                # rerank 失败回退到原序
-                _logger.warning("[RAG] rerank 失败,回退原序: %s", e)
+                _r_loaded = bool(
+                    getattr(engine_reranker, "is_loaded", False)
+                    or (engine_reranker.get_stats().get("is_loaded") if callable(getattr(engine_reranker, "get_stats", None)) else False)
+                )
+            except Exception:
+                _r_loaded = False
+            if _r_loaded:
+                _t_rr = time.time()
+                try:
+                    from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FutTimeout
+                    calls_before = engine_reranker.stats.get("total_calls", 0)
+                    _rr_timeout = float(os.getenv("RAG_RERANK_SOFT_TIMEOUT_SECONDS", "8.0"))
+                    _ex = ThreadPoolExecutor(max_workers=1)
+                    _fut = _ex.submit(engine_reranker.rerank, query, list(results), top_k=len(results))
+                    try:
+                        results = _fut.result(timeout=max(0.5, _rr_timeout))
+                        rerank_applied = engine_reranker.stats.get("total_calls", 0) > calls_before
+                    except _FutTimeout:
+                        _logger.warning("[RAG] rerank 超过 %.1fs 软超时,降级回退三路 RRF 原序", _rr_timeout)
+                    finally:
+                        _ex.shutdown(wait=False, cancel_futures=True)
+                except Exception as e:
+                    _logger.warning("[RAG] rerank 失败,回退原序: %s", e)
+                rerank_ms = round((time.time() - _t_rr) * 1000, 1)
+            else:
+                _logger.debug("[RAG] reranker 未预热,跳过同步冷加载直接采用三路 RRF + 权威层级排序")
         elif results and getattr(self._retriever, "reranker", None):
             try:
                 results = self._retriever.reranker.rerank(query, results)
             except Exception as e:
-                # rerank 失败回退到原序
                 _logger.warning("[RAG] retriever rerank 失败,回退原序: %s", e)
 
         # 第三阶段: 后置兜底过滤
@@ -580,6 +636,8 @@ class RAGEngine:
             "keyword_top_k": initial_top_k if self.config.hybrid_search else 0,
             "candidate_count": candidate_count,
             "rerank_applied": rerank_applied,
+            "rerank_ms": rerank_ms,
+            "fusion_mode": getattr(self._retriever, "fusion_mode", "rrf"),
             "post_filter_count": before_count - dropped,
             "returned_count": len(results),
         }
@@ -589,6 +647,11 @@ class RAGEngine:
         elapsed = (time.time() - start_time) * 1000
         total_time = self.stats["avg_query_time_ms"] * (self.stats["total_queries"] - 1)
         self.stats["avg_query_time_ms"] = (total_time + elapsed) / self.stats["total_queries"]
+
+        if _cache_key is not None and results:
+            if len(self._retrieve_cache) >= 128:
+                self._retrieve_cache.pop(next(iter(self._retrieve_cache)))
+            self._retrieve_cache[_cache_key] = (time.time(), list(results))
 
         return results
 
@@ -613,7 +676,12 @@ class RAGEngine:
 
         context_parts = []
         for i, result in enumerate(results, 1):
-            part = f"[来源 {i}]: {result.get_summary()}"
+            body = (
+                result.get_evidence_window(query, max_length=560)
+                if callable(getattr(result, "get_evidence_window", None))
+                else result.get_summary()
+            )
+            part = f"[来源 {i}]: {body}"
             if include_metadata and result.metadata:
                 source = result.metadata.get("source", "")
                 category = result.metadata.get("category", "")
@@ -687,10 +755,16 @@ class RAGEngine:
             try:
                 with open(md_file, "r", encoding="utf-8") as f:
                     content = f.read()
+                from knowledge.storage_router import classify_document
+                rel_posix = md_file.relative_to(base_path).as_posix()
+                routing = classify_document(rel_posix, content)
+                if routing.is_noisy_dump or not routing.store_in_vector:
+                    continue
                 metadata = normalize_document_metadata(self._parse_metadata(content), content)
                 metadata["source_path"] = str(md_file.relative_to(base_path))
                 metadata["source"] = metadata["source_path"]
                 metadata["category"] = md_file.parent.name if len(md_file.parts) > 1 else "root"
+                metadata["storage_class"] = routing.storage_class
                 chunks = self._chunk_document(content, metadata)
                 for chunk in chunks:
                     self._bm25_documents.append(
@@ -895,6 +969,25 @@ class RAGEngine:
                         continue
                     content = file.read_text(encoding="utf-8")
                     source = str(relative)
+                    # Enforce storage_router noise guard on ALL vector upsert paths & prune noisy chunks
+                    _routing = None
+                    try:
+                        from knowledge.storage_router import classify_document
+                        _routing = classify_document(source, content)
+                    except Exception:
+                        _routing = None
+                    if _routing is not None and _routing.is_noisy_dump:
+                        stale_noisy_ids = set()
+                        get_ids = getattr(self._vector_store, "get_ids_by_source", None)
+                        if get_ids:
+                            stale_noisy_ids.update(get_ids(source))
+                        if stale_noisy_ids:
+                            self._vector_store.delete(list(stale_noisy_ids))
+                        self._bm25_documents = [
+                            d for d in self._bm25_documents
+                            if str(d.get("metadata", {}).get("source", "")).replace("\\", "/") != source.replace("\\", "/")
+                        ]
+                        continue
                     old = [d for d in self._bm25_documents if str(d.get("metadata", {}).get("source", "")).replace("\\", "/") == source.replace("\\", "/")]
                     get_records = getattr(self._vector_store, "get_records_by_source", None)
                     if get_records:
@@ -902,6 +995,9 @@ class RAGEngine:
                     metadata = normalize_document_metadata(self._parse_metadata(content), content)
                     metadata.update(source_path=source, source=source, category=file.parent.name,
                                     index_content_hash=hashlib.sha256(content.encode("utf-8")).hexdigest())
+                    if _routing is not None:
+                        metadata.setdefault("storage_class", _routing.storage_class)
+                        metadata.setdefault("authority_tier", _routing.authority_tier)
                     chunks = self._chunk_document(content, metadata)
                     def signature(doc):
                         return (doc["id"], doc["content"], {k: v for k, v in doc["metadata"].items() if k != "index_content_hash"})
@@ -1016,7 +1112,8 @@ class RAGEngine:
             "default_vector_pool_top_k": self.config.default_top_k * self.config.initial_fetch_multiplier * 2,
             "default_keyword_top_k": self.config.default_top_k * self.config.initial_fetch_multiplier if self.config.hybrid_search else 0,
             "default_rerank_candidates": self.config.default_top_k * self.config.initial_fetch_multiplier,
-            "fusion": "weighted_raw_scores", "semantic_weight": self.config.semantic_weight,
+            "fusion": getattr(self._retriever, "fusion_mode", "rrf") if self._retriever else "rrf",
+            "semantic_weight": self.config.semantic_weight,
             "bm25_weight": 1 - self.config.semantic_weight,
             "chunking": {"strategy": "markdown_headers_then_recursive", "size_chars": 1200, "overlap_chars": 150},
             "rerank_model": self.config.rerank_model,
@@ -1047,15 +1144,16 @@ def _default_rag_config() -> RAGConfig:
     修复:聊天(agent.core)与调度/订阅者必须共用同一个引擎实例和
     同一个 collection,否则政策更新重建的是单例,聊天用的实例永不重建。
     """
+    import os
     return RAGConfig(
         enabled=True,
         provider="sentence-transformers",
-        embedding_model="paraphrase-multilingual-MiniLM-L12-v2",
+        embedding_model=os.environ.get("EMBEDDING_MODEL", "paraphrase-multilingual-MiniLM-L12-v2").strip() or "paraphrase-multilingual-MiniLM-L12-v2",
         vector_store_type="chroma",
         persist_directory=str(VECTOR_DB_DIR),
-        collection_name="green_agent_knowledge",
+        collection_name=os.environ.get("RAG_COLLECTION", "green_agent_knowledge").strip() or "green_agent_knowledge",
         default_top_k=5,
-        # P6.S.9: 预过滤 + 后置 score>=0.005 兜底(真实召回分常在 0.01-0.04)
+        # P6.S.9 + RRF 兼容: 预过滤 + 后置 score>=0.005 兜底
         min_similarity=0.05,
         hybrid_search=True,
         semantic_weight=0.6,

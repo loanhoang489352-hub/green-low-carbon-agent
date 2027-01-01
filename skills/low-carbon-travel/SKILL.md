@@ -4,7 +4,7 @@ description: 规划或比较点到点绿色出行与多日低碳行程；核对�
 license: MIT
 allowed-tools: travel_planning
 metadata:
-  version: "1.5.0"
+  version: "1.5.2"
   category: "travel"
   runtime-name: "low_carbon_travel"
 ---
@@ -115,7 +115,7 @@ metadata:
 
 ## Version
 
-适配包 `1.5.0`；宿主内置运行技能版本保持，由宿主优先提供。
+适配包 `1.5.2`。确认全部站点和住宿后，按服务端 trip_footprints 展示交通和房晚。不得将铁路到站备选重复加入，缺少返程或因子依据时保留分项及缺口。宿主内置运行技能版本保持，由宿主优先提供。
 
 ## Notes
 

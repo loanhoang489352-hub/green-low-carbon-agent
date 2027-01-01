@@ -6,7 +6,7 @@ import re
 from .observations import canonical, public_leg, public_point
 from .proposal import ProposalError, day_constraints, parse_proposal
 from .mode_constraint import normalize_mode, routes_match_mode
-from .journey import day_signature, _city
+from .journey import day_signature, _city, _match_key
 
 
 SCOPE = 'suggested_stays_and_retained_public_adjacent_route_minima'
@@ -20,14 +20,12 @@ def _empty(status, reason):
 
 def _day(entry, model, value):
     names = [stop['name'] for stop in entry['stops']]
-    stays = [stop['stay_minutes'] for stop in entry['stops'] if 'stay_minutes' in stop]
-    known_stay = sum(stays)
     expected = max(0, len(names)-1)
     points, normalized, minima, reasons = {}, {}, [], []
     mode = normalize_mode((model.get('route_preferences') or {}).get('mode', 'all'))
     city = str(day_constraints(model, entry['day'])[0]).strip()
-    signature = day_signature(city, names, model.get('route_preferences'),
-                              (model.get('confirmed_places') or {}).get(str(entry['day'])) or {})
+    confirmed = (model.get('confirmed_places') or {}).get(str(entry['day'])) or {}
+    signature = day_signature(city, names, model.get('route_preferences'), confirmed)
     valid = (isinstance(value, dict) and value.get('city') == city
              and value.get('requested_places') == names and value.get('signature') == signature
              and isinstance(value.get('places'), list) and len(value['places']) <= len(names)
@@ -78,6 +76,19 @@ def _day(entry, model, value):
     else:
         points = {}
         reasons.append('day_evidence_mismatch')
+    # A suggestion belongs to the proposed venue, not to the slot number.
+    # Even when roads are unavailable, a saved replacement invalidates its old stay.
+    stays = []
+    for position, stop in enumerate(entry['stops'], 1):
+        if 'stay_minutes' not in stop:
+            continue
+        point = points.get(position) or {}
+        selected = confirmed.get(str(position)) or {}
+        if any(_match_key(p.get('name'), city) != _match_key(stop['name'], city)
+               for p in (point, selected) if p):
+            continue
+        stays.append(stop['stay_minutes'])
+    known_stay = sum(stays)
     if len(stays) != len(names): reasons.append('stay_duration_missing')
     if len(points) != len(names): reasons.append('places_unverified')
     if len(minima) != expected: reasons.append('adjacent_duration_missing')
@@ -144,10 +155,20 @@ def render_time_bound(record):
         return ''
     lines = ['\n\n**日程时间核对**']
     for day in record['days']:
+        parts = [f"有停留建议的地点 {day['stays_known']}/{day['stops_expected']} 处"]
+        if day['stays_known']:
+            parts[-1] += f"，合计{day['known_suggested_stay_minutes']}分钟"
+        if day['legs_expected']:
+            parts.append(f"已核验交通 {day['legs_known']}/{day['legs_expected']} 段")
+            if day['legs_known']:
+                parts[-1] += f"，逐段取最快约{day['known_route_minimum_minutes']:g}分钟"
         if day['status'] == 'exceeds_day':
-            lines.append(f'第{day["day"]}天：按当前工具估计，停留时长加候选里最快的相邻交通也超过24小时；请减少停留或拆分日程。')
+            parts.append('停留与交通合计已超过24小时，请减少停留或拆分日程')
         elif day['status'] == 'not_excluded':
-            lines.append(f'第{day["day"]}天：当前已知时间下界约{day["known_lower_bound_minutes"]:g}分钟，未超24小时。')
+            parts.append(f"当前已知时间下界约{day['known_lower_bound_minutes']:g}分钟，未超24小时")
+        elif day['stays_known'] < day['stops_expected']:
+            parts.append(f"另有{day['stops_expected'] - day['stays_known']}处需预留游览时间")
+        lines.append(f"第{day['day']}天 · " + "。".join(parts) + "。")
     if record['status'] == 'unknown' or any(day['status'] == 'unknown' for day in record['days']):
         lines.append('全天时间尚未核实：部分日序、地点、停留时长或相邻交通时长仍未知。')
     lines.append('仅核对结构化停留信息与已取得相邻公共路段的估计时间下界；不含接驳、酒店、排队和休息。未超限不代表全天可执行，开放、预约及实际班次仍待核实。')

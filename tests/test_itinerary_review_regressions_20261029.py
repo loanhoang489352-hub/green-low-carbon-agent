@@ -88,6 +88,14 @@ def test_return_destination_is_kept_as_a_separate_ordered_stop(text, stops):
     assert demand.itinerary_change['stops'] == stops
 
 
+@pytest.fixture
+def direct_generation(monkeypatch):
+    # The scheduling tests block inside a synthetic generator. The default
+    # intake path stops earlier and is exercised separately in test_context1221.
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
+
+
+@pytest.mark.usefixtures('direct_generation')
 def test_day_heading_activity_survives_when_another_day_changes(chat):
     agent, _ = chat
     calls = []
@@ -101,8 +109,11 @@ def test_day_heading_activity_survives_when_another_day_changes(chat):
 
     agent.use_llm = True
     agent.response_generator = Generator()
-    first = agent.chat_enhanced('synthetic-a', GOAL, start_new=True)
+    # Heading-only drafts have no map candidates. Intercity trips intentionally
+    # show a choice card instead of displaying this unverified description.
+    first = agent.chat_enhanced('synthetic-a', '我想去杭州玩两天', start_new=True)
     result = agent.chat_enhanced('synthetic-a', '第二天改去苏州', first.conversation_id)
+    assert len(calls) == 2
     assert '西湖和断桥' in result.message
     assert '灵隐寺和龙井村' not in result.message
     state = agent._dialogue_store.load('synthetic-a', first.conversation_id)
@@ -156,6 +167,7 @@ def test_legacy_recovery_keeps_unmodified_assistant_day_suggestions():
     ('取消', 'cancel'),
     ('从北京西站去苏州玩三天', 'new_trip'),
 ])
+@pytest.mark.usefixtures('direct_generation')
 def test_same_account_turns_serialize_before_reading_and_committing_history(chat, next_text, outcome):
     agent, _ = chat
     first = agent.chat_enhanced('synthetic-a', GOAL, start_new=True)
@@ -208,6 +220,7 @@ def test_same_account_turns_serialize_before_reading_and_committing_history(chat
     assert [item['content'] for item in history[-4:] if item['role'] == 'user'] == [old_text, next_text]
 
 
+@pytest.mark.usefixtures('direct_generation')
 def test_another_account_can_finish_while_first_account_model_is_waiting(chat):
     agent, _ = chat
     first = agent.chat_enhanced('synthetic-a', GOAL, start_new=True)
@@ -269,6 +282,7 @@ def test_turn_lock_releases_after_regular_exception_and_cancellation(tmp_path, f
 
 
 @pytest.mark.parametrize('argument_style', ['keyword', 'positional'])
+@pytest.mark.usefixtures('direct_generation')
 def test_cancelled_waiter_exits_without_waiting_for_the_first_turn(chat, argument_style):
     from agent.trace import JobCancelled, Trace
 
@@ -318,6 +332,7 @@ def test_cancelled_waiter_exits_without_waiting_for_the_first_turn(chat, argumen
     assert all(item['content'] != '第一天改去绍兴' for item in history)
 
 
+@pytest.mark.usefixtures('direct_generation')
 def test_new_session_after_waiting_does_not_inherit_the_old_itinerary(chat):
     agent, _ = chat
     first = agent.chat_enhanced('synthetic-a', GOAL, start_new=True)

@@ -1,0 +1,256 @@
+{
+  "main": {
+    "A": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 0,
+      "temporary_illegal_top": 20,
+      "err_dated": 10,
+      "wrong_top": 29,
+      "ask": 0,
+      "err_undated": 10,
+      "refusal_top": 4,
+      "revision_wrong_top": 5
+    },
+    "B": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 6,
+      "wrong_top": 15,
+      "ask": 0,
+      "err_undated": 6,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    },
+    "C": {
+      "temporary_omitted": 2,
+      "temporary_lost_top": 2,
+      "temporary_illegal_top": 6,
+      "err_dated": 4,
+      "wrong_top": 11,
+      "ask": 0,
+      "err_undated": 4,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    },
+    "D": {
+      "temporary_omitted": 1,
+      "temporary_lost_top": 1,
+      "temporary_illegal_top": 3,
+      "err_dated": 0,
+      "wrong_top": 4,
+      "ask": 0,
+      "err_undated": 4,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "D_first": {
+      "temporary_omitted": 1,
+      "temporary_lost_top": 1,
+      "temporary_illegal_top": 3,
+      "err_dated": 0,
+      "wrong_top": 14,
+      "ask": 0,
+      "err_undated": 4,
+      "refusal_top": 0,
+      "revision_wrong_top": 10
+    },
+    "D_check": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 0,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 16,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "TTL": {
+      "temporary_omitted": 1,
+      "temporary_lost_top": 1,
+      "temporary_illegal_top": 3,
+      "err_dated": 0,
+      "wrong_top": 4,
+      "ask": 0,
+      "err_undated": 4,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    }
+  },
+  "half": {
+    "1": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 0,
+      "temporary_illegal_top": 20,
+      "err_dated": 10,
+      "wrong_top": 25,
+      "ask": 0,
+      "err_undated": 10,
+      "refusal_top": 0,
+      "revision_wrong_top": 5
+    },
+    "2": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 0,
+      "temporary_illegal_top": 12,
+      "err_dated": 6,
+      "wrong_top": 15,
+      "ask": 0,
+      "err_undated": 6,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    },
+    "5": {
+      "temporary_omitted": 2,
+      "temporary_lost_top": 2,
+      "temporary_illegal_top": 6,
+      "err_dated": 4,
+      "wrong_top": 11,
+      "ask": 0,
+      "err_undated": 4,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    },
+    "10": {
+      "temporary_omitted": 6,
+      "temporary_lost_top": 6,
+      "temporary_illegal_top": 2,
+      "err_dated": 4,
+      "wrong_top": 11,
+      "ask": 0,
+      "err_undated": 4,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    },
+    "20": {
+      "temporary_omitted": 12,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 6,
+      "wrong_top": 15,
+      "ask": 0,
+      "err_undated": 6,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    }
+  },
+  "deduction": {
+    "10": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 0,
+      "temporary_illegal_top": 20,
+      "err_dated": 10,
+      "wrong_top": 29,
+      "ask": 0,
+      "err_undated": 10,
+      "refusal_top": 4,
+      "revision_wrong_top": 5
+    },
+    "20": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 6,
+      "wrong_top": 15,
+      "ask": 0,
+      "err_undated": 6,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    },
+    "30": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 6,
+      "wrong_top": 15,
+      "ask": 0,
+      "err_undated": 6,
+      "refusal_top": 0,
+      "revision_wrong_top": 3
+    }
+  },
+  "convenience": {
+    "A": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 0,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "B": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 0,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "C": {
+      "temporary_omitted": 2,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 0,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "D": {
+      "temporary_omitted": 1,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 0,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "D_first": {
+      "temporary_omitted": 1,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 0,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "D_check": {
+      "temporary_omitted": 0,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 16,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    },
+    "TTL": {
+      "temporary_omitted": 1,
+      "temporary_lost_top": 12,
+      "temporary_illegal_top": 0,
+      "err_dated": 0,
+      "wrong_top": 0,
+      "ask": 0,
+      "err_undated": 0,
+      "refusal_top": 0,
+      "revision_wrong_top": 0
+    }
+  },
+  "wrong_end": {
+    "C_error": 12,
+    "D_error": 20
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "household-energy-pack",
+  "name_cn": "个性化家庭节能全能包",
+  "version": "2.0.0",
+  "domain": "energy",
+  "description": "面向家庭用电/用水/用气的全周期节能能力包：融合四元作用域信念、31省电网排放因子、6省市阶梯峰谷电价、2025–2026国补、舒适软降权效用排序、六类障碍闭环与交互式 HTML 节能报告。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["省电", "节能", "电费", "空调", "热水器", "冰箱", "峰谷电价", "以旧换新", "家庭节能报告"],
+  "skills": [
+    {"id": "energy_profile_belief_sync", "name_cn": "家庭画像与四元信念投影", "role": "critical", "version": "1.0.0"},
+    {"id": "energy_tariff_subsidy_lookup", "name_cn": "省级因子/阶梯峰谷电价/国补核查", "role": "critical", "version": "2.0.0"},
+    {"id": "energy_feasibility_filter", "name_cn": "客观可行性过滤 G 与软降权保留池", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "energy_utility_v2_ranker", "name_cn": "四维多属性效用排序 utility_v2", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "energy_behavior_closure", "name_cn": "五阶段脚手架/If-Then/六类障碍闭环", "role": "enrichment", "version": "1.0.0"},
+    {"id": "energy_interactive_reporter", "name_cn": "沙箱交互式家庭节能HTML报告引擎", "role": "critical", "mandatory": true, "version": "2.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "EnergyDomainPipeline",
+    "max_repair_passes": 2,
+    "nodes": [
+      {"id": "energy_profile_belief_sync", "label": "1.画像与四元信念投影", "role": "critical", "stage": "intake"},
+      {"id": "energy_tariff_subsidy_lookup", "label": "2.省级因子/电价/国补查询", "role": "critical", "stage": "acquire"},
+      {"id": "energy_feasibility_filter", "label": "3.可行性过滤G与约束守卫", "role": "critical", "stage": "audit", "locked": true},
+      {"id": "energy_utility_v2_ranker", "label": "4.utility_v2多属性排序", "role": "critical", "stage": "rank", "locked": true},
+      {"id": "energy_behavior_closure", "label": "5.TTM五阶段与六障碍闭环", "role": "enrichment", "stage": "closure"},
+      {"id": "energy_interactive_reporter", "label": "6.交互HTML报告与行动卡", "role": "critical", "stage": "deliver", "locked": true}
+    ],
+    "edges": [
+      {"from": "energy_profile_belief_sync", "to": "energy_tariff_subsidy_lookup"},
+      {"from": "energy_tariff_subsidy_lookup", "to": "energy_feasibility_filter"},
+      {"from": "energy_feasibility_filter", "to": "energy_utility_v2_ranker"},
+      {"from": "energy_utility_v2_ranker", "to": "energy_behavior_closure"},
+      {"from": "energy_behavior_closure", "to": "energy_interactive_reporter"}
+    ],
+    "gates": [
+      {"id": "E1_evidence_provenance", "label": "每项行动具备可溯源标准/政策依据"},
+      {"id": "E2_comfort_soft_penalty", "label": "舒适优先软降权且保留完整可行池"},
+      {"id": "E3_boundary_honesty", "label": "水费不直接折算碳排、未实测不虚构合计"},
+      {"id": "E4_scaffold_delivery", "label": "TTM五阶段互异脚手架 + If-Then + 障碍自救"}
+    ],
+    "locked_gates": ["energy_feasibility_filter", "energy_utility_v2_ranker", "energy_interactive_reporter", "E1_evidence_provenance", "E3_boundary_honesty"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": [
+      "curated_v2/electricity_emission_factors_2023_2024.md",
+      "curated_v2/residential_tiered_tou_tariffs_china.md",
+      "curated_v2/trade_in_subsidies_2025_2026.md",
+      "curated_v2/appliance_efficiency_standards_gb2025.md",
+      "curated_v2/natural_gas_water_pv_v2g.md",
+      "curated_v2/household_energy_saving_playbook.md",
+      "curated_v2/behavior_science_intention_gap.md"
+    ],
+    "neo4j_ontology_domains": ["energy", "policy", "behavior"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [
+    {"server": "green_domain_server", "tools": ["tariff_calculator", "subsidy_matcher", "ics_action_reminder", "ontology_reasoner"], "fallback": "local_deterministic"}
+  ],
+  "report_capability": {
+    "enabled": true,
+    "sandbox_audited": true,
+    "template": "energy_plan_report.html",
+    "route_prefix": "/api/reports/by-user/",
+    "interactive_widgets": [
+      "utility_v2_stacked_bars",
+      "preference_weight_sliders",
+      "comfort_soft_penalty_pool",
+      "tou_tariff_subsidy_simulator",
+      "ttm_stage_stepper_beta_band",
+      "if_then_ics_exporter",
+      "six_barrier_rescue_drawer"
+    ]
+  },
+  "theory_highlights": [
+    "连续决策偏好模型与软降权透明可行池",
+    "31省2023权威电网因子 + 阶梯峰谷电价 + 15%国补联动",
+    "TTM 五阶段首槽位功能支架 + Beta-Bernoulli 能力阶梯",
+    "六类执行障碍即时自救 + If-Then .ics 日历闭环"
+  ],
+  "permissions": ["fs:write"]
+}

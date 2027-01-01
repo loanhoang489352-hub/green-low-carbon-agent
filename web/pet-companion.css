@@ -203,3 +203,25 @@
 @media (prefers-reduced-motion: reduce) {
     .eco-companion *, .welcome-pet img { animation: none !important; transition-duration: .01ms !important; }
 }
+
+.eco-companion-customize {position:absolute;left:0;top:0;min-width:44px;min-height:44px;border:1px solid #b5d6c4;border-radius:50%;background:#f1fbf5;color:var(--companion-accent,#047857);font-size:24px;cursor:pointer;z-index:5}
+.eco-companion-orbit {border-color:var(--companion-accent,#047857)}
+.companion-appearance-dialog {box-sizing:border-box;width:min(92vw,480px);max-height:90dvh;overflow:auto;border:1px solid #c6dcd0;border-radius:22px;padding:24px;color:#153f31;background:#fbfdfb;box-shadow:0 24px 80px #123e3544}
+.companion-appearance-dialog::backdrop {background:#103b3266;backdrop-filter:blur(4px)}
+.companion-appearance-dialog form {display:grid;gap:15px}.companion-appearance-dialog header {display:flex;justify-content:space-between;align-items:center;gap:10px}.companion-appearance-dialog h2 {font-size:21px;margin:4px 0}.companion-appearance-dialog small{color:#527263}
+.companion-appearance-dialog label{display:grid;gap:7px;font-weight:600}.companion-appearance-dialog input{box-sizing:border-box;max-width:100%;width:100%;font:inherit;min-height:44px;padding:10px;border:1px solid #b5ccbf;border-radius:10px;background:white}.companion-appearance-dialog input[type=file]{font-size:13px}
+.companion-appearance-dialog button{min-height:44px;padding:8px 13px;font:inherit;border-radius:12px;border:1px solid #b5ccbf;color:#174b37;background:white;cursor:pointer}.companion-appearance-dialog button:focus-visible,.eco-companion-customize:focus-visible{outline:3px solid #e3ad43;outline-offset:2px}
+.companion-appearance-dialog fieldset{border:0;padding:0;margin:0;min-width:0}.companion-appearance-dialog legend{margin-bottom:8px}.companion-appearance-options,.companion-appearance-colors{display:flex;flex-wrap:wrap;gap:10px}.companion-appearance-options [aria-pressed=true]{background:#e0f3e6;border-color:#047857}.companion-appearance-colors button{width:44px;border:3px solid white;box-shadow:0 0 0 1px #a8c6b2}.companion-appearance-colors [aria-pressed=true]{outline:3px solid #173f2a;outline-offset:2px}
+.companion-appearance-preview{display:grid;justify-items:center;gap:8px;padding:16px;border-radius:18px;background:color-mix(in srgb,var(--appearance-color,#047857) 12%,white)}.companion-appearance-preview img{height:145px;max-width:100%;object-fit:contain}.companion-appearance-dialog footer{display:flex;gap:8px;flex-wrap:wrap}.companion-appearance-dialog .appearance-save{background:#047857;color:white}.appearance-help{font-size:12px;color:#577264;margin:0;line-height:1.6}.appearance-feedback{font-size:13px;color:#805815;margin:0;overflow-wrap:anywhere}
+
+/* Keep the mascot surface free for dragging; compact tools live in More. */
+body .eco-companion.is-compact .eco-companion-customize,
+body .eco-companion.is-compact .eco-companion-resize { display:none; }
+body .eco-companion.is-compact .eco-companion-toggle {top:-16px;right:-12px;min-width:36px;min-height:36px;z-index:4;}
+
+.companion-appearance-dialog input[type=checkbox]{width:20px;min-height:20px;accent-color:#047857}.companion-appearance-dialog label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:8px;font-weight:400}
+.companion-provider-settings{border:1px solid #c6dcd0;border-radius:12px;padding:0 12px 12px;background:#f3f8f4;display:grid;gap:10px}
+.companion-provider-settings:not([open]){padding-bottom:0}
+.companion-provider-settings summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:#17543c;font-weight:600}
+.companion-provider-settings summary:focus-visible{outline:3px solid #e3ad43;outline-offset:2px}
+.companion-provider-settings button{justify-self:start}

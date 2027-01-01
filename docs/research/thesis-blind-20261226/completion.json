@@ -1,0 +1,61 @@
+{
+  "inputs_unchanged": 26,
+  "paper": {
+    "formulas": 28,
+    "fractions": 9,
+    "tables": 33,
+    "illustrations": 10,
+    "references": 70,
+    "page_fields": 186,
+    "cjk_main": 52129,
+    "pages": 101,
+    "first_body_page": 11,
+    "bookmarks": 143,
+    "blank": [
+      2,
+      52,
+      86,
+      92,
+      98
+    ],
+    "verified_toc": 186,
+    "verified_internal_links": 186,
+    "illustration_and_cover": 11,
+    "verified_reference_entries": 70,
+    "conditions": "A4, no visible identity, no external file links, top-level chapters begin on odd pages",
+    "issues": []
+  },
+  "memo": {
+    "pages": 10,
+    "diagnostic_chunks_checked": 301,
+    "links": 3
+  },
+  "replication": {
+    "files_including_manifest": 71,
+    "covered": 70,
+    "external_hashes": 6
+  },
+  "references": 70,
+  "work_occurrences": 106,
+  "revision": {
+    "unit": "CJK only, at least 35 characters, within-draft comparison. No third-party corpus tested.",
+    "original_body_paragraphs": 445,
+    "new_body_paragraphs": 344,
+    "exact": 0,
+    "dice8_at_least_point8": 0,
+    "highest_dice8": 0.0783
+  },
+  "sha256": {
+    "论文盲审修订稿.docx": "1d4421828943cfef2309bddcf167c05ffa4579cf4ca932eab3a5cfc85df06fcd",
+    "论文盲审修订稿.pdf": "2d1d1a5741f22a4caedebf10c48aee9365aba128c68d307eb554a63b8a5cf852",
+    "盲审诊断与逐章对照.pdf": "6682ef3c33f20c9a75fd00ed29c3415e702ca50a5b327626b1975afc44118156",
+    "实验复核材料.zip": "05fae64fdc3a169fac7a2cf6ba482a84500e33f512da0bfb6951afe946568ed5"
+  },
+  "exclusions": {
+    "files": 4,
+    "mathml_verified": 28,
+    "research_text_files": 148,
+    "identity_control_count": 3,
+    "scope": "Local audit of text, XML, packages and PDF metadata. School retained. No external submission."
+  }
+}

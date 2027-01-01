@@ -215,7 +215,10 @@ def test_enhanced_itinerary_uses_domain_contract_and_existing_durable_run(itiner
     assert info['domain_execution']['validation']['status'] == 'complete'
     assert seen == [info['run']['run_id']]
     record = RunJournal(agent._dialogue_store).get('synthetic-a', result.conversation_id, seen[0])
-    assert record['status'] == 'done' and record['state_commits']
+    assert info['domain_execution']['stop_reason'] == 'ask_user'
+    assert info['domain_execution']['observations'][-1]['next'] == {
+        'action': 'confirm_stop', 'day': 1, 'place_index': 1}
+    assert record['status'] == 'waiting_user' and record['state_commits']
     assert stored(agent, result.conversation_id)['itinerary']['proposal'] == two_days()
 
 

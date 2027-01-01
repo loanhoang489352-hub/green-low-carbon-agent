@@ -1,0 +1,612 @@
+{
+  "days": [
+    0,
+    1,
+    2,
+    6,
+    7,
+    8,
+    14,
+    21
+  ],
+  "arms": {
+    "never": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 18,
+      "wrong_block": 0,
+      "errors": 18
+    },
+    "forever": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 0,
+      "wrong_block": 30,
+      "errors": 30
+    },
+    "ttl7_simple": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 6,
+      "wrong_block": 18,
+      "errors": 24
+    },
+    "ttl7_implementation": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 6,
+      "wrong_block": 12,
+      "errors": 18
+    },
+    "simple_typed": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 0,
+      "wrong_block": 0,
+      "errors": 0
+    },
+    "scope": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 0,
+      "wrong_block": 0,
+      "errors": 0
+    },
+    "missing_ctx": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 8,
+      "wrong_block": 0,
+      "errors": 8
+    },
+    "flipped_ctx": {
+      "n": 48,
+      "blocked": 18,
+      "wrong_restore": 8,
+      "wrong_block": 8,
+      "errors": 16
+    }
+  },
+  "thresholds": [
+    {
+      "days": 0,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 16,
+        "wrong_block": 4,
+        "errors": 20
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 14,
+        "wrong_block": 4,
+        "errors": 18
+      }
+    },
+    {
+      "days": 1,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 14,
+        "wrong_block": 8,
+        "errors": 22
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 12,
+        "wrong_block": 6,
+        "errors": 18
+      }
+    },
+    {
+      "days": 2,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 11,
+        "wrong_block": 11,
+        "errors": 22
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 10,
+        "wrong_block": 8,
+        "errors": 18
+      }
+    },
+    {
+      "days": 3,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 11,
+        "wrong_block": 11,
+        "errors": 22
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 10,
+        "wrong_block": 8,
+        "errors": 18
+      }
+    },
+    {
+      "days": 4,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 11,
+        "wrong_block": 11,
+        "errors": 22
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 10,
+        "wrong_block": 8,
+        "errors": 18
+      }
+    },
+    {
+      "days": 5,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 11,
+        "wrong_block": 11,
+        "errors": 22
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 10,
+        "wrong_block": 8,
+        "errors": 18
+      }
+    },
+    {
+      "days": 6,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 8,
+        "wrong_block": 14,
+        "errors": 22
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 8,
+        "wrong_block": 10,
+        "errors": 18
+      }
+    },
+    {
+      "days": 7,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 6,
+        "wrong_block": 18,
+        "errors": 24
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 6,
+        "wrong_block": 12,
+        "errors": 18
+      }
+    },
+    {
+      "days": 8,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 22,
+        "errors": 26
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 14,
+        "errors": 18
+      }
+    },
+    {
+      "days": 9,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 22,
+        "errors": 26
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 14,
+        "errors": 18
+      }
+    },
+    {
+      "days": 10,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 22,
+        "errors": 26
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 14,
+        "errors": 18
+      }
+    },
+    {
+      "days": 11,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 22,
+        "errors": 26
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 14,
+        "errors": 18
+      }
+    },
+    {
+      "days": 12,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 22,
+        "errors": 26
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 14,
+        "errors": 18
+      }
+    },
+    {
+      "days": 13,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 22,
+        "errors": 26
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 4,
+        "wrong_block": 14,
+        "errors": 18
+      }
+    },
+    {
+      "days": 14,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 26,
+        "errors": 28
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 16,
+        "errors": 18
+      }
+    },
+    {
+      "days": 15,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 26,
+        "errors": 28
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 16,
+        "errors": 18
+      }
+    },
+    {
+      "days": 16,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 26,
+        "errors": 28
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 16,
+        "errors": 18
+      }
+    },
+    {
+      "days": 17,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 26,
+        "errors": 28
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 16,
+        "errors": 18
+      }
+    },
+    {
+      "days": 18,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 26,
+        "errors": 28
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 16,
+        "errors": 18
+      }
+    },
+    {
+      "days": 19,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 26,
+        "errors": 28
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 16,
+        "errors": 18
+      }
+    },
+    {
+      "days": 20,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 26,
+        "errors": 28
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 2,
+        "wrong_block": 16,
+        "errors": 18
+      }
+    },
+    {
+      "days": 21,
+      "age": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 0,
+        "wrong_block": 30,
+        "errors": 30
+      },
+      "implemented": {
+        "n": 48,
+        "blocked": 18,
+        "wrong_restore": 0,
+        "wrong_block": 18,
+        "errors": 18
+      }
+    }
+  ],
+  "same_turn": {
+    "once": [
+      true,
+      0
+    ],
+    "unknown": [
+      true,
+      1
+    ]
+  },
+  "coexist": {
+    "total": {
+      "last_write": {
+        "n": 192,
+        "blocked": 86,
+        "wrong_restore": 38,
+        "wrong_block": 0,
+        "errors": 38
+      },
+      "latest_surviving": {
+        "n": 192,
+        "blocked": 86,
+        "wrong_restore": 14,
+        "wrong_block": 0,
+        "errors": 14
+      },
+      "release": {
+        "n": 192,
+        "blocked": 86,
+        "wrong_restore": 48,
+        "wrong_block": 0,
+        "errors": 48
+      },
+      "event_set": {
+        "n": 192,
+        "blocked": 86,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      }
+    },
+    "none": {
+      "last_write": {
+        "n": 48,
+        "blocked": 38,
+        "wrong_restore": 14,
+        "wrong_block": 0,
+        "errors": 14
+      },
+      "latest_surviving": {
+        "n": 48,
+        "blocked": 38,
+        "wrong_restore": 14,
+        "wrong_block": 0,
+        "errors": 14
+      },
+      "release": {
+        "n": 48,
+        "blocked": 38,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "event_set": {
+        "n": 48,
+        "blocked": 38,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      }
+    },
+    "first": {
+      "last_write": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "latest_surviving": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "release": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 24,
+        "wrong_block": 0,
+        "errors": 24
+      },
+      "event_set": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      }
+    },
+    "second": {
+      "last_write": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 24,
+        "wrong_block": 0,
+        "errors": 24
+      },
+      "latest_surviving": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "release": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 24,
+        "wrong_block": 0,
+        "errors": 24
+      },
+      "event_set": {
+        "n": 48,
+        "blocked": 24,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      }
+    },
+    "all": {
+      "last_write": {
+        "n": 48,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "latest_surviving": {
+        "n": 48,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "release": {
+        "n": 48,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "event_set": {
+        "n": 48,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      }
+    }
+  },
+  "priorities": [
+    96,
+    96
+  ]
+}

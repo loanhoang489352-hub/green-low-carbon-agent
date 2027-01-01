@@ -1,0 +1,74 @@
+{
+  "unique_cases": 128,
+  "repeated": 6,
+  "passed": true,
+  "release_id": "20261219-175521-ab7785",
+  "manifest_sha256": "1cab72928dd821f8f017c93dbfadd964bb467350f471f3f294baefe77e0f8d81",
+  "file_count": 664,
+  "overlay": [
+    "src/agent/turn_runtime.py",
+    "src/agent/core.py",
+    "src/agent/travel/harness.py",
+    "src/agent/travel/presentation.py",
+    "src/server/routers/chat.py",
+    "web/index.html",
+    "src/agent/travel/skills/catalog.py"
+  ],
+  "unchanged": 657,
+  "groups": {
+    "flow": "tests/test_route_confirm_20261220.py tests/test_travel_energy_staged_lifecycle_20261218.py tests/test_travel_report_followup_20261208.py tests/test_memory_task_resume_20261219.py tests/test_memory_delivery_20261219.py tests/test_month_integration_20261219.py",
+    "loop": "tests/test_central_loop_20261213.py tests/test_chat_context_trace.py tests/test_choice_first.py tests/test_month_travel_20261219.py tests/test_startup_assets_20261219.py tests/test_memory_session_link_20261219.py",
+    "controls": "tests/test_route_confirm_20261220.py"
+  },
+  "passed_cases": {
+    "flow": 53,
+    "loop": 74,
+    "controls": 7
+  },
+  "browser": {
+    "pass": true,
+    "checks": [
+      {
+        "width": 1440,
+        "milliseconds": 873
+      },
+      {
+        "width": 1280,
+        "milliseconds": 704
+      },
+      {
+        "width": 390,
+        "milliseconds": 629
+      },
+      {
+        "width": 360,
+        "milliseconds": 615
+      }
+    ],
+    "sha256": "75a1fc25d11cde08ea930c126d44d16f695cefb522090f967d78df386b4887f0"
+  },
+  "playwright_exit_codes": {
+    "staged_ux_studio_ui_20261218": 0,
+    "public_startup_20261219": 0,
+    "month_ui_20261219": 0,
+    "codex_stream_ui_20261217": 0
+  },
+  "test_sha256": {
+    "tests/test_route_confirm_20261220.py": "657c5bf640eded17c523955eac11b38ee9d0326b3ca88b7d689749c90aa90235",
+    "tests/test_travel_energy_staged_lifecycle_20261218.py": "43a4cc704291ad121f4538da865128ec74e693f28e7a3637aaa9ebf8871177ba",
+    "tests/test_travel_report_followup_20261208.py": "55d4a486b801383c8aad0e783e44c7415117b12228f8891169e899b3475f603e",
+    "tests/test_memory_task_resume_20261219.py": "bb1a3b275d0de880cf4ed95c65bf3e0a0b730c6ecc7fcfd510dae6220c9f59df",
+    "tests/test_memory_delivery_20261219.py": "53c22835d633e3caf4a9a0acda8e9daca13f4f79747ab150ab50fbd58bfce6c7",
+    "tests/test_month_integration_20261219.py": "68b8224819d83aae02a207b3d72d32bfadc2451301edd6750f85b8ae3f76bdda",
+    "tests/test_central_loop_20261213.py": "75e70688c092a85243700875bc10ad344b0ac0b2fda46596bb4bc386aa180cfa",
+    "tests/test_chat_context_trace.py": "724417112ba8d9dabfce24d3f80b5c08250a349025310ff325b9be0526be36f8",
+    "tests/test_choice_first.py": "93dbb15a4bab62b9f3f626f61c59603c94ac84428e00fc58b15e178948fe670c",
+    "tests/test_month_travel_20261219.py": "c53f3ae00ec7bb0323462c2e14baaf89455355afdede4f5253a5addc35d53a91",
+    "tests/test_startup_assets_20261219.py": "37f7917bbd8fbb494672b4682bc1906d32f55afe51708a87fc0aed760f5ef96e",
+    "tests/test_memory_session_link_20261219.py": "4f7ffb1e8fa46620cc4557adc1d9094223d34c9fb70d36058c2317f13dcdce2c",
+    "tests/staged_ux_studio_ui_20261218.cjs": "025f8a236de646e24438ccb56d5576ea8481d9764375d9d63e91811e3e6ee00b",
+    "tests/public_startup_20261219.cjs": "c4f0472c0bedb8aae649051eaa441c432e6edeca2ad6ab36ac07e352d215896a",
+    "tests/month_ui_20261219.cjs": "764cae6965ef5b661f5caa1dd0637e6837460867c437bc493e0fd10f04f1b8df",
+    "tests/codex_stream_ui_20261217.cjs": "0f2abfe93851e4a348e6892044088e18779260a036ba9433eaa791fa35438d3d"
+  }
+}

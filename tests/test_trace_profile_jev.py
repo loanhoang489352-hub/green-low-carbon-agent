@@ -52,6 +52,8 @@ def jev(monkeypatch):
     client = httpx.Client
     def request(req):
         calls.append(req)
+        if control.get('malformed'):
+            return httpx.Response(200, text='not json')
         choice = control['choice']
         return httpx.Response(control['status'], json={'answers': {'route': {
             'type': 'choice', 'choice': choice, 'confidence': control['confidence'],
@@ -78,6 +80,7 @@ def test_jev_enhances_both_main_tasks_and_is_visible(jev, text, choice, domain, 
     assert (demand.source, demand.domain, demand.act) == ('jev', domain, 'plan')
     assert len(calls) == 1 and demand.routing['applied'] is True
     assert any(e['status'] == 'done' and '采用 Jev' in e.get('detail', {}).get('summary', '') for e in trace.steps)
+    assert any(e.get('detail', {}).get('executed') is True for e in trace.steps)
     assert all(e['duration_ms'] is not None for e in trace.steps)
 
 
@@ -92,7 +95,32 @@ def test_jev_fallback_keeps_explicit_request_and_reports_why(jev, failure):
     assert (demand.source, demand.domain, demand.act) == ('rules', 'energy', 'plan')
     assert demand.routing['outcome'] == ('rule_conflict' if failure == 'conflict' else failure)
     assert demand.routing['applied'] is False and trace.steps[-1]['status'] != 'running'
+    assert trace.steps[-1]['detail']['executed'] is True
+def test_jev_malformed_response_emits_attempted_failure(jev):
+    calls, control = jev
+    control['malformed'] = True
+    events = []
+    trace = Trace(on_step=lambda e: events.append(deepcopy(e)))
+    demand = Router(IntentRecognizer(), trace=trace).understand('给我个性化定制家庭节能计划')
+    assert len(calls) == 1
+    assert demand.source == 'rules'
+    assert demand.routing['outcome'] == 'invalid_response_or_config'
+    assert demand.routing['applied'] is False
+    step = trace.steps[-1]
+    assert step['status'] == 'skipped'
+    assert step['detail']['executed'] is True
+    assert step['detail']['outcome'] == 'invalid_response_or_config'
+    assert step['detail']['applied'] is False
+    assert events[-1] == step
+    assert any(e['id'] == step['id'] and e['status'] == 'running' for e in events)
 
+def test_rules_mode_records_no_jev_invocation(jev, monkeypatch):
+    calls, _ = jev
+    monkeypatch.setenv('UNDERSTANDING_MODE', 'rules')
+    trace = Trace()
+    assert Router(IntentRecognizer(), trace=trace)._jev('test', {}) is None
+    assert not calls
+    assert trace.steps[-1]['detail']['executed'] is False
 
 def test_global_shadow_does_not_apply_jev_to_explicit_plan(jev, monkeypatch):
     monkeypatch.setenv('UNDERSTANDING_MODE', 'shadow')
@@ -214,3 +242,69 @@ def test_recovery_rolls_back_on_failure(environments, monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         recover_household(source, target, 'synthetic', apply=True, backup_root=tmp_path / 'backups')
     assert read_profile(target) == before
+
+def test_jev_missing_key_is_not_executed(jev, monkeypatch):
+    calls, _ = jev
+    monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
+    trace = Trace()
+    assert Router(IntentRecognizer(), trace=trace)._jev('test', {}) is None
+    assert not calls
+    detail = trace.steps[-1]['detail']
+    assert detail['outcome'] == 'missing_key'
+    assert detail['executed'] is False
+    assert detail['applied'] is False
+
+@pytest.mark.parametrize('case', ['low_confidence', 'malformed'])
+def test_jev_details_survive_durable_stream(jev, tmp_path, case, monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    from server.stream_runs import StreamRunStore, execute_run
+    calls, control = jev
+    if case == 'low_confidence':
+        control['confidence'] = .56
+    else:
+        control['malformed'] = True
+    class Agent:
+        def chat_enhanced(self, user_id, message, conversation_id=None, trace=None, **kwargs):
+            Router(IntentRecognizer(), trace=trace).understand(message)
+            return SimpleNamespace(message='ok', conversation_id='test', intent='react', suggestions=[], knowledge_refs=[], timestamp=None, recommendations=[], tool_result=None, personalization_info={}, profile_updates={}, trace=[])
+    store = StreamRunStore(db_path=tmp_path / 'stream.db')
+    request = {'message': '给我个性化定制家庭节能方案'}
+    stream_id, _ = store.start_run('u_test', 'run_test', request)
+    execute_run(stream_id, 'u_test', request, Agent(), threading.Event(), store=store)
+    assert store.get_run(stream_id)['status'] == 'done'
+    events = [e['data'] for e in store.events_since(stream_id, 0) if e['type'] == 'status']
+    expected = 'low_confidence' if case == 'low_confidence' else 'invalid_response_or_config'
+    terminal = next(e for e in events if (e.get('detail') or {}).get('outcome') == expected)
+    assert terminal['status'] == 'skipped'
+    assert terminal['detail']['executed'] is True
+    assert terminal['detail']['applied'] is False
+    assert any(e.get('id') == terminal['id'] and e['status'] == 'running' for e in events)
+    assert len(calls) == 1
+    from io import BytesIO
+    import json
+    import server.stream_runs as stream_module
+    from server.router import get_registry, reset_registry
+    from server.routers import register_all_routes
+    monkeypatch.setattr(stream_module, '_store', store)
+    reset_registry()
+    register_all_routes(get_registry())
+    route = get_registry().find('GET', f'/api/runs/{stream_id}/events')
+    assert route is not None
+    output = BytesIO()
+    handler = SimpleNamespace(path=f'/api/runs/{stream_id}/events?after=0', headers={'Accept': 'text/event-stream'}, current_user={'user_id': 'u_test'}, wfile=output, send_response=lambda status: None, send_header=lambda key, value: None, end_headers=lambda: None)
+    route.handler(handler)
+    frames = output.getvalue().decode('utf-8').split('\n\n')
+    data = [json.loads(line[6:]) for frame in frames if '\nevent: status\n' in frame for line in frame.splitlines() if line.startswith('data: ')]
+    assert terminal in data
+    assert any(item.get('id') == terminal['id'] and item.get('status') == 'running' for item in data)
+    assert frames[-2].startswith('event: end\n')
+    seqs = [int(frame.splitlines()[0][4:]) for frame in frames if frame.startswith('id: ')]
+    assert seqs == [event['seq'] for event in store.events_since(stream_id, 0)]
+    assert len(seqs) > 1
+    handler.wfile = BytesIO()
+    handler.headers['Last-Event-ID'] = str(seqs[-2])
+    route.handler(handler)
+    replay = handler.wfile.getvalue().decode('utf-8').split('\n\n')
+    assert [int(frame.splitlines()[0][4:]) for frame in replay if frame.startswith('id: ')] == seqs[-1:]
+    assert len(calls) == 1

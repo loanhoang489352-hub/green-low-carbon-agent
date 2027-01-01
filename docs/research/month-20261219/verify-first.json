@@ -1,0 +1,116 @@
+{
+  "checks": {
+    "http://127.0.0.1:8001/api/ready": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/memory-continuity.js?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/energy-card.js?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/theory-showcase.js?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/travel-map.js?v=20261219.3": {
+      "status": 200,
+      "ok": false
+    },
+    "http://127.0.0.1:8001/codex-ui.css?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/overview": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/export-obsidian": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/conversations": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/pin": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/forget": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/correct": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/remember": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/ready": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/memory-continuity.js?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/energy-card.js?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/theory-showcase.js?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/travel-map.js?v=20261219.3": {
+      "status": 200,
+      "ok": false
+    },
+    "https://greenagent.top/codex-ui.css?v=20261219.3": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/overview": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/export-obsidian": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/conversations": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/pin": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/forget": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/correct": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/remember": {
+      "status": 401,
+      "ok": true
+    }
+  },
+  "all_ok": false,
+  "restarts": {
+    "server": 0,
+    "tunnel": 0
+  },
+  "run_id": "1b536c3204f54cfda18b2265e8de2178",
+  "local_ready": true,
+  "status": "running"
+}

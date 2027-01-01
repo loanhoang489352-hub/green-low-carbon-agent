@@ -1,0 +1,42 @@
+{
+  "manifest_sha256": "386d88347121c74c1157d721541834545ccd2941b3250c2dd106ef71c83e7dcf",
+  "file_count": 665,
+  "targets": 6,
+  "unchanged": 659,
+  "results": {
+    "pytest": 0,
+    "stream_cancel_race": 0,
+    "stream_terminal_snapshot": 0,
+    "stream_framing_20261115": 0,
+    "chat_stop_ui_regression": 0,
+    "chat_trace_ui_regression": 0,
+    "chat_markdown_ui_regression": 0,
+    "stream_admission_20261213": 0,
+    "chat_experience_ui": 0,
+    "stream_progress_ui_20261115": 0,
+    "stream_one_bubble_20261212": 0
+  },
+  "tests": [
+    "tests/test_stream_runs.py",
+    "tests/test_trace_profile_jev.py",
+    "tests/test_stop_browser_1220.py",
+    "tests/test_chat_experience_asset.py",
+    "tests/test_startup_assets_20261219.py",
+    "tests/test_stream_atomic_delta_20261115.py"
+  ],
+  "scripts": [
+    "tests/stream_cancel_race.cjs",
+    "tests/stream_terminal_snapshot.cjs",
+    "tests/stream_framing_20261115.cjs",
+    "tests/chat_stop_ui_regression.cjs",
+    "tests/chat_trace_ui_regression.cjs",
+    "tests/chat_markdown_ui_regression.cjs",
+    "tests/stream_admission_20261213.cjs",
+    "tests/chat_experience_ui.cjs",
+    "tests/stream_progress_ui_20261115.cjs",
+    "tests/stream_one_bubble_20261212.cjs"
+  ],
+  "passed": true,
+  "release_id": "20261220-083453-0ee0b1",
+  "pytest_passed": 75
+}

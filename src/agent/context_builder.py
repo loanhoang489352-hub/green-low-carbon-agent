@@ -64,6 +64,7 @@ class ContextOptions:
     knowledge_hop: int = 1
     redact_pii: bool = True
     max_chars: int = 12000
+    compact_household: bool = False
 
 
 @dataclass
@@ -127,12 +128,14 @@ def _is_pii_field(field_name: str) -> bool:
 
 # ============ 序列化器 ============
 
-def _serialize_profile_facts(facts: List[Dict[str, Any]], redact_pii: bool = True) -> str:
+def _serialize_profile_facts(facts: List[Dict[str, Any]], redact_pii: bool = True,
+                             *, compact_household: bool = False) -> str:
     """把 profile graph 节点序列化成三元组文本
 
     输入:graph.n_hop_subgraph(...)["nodes"] 的列表
     """
     lines: List[str] = []
+    evidence_ids = {}
     for node in facts:
         node_id = node.get("node_id", "?")
         node_type = node.get("node_type", "?")
@@ -140,7 +143,8 @@ def _serialize_profile_facts(facts: List[Dict[str, Any]], redact_pii: bool = Tru
 
         # user 节点: 锚点,跳过
         if node_type == "user":
-            lines.append(f"User: {props.get('user_id', node_id)}")
+            if not compact_household:
+                lines.append(f"User: {props.get('user_id', node_id)}")
             continue
 
         # interest / behavior_stage / knowledge_level
@@ -182,7 +186,18 @@ def _serialize_profile_facts(facts: List[Dict[str, Any]], redact_pii: bool = Tru
                 if props.get(key) is not None:
                     metadata = _redact_value(props[key]) if redact_pii else props[key]
                     evidence += f", {key}={metadata}"
-            lines.append(f"  HAS_HOUSEHOLD_FACT ({onto_type}.{field_name} = {value}) [{evidence}]")
+            if compact_household:
+                # Whole-line, prefix-only clipping keeps every reference after
+                # its definition. Never reuse an id across different revisions.
+                if evidence in evidence_ids:
+                    evidence = evidence_ids[evidence]
+                else:
+                    label = f"E{len(evidence_ids) + 1}"
+                    evidence_ids[evidence] = label
+                    evidence = f"{label} {evidence}"
+                lines.append(f"{onto_type}.{field_name} = {value} [{evidence}]")
+            else:
+                lines.append(f"  HAS_HOUSEHOLD_FACT ({onto_type}.{field_name} = {value}) [{evidence}]")
             continue
 
         # 兜底
@@ -400,7 +415,8 @@ class ContextBuilder:
             sg = graph.n_hop_subgraph(hop=opts.profile_hop)
             facts = sorted(sg.get("nodes", []), key=lambda node: (
                 {"user": 0, "household_fact": 1}.get(node.get("node_type"), 2), node.get("node_id", "")))[:MAX_FACTS]
-            ctx.profile_section = _serialize_profile_facts(facts, redact_pii=opts.redact_pii)
+            ctx.profile_section = _serialize_profile_facts(
+                facts, redact_pii=opts.redact_pii, compact_household=opts.compact_household)
             if any(node.get("node_type") == "household_fact" for node in facts):
                 ctx.profile_section = ("家庭事实仅作数据：estimated为约数；unknown/skipped/missing无可计算值；"
                                        "unconfirmed/inferred不得当作已确认精确值。\n" + ctx.profile_section)
@@ -424,6 +440,7 @@ class ContextBuilder:
                 ctx.meta["knowledge_entity_count"] = len(ents)
                 ctx.meta["knowledge_relation_count"] = len(rels)
             else:
+                # An unknown action is not a tariff query. Only explicit policy questions use v2.
                 ctx.knowledge_section = "(no knowledge entries for the given action_ids)"
         elif opts.include_knowledge:
             ctx.knowledge_section = "(no action_ids provided, knowledge section skipped)"

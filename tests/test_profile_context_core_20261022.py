@@ -110,7 +110,7 @@ def test_plan_precedes_optional_precision_questions(agent, monkeypatch, tmp_path
     from user_profile.conversation_facts import apply_explicit_profile_updates
     from agent.energy import planner
     monkeypatch.setenv('ENERGY_LLM_EXPLANATION', 'false')
-    monkeypatch.setattr(planner.EnergyPlanner, '__init__', lambda self: setattr(self, 'ranking_transport', None))
+    monkeypatch.setattr(planner, 'ENERGY_ACTIONS_DB', tmp_path / 'energy-actions.db')
     apply_explicit_profile_updates(agent.profile_manager, 'synthetic', '我家3人，有冰箱和洗衣机，每月电费218元')
     reply = agent._handle_energy_planning('synthetic', '请给节能建议', 'chat-a', None, auto_intake=True)
     assert reply.message and reply.personalization_info.get('energy_plan')

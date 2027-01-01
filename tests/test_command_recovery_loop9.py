@@ -49,7 +49,7 @@ def test_completed_read_preserves_exact_original_maps_and_does_not_mutate_receip
     with monkeypatch.context() as patch:
         patch.setattr(commands.sqlite3, 'connect', connect)
         result = read_command_status('synthetic-a', KEY)
-    assert result['status'] == 'done' and result['receipt_pending'] is False
+    assert result['status'] == 'waiting_user' and result['receipt_pending'] is False
     assert result['result']['tool_result'] == first.tool_result
     assert result['result']['personalization']['run'] == first.personalization_info['run']
     assert ledger.get('synthetic-a', KEY) == before
@@ -70,7 +70,7 @@ def test_staged_terminal_artifact_is_readable_without_completing_ledger(itinerar
     before = CommandLedger(agent._dialogue_store).get('synthetic-a', KEY)
     assert before['status'] == 'claimed'
     result = read_command_status('synthetic-a', KEY)
-    assert result['status'] == 'done' and result['receipt_pending']
+    assert result['status'] == 'waiting_user' and result['receipt_pending']
     assert CommandLedger(agent._dialogue_store).get('synthetic-a', KEY) == before
 
 
@@ -193,7 +193,7 @@ def test_status_http_requires_owner_and_never_accesses_handler_agent(recovery):
     route = registry.find('GET', Handler.path)
     assert route.auth_required
     handler = Handler(); route.handler(handler)
-    assert handler.response['status'] == 'done'
+    assert handler.response['status'] == 'waiting_user'
     for uid, code in [('synthetic-b', 'NOT_FOUND'), (None, 'UNAUTHORIZED')]:
         handler.current_user = {'user_id': uid}
         with pytest.raises(APIError) as error: route.handler(handler)

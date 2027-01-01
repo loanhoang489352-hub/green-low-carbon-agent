@@ -100,7 +100,7 @@ def test_real_chat_lost_post_run_hook_has_no_done_claimed_window(itinerary_chat,
     with sqlite3.connect(agent._dialogue_store.path) as conn:
         run=conn.execute('SELECT status FROM agent_runs').fetchone()[0]
         command,digest=conn.execute('SELECT status,result_hash FROM agent_commands').fetchone()
-    assert run in ('done','partial') and command==run and digest
+    assert run == 'waiting_user' and command==run and digest
 
 
 def test_missing_staged_claim_cannot_publish_success(seeded):

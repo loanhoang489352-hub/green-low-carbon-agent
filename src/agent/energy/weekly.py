@@ -13,7 +13,8 @@ WEEKLY_SCHEMA = """CREATE TABLE IF NOT EXISTS energy_weeks (
 )"""
 HISTORY_SCHEMA = "CREATE TABLE IF NOT EXISTS energy_week_history (week_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, snapshot_json TEXT NOT NULL)"
 BARRIERS = {"none": "无困难", "comfort": "影响舒适", "family": "家人不同意",
-            "unsupported": "设备不支持", "forgot": "忘记了", "already": "本来就在做"}
+            "unsupported": "设备不支持", "forgot": "忘记了", "already": "本来就在做",
+            "temporary_barrier": "临时受限"}
 MISSING_REFERENCE = object()
 
 
@@ -68,7 +69,7 @@ class WeeklyEnergy:
 
     def feedback(self, user_id, week_id, action_id, level, barrier="none", action_date=None, today=None, *, action_ref=MISSING_REFERENCE):
         today = today or date.today()
-        if level not in ("full", "partial", "none") or barrier not in BARRIERS:
+        if level not in ("full", "partial", "none", "no_opportunity") or barrier not in BARRIERS:
             raise ValueError("请选择有效的完成情况和困难原因")
         day = date.fromisoformat(action_date) if action_date else today
         with closing(self._conn()) as conn:
@@ -129,7 +130,9 @@ class WeeklyEnergy:
             suggestions.append("先核对设备；本周最新可核对记录中标记不支持的行动会从下一次建议中暂时排除。"
                 if any(entry['barrier'] == 'unsupported' for entry in exclusions.values())
                 else "此前报告过设备不支持；下一次建议以最新反馈为准。")
-        if barriers["forgot"]: suggestions.append("把行动安排在已有日常习惯之后；此处不会自动发送提醒。")
+        if barriers.get("temporary_barrier"):
+            suggestions.append("临时受限已按有效范围记录，限制解除或到期后会自动恢复该行动候选资格。")
+        if barriers["forgot"]: suggestions.append("把行动安排在已有日常习惯之后（习惯叠加 + If-Then 触发）；此处不会自动发送提醒。")
         if barriers["already"]:
             suggestions.append("已在做的行动不再当成新增节省，下一次换一件尝试。"
                 if any(entry['barrier'] == 'already' for entry in exclusions.values())
@@ -152,6 +155,15 @@ class WeeklyEnergy:
         if not week:
             return []
         return list(self._exclusion_entries(week['entries']))
+
+    def barrier_adaptation(self, user_id):
+        """Return algorithmic planner directives derived from active weekly barriers."""
+        from agent.behavior_closure import diagnose_barriers_and_adapt
+        week = self.get(user_id).get("week")
+        if not week:
+            return diagnose_barriers_and_adapt({})
+        action_ids = [a.get("id", "") for a in (week.get("actions") or []) if isinstance(a, dict)]
+        return diagnose_barriers_and_adapt(week.get("barriers") or {}, action_ids=action_ids)
 
     @staticmethod
     def _exclusion_entries(entries):

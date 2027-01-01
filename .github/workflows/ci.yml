@@ -12,6 +12,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Explicit bash enables -e -o pipefail: tee must not hide failed tests.
+defaults:
+  run:
+    shell: bash
+
 env:
   PYTHONUNBUFFERED: "1"
   PYTHONIOENCODING: "utf-8"
@@ -96,7 +101,7 @@ jobs:
           export RUN_LIVE_SERVER_TESTS=true
           pytest tests/test_ocr_engine.py tests/test_mcp_streamable.py tests/test_skills_compliance.py \
             -v --tb=short \
-            2>&1 | tee pytest-live.log || echo "Some live-server tests may be skipped in CI (expected)"
+            2>&1 | tee pytest-live.log
           echo "exit=$?" >> pytest-live.log
 
       - name: Upload pytest logs (always)

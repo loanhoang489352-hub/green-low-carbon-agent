@@ -152,17 +152,10 @@ class MemoryConsolidator:
         return self.strategy.should_consolidate(state)
 
     def consolidate(self, user_id: str, conversation_id: str) -> int:
-        """P4-H + P6.S.19: 三段整合 短→工作→长
-
-        1) 短期→工作:把当前会话的"焦点"写入 working memory(高 importance)
-        2) 短期→长期:经策略筛选的高重要性消息直接晋升长期
-        3) P6.S.19: 调 LLM 摘要中等重要性消息(importance 0.4-0.6),生成 1 条 summary
-           存入长期(避免 LTM 只是 raw 切片,丢失上下文)
-        """
+        """Project bounded task state to working memory and explicit facts to LTM."""
         if not self.should_consolidate(conversation_id):
             return 0
-        messages = self.short_term.get_conversation_history(conversation_id, limit=100)
-        memories_to_save = self._extract_important_memories(messages)
+        messages = self._eligible_history(user_id, conversation_id)
         # 1) 短期 → 工作(P4-H: 把当前会话焦点写到 workspace)
         try:
             self._promote_to_working(user_id, conversation_id, messages)
@@ -170,76 +163,34 @@ class MemoryConsolidator:
             import logging
 
             logging.getLogger(__name__).debug("[consolidation] working promote: %s", e)
-        # 2) 短期 → 长期(原逻辑)
-        if not memories_to_save:
-            saved = 0
-        else:
-            self.long_term.consolidate_short_term(user_id, memories_to_save)
-            saved = len(memories_to_save)
-        # 3) P6.S.19: LLM 摘要中等重要性消息
-        try:
-            saved += self._summarize_medium_memories(user_id, conversation_id, messages)
-        except Exception as e:
-            import logging
-
-            logging.getLogger(__name__).debug("[consolidation] summarize: %s", e)
+        saved = self._store_facts(user_id, conversation_id, messages)
         metadata = self._get_or_create_metadata(conversation_id)
         metadata["last_consolidated"] = datetime.now().isoformat()
         metadata["consolidated_count"] = metadata.get("consolidated_count", 0) + saved
         return saved
 
-    def _summarize_medium_memories(
-        self,
-        user_id: str,
-        conversation_id: str,
-        messages: List[Dict[str, Any]],
-    ) -> int:
-        """P6.S.19: 调 LLM 摘要中等 importance 消息,生成 1 条 summary 存 LTM
+    def _eligible_history(self, user_id: str, conversation_id: str) -> list[dict]:
+        from memory.codex_memory import get_codex_memory_service
+        reader = getattr(self.short_term, 'get_archived_history', None)
+        messages = (reader(conversation_id, user_id=user_id)[-100:] if callable(reader) else
+                    self.short_term.get_conversation_history(conversation_id, limit=100))
+        return get_codex_memory_service().filter_history(user_id, messages)
 
-        解决"长期记忆只是 raw 切片,丢失上下文"的 bug
-        只摘要 importance 0.4-0.6 的中等消息(高 importance 已直接存,低 importance 丢弃)
-        """
-        # 过滤中等 importance 消息
-        medium = []
-        for m in messages:
-            importance = m.get("importance", 0.5) if isinstance(m, dict) else 0.5
-            content = m.get("content", "") if isinstance(m, dict) else str(m)
-            if 0.4 <= importance <= 0.6 and content and len(content) > 20:
-                medium.append(content)
-        if len(medium) < 3:
-            return 0  # 太少不摘要,避免浪费 LLM
-        try:
-            from llm import get_llm_client
+    def _store_facts(self, user_id: str, conversation_id: str, messages: list[dict]) -> int:
+        from memory.codex_memory import get_codex_memory_service
+        memory = get_codex_memory_service().hub.structured
+        saved = 0
+        for fact in self._extract_important_memories(messages, conversation_id):
+            try:
+                memory.upsert(user_id=user_id, kind='semantic', confidence=1.0, **fact)
+                saved += 1
+            except ValueError:
+                continue
+        return saved
 
-            llm = get_llm_client()
-        except Exception:
-            return 0
-        if not llm or not hasattr(llm, "chat"):
-            return 0
-        # 调 LLM 摘要
-        joined = "\n".join(f"- {c[:200]}" for c in medium[:10])
-        prompt = f"请用 100 字以内中文总结以下用户对话要点(客观、保留关键信息):\n{joined}\n\n摘要:"
-        try:
-            resp = llm.chat(
-                [
-                    {"role": "system", "content": "你是记忆摘要助手。"},
-                    {"role": "user", "content": prompt},
-                ]
-            )
-            summary = resp.content.strip()[:300] if resp and resp.content else ""
-            if not summary or len(summary) < 10:
-                return 0
-            # 存 LTM
-            self.long_term.add_memory(
-                user_id=user_id,
-                content=f"[摘要] {summary}",
-                memory_type="summary",
-                importance=0.7,  # 摘要比单条消息重要
-                tags=["auto_summary", conversation_id[:8]],
-            )
-            return 1
-        except Exception:
-            return 0
+    def _summarize_medium_memories(self, user_id, conversation_id, messages) -> int:
+        """Legacy hook: unverified model summaries are not durable memory."""
+        return 0
 
     def _promote_to_working(
         self,
@@ -247,37 +198,30 @@ class MemoryConsolidator:
         conversation_id: str,
         messages: List[Dict[str, Any]],
     ) -> int:
-        """P4-H: 把当前会话的"焦点 / 当前任务"提升到工作记忆
-
-        策略:取最近 3 条 assistant 消息,把它们摘要为 current_focus。
-        同时如果之前已有 current_focus,会被同名 key 覆盖(工作记忆本身的设计)。
-        """
+        """Project deterministic task identifiers, never assistant prose, to workspace."""
         try:
+            import json
+            from agent.routing.demand import DialogueStateStore
             from memory.working import get_working_memory
 
             wm = get_working_memory()
-            recent_assistant = [
-                m.get("content", "")[:200]
-                for m in messages
-                if m.get("role") == "assistant" and m.get("content")
-            ][-3:]
-            if not recent_assistant:
-                return 0
-            focus = " | ".join(recent_assistant)
-            wm.set(
-                user_id,
-                key=f"conversation_focus:{conversation_id}",
-                value=focus,
-                agent_name="consolidator",
-                importance=0.6,
-            )
-            # 全局 current_focus(覆盖式写入)
+            state = DialogueStateStore().load(user_id, conversation_id)
+            domain = state.get('active_domain')
+            task = (state.get('task_envelopes') or {}).get(domain) if domain else None
+            focus = {'conversation_id': conversation_id, 'status': 'no_active_task'}
+            if (isinstance(task, dict) and task.get('user_id') == str(user_id)
+                    and task.get('conversation_id') == str(conversation_id)
+                    and task.get('status') == 'active'):
+                focus = {'conversation_id': conversation_id, 'task_id': task.get('task_id'),
+                         'domain': domain, 'version': task.get('version'), 'status': 'active'}
+            wm.delete(user_id, f'conversation_focus:{conversation_id}', agent_name='consolidator')
             wm.set(
                 user_id,
                 key="current_focus",
-                value=focus[:200],
+                value=json.dumps(focus, ensure_ascii=False, separators=(',', ':')),
                 agent_name="consolidator",
                 importance=0.7,
+                conversation_id=conversation_id,
             )
             return 1
         except Exception:
@@ -288,7 +232,10 @@ class MemoryConsolidator:
     # (2026-11-20 线上会话:「1」「北京南站」这类答案不该被巩固成长期记忆)。
     INTAKE_QUESTION_MARKERS = ('（例如', '这是第')
 
-    def _extract_important_memories(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _extract_important_memories(self, messages: List[Dict[str, Any]], conversation_id: str = '') -> List[Dict[str, Any]]:
+        from user_profile.conversation_facts import parse_explicit_profile_updates
+        from user_profile.domain_mining import extract_domain_facts
+        from memory.archive_search import message_digest, source_digest
         important = []
         answered_question = False
         for msg in messages:
@@ -298,7 +245,8 @@ class MemoryConsolidator:
                 continue
             content = msg.get("content", "")
             metadata = msg.get("metadata") or {}
-            if metadata.get("intake_answer"):
+            if (metadata.get("intake_answer") or metadata.get("demo") or metadata.get("example")
+                    or metadata.get("is_example")):
                 answered_question = False
                 continue
             if answered_question:
@@ -307,17 +255,21 @@ class MemoryConsolidator:
                 continue
             if not content or len(content) < 5:
                 continue
-            importance = self.strategy.importance_score(msg)
-            if importance >= self.IMPORTANCE_THRESHOLD:
-                important.append(
-                    {
-                        "content": content[:200],
-                        "type": (msg.get("metadata") or {}).get("intent", "general"),
-                        "importance": importance,
-                        "created_at": msg.get("timestamp") or datetime.now().isoformat(),
-                    }
-                )
-        return important
+            facts = parse_explicit_profile_updates(content)
+            stamp = str(msg.get('timestamp') or datetime.now().isoformat())
+            source_ref = 'conversation:' + message_digest(conversation_id + ':' + stamp)[:24] + ':' + source_digest(content)
+            for section in ('basic_info', 'home_energy_usage'):
+                for field, value in (facts.get(section) or {}).items():
+                    if isinstance(value, (str, int, float, bool, list)):
+                        important.append({'key': section + '.' + field,
+                            'value': {'field': section + '.' + field, 'value': value},
+                            'source_ref': source_ref, 'source_updated_at': stamp})
+            for fact in extract_domain_facts(content):
+                field = fact['section'] + '.' + fact['field']
+                important.append({'key': field, 'value': {'field': field, 'value': fact['value']},
+                                  'source_ref': source_ref, 'source_updated_at': stamp})
+        # Newest explicit value wins; the source remains tied to that utterance.
+        return list({fact['key']: fact for fact in important}.values())
 
     def _build_state(self, conversation_id: str) -> Dict[str, Any]:
         md = self._get_or_create_metadata(conversation_id)
@@ -370,12 +322,7 @@ class MemoryConsolidator:
         }
 
     def force_consolidate(self, user_id: str, conversation_id: str) -> int:
-        messages = self.short_term.get_conversation_history(conversation_id, limit=100)
-        memories_to_save = self._extract_important_memories(messages)
-        if not memories_to_save:
-            return 0
-        self.long_term.consolidate_short_term(user_id, memories_to_save)
-        return len(memories_to_save)
+        return self._store_facts(user_id, conversation_id, self._eligible_history(user_id, conversation_id))
 
 
 # ---------------------------------------------------------------------------

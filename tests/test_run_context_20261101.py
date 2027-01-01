@@ -153,7 +153,9 @@ def test_real_travel_entry_uses_one_run_for_proposal_and_provider_work(itinerary
     agent, _, _, _ = itinerary_chat
     result = agent.chat_enhanced("synthetic-a", "杭州两日游", start_new=True)
     run = result.personalization_info["run"]
-    assert run["status"] == "done"
+    assert run["status"] == "waiting_user"
+    assert result.personalization_info["runtime"]["next_input"] == "confirm_stop"
+    assert result.tool_result["report_allowed"] is False
     assert run["budget"]["model_calls"] == 1 and run["budget"]["tool_calls"] == 1
     assert result.tool_result["itinerary"]["coverage"]["places_verified"] > 0
     assert current_run() is None

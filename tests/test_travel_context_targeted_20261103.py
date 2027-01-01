@@ -35,6 +35,11 @@ def isolated(tmp_path,monkeypatch):
     def deny(*a,**kw):pytest.fail('unexpected network')
     monkeypatch.setattr(socket,'create_connection',deny);monkeypatch.setattr(socket.socket,'connect',deny)
     from agent.cache import query_cache
+    from memory import codex_memory, cognitive_memory
+    monkeypatch.setattr(cognitive_memory, '_DEFAULT_HUB', None)
+    # A service cached from another test would fail the SQLite guard, and
+    # correctly hide all history. Keep withdrawals enabled in the isolated DB.
+    monkeypatch.setattr(codex_memory, '_DEFAULT_CODEX_MEMORY', None)
     monkeypatch.setattr(query_cache,'DATA_DIR',tmp_path);monkeypatch.setattr(query_cache,'_cache_instance',None)
 
 

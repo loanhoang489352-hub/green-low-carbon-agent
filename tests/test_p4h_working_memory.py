@@ -230,23 +230,27 @@ def test_cascaded_recall_full_chain():
 
 
 def test_promote_working_to_long_term():
-    """H.10: 高 importance key 晋升到长期记忆"""
+    """H.10: only sourced structured facts may be promoted."""
     from memory.working import get_working_memory
     from memory.memory_agent import promote_working_to_long_term
-    from memory.long_term import LongTermMemory
+    from memory.structured import StructuredMemory
     wm = get_working_memory()
-    lt = LongTermMemory()
     uid = _uid("u_promote")
     try:
-        wm.set(uid, "important_fact", "用户住在北京", importance=0.9)
+        wm.set(uid, "raw_fact", "用户住在北京", importance=0.9)
+        assert promote_working_to_long_term(uid, "raw_fact") is False
+        wm.set(uid, "basic_info.region", {
+            'kind': 'semantic', 'memory_key': 'basic_info.region',
+            'value': {'field': 'basic_info.region', 'value': '北京'},
+            'status': 'confirmed', 'source_ref': 'conversation:synthetic',
+            'source_updated_at': '2026-12-11T00:00:00Z', 'confidence': 1.0}, importance=0.9)
         wm.set(uid, "trivial", "临时草稿", importance=0.3)
-        promoted = promote_working_to_long_term(uid, "important_fact", importance_threshold=0.7)
+        promoted = promote_working_to_long_term(uid, "basic_info.region", importance_threshold=0.7)
         assert promoted is True
         not_promoted = promote_working_to_long_term(uid, "trivial", importance_threshold=0.7)
         assert not_promoted is False
-        # 长期应能搜到
-        mems = lt.search_memories(uid, "北京", limit=3)
-        found = any("北京" in str(m.get("content", "")) for m in mems)
+        mems = StructuredMemory().search(uid, "北京", limit=3)
+        found = any("北京" in str(m.get("value", "")) for m in mems)
         assert found, f"长期记忆应含 '北京', 实际 {mems}"
         print(f"   promoted, long-term found 北京: {found}")
     finally:

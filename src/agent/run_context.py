@@ -28,6 +28,7 @@ class RunContext:
     run_id: str = field(default_factory=lambda: uuid4().hex)
     status: str = field(default="created", init=False)
     journal: object = field(default=None, init=False, repr=False)
+    runtime: object = field(default=None, init=False, repr=False)
     journal_incomplete: bool = field(default=False, init=False)
     completion_status: str = field(default="done", init=False)
     command_completion: dict | None = field(default=None, init=False, repr=False)
@@ -139,7 +140,12 @@ def activate_run(context):
             context.journal_incomplete = True
         raise
     finally:
-        _current_run.reset(token)
+        try:
+            close_reader = getattr(context.journal, 'close_reader', None)
+            if close_reader:
+                close_reader()
+        finally:
+            _current_run.reset(token)
 
 
 def checkpoint_current_run(user_id=None, conversation_id=None):
@@ -176,6 +182,7 @@ def bind_run_journal(state_store, trace=None):
     journal = RunJournal(state_store)
     journal.start(context.run_id, context.user_id, context.conversation_id)
     context.journal = journal
+    journal.bind_reader()
     from agent.commands import bind_current_command
     bind_current_command(context)
     if trace is not None:
@@ -204,6 +211,24 @@ def admit_tool():
         context.budget.before_tool()
 
 
+def _incomplete_itinerary(result, info, context):
+    journey = (getattr(result, 'tool_result', None) or {}).get('itinerary') or {}
+    if (journey.get('coverage') or {}).get('partial') is not True:
+        return False
+    # Public coverage is intentionally incomplete while the user is picking
+    # stops. The persisted, explicit waiting signal is separate from that fact.
+    execution = info.get('domain_execution') or {}
+    validation = execution.get('validation') or {}
+    runtime = info.get('runtime') or {}
+    required = 'confirm_stop' if journey.get('choice_stage') == 'stop' else 'choose_hotel'
+    if (context.completion_status != 'waiting_user' or execution.get('domain') != 'travel'
+            or execution.get('stop_reason') != 'ask_user' or validation.get('status') != 'waiting_user'
+            or runtime.get('decision') != 'ask_user' or runtime.get('next_input') != required):
+        return True
+    from agent.travel.itinerary_plan_check import expected_choice_wait
+    return not expected_choice_wait(journey, validation.get('problems'))
+
+
 def scoped_agent_run(function):
     parameters = signature(function)
 
@@ -229,8 +254,7 @@ def scoped_agent_run(function):
                     or info.get("profile_commit", {}).get("status") == "failed"
                     or info.get("plan_commit", {}).get("status") == "failed"
                     or info.get("model", {}).get("success") is False
-                    or ((getattr(result, "tool_result", None) or {}).get("itinerary", {})
-                        .get("coverage", {}).get("partial") is True)):
+                    or _incomplete_itinerary(result, info, context)):
                 context.completion_status = "partial"
             from agent.commands import stage_current_command_result
             stage_current_command_result(bound.arguments.get('self'), result, context)

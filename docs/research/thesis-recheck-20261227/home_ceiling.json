@@ -1,0 +1,594 @@
+{
+  "CN": {
+    "marginals": [
+      {
+        "1": 333,
+        "2": 493,
+        "3": 87,
+        "4": 53,
+        "5": 34
+      },
+      {
+        "1": 344,
+        "2": 471,
+        "3": 71,
+        "4": 95,
+        "5": 19
+      },
+      {
+        "1": 415,
+        "2": 485,
+        "3": 74,
+        "4": 26
+      },
+      {
+        "1": 364,
+        "2": 579,
+        "3": 32,
+        "4": 25
+      }
+    ],
+    "unweighted": {
+      "totals": {
+        "total": 1000,
+        "eligible": 302,
+        "multiple": 84,
+        "positive": 176,
+        "positive_multi": 65,
+        "items": 232,
+        "mixed": 20,
+        "no_switch": 32,
+        "no_switch_positive": 7
+      },
+      "eligible_by_intent": [
+        [
+          698
+        ],
+        [
+          107,
+          111
+        ],
+        [
+          14,
+          14,
+          36
+        ],
+        [
+          5,
+          4,
+          2,
+          9
+        ]
+      ],
+      "ceiling": {
+        "X": {
+          "groups": 46,
+          "active_groups": 29,
+          "positive_groups": 25,
+          "conflict_groups": 4,
+          "first": 170,
+          "one_question": 175,
+          "miss_first": 6,
+          "miss_one_question": 1
+        },
+        "Z": {
+          "groups": 104,
+          "active_groups": 64,
+          "positive_groups": 47,
+          "conflict_groups": 4,
+          "first": 172,
+          "one_question": 176,
+          "miss_first": 4,
+          "miss_one_question": 0
+        },
+        "coarse": {
+          "groups": 18,
+          "active_groups": 14,
+          "positive_groups": 12,
+          "conflict_groups": 4,
+          "first": 170,
+          "one_question": 175,
+          "miss_first": 6,
+          "miss_one_question": 1
+        }
+      },
+      "order": {
+        "HCS": {
+          "first": 162,
+          "ask_then_fallback": 175,
+          "two_items": 220,
+          "ask_count": 84,
+          "nonmatch_first": 140,
+          "nonmatch_after": 127,
+          "nonmatch_two": 166,
+          "confirm_only_asks": 302,
+          "confirm_only_shows": 162
+        },
+        "HSC": {
+          "first": 167,
+          "ask_then_fallback": 174,
+          "two_items": 220,
+          "ask_count": 84,
+          "nonmatch_first": 135,
+          "nonmatch_after": 128,
+          "nonmatch_two": 166,
+          "confirm_only_asks": 302,
+          "confirm_only_shows": 167
+        },
+        "CHS": {
+          "first": 162,
+          "ask_then_fallback": 175,
+          "two_items": 220,
+          "ask_count": 84,
+          "nonmatch_first": 140,
+          "nonmatch_after": 127,
+          "nonmatch_two": 166,
+          "confirm_only_asks": 302,
+          "confirm_only_shows": 162
+        },
+        "CSH": {
+          "first": 164,
+          "ask_then_fallback": 175,
+          "two_items": 221,
+          "ask_count": 84,
+          "nonmatch_first": 138,
+          "nonmatch_after": 127,
+          "nonmatch_two": 165,
+          "confirm_only_asks": 302,
+          "confirm_only_shows": 164
+        },
+        "SHC": {
+          "first": 170,
+          "ask_then_fallback": 174,
+          "two_items": 220,
+          "ask_count": 84,
+          "nonmatch_first": 132,
+          "nonmatch_after": 128,
+          "nonmatch_two": 166,
+          "confirm_only_asks": 302,
+          "confirm_only_shows": 170
+        },
+        "SCH": {
+          "first": 169,
+          "ask_then_fallback": 175,
+          "two_items": 221,
+          "ask_count": 84,
+          "nonmatch_first": 133,
+          "nonmatch_after": 127,
+          "nonmatch_two": 165,
+          "confirm_only_asks": 302,
+          "confirm_only_shows": 169
+        }
+      }
+    },
+    "domestic_millionths": {
+      "totals": {
+        "total": 999999993,
+        "eligible": 303855007,
+        "multiple": 84889096,
+        "positive": 177787812,
+        "positive_multi": 65761670,
+        "items": 234532183,
+        "mixed": 20264983,
+        "no_switch": 32489291,
+        "no_switch_positive": 7124230
+      },
+      "eligible_by_intent": [
+        [
+          696144986
+        ],
+        [
+          106939769,
+          112026142
+        ],
+        [
+          14041165,
+          14167957,
+          36330955
+        ],
+        [
+          5086261,
+          4015074,
+          2081952,
+          9165732
+        ]
+      ],
+      "ceiling": {
+        "X": {
+          "groups": 46,
+          "active_groups": 29,
+          "positive_groups": 25,
+          "conflict_groups": 4,
+          "first": 171825236,
+          "one_question": 176761824,
+          "miss_first": 5962576,
+          "miss_one_question": 1025988
+        },
+        "Z": {
+          "groups": 104,
+          "active_groups": 64,
+          "positive_groups": 47,
+          "conflict_groups": 4,
+          "first": 173814307,
+          "one_question": 177787812,
+          "miss_first": 3973505,
+          "miss_one_question": 0
+        },
+        "coarse": {
+          "groups": 18,
+          "active_groups": 14,
+          "positive_groups": 12,
+          "conflict_groups": 4,
+          "first": 171746735,
+          "one_question": 176761824,
+          "miss_first": 6041077,
+          "miss_one_question": 1025988
+        }
+      },
+      "order": {
+        "HCS": {
+          "first": 163725805,
+          "ask_then_fallback": 176746228,
+          "two_items": 222242915,
+          "ask_count": 84889096,
+          "nonmatch_first": 140129202,
+          "nonmatch_after": 127108779,
+          "nonmatch_two": 166501188,
+          "confirm_only_asks": 303855007,
+          "confirm_only_shows": 163725805
+        },
+        "HSC": {
+          "first": 168758865,
+          "ask_then_fallback": 175840310,
+          "two_items": 222378581,
+          "ask_count": 84889096,
+          "nonmatch_first": 135096142,
+          "nonmatch_after": 128014697,
+          "nonmatch_two": 166365522,
+          "confirm_only_asks": 303855007,
+          "confirm_only_shows": 168758865
+        },
+        "CHS": {
+          "first": 163578286,
+          "ask_then_fallback": 176746228,
+          "two_items": 222242915,
+          "ask_count": 84889096,
+          "nonmatch_first": 140276721,
+          "nonmatch_after": 127108779,
+          "nonmatch_two": 166501188,
+          "confirm_only_asks": 303855007,
+          "confirm_only_shows": 163578286
+        },
+        "CSH": {
+          "first": 165510192,
+          "ask_then_fallback": 176761824,
+          "two_items": 223298879,
+          "ask_count": 84889096,
+          "nonmatch_first": 138344815,
+          "nonmatch_after": 127093183,
+          "nonmatch_two": 165445224,
+          "confirm_only_asks": 303855007,
+          "confirm_only_shows": 165510192
+        },
+        "SHC": {
+          "first": 171746735,
+          "ask_then_fallback": 175840310,
+          "two_items": 222378581,
+          "ask_count": 84889096,
+          "nonmatch_first": 132108272,
+          "nonmatch_after": 128014697,
+          "nonmatch_two": 166365522,
+          "confirm_only_asks": 303855007,
+          "confirm_only_shows": 171746735
+        },
+        "SCH": {
+          "first": 170678918,
+          "ask_then_fallback": 176761824,
+          "two_items": 223298879,
+          "ask_count": 84889096,
+          "nonmatch_first": 133176089,
+          "nonmatch_after": 127093183,
+          "nonmatch_two": 165445224,
+          "confirm_only_asks": 303855007,
+          "confirm_only_shows": 170678918
+        }
+      }
+    }
+  },
+  "DE": {
+    "marginals": [
+      {
+        "1": 476,
+        "2": 796,
+        "3": 229,
+        "4": 432,
+        "5": 67
+      },
+      {
+        "1": 491,
+        "2": 352,
+        "3": 116,
+        "4": 156,
+        "5": 885
+      },
+      {
+        "1": 877,
+        "2": 684,
+        "3": 226,
+        "4": 213
+      },
+      {
+        "1": 593,
+        "2": 689,
+        "3": 480,
+        "4": 238
+      }
+    ],
+    "unweighted": {
+      "totals": {
+        "total": 2000,
+        "eligible": 915,
+        "multiple": 352,
+        "positive": 450,
+        "positive_multi": 188,
+        "items": 571,
+        "mixed": 106,
+        "no_switch": 480,
+        "no_switch_positive": 96
+      },
+      "eligible_by_intent": [
+        [
+          1085
+        ],
+        [
+          301,
+          262
+        ],
+        [
+          115,
+          82,
+          50
+        ],
+        [
+          49,
+          17,
+          7,
+          32
+        ]
+      ],
+      "ceiling": {
+        "X": {
+          "groups": 45,
+          "active_groups": 27,
+          "positive_groups": 27,
+          "conflict_groups": 7,
+          "first": 416,
+          "one_question": 446,
+          "miss_first": 34,
+          "miss_one_question": 4
+        },
+        "Z": {
+          "groups": 159,
+          "active_groups": 96,
+          "positive_groups": 87,
+          "conflict_groups": 15,
+          "first": 424,
+          "one_question": 448,
+          "miss_first": 26,
+          "miss_one_question": 2
+        },
+        "coarse": {
+          "groups": 17,
+          "active_groups": 13,
+          "positive_groups": 13,
+          "conflict_groups": 5,
+          "first": 414,
+          "one_question": 446,
+          "miss_first": 36,
+          "miss_one_question": 4
+        }
+      },
+      "order": {
+        "HCS": {
+          "first": 379,
+          "ask_then_fallback": 441,
+          "two_items": 525,
+          "ask_count": 352,
+          "nonmatch_first": 536,
+          "nonmatch_after": 474,
+          "nonmatch_two": 742,
+          "confirm_only_asks": 915,
+          "confirm_only_shows": 379
+        },
+        "HSC": {
+          "first": 383,
+          "ask_then_fallback": 446,
+          "two_items": 531,
+          "ask_count": 352,
+          "nonmatch_first": 532,
+          "nonmatch_after": 469,
+          "nonmatch_two": 736,
+          "confirm_only_asks": 915,
+          "confirm_only_shows": 383
+        },
+        "CHS": {
+          "first": 382,
+          "ask_then_fallback": 441,
+          "two_items": 525,
+          "ask_count": 352,
+          "nonmatch_first": 533,
+          "nonmatch_after": 474,
+          "nonmatch_two": 742,
+          "confirm_only_asks": 915,
+          "confirm_only_shows": 382
+        },
+        "CSH": {
+          "first": 404,
+          "ask_then_fallback": 446,
+          "two_items": 530,
+          "ask_count": 352,
+          "nonmatch_first": 511,
+          "nonmatch_after": 469,
+          "nonmatch_two": 737,
+          "confirm_only_asks": 915,
+          "confirm_only_shows": 404
+        },
+        "SHC": {
+          "first": 410,
+          "ask_then_fallback": 446,
+          "two_items": 531,
+          "ask_count": 352,
+          "nonmatch_first": 505,
+          "nonmatch_after": 469,
+          "nonmatch_two": 736,
+          "confirm_only_asks": 915,
+          "confirm_only_shows": 410
+        },
+        "SCH": {
+          "first": 414,
+          "ask_then_fallback": 446,
+          "two_items": 530,
+          "ask_count": 352,
+          "nonmatch_first": 501,
+          "nonmatch_after": 469,
+          "nonmatch_two": 737,
+          "confirm_only_asks": 915,
+          "confirm_only_shows": 414
+        }
+      }
+    },
+    "domestic_millionths": {
+      "totals": {
+        "total": 1999999987,
+        "eligible": 935713759,
+        "multiple": 363756540,
+        "positive": 470593333,
+        "positive_multi": 207585691,
+        "items": 613629927,
+        "mixed": 108402529,
+        "no_switch": 472383277,
+        "no_switch_positive": 92080011
+      },
+      "eligible_by_intent": [
+        [
+          1064286228
+        ],
+        [
+          308949577,
+          263007642
+        ],
+        [
+          111908517,
+          85989878,
+          63470674
+        ],
+        [
+          44262332,
+          14271707,
+          8140944,
+          35712488
+        ]
+      ],
+      "ceiling": {
+        "X": {
+          "groups": 45,
+          "active_groups": 27,
+          "positive_groups": 27,
+          "conflict_groups": 7,
+          "first": 437871679,
+          "one_question": 467870316,
+          "miss_first": 32721654,
+          "miss_one_question": 2723017
+        },
+        "Z": {
+          "groups": 159,
+          "active_groups": 96,
+          "positive_groups": 87,
+          "conflict_groups": 15,
+          "first": 447364137,
+          "one_question": 469041401,
+          "miss_first": 23229196,
+          "miss_one_question": 1551932
+        },
+        "coarse": {
+          "groups": 17,
+          "active_groups": 13,
+          "positive_groups": 13,
+          "conflict_groups": 5,
+          "first": 435490841,
+          "one_question": 467870316,
+          "miss_first": 35102492,
+          "miss_one_question": 2723017
+        }
+      },
+      "order": {
+        "HCS": {
+          "first": 398748572,
+          "ask_then_fallback": 462485051,
+          "two_items": 562959715,
+          "ask_count": 363756540,
+          "nonmatch_first": 536965187,
+          "nonmatch_after": 473228708,
+          "nonmatch_two": 736510584,
+          "confirm_only_asks": 935713759,
+          "confirm_only_shows": 398748572
+        },
+        "HSC": {
+          "first": 401341655,
+          "ask_then_fallback": 467152925,
+          "two_items": 571231771,
+          "ask_count": 363756540,
+          "nonmatch_first": 534372104,
+          "nonmatch_after": 468560834,
+          "nonmatch_two": 728238528,
+          "confirm_only_asks": 935713759,
+          "confirm_only_shows": 401341655
+        },
+        "CHS": {
+          "first": 401537176,
+          "ask_then_fallback": 462485051,
+          "two_items": 562959715,
+          "ask_count": 363756540,
+          "nonmatch_first": 534176583,
+          "nonmatch_after": 473228708,
+          "nonmatch_two": 736510584,
+          "confirm_only_asks": 935713759,
+          "confirm_only_shows": 401537176
+        },
+        "CSH": {
+          "first": 424625702,
+          "ask_then_fallback": 467870316,
+          "two_items": 569007236,
+          "ask_count": 363756540,
+          "nonmatch_first": 511088057,
+          "nonmatch_after": 467843443,
+          "nonmatch_two": 730463063,
+          "confirm_only_asks": 935713759,
+          "confirm_only_shows": 424625702
+        },
+        "SHC": {
+          "first": 430477702,
+          "ask_then_fallback": 467152925,
+          "two_items": 571231771,
+          "ask_count": 363756540,
+          "nonmatch_first": 505236057,
+          "nonmatch_after": 468560834,
+          "nonmatch_two": 728238528,
+          "confirm_only_asks": 935713759,
+          "confirm_only_shows": 430477702
+        },
+        "SCH": {
+          "first": 435490841,
+          "ask_then_fallback": 467870316,
+          "two_items": 569007236,
+          "ask_count": 363756540,
+          "nonmatch_first": 500222918,
+          "nonmatch_after": 467843443,
+          "nonmatch_two": 730463063,
+          "confirm_only_asks": 935713759,
+          "confirm_only_shows": 435490841
+        }
+      }
+    }
+  }
+}

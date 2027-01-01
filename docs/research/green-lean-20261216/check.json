@@ -1,0 +1,204 @@
+{
+  "build": {
+    "base_id": "20261213-104055-8aed00",
+    "base_manifest": "f141e2ce64cf91ee6b747d91c0e500077349f6cfaef247638e397917fd3ddae5",
+    "before": {
+      "files": 904,
+      "bytes": 49023747,
+      "python_files": 324,
+      "python_lines": 86212
+    },
+    "filtered": {
+      "files": 605,
+      "bytes": 10321950,
+      "python_files": 324,
+      "python_lines": 86212
+    },
+    "excluded": {
+      "files": 299,
+      "bytes": 38701797,
+      "python_files": 0,
+      "python_lines": 0
+    },
+    "candidate": {
+      "files": 606,
+      "bytes": 10331423,
+      "python_files": 325,
+      "python_lines": 86382
+    },
+    "unchanged": 595,
+    "changes": {
+      "src/agent/context_builder.py": "a71fa39a80032c9eba68db619be1b27ff7dfe54a672308ee31530c3edb494153",
+      "src/agent/core.py": "d2ace3d9239de98b4b0447fadbd62ffb3f58e98693b07a40eee6fc48c9fc2341",
+      "src/agent/energy/handler.py": "35aaa5d16b6d4425e783a22ab91725c59d8a6379faccb0bb7d3d70123b9c89d5",
+      "src/agent/energy/task_state.py": "07c72582439fdb2068de72aa4c9225625e059f2157879af90c6249d5c820436a",
+      "src/agent/llm_reasoner.py": "a081e284a2a532934b77c33cd564bce6a69268ee5ee0c7f0d436e40d090e8b9b",
+      "src/agent/reflector.py": "a1a015113be6e8e52988fccf2f6cccb77f59ccedebe5ee9c17acf5775daef505",
+      "src/agent/tool_dispatcher.py": "a3cc706897128ff64c3cc1eab3a7d0f69737d48e349479cb1480f4d0058f0661",
+      "src/agent/travel/observation.py": "8ea28bd51a873e9d23a2008831f684ef647135a00960d7d1a0a590baa93ba7bb",
+      "src/llm/client.py": "ff3541b43301c10481bd17a7de85037c1169429d9c2f45edf91e847a3b927b29",
+      "src/user_profile/conversation_facts.py": "ae384c55d9a7546d8936633059c5e886e5d912c9aabbb8971bfe8822c49a9f53",
+      "src/user_profile/domain_mining.py": "9fe74f6877f897956dc7675696ad328cdc494bf3f0a7a21e3973ae29132f9689"
+    },
+    "builder": "c6610fd5428e512a159f52863bd1caeb525adf4ccd516a5b2b0570cad870c87a",
+    "manifest_sha256": "626f0af5d85cf2738d657f83af22cf48c2906f22bcfd88e31cd2d404e2f0acbd"
+  },
+  "energy": {
+    "calls_per_version": 18,
+    "identical_ordered_action_hashes": 18,
+    "messages": {
+      "chars": {
+        "before": 357087,
+        "after": 169533,
+        "reduction_percent": 52.523,
+        "halved_cases": 18
+      },
+      "bytes": {
+        "before": 431367,
+        "after": 227991,
+        "reduction_percent": 47.147,
+        "halved_cases": 0
+      }
+    },
+    "plan": {
+      "chars": {
+        "before": 225741,
+        "after": 59193,
+        "reduction_percent": 73.778,
+        "halved_cases": 18
+      },
+      "bytes": {
+        "before": 271293,
+        "after": 90795,
+        "reduction_percent": 66.532,
+        "halved_cases": 18
+      }
+    },
+    "edits": {
+      "shortcut": {
+        "before": {
+          "cases": 6,
+          "matched": 6,
+          "top3_changed": 6
+        },
+        "after": {
+          "cases": 6,
+          "matched": 6,
+          "top3_changed": 6
+        }
+      },
+      "direct": {
+        "before": {
+          "cases": 6,
+          "matched": 0,
+          "top3_changed": 0
+        },
+        "after": {
+          "cases": 6,
+          "matched": 6,
+          "top3_changed": 6
+        }
+      },
+      "colloquial": {
+        "before": {
+          "cases": 6,
+          "matched": 0,
+          "top3_changed": 0
+        },
+        "after": {
+          "cases": 6,
+          "matched": 6,
+          "top3_changed": 6
+        }
+      },
+      "control": {
+        "before": {
+          "cases": 3,
+          "matched": 3,
+          "top3_changed": 0
+        },
+        "after": {
+          "cases": 3,
+          "matched": 3,
+          "top3_changed": 0
+        }
+      }
+    },
+    "additional_cases": {
+      "before": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "after": [
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    }
+  },
+  "routes": {
+    "short": {
+      "raw": {
+        "chars": 5181,
+        "bytes": 6365,
+        "parsed_routes": 2
+      },
+      "before_decision": {
+        "chars": 4000,
+        "bytes": 4846,
+        "parsed_routes": null
+      },
+      "before_review": {
+        "chars": 500,
+        "bytes": 516,
+        "parsed_routes": null
+      },
+      "after_each": {
+        "chars": 1607,
+        "bytes": 2022,
+        "parsed_routes": 2
+      }
+    },
+    "long": {
+      "raw": {
+        "chars": 71073,
+        "bytes": 72257,
+        "parsed_routes": 2
+      },
+      "before_decision": {
+        "chars": 4000,
+        "bytes": 4012,
+        "parsed_routes": null
+      },
+      "before_review": {
+        "chars": 500,
+        "bytes": 512,
+        "parsed_routes": null
+      },
+      "after_each": {
+        "chars": 1607,
+        "bytes": 2022,
+        "parsed_routes": 2
+      }
+    }
+  }
+}

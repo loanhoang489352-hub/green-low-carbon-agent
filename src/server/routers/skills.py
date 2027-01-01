@@ -53,11 +53,15 @@ def register_skill_market_routes(registry) -> None:
         refresh = (query.get("refresh", ["0"])[0] or "").lower() in ("1", "true", "yes")
         catalog = SkillCatalog()
         entries = catalog.search(q, scope=scope) if q else catalog.all_entries(scope=scope, refresh=refresh)
+        from skill_market.packs import DomainPackCatalog
+        packs = DomainPackCatalog().list_packs(query=q)
         handler.send_json(
             {
                 "skills": entries,
                 "count": len(entries),
-                "scopes": ["builtin", "local", "installed", "remote"],
+                "packs": packs,
+                "pack_count": len(packs),
+                "scopes": ["builtin", "system", "local", "installed", "remote"],
                 "query": q,
                 "scope": scope,
             }
@@ -107,7 +111,17 @@ def register_skill_market_routes(registry) -> None:
             _audit(user_id, "skill.install", source, status=500)
             raise APIError("INTERNAL", "技能安装失败,请稍后重试。") from error
         _audit(user_id, "skill.install", record.get("name", source))
-        handler.send_json({"status": "installed", "skill": record})
+        handler.send_json(
+            {
+                "status": record.get("status", "installed"),
+                "skill": record,
+                "effective_active": bool(record.get("effective_active", False)),
+                "admission_status": record.get("admission_status", "approved"),
+                "error_reason": list(record.get("error_reason") or []),
+                "execution_mode": record.get("execution_mode", "executable"),
+                "applied": record.get("applied"),
+            }
+        )
 
     def skills_uninstall(handler, data):
         user_id = _current_user_id(handler)
@@ -133,7 +147,31 @@ def register_skill_market_routes(registry) -> None:
         except InstallError as error:
             raise APIError("BAD_REQUEST", error.message) from None
         _audit(user_id, "skill.update", name)
-        handler.send_json({"status": "updated", "skill": result})
+        handler.send_json(
+            {
+                "status": result.get("status", "updated"),
+                "skill": result,
+                "effective_active": bool(result.get("effective_active", False)),
+                "admission_status": result.get("admission_status", "approved"),
+                "error_reason": list(result.get("error_reason") or []),
+                "execution_mode": result.get("execution_mode", "executable"),
+                "applied": result.get("applied"),
+            }
+        )
+
+    def skills_rollback(handler, data):
+        user_id = _current_user_id(handler)
+        name = str(data.get("name") or "").strip()
+        remove = bool(data.get("remove", False))
+        if not name:
+            raise APIError("BAD_REQUEST", "请提供技能名称。")
+        installer = SkillInstaller()
+        try:
+            result = installer.rollback(name, remove=remove)
+        except InstallError as error:
+            raise APIError("NOT_FOUND", error.message) from None
+        _audit(user_id, "skill.rollback", name)
+        handler.send_json(result)
 
     def skills_toggle(handler, data):
         user_id = _current_user_id(handler)
@@ -145,6 +183,9 @@ def register_skill_market_routes(registry) -> None:
         try:
             result = installer.set_enabled(name, enabled)
         except InstallError as error:
+            builtin_names = {e.get("name") for e in SkillCatalog().builtin_entries()}
+            if name in builtin_names:
+                raise APIError("BAD_REQUEST", "内置技能不可通过扩展开关修改，仅支持管理已安装扩展。") from None
             raise APIError("NOT_FOUND", error.message) from None
         _audit(user_id, "skill.toggle", name)
         handler.send_json(result)
@@ -153,7 +194,34 @@ def register_skill_market_routes(registry) -> None:
 
     def skills_doctor(handler, data=None):
         _current_user_id(handler)
-        handler.send_json(doctor_all())
+        from skill_market.packs import doctor_packs
+        result = doctor_all()
+        if isinstance(result, dict):
+            result["domain_packs"] = doctor_packs()
+        handler.send_json(result)
+
+    def packs_list(handler, data=None):
+        from urllib.parse import parse_qs, urlparse
+        from skill_market.packs import DomainPackCatalog
+
+        _current_user_id(handler)
+        query = parse_qs(urlparse(handler.path).query)
+        q = (query.get("q", [""])[0] or "").strip()
+        domain = (query.get("domain", ["all"])[0] or "all").strip()
+        packs = DomainPackCatalog().list_packs(domain=domain, query=q)
+        handler.send_json({"packs": packs, "count": len(packs), "domain": domain, "query": q})
+
+    def packs_detail(handler, data=None):
+        from urllib.parse import parse_qs, urlparse
+        from skill_market.packs import DomainPackCatalog
+
+        _current_user_id(handler)
+        query = parse_qs(urlparse(handler.path).query)
+        pack_id = (query.get("pack_id", [""])[0] or "").strip()
+        pack = DomainPackCatalog().get_pack(pack_id)
+        if not pack:
+            raise APIError("NOT_FOUND", f"未找到领域能力包: {pack_id}")
+        handler.send_json({"pack": pack})
 
     def skills_catalog_refresh(handler, data):
         _current_user_id(handler)
@@ -163,7 +231,11 @@ def register_skill_market_routes(registry) -> None:
         handler.send_json({"status": "refreshed", "count": len(entries), "skills": entries})
 
     registry.add_route("GET", "/api/skills", skills_list, auth_required=True,
-                       description="技能市场目录(builtin/local/installed/remote)")
+                       description="技能市场目录(builtin/local/installed/remote + packs)")
+    registry.add_route("GET", "/api/packs", packs_list, auth_required=True,
+                       description="领域能力包目录(JSON编排DAG/知识库/MCP/HTML报告)")
+    registry.add_route("GET", "/api/packs/detail", packs_detail, auth_required=True,
+                       description="领域能力包详情与DAG拓扑")
     registry.add_route("GET", "/api/skills/installed", skills_installed, auth_required=True,
                        description="已安装技能清单")
     registry.add_route('GET', '/api/skills/files', skill_files, auth_required=True, description='技能包来源与文件目录')
@@ -174,6 +246,8 @@ def register_skill_market_routes(registry) -> None:
                        description="卸载技能包")
     registry.add_route("POST", "/api/skills/update", skills_update, auth_required=True,
                        description="按原来源更新技能包")
+    registry.add_route("POST", "/api/skills/rollback", skills_rollback, auth_required=True,
+                       description="回退已安装技能包(不影响内置技能)")
     registry.add_route("POST", "/api/skills/toggle", skills_toggle, auth_required=True,
                        description="启用/禁用已安装技能包")
     registry.add_route("GET", "/api/skills/doctor", skills_doctor, auth_required=True,

@@ -18,12 +18,12 @@ from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 
 from agent.slots import SlotRegistry, SlotSpec, parse_slots
-from .request import _clean_place, _days, normalize_city
+from .request import _DAY, _clean_place, _days, normalize_city
 
 # (field, question, example, kind);顺序即提问顺序:先定行程规模,再定时间与落点。
 TRAVEL_INTAKE_FIELDS = (
     ("days", "这次打算在{city}待几天？", "2 或 2天", "blocker"),
-    ("trip_date", "打算哪天出发？写“明天”“这周六”或具体日期都行。", "11月22日", "blocker"),
+    ("trip_date", "打算哪天出发？可以写相对时间或具体日期。", "明天或这周六", "blocker"),
     ("origin", "你从哪里出发？填个车站或小区名就行；也可以说“当前位置”，我用定位。", "北京南站", "blocker"),
     ("lodging", "住宿怎么安排：{city}住哪个片区，还是要我帮你挑几个候选？", "住新街口附近", "basis"),
 )
@@ -34,8 +34,8 @@ FIELD_INDEX = {field: (question, example, kind) for field, question, example, ki
 
 _SKIP_PATTERN = re.compile(r"(?:跳过|算了|先出方案|直接(?:给|出|来)?(?:方案|计划)|出方案吧|不用问(?:了)?|别问了|够了|可以了)")
 _UNKNOWN_PATTERN = re.compile(r"(?:不知道|不清楚|不了解|不确定|没量过|没测过|说不好|记不清|忘了)")
-_QUESTION_CUES = re.compile(r"[？?]|吗|是否|是不是|有没有|能不能|为什么|为何|怎么|如何|多少|"
-                            r"什么意思|解释|没听懂|第\s*(?:\d+|[一二三四五六七八九十]+)\s*[条项步点个]")
+# 唯一一份问句探测器在 agent/slots.py(出行/节能共用),这里保留别名。
+from agent.slots import QUESTION_CUES as _QUESTION_CUES
 _CURRENT_WORDS = ("当前位置", "现在位置", "我现在这里", "我这里", "这里", "此处", "我的位置", "定位")
 _HOME_WORDS = ("家", "我家", "家里", "家中", "住处", "住所")
 _RECOMMEND_WORDS = ("你推荐", "帮我推荐", "帮我找", "帮我选", "帮我挑", "你挑", "挑几个",
@@ -47,7 +47,7 @@ _CN_NUM = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6,
 _WEEKDAY = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6, "1": 0, "2": 1,
             "3": 2, "4": 3, "5": 4, "6": 5, "7": 6}
 _TRIP_WORDS = re.compile(r"旅游|旅行|游玩|去玩|度假|住|几天|日程|行程|游")
-_DATE_TOKENS = re.compile(r"今天|今日|今晚|明天|明日|明早|后天|大后天|本周末|这周末|周末|"
+_DATE_TOKENS = re.compile(r"今天|今日|今晚|明天|明日|明早|大后天|后天|下周末|本周末|这周末|周末|"
                            r"(?:下周|下星期|本周|这周|这星期|周|星期)[一二三四五六日天]|"
                            r"\d{1,2}月\d{1,2}[日号]|20\d{2}[-/年]\d{1,2}[-/月]\d{1,2}日?|"
                            r"[0-9一二两三四五六七八九十]+\s*(?:天|日)(?:后|以后)|"
@@ -96,20 +96,72 @@ def _city_label(request):
     return str(normalized or destination or '目的地')
 
 
+def city_choice(task, request, message, location):
+    """Ask once on a city-only route with neither departure nor precise location."""
+    if (not task.get('task_id') or task.get('status') != 'active' or task.get('itinerary')
+            or type(task.get('version')) is not int or request.get('kind') != 'route'
+            or request.get('origin') or request.get('origin_kind') != 'missing'
+            or request.get('mode') not in (None, 'all') or request.get('days')):
+        return None
+    destination = request.get('destination') or ''
+    city, _ = normalize_city(destination)
+    if (not city or not re.fullmatch(r'(?:我(?:们)?)?(?:想|要|准备|打算)?去\s*'
+            + re.escape(destination) + r'[。！! ]*', str(message or '').strip())):
+        return None
+    from utils.geolocate import can_route_current_location, normalize_browser_location
+    if isinstance(location, dict) and location.get('source') in ('browser', 'gps'):
+        try:
+            location = normalize_browser_location(location).to_dict()
+        except ValueError:
+            location = None
+    if can_route_current_location(location):
+        return None
+    return {'city': city, 'task_id': task['task_id'], 'version': task['version']}
+
+
+def city_question(city):
+    return f'你准备从哪里去{city}？查路线可以直接回复出发站名。想安排行程的话，告诉我玩几天，比如“2天”。'
+
+
+def city_reply_demand(state, message, *, user_id, conversation_id):
+    """An immediate explicit duration changes the goal. A station completes the route."""
+    hint = state.get('pending_city_choice')
+    recent = state.get('recent') or []
+    task = (state.get('task_envelopes') or {}).get('travel') or {}
+    if (not isinstance(hint, dict) or not hint or not intake_auto_enabled()
+            or state.get('active_domain') != 'travel' or state.get('travel_intake')
+            or (state.get('last_decision') or {}).get('rule') != 'explicit_route'
+            or not user_id or not conversation_id or task.get('user_id') != str(user_id)
+            or task.get('conversation_id') != str(conversation_id)
+            or type(hint.get('version')) is not int
+            or len(recent) < 2 or not all(isinstance(m, dict) for m in recent[-2:])
+            or recent[-2].get('role') != 'user' or recent[-2].get('content') != task.get('goal')
+            or recent[-1].get('role') != 'assistant' or recent[-1].get('content') != city_question(hint.get('city'))
+            or hint != city_choice(task, task.get('request_state') or {}, task.get('goal'), None)):
+        return None
+    from agent.routing.demand import Demand
+    text = str(message or '').strip().rstrip('。！! ').strip()
+    city = hint['city']
+    if re.fullmatch(r'(?:玩|待|游玩|安排)?\s*[一二两三四五六七八九十\d]+\s*天(?:游)?', text):
+        parsed = _parse_days_slot(text)
+        if parsed:
+            return Demand(domain='travel', act='plan', relation='new', intent='travel_planning',
+                          message=f"去{city}旅游{parsed['days']}天", rule='itinerary_request',
+                          evidence='上一轮城市与本轮明确游玩天数')
+    # For an explicit “从…出发” the existing route update logic already handles it.
+    station = re.fullmatch(r'(?:从)?([\u4e00-\u9fffA-Za-z0-9]{2,20}(?:车站|站|机场|码头))', text)
+    if station and not re.search(r'不|别|如果|去|改|到|取消|换|之前|朋友|假设|是否|附近|哪里|哪个', text):
+        parsed = parse_origin(text)
+        if parsed == (station[1], 'place'):
+            return Demand(domain='travel', act='plan', relation='new', intent='travel_planning',
+                          message=f'从{station[1]}到{city}', rule='explicit_route',
+                          evidence='上一轮城市与本轮明确出发站')
+    return None
+
+
 def is_trip_request(request, text='') -> bool:
-    """城市目的地 + 没有导航语 = 一次行程;具体地点 = 导航,不进问卷。"""
-    request = request or {}
-    if request.get('kind') == 'itinerary':
-        # 指定景点的行程由 scenic 到达规划单独处理,不走本次问卷。
-        return not _scenic_destination(request)
-    if request.get('kind') != 'route':
-        return False
-    normalized, _ = normalize_city(request.get('destination'))
-    if not normalized:
-        return False
-    if not request.get('origin'):
-        return True
-    return bool(_TRIP_WORDS.search(str(text or '')))
+    """仅显式行程进入问卷，点到点与指定景区各走各的核验流程。"""
+    return (request or {}).get('kind') == 'itinerary' and not _scenic_destination(request)
 
 
 def _scenic_destination(request) -> bool:
@@ -135,6 +187,9 @@ def compute_queue(request, *, collected=None, max_questions=MAX_QUESTIONS):
             continue
         if field == 'origin' and request.get('origin'):
             continue
+        if field == 'lodging' and request.get('days') == 1 and request.get('trip_scope') != 'overnight':
+            # A same-day trip has no hotel unless the user explicitly says it is overnight.
+            continue
         if field == 'lodging' and (request.get('accommodation_request') or request.get('trip_scope')):
             continue
         queue.append(field)
@@ -144,8 +199,8 @@ def compute_queue(request, *, collected=None, max_questions=MAX_QUESTIONS):
 def ask_question(field: str, request=None, *, remaining=0) -> str:
     """把槽位转成带示例的单条问题。
 
-    序号按**槽位在规格中的位置**固定(天数=1、日期=2、出发地=3、住宿=4),
-    不再按剩余槽位数算 —— 否则同一道题会显示不同编号。
+    实际问卷可能跳过已知项，不能把字段序号当成已经问过的题数。
+    直接查询字段规格时保留固定编号。
     """
     spec = TRAVEL_SLOTS.get(field)
     if spec is None:
@@ -156,7 +211,7 @@ def ask_question(field: str, request=None, *, remaining=0) -> str:
         question = "这趟当天往返，还是要住宿？{city}住哪个片区，还是要我帮你挑几个候选？"
     text = question.format(city=city) if '{city}' in question else question
     tail = f"（例如 {spec.example}）" if spec.example else ""
-    if spec.ordinal:
+    if spec.ordinal and not remaining:
         tail += f"；这是第 {spec.ordinal} 个问题"
     return text + tail
 
@@ -193,8 +248,7 @@ def slot_ordinal(field: str) -> int:
 def disambiguation_question(field: str, request=None) -> str:
     """没接住时给具体候选,而不是把原题重发一遍。
 
-    保留「（例如 …）」与固定序号:既让用户看到能答的形式,
-    也让下游能认出这是一道问卷问题(记忆巩固据此跳过本轮答案)。
+    保留「（例如 …）」标记，让下游能认出这是一道问卷问题。
     """
     spec = TRAVEL_SLOTS.get(field)
     if spec is None:
@@ -205,8 +259,6 @@ def disambiguation_question(field: str, request=None) -> str:
         question = "这趟当天往返，还是要住宿？{city}住哪个片区，还是要我帮你挑几个候选？"
     text = question.format(city=city) if '{city}' in question else question
     tail = f"（例如 {spec.example}）" if spec.example else ""
-    if spec.ordinal:
-        tail += f"；这是第 {spec.ordinal} 个问题"
     if not spec.options:
         return text + tail
     return (f"{text}{tail}\n选一个就行：{' / '.join(spec.options)}"
@@ -216,9 +268,13 @@ def disambiguation_question(field: str, request=None) -> str:
 def parse_date(text: str):
     """把口语日期解析成 ISO 日期;解析不出返回 None。"""
     text = str(text or '')
+    # Only the replacement clause is authoritative in "明天不行，改到下周一".
+    revised = re.split(r'(?:改到|改成|改为|换到|换成|推迟到|提前到)', text)
+    if len(revised) > 1 and _DATE_TOKENS.search(revised[-1]):
+        text = revised[-1]
     today = _today()
     relative = {'今天': 0, '今日': 0, '今晚': 0, '明天': 1, '明日': 1, '明早': 1,
-                '后天': 2, '大后天': 3}
+                '大后天': 3, '后天': 2}
     for token, offset in relative.items():
         if token in text:
             return (today + timedelta(days=offset)).isoformat()
@@ -241,7 +297,10 @@ def parse_date(text: str):
         except ValueError:
             return None
         if candidate < today:
-            candidate = candidate.replace(year=today.year + 1)
+            try:
+                candidate = candidate.replace(year=today.year + 1)
+            except ValueError:
+                return None
         return candidate.isoformat()
     weekday = re.search(r"(下周|下星期|本周|这周|这星期|周|星期)([一二三四五六日天])", text)
     if weekday:
@@ -252,13 +311,13 @@ def parse_date(text: str):
         current = today.weekday()
         if prefix.startswith('下'):
             days = (7 - current) + target
-            days += 7 if days < 7 else 0
-            days = 7 + ((target - current) % 7)
         elif prefix in ('本周', '这周', '这星期'):
             days = (target - current) % 7
         else:
             days = (target - current) % 7 or 7
         return (today + timedelta(days=days)).isoformat()
+    if '下周末' in text:
+        return (today + timedelta(days=7 - today.weekday() + 5)).isoformat()
     if '周末' in text:
         ahead = (5 - today.weekday()) % 7
         return (today + timedelta(days=ahead or 7)).isoformat()
@@ -289,7 +348,7 @@ def parse_origin(text: str):
         return None
     if any(word in text for word in _CURRENT_WORDS):
         return '当前位置', 'current'
-    if any(word in text for word in _HOME_WORDS) and len(text) <= 8:
+    if re.fullmatch(r'(?:我|我们)?(?:从|在|出发地是|起点是)?(?:我家|家里|家中|家|住处|住所)(?:出发|启程)?[。！! ]*', text):
         return '家', 'home'
     residual = _strip_tokens(text, _DATE_TOKENS)
     residual = _strip_tokens(residual, _LODGING_TOKENS)
@@ -297,10 +356,14 @@ def parse_origin(text: str):
     if clause and clause.group(1).strip():
         # 「从…出发/坐…」是明确的出发地说法,优先采信从句本身。
         candidate = clause.group(1)
+        if candidate in _HOME_WORDS:
+            return '家', 'home'
         if _ORIGIN_BLOCK.search(candidate):
             return None
     else:
-        if not residual or _ORIGIN_BLOCK.search(residual):
+        if (not residual or _ORIGIN_BLOCK.search(residual)
+                or re.search(r'第[0-9一二三四五六七八九十]+[天日]|改[成为到]|换[成为到]|天数|日期', residual)
+                or _DAY.search(residual)):
             return None
         candidate = residual
     candidate = re.sub(r"^(?:我|我们|从|在|出发地|起点)+", "", candidate)
@@ -368,8 +431,8 @@ def parse_lodging(text: str, *, allow_area=False):
 #   * 类型/取值域不合规的值不写;
 #   * 问题里出现的例子必须在接受词汇表里 —— 问题承诺的,解析器兑现。
 # ---------------------------------------------------------------------------
-_DAYS_CUE = re.compile(r"(?<![第几])[0-9一二两三四五六七八九十]+\s*(?:天|日|晚)(?!后|以后)")
-_BARE_DAYS = re.compile(r"\s*([0-9一二两三四五六七八九十]{1,3})\s*(?:天|日|晚)?[。!！\s]*")
+_DAYS_CUE = _DAY
+_BARE_DAYS = re.compile(r"\s*([0-9一二两三四五六七八九十]{1,3})\s*(?:天|日)?[。!！\s]*")
 _ORIGIN_CUE = re.compile(r"出发地|起点|从|当前位置|现在位置|我的位置|我这里|此处|这里|我家|家里|家在")
 _LODGING_CUE = re.compile(r"住宿|住|过夜|不过夜|往返|当天回|当日返回|不住宿|早出晚归|酒店|民宿|宾馆|旅馆|候选|推荐|挑|选")
 # 用户把问题原话压缩成自己的说法(「你帮我候选」);这类说法也要认。
@@ -380,7 +443,7 @@ _EXTENDED_RECOMMEND = re.compile(r"候选|你帮我|帮我(?:挑|选|找|定|推
 def _parse_days_slot(text: str, *, current: bool = False, request=None):
     """天数:「2天」「两天」都认;裸数字只在问这一项时认。"""
     t = str(text or '').strip()
-    match = re.search(r"([0-9一二两三四五六七八九十]+)\s*(?:天|日|晚)(?!后|以后)", t)
+    match = _DAY.search(t)
     if not match and current:
         match = _BARE_DAYS.fullmatch(t)
     if not match:
@@ -410,7 +473,9 @@ def _parse_origin_slot(text: str, *, current: bool = False, request=None):
 
 def _parse_lodging_slot(text: str, *, current: bool = False, request=None):
     t = str(text or '').strip()
-    if _EXTENDED_RECOMMEND.search(t):
+    if not current and not _LODGING_TOKENS.search(t) and not re.search(r'往返|候选|帮我挑几个', t):
+        return None
+    if (current and t in ('推荐', '推荐住宿', '推荐酒店', '帮我推荐')) or _EXTENDED_RECOMMEND.search(t):
         return {'accommodation_request': 'recommend'}
     parsed = parse_lodging(t, allow_area=current)
     if not parsed:
@@ -446,7 +511,7 @@ TRAVEL_SLOTS.register(_travel_spec(
     validate=_days_value,
     accepted=('2', '2天', '两天'), options=('1 天', '2 天', '3 天')))
 TRAVEL_SLOTS.register(_travel_spec(
-    'trip_date', '11月22日', 'date', cue=_DATE_TOKENS, parse=_parse_date_slot,
+    'trip_date', '明天或这周六', 'date', cue=_DATE_TOKENS, parse=_parse_date_slot,
     accepted=('明天', '后天', '11月22日'), options=('今天', '明天', '后天')))
 TRAVEL_SLOTS.register(_travel_spec(
     'origin', '北京南站', 'place', cue=_ORIGIN_CUE, parse=_parse_origin_slot,
@@ -467,7 +532,12 @@ def parse_answer(text: str, fields=None, request=None, *, current=None):
     text = str(text or '').strip()
     if not text or is_skip_message(text):
         return {}
-    specs = [spec for spec in TRAVEL_SLOTS.specs() if not fields or spec.field in fields]
+    # Corrections in a multi-field reply must replace older collected values
+    # before the caller merges them back into the owned task. Bare values keep
+    # their strict current-slot semantics.
+    correcting = bool(current and fields and request and re.search(
+        r'改[成到为去]|换[成到为]|推迟到|提前到|更正', text))
+    specs = [spec for spec in TRAVEL_SLOTS.specs() if not fields or spec.field in fields or correcting]
     slot_values = parse_slots(text, specs, current=current, request=request,
                                skip_check=is_skip_message)
     merged = {}
@@ -494,7 +564,7 @@ def harvest_slots(text, request=None):
     parsed_date = parse_date(text)
     if parsed_date:
         values['trip_date'] = parsed_date
-    lodging = parse_lodging(text)
+    lodging = parse_lodging(text) if _LODGING_TOKENS.search(text) else None
     if lodging:
         scope, accommodation = lodging
         if scope:
@@ -664,12 +734,57 @@ def apply_values(task, values, *, request=None, source='user_request'):
 
 
 def _confirmed_slot(request_state, key) -> bool:
-    """该槽位是否由用户明确说过(兜底假设不算)。"""
+    """该槽位是否由用户明确说过(含本会话同城继承;兜底假设不算)。"""
     sources = request_state.get('sources') or {}
     entry = sources.get(key)
     if isinstance(entry, dict):
-        return entry.get('source') in ('user_request', 'user_update')
+        return entry.get('source') in ('user_request', 'user_update', 'session_inherited')
     return False
+
+
+def inherit_same_city_session_slots(new_task, prev_task, text=''):
+    """同会话内重排同一目的城市时,安全沿用刚才用户已显式提供的公开槽位。
+
+    约束:
+      * 仅限同一 (user_id, conversation_id) 且新旧规范化城市完全一致;
+      * 绝不跨城市、绝不跨会话、绝不继承兜底假设(assumption)或实时定位(current/home);
+      * 用户明说「另一趟 / 重新填 / 清空条件」时不继承。
+    """
+    if not isinstance(new_task, dict) or not isinstance(prev_task, dict):
+        return new_task
+    for owner_key in ('user_id', 'conversation_id'):
+        if prev_task.get(owner_key) and new_task.get(owner_key) and prev_task.get(owner_key) != new_task.get(owner_key):
+            return new_task
+    if re.search(r'另一趟|重新填写|重新确认条件|清空条件|全新', str(text or '')):
+        return new_task
+    new_req = new_task.get('request_state')
+    prev_req = prev_task.get('request_state')
+    if (not isinstance(new_req, dict) or new_req.get('kind') != 'itinerary'
+            or not isinstance(prev_req, dict) or prev_req.get('schema_version') != 1):
+        return new_task
+    new_city = city_of(new_req)
+    prev_city = city_of(prev_req)
+    if not new_city or not prev_city or new_city != prev_city:
+        return new_task
+    inherited = {}
+    if (not new_req.get('origin') and prev_req.get('origin')
+            and prev_req.get('origin_kind') == 'place' and _confirmed_slot(prev_req, 'origin')):
+        inherited['origin'] = prev_req['origin']
+        inherited['origin_kind'] = 'place'
+    if (not new_req.get('trip_date') and prev_req.get('trip_date')
+            and _confirmed_slot(prev_req, 'trip_date')):
+        inherited['trip_date'] = prev_req['trip_date']
+    if ((new_req.get('days') or 0) >= 2 and (prev_req.get('days') or 0) >= 2
+            and not new_req.get('accommodation_request') and not new_req.get('trip_scope')):
+        if prev_req.get('accommodation_request') and _confirmed_slot(prev_req, 'accommodation_request'):
+            inherited['accommodation_request'] = prev_req['accommodation_request']
+        if prev_req.get('trip_scope') == 'overnight' and _confirmed_slot(prev_req, 'trip_scope'):
+            inherited['trip_scope'] = 'overnight'
+    if not inherited:
+        return new_task
+    updated = apply_values(new_task, inherited, request=new_req, source='session_inherited')
+    updated['session_inherited_fields'] = [k for k in inherited if k != 'origin_kind']
+    return updated
 
 
 def confirmed_summary(task_or_request):
@@ -690,9 +805,9 @@ def confirmed_summary(task_or_request):
     elif scope == 'overnight' and _confirmed_slot(request_state, 'trip_scope'):
         parts.append('过夜住宿')
     accommodation = request_state.get('accommodation_request')
-    if accommodation and accommodation != 'recommend' and _confirmed_slot(request_state, 'accommodation_request'):
+    if accommodation and accommodation not in ('recommend', '推荐') and _confirmed_slot(request_state, 'accommodation_request'):
         parts.append('住宿 ' + str(accommodation))
-    elif accommodation == 'recommend' and _confirmed_slot(request_state, 'accommodation_request'):
+    elif accommodation in ('recommend', '推荐') and _confirmed_slot(request_state, 'accommodation_request'):
         parts.append('住宿由我按低碳便利挑选候选')
     return '；'.join(parts)
 
@@ -705,4 +820,5 @@ __all__ = [
     "parse_date", "parse_origin",
     "parse_lodging", "parse_answer", "TRAVEL_SLOTS",
     "apply_values", "bucket_values", "ensure_itinerary_model", "confirmed_summary",
+    "inherit_same_city_session_slots",
 ]

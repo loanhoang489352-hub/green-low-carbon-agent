@@ -42,9 +42,24 @@ def test_reply_origin_and_hotel_preserves_actual_itinerary_and_map(itinerary_cha
     assert after['itinerary']['duration_days'] == 2
     assert reply.tool_result['request_kind'] == 'itinerary'
     assert reply.tool_result['itinerary']['coverage']['places_verified'] == 4
-    assert reply.tool_result['itinerary']['days'] == first.tool_result['itinerary']['days']
+    # An intercity origin opens the choice card. It may add alternatives and
+    # defer unconfirmed routes, but must keep all four verified public places.
+    after_days = reply.tool_result['itinerary']['days']
+    first_days = first.tool_result['itinerary']['days']
+    def identities(days):
+        return [(d['day'], d['city'], d['requested_places'], [
+            (p['id'], p['name'], p['lng'], p['lat'], p['status'], p['place_index'])
+            for p in d['places']]) for d in days]
+    assert identities(after_days) == identities(first_days)
+    assert reply.tool_result['itinerary']['choice_stage'] == 'stop'
+    assert not after['itinerary'].get('confirmed_places')
     assert '需要知道 **出发地** 和 **目的地**' not in reply.message
-    assert not old.requests, 'The itinerary must not substitute the device GPS as a private origin'
+    # The current intercity flow may geocode the two supplied public endpoints,
+    # but must not replace either with the device location.
+    for url, query in old.requests:
+        assert '/v3/geocode/geo?' in url
+        assert query['address'][0] in {'上海虹桥站', '杭州'}
+        assert not {'location', 'origin', 'destination', 'lng', 'lat'}.intersection(query)
 
 
 def test_short_route_followup_and_mode_edit_use_state_not_history(chat):
@@ -155,8 +170,10 @@ def test_one_parser_respects_explicit_priority_and_context(text, expected):
     assert extract_household_patch(text).get('priority') == expected
 
 
-def test_comfort_changes_actual_plan_then_survives_stale_profile_on_resume(chat, monkeypatch):
+@pytest.mark.parametrize('soft', [True, False])
+def test_comfort_changes_actual_plan_then_survives_stale_profile_on_resume(chat, monkeypatch, soft):
     agent, _ = chat
+    monkeypatch.setenv('GREEN_AGENT_COMFORT_SOFT_PREF', 'true' if soft else 'false')
     monkeypatch.setenv('ENERGY_LLM_EXPLANATION', 'false')
     agent.profile_manager.update_profile('synthetic-a', {'behavior_profile': {'home_energy_usage': {
         'family_size': 3, 'city': 'beijing', 'home_size_sqm': 90, 'monthly_electricity_bill': 180,
@@ -169,7 +186,13 @@ def test_comfort_changes_actual_plan_then_survives_stale_profile_on_resume(chat,
     plan = second.personalization_info['energy_plan']
     assert plan['profile_snapshot']['priority'] == 'comfort'
     assert '保持舒适优先' in second.message
-    assert 'ac_temp_up_1c' not in {a['id'] for a in plan['actions']}
+    if not soft:
+        assert 'ac_temp_up_1c' not in {a['id'] for a in plan['actions']}
+    else:
+        # An explicit exclusion, unlike a ranking priority, is a hard constraint.
+        correction = agent.chat_enhanced('synthetic-a', '保持舒适优先，别调高空调温度', first.conversation_id)
+        corrected = correction.personalization_info['energy_plan']
+        assert 'ac_temp_up_1c' not in {a['id'] for a in corrected['actions']}
     state = agent._dialogue_store.load('synthetic-a', first.conversation_id)
     assert priority_overlay(state, user_id='synthetic-a', conversation_id=first.conversation_id) == {'priority': 'comfort'}
     assert priority_overlay(state, user_id='synthetic-b', conversation_id=first.conversation_id) == {}

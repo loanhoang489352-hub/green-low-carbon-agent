@@ -1,0 +1,21 @@
+{
+  "formulas": 24,
+  "fractions": 5,
+  "tables": 36,
+  "illustrations": 8,
+  "references": 79,
+  "page_fields": 195,
+  "cjk_main": 50511,
+  "pages": 94,
+  "first_body_page": 10,
+  "bookmarks": 151,
+  "blank": [],
+  "verified_toc": 195,
+  "verified_internal_links": 195,
+  "illustration_and_cover": 9,
+  "verified_reference_entries": 79,
+  "conditions": "A4, no visible identity, no external file links, chapters start on new pages, no parity padding",
+  "issues": [],
+  "docx_sha256": "02000cfc0061a954bc321b368d8916047303e7bdbb423d6cfb6a02cd35234045",
+  "pdf_sha256": "fb95cff24660aac68209cd0b33229b6dea9db55fea9f40b723a555cd856f80db"
+}

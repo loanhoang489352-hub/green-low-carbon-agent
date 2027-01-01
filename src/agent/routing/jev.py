@@ -4,12 +4,47 @@ import logging
 import math
 import os
 import time
+import hashlib
+import threading
 
 import httpx
 
 from .demand import Demand
 
 LOG = logging.getLogger(__name__)
+_REGION_PAUSE = {}
+_HTTP403_STREAK = {}
+_HTTP403_PAUSE = {}
+_HTTP403_THRESHOLD = 3
+_HTTP403_COOLDOWN_SECONDS = 900
+_PAUSE_LOCK = threading.Lock()
+
+
+def _region_paused(config):
+    with _PAUSE_LOCK:
+        now = time.monotonic()
+        for key in list(_REGION_PAUSE):
+            if _REGION_PAUSE[key] <= now:
+                del _REGION_PAUSE[key]
+        for key in list(_HTTP403_PAUSE):
+            if _HTTP403_PAUSE[key] <= now:
+                del _HTTP403_PAUSE[key]
+                _HTTP403_STREAK.pop(key, None)
+        return config in _REGION_PAUSE or config in _HTTP403_PAUSE
+
+
+def _region_denial(response):
+    """Only the explicit OpenRouter region error. Don't retain the response."""
+    try:
+        data = bytearray()
+        for chunk in response.iter_bytes(chunk_size=4096):
+            if len(data) + len(chunk) > 16384:
+                return False
+            data.extend(chunk)
+        message = json.loads(data)['error']['message']
+        return message.strip().casefold().rstrip('.') == 'this model is not available in your region'
+    except (AttributeError, KeyError, ValueError, TypeError, httpx.HTTPError):
+        return False
 PROVIDERS = {
     'typesafe': ('https://api.typesafe.ai/v1/systemone', 'TYPESAFE_API_KEY', 'jev-1.13.0'),
     'openrouter': ('https://openrouter.ai/api/alpha/decisions', 'OPENROUTER_API_KEY', 'typesafe/jev-1.13'),
@@ -74,6 +109,7 @@ def propose(text, state, *, on_result=None):
     outcome, choice, confidence = 'invalid_config', None, None
     provider = os.getenv('JEV_PROVIDER', 'typesafe').strip().lower()
     threshold = None
+    executed = False
     try:
         if mode == 'off':
             outcome = 'disabled'
@@ -101,6 +137,10 @@ def propose(text, state, *, on_result=None):
         timeout = float(os.getenv('JEV_TIMEOUT_SECONDS', '3'))
         if not _probability(threshold) or not math.isfinite(timeout) or not 0 < timeout <= 8:
             return None
+        config = (provider, endpoint, model, hashlib.sha256(key.encode()).digest())
+        if _region_paused(config):
+            outcome = 'region_paused'
+            return None
         from utils.pii import mask_pii_in_dict
         recent = [{'role': m['role'], 'content': m['content'][:1000]}
                   for m in state.get('recent', [])[-4:]
@@ -118,11 +158,26 @@ def propose(text, state, *, on_result=None):
         }
         # Fixed HTTPS destination, TLS validation, no redirects/retries; bound output.
         with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+            executed = True
             with client.stream('POST', endpoint, json=payload,
                                headers={'Authorization': 'Bearer ' + key}) as response:
                 if response.status_code != 200:
                     outcome = 'http_' + str(response.status_code)
+                    if provider == 'openrouter' and response.status_code == 403 and _region_denial(response):
+                        with _PAUSE_LOCK:
+                            _REGION_PAUSE[config] = time.monotonic() + 1800
+                        outcome = 'region_unavailable'
+                    elif response.status_code == 403:
+                        with _PAUSE_LOCK:
+                            streak = _HTTP403_STREAK.get(config, 0) + 1
+                            _HTTP403_STREAK[config] = streak
+                            if streak >= _HTTP403_THRESHOLD:
+                                _HTTP403_PAUSE[config] = time.monotonic() + _HTTP403_COOLDOWN_SECONDS
+                                outcome = 'http_403_circuit_open'
                     return None
+                with _PAUSE_LOCK:
+                    _HTTP403_STREAK.pop(config, None)
+                    _HTTP403_PAUSE.pop(config, None)
                 body = bytearray()
                 for chunk in response.iter_bytes(chunk_size=65536):
                     body.extend(chunk)
@@ -163,7 +218,7 @@ def propose(text, state, *, on_result=None):
         outcome = 'invalid_response_or_config'
     finally:
         diagnostics = {'provider': provider if provider in PROVIDERS else 'invalid',
-            'mode': mode, 'outcome': outcome, 'choice': choice, 'confidence': confidence,
+            'executed': executed, 'mode': mode, 'outcome': outcome, 'choice': choice, 'confidence': confidence,
             'threshold': threshold if threshold is not None and _probability(threshold) else None,
             'latency_ms': round((time.monotonic() - started) * 1000, 2)}
         if on_result is not None:

@@ -30,7 +30,9 @@ async function fixture(browser) {
     else if (p === '/api/conversations') data = { conversations: [{ conversation_id: 'old-conversation', preview: '昨天的出行', message_count: 2 }] };
     else if (p === '/api/conversation/history') {
       histories.push(request.postDataJSON());
-      data = { history: [{ role: 'user', content: '昨天的出行' }, { role: 'assistant', content: '历史中的回答' }] };
+      data = request.postDataJSON().conversation_id === 'new-1'
+        ? { history: [{ role: 'assistant', content: '本页已保存回答' }] }
+        : { history: [{ role: 'user', content: '昨天的出行' }, { role: 'assistant', content: '历史中的回答' }] };
     } else if (p === '/api/chat/stream-trace') {
       const body = request.postDataJSON(); calls.push(body);
       if (failures > 0) { failures--; return route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"busy"}' }); }
@@ -63,14 +65,16 @@ async function send(test, message) {
     assert.equal(t.calls[1].conversation_id, 'new-1'); assert.equal(t.calls[1].start_new, undefined);
     await t.page.reload();
     await t.page.waitForFunction(() => document.querySelector('#header-user-area').textContent.includes('测试用户'));
-    assert.equal(await t.page.evaluate(() => conversationId), null);
-    assert.equal(t.histories.length, 0);
-    await send(t, '重新打开'); assert.equal(t.calls[2].start_new, true);
-    assert.equal(await t.page.evaluate(() => conversationId), 'new-2');
+    await t.page.getByText('本页已保存回答', {exact:true}).waitFor();
+    assert.equal(await t.page.evaluate(() => conversationId), 'new-1');
+    assert.deepEqual(t.histories.map(h => h.conversation_id), ['new-1']);
+    await send(t, '刷新后继续');
+    assert.equal(t.calls[2].conversation_id, 'new-1');
+    assert.equal(t.calls[2].start_new, undefined);
     await t.page.locator('#history-toggle-btn').click();
     await t.page.getByText('昨天的出行', { exact: true }).click();
     await t.page.getByText('历史中的回答', { exact: true }).waitFor();
-    assert.equal(t.histories.length, 1);
+    assert.deepEqual(t.histories.map(h => h.conversation_id), ['new-1', 'old-conversation']);
     await send(t, '继续昨天'); assert.equal(t.calls[3].conversation_id, 'old-conversation');
     assert.equal(t.calls[3].start_new, undefined);
     await t.page.locator('#new-chat-btn').click();

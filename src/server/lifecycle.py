@@ -118,6 +118,15 @@ def graceful_shutdown(server=None, timeout_s: float = 10.0) -> None:
     except Exception as e:
         logger.debug("[lifecycle] 调度器停止跳过: %s", e)
 
+    # 2.5) 优雅关闭 MCP 子进程(防止孤儿进程残留)
+    try:
+        from mcp.registry import MCPRegistry
+
+        MCPRegistry.instance().shutdown()
+        logger.info("[lifecycle] MCP 客户端已关闭")
+    except Exception as e:
+        logger.debug("[lifecycle] MCP 关闭跳过: %s", e)
+
     # 3) 释放 ChromaDB PersistentClient 句柄(允许 SQLite WAL checkpoint)
     try:
         from rag.rag_engine import get_rag_engine

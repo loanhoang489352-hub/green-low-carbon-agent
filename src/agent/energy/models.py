@@ -148,6 +148,9 @@ class EnergyPlan:
     warning: Optional[str] = None
     blocked: bool = False
     constraint_application: dict | None = None
+    scoring_summary: dict | None = None
+    exposure_decision_id: str | None = None
+    behavior_scaffold: dict | None = None
 
     def to_dict(self) -> dict:
         result = {
@@ -177,6 +180,12 @@ class EnergyPlan:
             if application['plan_id'] is None or application['plan_id'] != self.id:
                 raise ValueError('household application belongs to another plan')
             result['constraint_application'] = deepcopy(application)
+        if self.scoring_summary is not None:
+            result['scoring_summary'] = dict(self.scoring_summary)
+        if self.exposure_decision_id is not None:
+            result['exposure_decision_id'] = self.exposure_decision_id
+        if self.behavior_scaffold is not None:
+            result['behavior_scaffold'] = dict(self.behavior_scaffold)
         return result
 
 

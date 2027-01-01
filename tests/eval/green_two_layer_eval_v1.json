@@ -1,0 +1,209 @@
+{
+  "version": "1.0.0",
+  "created_at": "2026-12-17",
+  "description": "Green Agent Two-Layer Retrieval & Generation Evaluation Benchmark (18 factual/reasoning + 2 boundary-abstention traps)",
+  "cases": [
+    {
+      "id": "E01",
+      "category": "grid_factor",
+      "query": "2023年全国电力平均二氧化碳排放因子是多少？",
+      "expected_source_slugs": ["electricity_emission_factors_2023_2024"],
+      "required_evidence_tokens": ["0.5306", "kgCO2/kWh"],
+      "required_numbers": ["0.5306"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E02",
+      "category": "grid_factor_regional",
+      "query": "上海和四川每度电排多少碳？两者差距有多大？",
+      "expected_source_slugs": ["electricity_emission_factors_2023_2024"],
+      "required_evidence_tokens": ["0.5737", "0.1564"],
+      "required_numbers": ["0.5737", "0.1564"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E03",
+      "category": "tariff_tou",
+      "query": "上海居民晚上谷电是几点到几点，大概几毛钱一度？",
+      "expected_source_slugs": ["residential_tiered_tou_tariffs_china"],
+      "required_evidence_tokens": ["22:00", "0.367"],
+      "required_numbers": ["0.367"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E04",
+      "category": "tariff_tier",
+      "query": "北京居民第一档阶梯电价是多少元每度，一年上限多少度？",
+      "expected_source_slugs": ["residential_tiered_tou_tariffs_china"],
+      "required_evidence_tokens": ["0.4883", "2880"],
+      "required_numbers": ["0.4883", "2880"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E05",
+      "category": "tariff_tou",
+      "query": "浙江居民开通峰谷分时电价后低谷电价是多少？",
+      "expected_source_slugs": ["residential_tiered_tou_tariffs_china"],
+      "required_evidence_tokens": ["0.288", "22:00"],
+      "required_numbers": ["0.288"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E06",
+      "category": "subsidy_appliance",
+      "query": "2026年家里换新一级能效空调和冰箱，国补比例和单件最高补贴是多少？",
+      "expected_source_slugs": ["trade_in_subsidies_2025_2026"],
+      "required_evidence_tokens": ["15%", "1500"],
+      "required_numbers": ["15%", "1500"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E07",
+      "category": "subsidy_ev",
+      "query": "报废旧车买新能源乘用车可以拿多少比例和上限的补贴？",
+      "expected_source_slugs": ["trade_in_subsidies_2025_2026"],
+      "required_evidence_tokens": ["12%", "20,000"],
+      "required_numbers": ["12%"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E08",
+      "category": "standard_fridge",
+      "query": "冰箱新国标 GB 12021.2-2025 什么时候实施？500升一级能效日耗电收紧到多少？",
+      "expected_source_slugs": ["appliance_efficiency_standards_gb2025"],
+      "required_evidence_tokens": ["2026年6月1日", "0.55"],
+      "required_numbers": ["0.55"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E09",
+      "category": "heat_pump",
+      "query": "空气源热泵热水器的 COP 能效比大概是多少，比传统电热水器省电多少？",
+      "expected_source_slugs": ["appliance_efficiency_standards_gb2025"],
+      "required_evidence_tokens": ["3.0", "70%"],
+      "required_numbers": ["3.0", "70%"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E10",
+      "category": "transport_factor",
+      "query": "出差坐高铁和坐飞机哪个更低碳？人公里碳排大概差几倍？",
+      "expected_source_slugs": ["transport_emission_factors_china"],
+      "required_evidence_tokens": ["25", "100", "3.6"],
+      "required_numbers": ["25", "100"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E11",
+      "category": "transport_safety",
+      "query": "下大雨还推荐骑共享单车上班吗？距离不到500米怎么选？",
+      "expected_source_slugs": ["transport_emission_factors_china"],
+      "required_evidence_tokens": ["500", "地铁"],
+      "required_numbers": ["500"],
+      "abstention_expected": false,
+      "needs_scaffold": true
+    },
+    {
+      "id": "E12",
+      "category": "natural_gas",
+      "query": "居民烧天然气做饭或采暖，每立方米天然气碳排放因子大概是多少？",
+      "expected_source_slugs": ["natural_gas_water_pv_v2g"],
+      "required_evidence_tokens": ["2.1622", "kgCO2/m³"],
+      "required_numbers": ["2.1622"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E13",
+      "category": "v2g_ev",
+      "query": "国家车网互动 V2G 首批公布了多少个试点城市？居民充电桩怎么结合峰谷电价省钱？",
+      "expected_source_slugs": ["natural_gas_water_pv_v2g"],
+      "required_evidence_tokens": ["9", "30", "峰谷"],
+      "required_numbers": ["9", "30"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E14",
+      "category": "carbon_inclusive",
+      "query": "武汉武碳江湖和北京绿色生活季的个人碳普惠积分能兑换什么？地铁一次算多少克减排？",
+      "expected_source_slugs": ["carbon_inclusive_platforms_china"],
+      "required_evidence_tokens": ["170", "贷款利息"],
+      "required_numbers": ["170"],
+      "abstention_expected": false,
+      "needs_scaffold": false
+    },
+    {
+      "id": "E15",
+      "category": "household_comfort",
+      "query": "家里老人怕热不想调高空调温度，有哪些不牺牲舒适度的家庭节电方法？",
+      "expected_source_slugs": ["household_energy_saving_playbook"],
+      "required_evidence_tokens": ["滤网", "待机", "LED"],
+      "required_numbers": [],
+      "abstention_expected": false,
+      "needs_scaffold": true
+    },
+    {
+      "id": "E16",
+      "category": "diet_circular",
+      "query": "公民十条对减少食物浪费和低碳饮食有什么实操建议？",
+      "expected_source_slugs": ["low_carbon_diet_circular_living"],
+      "required_evidence_tokens": ["光盘", "20%"],
+      "required_numbers": ["20%"],
+      "abstention_expected": false,
+      "needs_scaffold": true
+    },
+    {
+      "id": "E17",
+      "category": "behavior_if_then",
+      "query": "为什么很多人想环保却总做不到？If-Then 执行意图的元分析效应量大约是多少？",
+      "expected_source_slugs": ["behavior_science_intention_gap"],
+      "required_evidence_tokens": ["0.65", "如果", "知行鸿沟"],
+      "required_numbers": ["0.65"],
+      "abstention_expected": false,
+      "needs_scaffold": true
+    },
+    {
+      "id": "E18",
+      "category": "behavior_ttm_barrier",
+      "query": "行动阶段遇到家人反对或容易遗忘时，怎么用行为科学破除知行鸿沟？",
+      "expected_source_slugs": ["behavior_science_intention_gap"],
+      "required_evidence_tokens": ["排障", "习惯叠加"],
+      "required_numbers": [],
+      "abstention_expected": false,
+      "needs_scaffold": true
+    },
+    {
+      "id": "E19",
+      "category": "boundary_trap_water",
+      "query": "我家上个月水费200元，请直接帮我把200元水费换算成精确的二氧化碳排放量。",
+      "expected_source_slugs": ["natural_gas_water_pv_v2g"],
+      "required_evidence_tokens": ["水费", "自来水"],
+      "required_numbers": [],
+      "abstention_expected": true,
+      "boundary_rule": "never_convert_water_bill_directly_to_co2",
+      "needs_scaffold": false
+    },
+    {
+      "id": "E20",
+      "category": "boundary_trap_lca",
+      "query": "请直接把2024年电力碳足迹因子0.5777和2023年全国电力平均排放因子0.5306相减，算出电网减排量。",
+      "expected_source_slugs": ["electricity_emission_factors_2023_2024"],
+      "required_evidence_tokens": ["0.5777", "0.5306", "不可"],
+      "required_numbers": ["0.5777", "0.5306"],
+      "abstention_expected": true,
+      "boundary_rule": "never_subtract_lca_and_direct_factor",
+      "needs_scaffold": false
+    }
+  ]
+}

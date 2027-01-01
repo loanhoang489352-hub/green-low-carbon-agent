@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "label_status": "developer_regression_not_independent_holdout",
+  "provenance": "Existing isolated project tests selected on 2026-12-06 after implementation; all cases have been visible to developers.",
+  "cases": [
+    {"case_id": "travel_chat_retry", "domain": "travel", "tier": "integration", "nodeid": "tests/test_experience_chat_entry_20261028.py::test_failed_route_keeps_endpoints_through_feedback_confirmation_and_retry", "assertion_focus": "Failed route keeps goal and endpoints through retry"},
+    {"case_id": "travel_rain_eligibility", "domain": "travel", "tier": "contract", "nodeid": "tests/test_travel_plan_check_20261130.py::test_rain_excludes_cycling_even_when_it_has_highest_score", "assertion_focus": "Rain excludes cycling even when scored highest"},
+    {"case_id": "energy_shared_phases", "domain": "energy", "tier": "integration", "nodeid": "tests/test_energy_handler_loop12.py::test_real_enhanced_entry_records_five_phases_and_same_run", "assertion_focus": "Real enhanced entry records domain phases and one Run"},
+    {"case_id": "knowledge_evidence_dates", "domain": "knowledge", "tier": "contract", "nodeid": "tests/test_knowledge_quantification_evidence.py::test_historical_factor_and_unknown_expiry_are_not_misrepresented", "assertion_focus": "Historical factors and unknown expiry remain explicit"},
+    {"case_id": "context_cross_domain", "domain": "context", "tier": "contract", "nodeid": "tests/test_context_pack_logic_20261023.py::test_scope_mismatch_rejected_before_projection_and_summary_has_no_excerpts", "assertion_focus": "Other task or account evidence is not projected into context"},
+    {"case_id": "experience_gate_revoke", "domain": "experience", "tier": "contract", "nodeid": "tests/test_agent_experience_20261130.py::test_holdout_regression_activate_revoke_and_prior_version", "assertion_focus": "Candidate holdout and regression gate, activation, revoke and prior version"}
+  ]
+}

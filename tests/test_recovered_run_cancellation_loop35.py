@@ -171,6 +171,8 @@ def test_receipt_codec_does_not_overclaim_or_accept_another_target(patch):
 
 
 def test_real_local_http_original_dispatch_actual_sessions_and_cooperative_worker(runtime,tmp_path,monkeypatch):
+    # Exercise the generation boundary instead of stopping at automatic intake.
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
     from http.client import HTTPConnection
     from http.server import ThreadingHTTPServer
     from auth.account_manager import AccountManager

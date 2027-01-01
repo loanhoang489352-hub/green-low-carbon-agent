@@ -1,0 +1,1873 @@
+{
+  "input_grid01": {
+    "profile": {
+      "user_id": "grid01",
+      "city": "beijing",
+      "family_size": 1,
+      "home_size_sqm": 90,
+      "monthly_electricity_bill": 180,
+      "uses_gas": false,
+      "ac_temp_setting": 24,
+      "appliances": [
+        "空调",
+        "冰箱",
+        "灯具"
+      ],
+      "shower_minutes": 8.0,
+      "shower_flow_lpm": 9.0,
+      "showers_per_person_week": 5.0,
+      "water_price_per_m3": 4.0
+    },
+    "actions": [
+      {
+        "id": "unplug_standby",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_temp_up_1c",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "water_bathing_shorter",
+        "cny": 9.36,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "fridge_temp_setting",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_clean_filter",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      }
+    ]
+  },
+  "indirect": {
+    "row": {
+      "case": "grid02",
+      "goal": "environment",
+      "drop": "unplug_standby",
+      "position": 1,
+      "pool": 4,
+      "original": "unplug_standby/fridge_temp_setting/ac_clean_filter/water_bathing_shorter",
+      "anchored": "fridge_temp_setting/ac_clean_filter/water_bathing_shorter",
+      "rescaled": "fridge_temp_setting/water_bathing_shorter/ac_clean_filter",
+      "scale_changed": 1,
+      "full_head": 1,
+      "full_list3": 1,
+      "full_set3": 1,
+      "indirect_head": 0,
+      "indirect_list3": 1,
+      "indirect_set3": 0,
+      "indirect_any": 1,
+      "inverted_pairs": 1
+    },
+    "profile": {
+      "user_id": "grid02",
+      "city": "beijing",
+      "family_size": 1,
+      "home_size_sqm": 90,
+      "monthly_electricity_bill": 180,
+      "uses_gas": false,
+      "ac_temp_setting": 26,
+      "appliances": [
+        "空调",
+        "冰箱",
+        "灯具"
+      ],
+      "shower_minutes": 8.0,
+      "shower_flow_lpm": 9.0,
+      "showers_per_person_week": 5.0,
+      "water_price_per_m3": 4.0
+    },
+    "full": [
+      {
+        "id": "unplug_standby",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "fridge_temp_setting",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_clean_filter",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "water_bathing_shorter",
+        "cny": 9.36,
+        "carbon": null,
+        "difficulty": 1
+      }
+    ],
+    "before": {
+      "ranking_mode": "utility_v2",
+      "priority": "environment",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.55,
+        "comfort": 0.15,
+        "effort": 0.15
+      },
+      "ordered_ids": [
+        "unplug_standby",
+        "fridge_temp_setting",
+        "ac_clean_filter",
+        "water_bathing_shorter"
+      ],
+      "quantified_ids": [
+        "unplug_standby",
+        "water_bathing_shorter"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "ac_clean_filter"
+      ],
+      "scored": [
+        {
+          "action_id": "unplug_standby",
+          "utility_score": 0.9804,
+          "rank": 1,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 1.0,
+            "comfort": 0.95,
+            "effort": 0.919
+          },
+          "raw_attributes": {
+            "saving_cny": 29.84,
+            "saving_co2_kg": 27.77,
+            "comfort_score": 0.95,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.55,
+            "comfort": 0.1425,
+            "effort": 0.1379
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.980（主要贡献：可比减排 0.550）"
+        },
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.44,
+          "rank": 2,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.11,
+            "comfort": 0.15,
+            "effort": 0.15
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.440（主要贡献：舒适保持 0.150）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.4096,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.11,
+            "comfort": 0.15,
+            "effort": 0.1196
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.410（主要贡献：舒适保持 0.150）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_bathing_shorter",
+          "utility_score": 0.3549,
+          "rank": 4,
+          "quantification_status": "partial_quantified",
+          "normalized_attributes": {
+            "cost": 0.4853,
+            "carbon": 0.2,
+            "comfort": 0.35,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": 9.36,
+            "saving_co2_kg": null,
+            "comfort_score": 0.35,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.0728,
+            "carbon": 0.11,
+            "comfort": 0.0525,
+            "effort": 0.1196
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.355（主要贡献：低摩擦易执行 0.120）"
+        }
+      ]
+    },
+    "after": {
+      "ranking_mode": "utility_v2",
+      "priority": "environment",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.55,
+        "comfort": 0.15,
+        "effort": 0.15
+      },
+      "ordered_ids": [
+        "fridge_temp_setting",
+        "water_bathing_shorter",
+        "ac_clean_filter"
+      ],
+      "quantified_ids": [
+        "water_bathing_shorter"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "ac_clean_filter"
+      ],
+      "scored": [
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.44,
+          "rank": 1,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.11,
+            "comfort": 0.15,
+            "effort": 0.15
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.440（主要贡献：舒适保持 0.150）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_bathing_shorter",
+          "utility_score": 0.4321,
+          "rank": 2,
+          "quantification_status": "partial_quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 0.2,
+            "comfort": 0.35,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": 9.36,
+            "saving_co2_kg": null,
+            "comfort_score": 0.35,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.11,
+            "comfort": 0.0525,
+            "effort": 0.1196
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.432（主要贡献：节费收益 0.150）"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.4096,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.11,
+            "comfort": 0.15,
+            "effort": 0.1196
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.410（主要贡献：舒适保持 0.150）；缺可比量化基线，按定性建议单列参考"
+        }
+      ]
+    }
+  },
+  "shift": {
+    "row": {
+      "case": "grid06",
+      "goal": "comfort",
+      "drop": "unplug_standby",
+      "position": 1,
+      "pool": 5,
+      "original": "unplug_standby/fridge_temp_setting/ac_clean_filter/washer_full_load/water_bathing_shorter",
+      "anchored": "fridge_temp_setting/ac_clean_filter/washer_full_load/water_bathing_shorter",
+      "rescaled": "washer_full_load/fridge_temp_setting/ac_clean_filter/water_bathing_shorter",
+      "scale_changed": 1,
+      "full_head": 1,
+      "full_list3": 1,
+      "full_set3": 1,
+      "indirect_head": 1,
+      "indirect_list3": 1,
+      "indirect_set3": 0,
+      "indirect_any": 1,
+      "inverted_pairs": 2
+    },
+    "profile": {
+      "user_id": "grid06",
+      "city": "beijing",
+      "family_size": 1,
+      "home_size_sqm": 90,
+      "monthly_electricity_bill": 180,
+      "uses_gas": false,
+      "ac_temp_setting": 26,
+      "appliances": [
+        "空调",
+        "冰箱",
+        "灯具",
+        "洗衣机"
+      ],
+      "shower_minutes": 8.0,
+      "shower_flow_lpm": 9.0,
+      "showers_per_person_week": 5.0,
+      "water_price_per_m3": 4.0
+    },
+    "full": [
+      {
+        "id": "unplug_standby",
+        "cny": 39.79,
+        "carbon": 37.027,
+        "difficulty": 1
+      },
+      {
+        "id": "fridge_temp_setting",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_clean_filter",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "washer_full_load",
+        "cny": 9.95,
+        "carbon": 9.257,
+        "difficulty": 1
+      },
+      {
+        "id": "water_bathing_shorter",
+        "cny": 9.36,
+        "carbon": null,
+        "difficulty": 1
+      }
+    ],
+    "before": {
+      "ranking_mode": "utility_v2",
+      "priority": "comfort",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.1,
+        "comfort": 0.55,
+        "effort": 0.2
+      },
+      "ordered_ids": [
+        "unplug_standby",
+        "fridge_temp_setting",
+        "ac_clean_filter",
+        "washer_full_load",
+        "water_bathing_shorter"
+      ],
+      "quantified_ids": [
+        "unplug_standby",
+        "washer_full_load",
+        "water_bathing_shorter"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "ac_clean_filter"
+      ],
+      "scored": [
+        {
+          "action_id": "unplug_standby",
+          "utility_score": 0.9563,
+          "rank": 1,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 1.0,
+            "comfort": 0.95,
+            "effort": 0.919
+          },
+          "raw_attributes": {
+            "saving_cny": 39.79,
+            "saving_co2_kg": 37.027,
+            "comfort_score": 0.95,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.1,
+            "comfort": 0.5225,
+            "effort": 0.1838
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.956（主要贡献：舒适保持 0.522）"
+        },
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.8,
+          "rank": 2,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.2
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.800（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.7595,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.1595
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.759（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "washer_full_load",
+          "utility_score": 0.7571,
+          "rank": 4,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.4375,
+            "carbon": 0.4375,
+            "comfort": 0.85,
+            "effort": 0.901
+          },
+          "raw_attributes": {
+            "saving_cny": 9.95,
+            "saving_co2_kg": 9.257,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.0656,
+            "carbon": 0.0438,
+            "comfort": 0.4675,
+            "effort": 0.1802
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.757（主要贡献：舒适保持 0.468）"
+        },
+        {
+          "action_id": "water_bathing_shorter",
+          "utility_score": 0.436,
+          "rank": 5,
+          "quantification_status": "partial_quantified",
+          "normalized_attributes": {
+            "cost": 0.4264,
+            "carbon": 0.2,
+            "comfort": 0.35,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": 9.36,
+            "saving_co2_kg": null,
+            "comfort_score": 0.35,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.064,
+            "carbon": 0.02,
+            "comfort": 0.1925,
+            "effort": 0.1595
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.436（主要贡献：舒适保持 0.193）"
+        }
+      ]
+    },
+    "after": {
+      "ranking_mode": "utility_v2",
+      "priority": "comfort",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.1,
+        "comfort": 0.55,
+        "effort": 0.2
+      },
+      "ordered_ids": [
+        "washer_full_load",
+        "fridge_temp_setting",
+        "ac_clean_filter",
+        "water_bathing_shorter"
+      ],
+      "quantified_ids": [
+        "washer_full_load",
+        "water_bathing_shorter"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "ac_clean_filter"
+      ],
+      "scored": [
+        {
+          "action_id": "washer_full_load",
+          "utility_score": 0.8977,
+          "rank": 1,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 1.0,
+            "comfort": 0.85,
+            "effort": 0.901
+          },
+          "raw_attributes": {
+            "saving_cny": 9.95,
+            "saving_co2_kg": 9.257,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.1,
+            "comfort": 0.4675,
+            "effort": 0.1802
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.898（主要贡献：舒适保持 0.468）"
+        },
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.8,
+          "rank": 2,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.2
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.800（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.7595,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.1595
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.759（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_bathing_shorter",
+          "utility_score": 0.5153,
+          "rank": 4,
+          "quantification_status": "partial_quantified",
+          "normalized_attributes": {
+            "cost": 0.9555,
+            "carbon": 0.2,
+            "comfort": 0.35,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": 9.36,
+            "saving_co2_kg": null,
+            "comfort_score": 0.35,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.1433,
+            "carbon": 0.02,
+            "comfort": 0.1925,
+            "effort": 0.1595
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.515（主要贡献：舒适保持 0.193）"
+        }
+      ]
+    }
+  },
+  "input_grid13": {
+    "profile": {
+      "user_id": "grid13",
+      "city": "beijing",
+      "family_size": 3,
+      "home_size_sqm": 90,
+      "monthly_electricity_bill": 180,
+      "uses_gas": false,
+      "ac_temp_setting": 24,
+      "appliances": [
+        "空调",
+        "冰箱",
+        "灯具",
+        "洗衣机"
+      ],
+      "shower_minutes": 8.0,
+      "shower_flow_lpm": 9.0,
+      "showers_per_person_week": 5.0,
+      "water_price_per_m3": 4.0
+    },
+    "actions": [
+      {
+        "id": "unplug_standby",
+        "cny": 39.79,
+        "carbon": 37.027,
+        "difficulty": 1
+      },
+      {
+        "id": "washer_full_load",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_temp_up_1c",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "water_bathing_shorter",
+        "cny": 28.08,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "fridge_temp_setting",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_clean_filter",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      }
+    ]
+  },
+  "input_grid15": {
+    "profile": {
+      "user_id": "grid15",
+      "city": "beijing",
+      "family_size": 3,
+      "home_size_sqm": 90,
+      "monthly_electricity_bill": 180,
+      "uses_gas": false,
+      "ac_temp_setting": 24,
+      "appliances": [
+        "空调",
+        "冰箱",
+        "灯具",
+        "洗衣机",
+        "电热水器"
+      ],
+      "shower_minutes": 8.0,
+      "shower_flow_lpm": 9.0,
+      "showers_per_person_week": 5.0,
+      "water_price_per_m3": 4.0
+    },
+    "actions": [
+      {
+        "id": "water_bathing_shorter",
+        "cny": 156.3,
+        "carbon": 119.304,
+        "difficulty": 1
+      },
+      {
+        "id": "unplug_standby",
+        "cny": 49.74,
+        "carbon": 46.283,
+        "difficulty": 1
+      },
+      {
+        "id": "washer_full_load",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_temp_up_1c",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "fridge_temp_setting",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "water_heater_off_peak",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_clean_filter",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "water_heater_temp_down",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      }
+    ]
+  },
+  "outside3": {
+    "row": {
+      "case": "grid15",
+      "goal": "comfort",
+      "drop": "water_bathing_shorter",
+      "position": 6,
+      "pool": 8,
+      "original": "unplug_standby/fridge_temp_setting/ac_clean_filter/washer_full_load/water_heater_off_peak/water_bathing_shorter/ac_temp_up_1c/water_heater_temp_down",
+      "anchored": "unplug_standby/fridge_temp_setting/ac_clean_filter/washer_full_load/water_heater_off_peak/ac_temp_up_1c/water_heater_temp_down",
+      "rescaled": "unplug_standby/washer_full_load/fridge_temp_setting/ac_clean_filter/water_heater_off_peak/ac_temp_up_1c/water_heater_temp_down",
+      "scale_changed": 1,
+      "full_head": 0,
+      "full_list3": 1,
+      "full_set3": 1,
+      "indirect_head": 0,
+      "indirect_list3": 1,
+      "indirect_set3": 1,
+      "indirect_any": 1,
+      "inverted_pairs": 2
+    },
+    "profile": {
+      "user_id": "grid15",
+      "city": "beijing",
+      "family_size": 3,
+      "home_size_sqm": 90,
+      "monthly_electricity_bill": 180,
+      "uses_gas": false,
+      "ac_temp_setting": 24,
+      "appliances": [
+        "空调",
+        "冰箱",
+        "灯具",
+        "洗衣机",
+        "电热水器"
+      ],
+      "shower_minutes": 8.0,
+      "shower_flow_lpm": 9.0,
+      "showers_per_person_week": 5.0,
+      "water_price_per_m3": 4.0
+    },
+    "full": [
+      {
+        "id": "unplug_standby",
+        "cny": 49.74,
+        "carbon": 46.283,
+        "difficulty": 1
+      },
+      {
+        "id": "fridge_temp_setting",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_clean_filter",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "washer_full_load",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "water_heater_off_peak",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "water_bathing_shorter",
+        "cny": 156.3,
+        "carbon": 119.304,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_temp_up_1c",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "water_heater_temp_down",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      }
+    ],
+    "before": {
+      "ranking_mode": "utility_v2",
+      "priority": "comfort",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.1,
+        "comfort": 0.55,
+        "effort": 0.2
+      },
+      "ordered_ids": [
+        "unplug_standby",
+        "fridge_temp_setting",
+        "ac_clean_filter",
+        "washer_full_load",
+        "water_heater_off_peak",
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "water_heater_temp_down"
+      ],
+      "quantified_ids": [
+        "unplug_standby",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "ac_temp_up_1c"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "ac_clean_filter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "scored": [
+        {
+          "action_id": "unplug_standby",
+          "utility_score": 0.8337,
+          "rank": 1,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.4887,
+            "carbon": 0.541,
+            "comfort": 0.95,
+            "effort": 0.919
+          },
+          "raw_attributes": {
+            "saving_cny": 49.74,
+            "saving_co2_kg": 46.283,
+            "comfort_score": 0.95,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.0733,
+            "carbon": 0.0541,
+            "comfort": 0.5225,
+            "effort": 0.1838
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.834（主要贡献：舒适保持 0.522）"
+        },
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.8,
+          "rank": 2,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.2
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.800（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.7595,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.1595
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.759（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "washer_full_load",
+          "utility_score": 0.7492,
+          "rank": 4,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.3932,
+            "carbon": 0.4246,
+            "comfort": 0.85,
+            "effort": 0.901
+          },
+          "raw_attributes": {
+            "saving_cny": 29.84,
+            "saving_co2_kg": 27.77,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.059,
+            "carbon": 0.0425,
+            "comfort": 0.4675,
+            "effort": 0.1802
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.749（主要贡献：舒适保持 0.468）"
+        },
+        {
+          "action_id": "water_heater_off_peak",
+          "utility_score": 0.7139,
+          "rank": 5,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.85,
+            "effort": 0.982
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.4675,
+            "effort": 0.1964
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.714（主要贡献：舒适保持 0.468）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_bathing_shorter",
+          "utility_score": 0.602,
+          "rank": 6,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 1.0,
+            "comfort": 0.35,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": 156.3,
+            "saving_co2_kg": 119.304,
+            "comfort_score": 0.35,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.1,
+            "comfort": 0.1925,
+            "effort": 0.1595
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.602（主要贡献：舒适保持 0.193）"
+        },
+        {
+          "action_id": "ac_temp_up_1c",
+          "utility_score": 0.4048,
+          "rank": 7,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.3932,
+            "carbon": 0.4246,
+            "comfort": 0.25,
+            "effort": 0.829
+          },
+          "raw_attributes": {
+            "saving_cny": 29.84,
+            "saving_co2_kg": 27.77,
+            "comfort_score": 0.25,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.059,
+            "carbon": 0.0425,
+            "comfort": 0.1375,
+            "effort": 0.1658
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.405（主要贡献：低摩擦易执行 0.166）"
+        },
+        {
+          "action_id": "water_heater_temp_down",
+          "utility_score": 0.3835,
+          "rank": 8,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.3,
+            "effort": 0.8425
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.3,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.165,
+            "effort": 0.1685
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.384（主要贡献：低摩擦易执行 0.169）；缺可比量化基线，按定性建议单列参考"
+        }
+      ]
+    },
+    "after": {
+      "ranking_mode": "utility_v2",
+      "priority": "comfort",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.1,
+        "comfort": 0.55,
+        "effort": 0.2
+      },
+      "ordered_ids": [
+        "unplug_standby",
+        "washer_full_load",
+        "fridge_temp_setting",
+        "ac_clean_filter",
+        "water_heater_off_peak",
+        "ac_temp_up_1c",
+        "water_heater_temp_down"
+      ],
+      "quantified_ids": [
+        "unplug_standby",
+        "washer_full_load",
+        "ac_temp_up_1c"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "ac_clean_filter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "scored": [
+        {
+          "action_id": "unplug_standby",
+          "utility_score": 0.9563,
+          "rank": 1,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 1.0,
+            "comfort": 0.95,
+            "effort": 0.919
+          },
+          "raw_attributes": {
+            "saving_cny": 49.74,
+            "saving_co2_kg": 46.283,
+            "comfort_score": 0.95,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.1,
+            "comfort": 0.5225,
+            "effort": 0.1838
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.956（主要贡献：舒适保持 0.522）"
+        },
+        {
+          "action_id": "washer_full_load",
+          "utility_score": 0.8227,
+          "rank": 2,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.6999,
+            "carbon": 0.7,
+            "comfort": 0.85,
+            "effort": 0.901
+          },
+          "raw_attributes": {
+            "saving_cny": 29.84,
+            "saving_co2_kg": 27.77,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.105,
+            "carbon": 0.07,
+            "comfort": 0.4675,
+            "effort": 0.1802
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.823（主要贡献：舒适保持 0.468）"
+        },
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.8,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.2
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.800（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.7595,
+          "rank": 4,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.55,
+            "effort": 0.1595
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.759（主要贡献：舒适保持 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_heater_off_peak",
+          "utility_score": 0.7139,
+          "rank": 5,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.85,
+            "effort": 0.982
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.4675,
+            "effort": 0.1964
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.714（主要贡献：舒适保持 0.468）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_temp_up_1c",
+          "utility_score": 0.4783,
+          "rank": 6,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.6999,
+            "carbon": 0.7,
+            "comfort": 0.25,
+            "effort": 0.829
+          },
+          "raw_attributes": {
+            "saving_cny": 29.84,
+            "saving_co2_kg": 27.77,
+            "comfort_score": 0.25,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.105,
+            "carbon": 0.07,
+            "comfort": 0.1375,
+            "effort": 0.1658
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.478（主要贡献：低摩擦易执行 0.166）"
+        },
+        {
+          "action_id": "water_heater_temp_down",
+          "utility_score": 0.3835,
+          "rank": 7,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.3,
+            "effort": 0.8425
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.3,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.165,
+            "effort": 0.1685
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.384（主要贡献：低摩擦易执行 0.169）；缺可比量化基线，按定性建议单列参考"
+        }
+      ]
+    }
+  },
+  "outside1": {
+    "row": {
+      "case": "grid19",
+      "goal": "easy",
+      "drop": "water_bathing_shorter",
+      "position": 4,
+      "pool": 7,
+      "original": "fridge_temp_setting/unplug_standby/water_heater_off_peak/water_bathing_shorter/ac_clean_filter/ac_temp_up_1c/water_heater_temp_down",
+      "anchored": "fridge_temp_setting/unplug_standby/water_heater_off_peak/ac_clean_filter/ac_temp_up_1c/water_heater_temp_down",
+      "rescaled": "unplug_standby/fridge_temp_setting/water_heater_off_peak/ac_temp_up_1c/ac_clean_filter/water_heater_temp_down",
+      "scale_changed": 1,
+      "full_head": 1,
+      "full_list3": 1,
+      "full_set3": 0,
+      "indirect_head": 1,
+      "indirect_list3": 1,
+      "indirect_set3": 0,
+      "indirect_any": 1,
+      "inverted_pairs": 2
+    },
+    "profile": {
+      "user_id": "grid19",
+      "city": "beijing",
+      "family_size": 5,
+      "home_size_sqm": 90,
+      "monthly_electricity_bill": 180,
+      "uses_gas": false,
+      "ac_temp_setting": 24,
+      "appliances": [
+        "空调",
+        "冰箱",
+        "灯具",
+        "电热水器"
+      ],
+      "shower_minutes": 8.0,
+      "shower_flow_lpm": 9.0,
+      "showers_per_person_week": 5.0,
+      "water_price_per_m3": 4.0
+    },
+    "full": [
+      {
+        "id": "fridge_temp_setting",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "unplug_standby",
+        "cny": 39.79,
+        "carbon": 37.027,
+        "difficulty": 1
+      },
+      {
+        "id": "water_heater_off_peak",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "water_bathing_shorter",
+        "cny": 260.5,
+        "carbon": 198.841,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_clean_filter",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      },
+      {
+        "id": "ac_temp_up_1c",
+        "cny": 29.84,
+        "carbon": 27.77,
+        "difficulty": 1
+      },
+      {
+        "id": "water_heater_temp_down",
+        "cny": null,
+        "carbon": null,
+        "difficulty": 1
+      }
+    ],
+    "before": {
+      "ranking_mode": "utility_v2",
+      "priority": "easy",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.1,
+        "comfort": 0.2,
+        "effort": 0.55
+      },
+      "ordered_ids": [
+        "fridge_temp_setting",
+        "unplug_standby",
+        "water_heater_off_peak",
+        "water_bathing_shorter",
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "water_heater_temp_down"
+      ],
+      "quantified_ids": [
+        "unplug_standby",
+        "water_bathing_shorter",
+        "ac_temp_up_1c"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "ac_clean_filter",
+        "water_heater_temp_down"
+      ],
+      "scored": [
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.8,
+          "rank": 1,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.2,
+            "effort": 0.55
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.800（主要贡献：低摩擦易执行 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "unplug_standby",
+          "utility_score": 0.7892,
+          "rank": 2,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.3646,
+            "carbon": 0.3897,
+            "comfort": 0.95,
+            "effort": 0.919
+          },
+          "raw_attributes": {
+            "saving_cny": 39.79,
+            "saving_co2_kg": 37.027,
+            "comfort_score": 0.95,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.0547,
+            "carbon": 0.039,
+            "comfort": 0.19,
+            "effort": 0.5055
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.789（主要贡献：低摩擦易执行 0.505）"
+        },
+        {
+          "action_id": "water_heater_off_peak",
+          "utility_score": 0.7601,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.85,
+            "effort": 0.982
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.17,
+            "effort": 0.5401
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.760（主要贡献：低摩擦易执行 0.540）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_bathing_shorter",
+          "utility_score": 0.7586,
+          "rank": 4,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 1.0,
+            "comfort": 0.35,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": 260.5,
+            "saving_co2_kg": 198.841,
+            "comfort_score": 0.35,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.1,
+            "comfort": 0.07,
+            "effort": 0.4386
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.759（主要贡献：低摩擦易执行 0.439）"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.6886,
+          "rank": 5,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.2,
+            "effort": 0.4386
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.689（主要贡献：低摩擦易执行 0.439）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_temp_up_1c",
+          "utility_score": 0.5919,
+          "rank": 6,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.3359,
+            "carbon": 0.3547,
+            "comfort": 0.25,
+            "effort": 0.829
+          },
+          "raw_attributes": {
+            "saving_cny": 29.84,
+            "saving_co2_kg": 27.77,
+            "comfort_score": 0.25,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.0504,
+            "carbon": 0.0355,
+            "comfort": 0.05,
+            "effort": 0.456
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.592（主要贡献：低摩擦易执行 0.456）"
+        },
+        {
+          "action_id": "water_heater_temp_down",
+          "utility_score": 0.5734,
+          "rank": 7,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.3,
+            "effort": 0.8425
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.3,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.06,
+            "effort": 0.4634
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.573（主要贡献：低摩擦易执行 0.463）；缺可比量化基线，按定性建议单列参考"
+        }
+      ]
+    },
+    "after": {
+      "ranking_mode": "utility_v2",
+      "priority": "easy",
+      "weights": {
+        "cost": 0.15,
+        "carbon": 0.1,
+        "comfort": 0.2,
+        "effort": 0.55
+      },
+      "ordered_ids": [
+        "unplug_standby",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "ac_temp_up_1c",
+        "ac_clean_filter",
+        "water_heater_temp_down"
+      ],
+      "quantified_ids": [
+        "unplug_standby",
+        "ac_temp_up_1c"
+      ],
+      "qualitative_only_ids": [
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "ac_clean_filter",
+        "water_heater_temp_down"
+      ],
+      "scored": [
+        {
+          "action_id": "unplug_standby",
+          "utility_score": 0.9455,
+          "rank": 1,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 1.0,
+            "carbon": 1.0,
+            "comfort": 0.95,
+            "effort": 0.919
+          },
+          "raw_attributes": {
+            "saving_cny": 39.79,
+            "saving_co2_kg": 37.027,
+            "comfort_score": 0.95,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.15,
+            "carbon": 0.1,
+            "comfort": 0.19,
+            "effort": 0.5055
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.946（主要贡献：低摩擦易执行 0.505）"
+        },
+        {
+          "action_id": "fridge_temp_setting",
+          "utility_score": 0.8,
+          "rank": 2,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 1.0
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.2,
+            "effort": 0.55
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.800（主要贡献：低摩擦易执行 0.550）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_heater_off_peak",
+          "utility_score": 0.7601,
+          "rank": 3,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.85,
+            "effort": 0.982
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.85,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.17,
+            "effort": 0.5401
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.760（主要贡献：低摩擦易执行 0.540）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "ac_temp_up_1c",
+          "utility_score": 0.7092,
+          "rank": 4,
+          "quantification_status": "quantified",
+          "normalized_attributes": {
+            "cost": 0.8125,
+            "carbon": 0.8125,
+            "comfort": 0.25,
+            "effort": 0.829
+          },
+          "raw_attributes": {
+            "saving_cny": 29.84,
+            "saving_co2_kg": 27.77,
+            "comfort_score": 0.25,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.1219,
+            "carbon": 0.0813,
+            "comfort": 0.05,
+            "effort": 0.456
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.709（主要贡献：低摩擦易执行 0.456）"
+        },
+        {
+          "action_id": "ac_clean_filter",
+          "utility_score": 0.6886,
+          "rank": 5,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 1.0,
+            "effort": 0.7975
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 1.0,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.2,
+            "effort": 0.4386
+          },
+          "autonomy_scope": "solo",
+          "rationale": "综合效用 0.689（主要贡献：低摩擦易执行 0.439）；缺可比量化基线，按定性建议单列参考"
+        },
+        {
+          "action_id": "water_heater_temp_down",
+          "utility_score": 0.5734,
+          "rank": 6,
+          "quantification_status": "qualitative_only",
+          "normalized_attributes": {
+            "cost": 0.2,
+            "carbon": 0.2,
+            "comfort": 0.3,
+            "effort": 0.8425
+          },
+          "raw_attributes": {
+            "saving_cny": null,
+            "saving_co2_kg": null,
+            "comfort_score": 0.3,
+            "difficulty": 1
+          },
+          "attribute_contributions": {
+            "cost": 0.03,
+            "carbon": 0.02,
+            "comfort": 0.06,
+            "effort": 0.4634
+          },
+          "autonomy_scope": "shared",
+          "rationale": "综合效用 0.573（主要贡献：低摩擦易执行 0.463）；缺可比量化基线，按定性建议单列参考"
+        }
+      ]
+    }
+  }
+}

@@ -15,19 +15,20 @@ def _registry():
 
 
 def test_national_transport_factors_pin_to_ccg_appendix_f():
-    """全国平均交通因子 = CCG 附录F 生命周期口径，逐项锁定防漂移。"""
+    """CCG 2022 附录F 生命周期参考口径，逐项锁定防漂移。"""
     values = _registry()["transport_passenger"]["national_reference"]["values"]
     assert values == {
         "bus_electric": 0.009,
         "bus_diesel": 0.015,
         "metro": 0.04314,
         "high_speed_rail": 0.026,
-        "rail_conventional": 0.0214,
+        "rail_conventional": 0.027,
+        "taxi_diesel": 0.045,
         "air_medium": 0.082,
         "air_large": 0.095,
     }
     meta = _registry()["transport_passenger"]["national_reference"]
-    assert meta["version"] == "2024-appendix-f"
+    assert meta["version"] == "ccg2022-f1-r2"
     assert meta["gas"] == "CO2e"                       # 生命周期口径
     assert meta["factor_unit"] == "kgCO2e/person-km"
     assert meta["boundary"] == "transport_passenger_lifecycle_reference"

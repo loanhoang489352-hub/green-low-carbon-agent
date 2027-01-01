@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "low-carbon-travel-pack",
+  "name_cn": "绿色低碳出行全能包",
+  "version": "2.0.0",
+  "domain": "travel",
+  "description": "面向日常通勤与跨城多日出行的多 Skill Harness 领域能力包：集成 7 个可组合出行技能、6 门禁确定性外壳、交通碳排与气候安全知识库、高德/天气/碳普惠 MCP 及交互式 HTML 出行报告。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["出行", "路线", "通勤", "怎么走", "从X到Y", "高铁", "地铁", "骑行", "多日游", "绿色出行"],
+  "skills": [
+    {"id": "travel_intent_intake", "name_cn": "出行意图与四元信念提取", "role": "critical", "version": "1.0.0"},
+    {"id": "travel_route_acquisition", "name_cn": "高德/天气多方式路线取证", "role": "critical", "version": "1.0.0"},
+    {"id": "travel_itinerary_orchestrator", "name_cn": "多日行程局部依赖重算编排", "role": "critical", "version": "1.0.0"},
+    {"id": "travel_carbon_audit", "name_cn": "交通碳排与核算边界审计", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "travel_preference_ranker", "name_cn": "四维偏好效用排序与曝光记录", "role": "critical", "version": "1.0.0"},
+    {"id": "travel_behavior_closure", "name_cn": "TTM阶段与If-Then行动闭环", "role": "enrichment", "version": "1.0.0"},
+    {"id": "travel_delivery_presenter", "name_cn": "交互式HTML报告与地图交付", "role": "critical", "mandatory": true, "version": "2.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "TravelHarness",
+    "max_repair_passes": 2,
+    "kill_switch_env": "GREEN_AGENT_TRAVEL_HARNESS",
+    "nodes": [
+      {"id": "travel_intent_intake", "label": "1.意图与信念提取", "role": "critical", "stage": "intake"},
+      {"id": "travel_route_acquisition", "label": "2.路线与天气取证", "role": "critical", "stage": "acquire"},
+      {"id": "travel_itinerary_orchestrator", "label": "2b.多日行程编排", "role": "critical", "stage": "acquire", "conditional": "itinerary"},
+      {"id": "travel_carbon_audit", "label": "3.碳排与边界审计", "role": "critical", "stage": "audit", "locked": true},
+      {"id": "travel_preference_ranker", "label": "4.四维效用排序", "role": "critical", "stage": "rank"},
+      {"id": "travel_behavior_closure", "label": "5.If-Then知行闭环", "role": "enrichment", "stage": "closure"},
+      {"id": "travel_delivery_presenter", "label": "6.交互HTML与交付", "role": "critical", "stage": "deliver", "locked": true}
+    ],
+    "edges": [
+      {"from": "travel_intent_intake", "to": "travel_route_acquisition"},
+      {"from": "travel_intent_intake", "to": "travel_itinerary_orchestrator"},
+      {"from": "travel_route_acquisition", "to": "travel_carbon_audit"},
+      {"from": "travel_itinerary_orchestrator", "to": "travel_carbon_audit"},
+      {"from": "travel_carbon_audit", "to": "travel_preference_ranker"},
+      {"from": "travel_preference_ranker", "to": "travel_behavior_closure"},
+      {"from": "travel_behavior_closure", "to": "travel_delivery_presenter"}
+    ],
+    "gates": [
+      {"id": "G1_weather_safety", "label": "极端天气安全守卫（雨雪雷暴高温熔断骑行）"},
+      {"id": "G2_scoped_constraints", "label": "四元作用域硬约束忠实度检验"},
+      {"id": "G3_carbon_integrity", "label": "机动方式零碳排防造假与核算边界检查"},
+      {"id": "G4_short_trip_walk", "label": "≤500m短距步行优先守卫"},
+      {"id": "G5_utility_consistency", "label": "多属性效用排序与主推荐一致性"},
+      {"id": "G6_behavior_scaffold", "label": "TTM五阶段与If-Then执行意图完整性"}
+    ],
+    "locked_gates": ["travel_carbon_audit", "travel_delivery_presenter", "G1_weather_safety", "G2_scoped_constraints", "G3_carbon_integrity"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": [
+      "curated_v2/transport_emission_factors_china.md",
+      "curated_v2/carbon_inclusive_platforms_china.md",
+      "curated_v2/behavior_science_intention_gap.md"
+    ],
+    "neo4j_ontology_domains": ["travel", "policy", "behavior"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [
+    {"server": "real_data_server", "tools": ["weather", "geocode", "transit_route", "carbon_calc"], "fallback": "direct_amap_tool"},
+    {"server": "green_domain_server", "tools": ["carbon_inclusive_estimator", "ics_action_reminder", "ontology_reasoner"], "fallback": "local_deterministic"}
+  ],
+  "report_capability": {
+    "enabled": true,
+    "sandbox_audited": true,
+    "template": "travel_plan_report.html",
+    "route_prefix": "/api/reports/by-user/",
+    "interactive_widgets": [
+      "carbon_comparison_svg",
+      "utility_weight_sliders",
+      "harness_6gate_seal",
+      "scoped_belief_inspector",
+      "if_then_ics_exporter",
+      "six_barrier_quick_rescue"
+    ]
+  },
+  "theory_highlights": [
+    "四元作用域信念账本 (F, B0, C(σ), W)",
+    "多属性效用排序 S(a|W) 实时滑块试算",
+    "Harness 6 门禁确定性自愈 (≤2 轮零编造)",
+    "Gollwitzer If-Then 执行意图 + .ics 日历提醒"
+  ],
+  "permissions": ["network:outbound", "fs:write"]
+}

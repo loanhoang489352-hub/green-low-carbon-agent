@@ -1,0 +1,91 @@
+{
+  "checks": {
+    "http://127.0.0.1:8001/": {
+      "status": 200,
+      "ok": true,
+      "sha256": "1adc17b253790aed8e0037632d9bb78dc6d6668e24f8b6706182a4438846c7c0"
+    },
+    "http://127.0.0.1:8001/api/ready": {
+      "status": 200,
+      "ok": true,
+      "sha256": null
+    },
+    "http://127.0.0.1:8001/turn-guide.js?v=20261220.7": {
+      "status": 200,
+      "ok": true,
+      "sha256": "3885f153a5e76bf9f8efffc7624e2a291789dd314db517747de223cb62fc9c78"
+    },
+    "http://127.0.0.1:8001/turn-guide.css?v=20261220.7": {
+      "status": 200,
+      "ok": true,
+      "sha256": "6c2932d1e3689b622895af1241fefd0b66e0898995e15044150029130967b27f"
+    },
+    "http://127.0.0.1:8001/stream-client.js?v=20261220.6": {
+      "status": 200,
+      "ok": true,
+      "sha256": "8c08079349c4f4a36e4732ed87242c33793c73099f419f6aedabbd054084a4bc"
+    },
+    "http://127.0.0.1:8001/api/notes": {
+      "status": 401,
+      "ok": true,
+      "sha256": null
+    },
+    "http://127.0.0.1:8001/api/runs/lookup": {
+      "status": 401,
+      "ok": true,
+      "sha256": null
+    },
+    "http://127.0.0.1:8001/api/runs/test": {
+      "status": 401,
+      "ok": true,
+      "sha256": null
+    },
+    "https://greenagent.top/": {
+      "status": 200,
+      "ok": true,
+      "sha256": "1adc17b253790aed8e0037632d9bb78dc6d6668e24f8b6706182a4438846c7c0"
+    },
+    "https://greenagent.top/api/ready": {
+      "status": 200,
+      "ok": true,
+      "sha256": null
+    },
+    "https://greenagent.top/turn-guide.js?v=20261220.7": {
+      "status": 200,
+      "ok": true,
+      "sha256": "3885f153a5e76bf9f8efffc7624e2a291789dd314db517747de223cb62fc9c78"
+    },
+    "https://greenagent.top/turn-guide.css?v=20261220.7": {
+      "status": 200,
+      "ok": true,
+      "sha256": "6c2932d1e3689b622895af1241fefd0b66e0898995e15044150029130967b27f"
+    },
+    "https://greenagent.top/stream-client.js?v=20261220.6": {
+      "status": 200,
+      "ok": true,
+      "sha256": "8c08079349c4f4a36e4732ed87242c33793c73099f419f6aedabbd054084a4bc"
+    },
+    "https://greenagent.top/api/notes": {
+      "status": 401,
+      "ok": true,
+      "sha256": null
+    },
+    "https://greenagent.top/api/runs/lookup": {
+      "status": 401,
+      "ok": true,
+      "sha256": null
+    },
+    "https://greenagent.top/api/runs/test": {
+      "status": 401,
+      "ok": true,
+      "sha256": null
+    }
+  },
+  "all_ok": true,
+  "restarts": {
+    "server": 0,
+    "tunnel": 0
+  },
+  "local_ready": false,
+  "status": "running"
+}

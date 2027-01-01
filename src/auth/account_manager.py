@@ -619,6 +619,38 @@ class AccountManager:
             _auth_logger.warning(f"[Auth] 获取用户ID失败: {e}")
             return None
 
+    def ensure_login_profile(self, account_id: str) -> str:
+        """Return a stable identity without acquiring the model warmup lock."""
+        from contextlib import closing
+        existing = self.get_user_id_by_account(account_id)
+        if existing:
+            return existing
+        from user_profile.registration import registration_profile
+        from user_profile.user_profile import UserProfileManager
+        profiles = UserProfileManager()
+        # Concurrent first logins may both observe an empty mapping. Serialize
+        # only the initial bind and recheck inside the transaction.
+        with closing(sqlite3.connect(DB_PATH, timeout=5)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT p.user_id FROM accounts a LEFT JOIN account_profiles p "
+                "ON p.account_id=a.account_id WHERE a.account_id=? AND a.is_active=1",
+                (account_id,),
+            ).fetchone()
+            if not row:
+                raise ValueError("Inactive account")
+            if row[0]:
+                return row[0]
+            user_id = str(uuid.uuid4())[:12]
+            profiles.create_profile(user_id, registration_profile(user_id, account_id))
+            # create_profile uses INSERT OR IGNORE. Never bind a pre-existing
+            # profile belonging to a different identity, even on UUID collision.
+            if profiles.get_profile(user_id).get("account_id") != account_id:
+                raise ValueError("Profile identity mismatch")
+            db.execute("INSERT INTO account_profiles(account_id,user_id,created_at) VALUES (?,?,?)",
+                       (account_id, user_id, datetime.now().isoformat()))
+            return user_id
+
     def link_user_profile(self, account_id: str, user_id: str) -> bool:
         """
         将用户画像关联到账号

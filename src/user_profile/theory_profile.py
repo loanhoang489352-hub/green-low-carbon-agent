@@ -252,6 +252,31 @@ def prompt_context(profile, message):
             json.dumps(facts[:4],ensure_ascii=False,separators=(',',':')))
 
 
+def stage_guidance(profile, message):
+    """Offer guidance only for one current, confirmed target-specific stage."""
+    selected = mentions(str(message or ''))
+    if len(selected) != 1:
+        return ''
+    view = projection(profile, selected[0])
+    if view.get('status') == 'unavailable' or not view['targets']:
+        return ''
+    facets = view['targets'][0]['facets']['stage']
+    today = now_date().isoformat()
+    current = [f for f in facets if f['scope'] == today] or [f for f in facets if f['scope'] == 'standing_self_report']
+    if len(current) != 1 or current[0]['status'] != 'self_report':
+        return ''
+    guidance = {
+        '无意向': '尊重暂不行动的选择，简要解释价值，不施压。',
+        '意向': '结合用户关心的收益，提供低门槛的可选尝试。',
+        '准备': '提供具体的准备步骤和可选行动。',
+        '行动': '支持持续实践，结合用户已报告的障碍调整建议。',
+        '维持': '支持保持习惯，并按需求提供进阶选项。',
+    }.get(current[0]['value'])
+    if not guidance:
+        return ''
+    return '针对用户已确认的当前行为阶段，交流建议：' + guidance + ' 不把该阶段推广到其他行为。'
+
+
 def explanation_choice(profile,message):
     selected=mentions(str(message or ''));today=now_date().isoformat();choices=set()
     for target in projection(profile)['targets']:

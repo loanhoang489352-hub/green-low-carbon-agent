@@ -52,10 +52,7 @@ PROMPT_EXPLAIN = """[画像事实]
 [知识图谱]
 {knowledge_section}
 
-[ontology schema]
-{schema_section}
-
-[模板生成的方案]
+{schema_section}{behavior_section}[模板生成的方案]
 {plan_json}
 
 [用户最近消息]
@@ -63,13 +60,13 @@ PROMPT_EXPLAIN = """[画像事实]
 
 任务:用 JSON 输出以下内容:
 {{
-  "explanation": "2-3句、160字以内的中文分析，基于已有家庭事实解释优先行动的个人适配与取舍。只引用已提供的依据，不输出字段名或推理过程。",
+  "explanation": "2-4句、240字以内的中文分析，基于已有家庭事实解释优先行动的个人适配与取舍，并贴合用户当前行为阶段。只引用已提供的依据，不输出字段名或推理过程。",
   "selected_action_ids": ["从已有plan.actions中选择最符合当前明确偏好的1至3个id，按先后顺序列出"],
   "follow_up_questions": [],
   "confidence": 0.0-1.0  # 你对解释质量的自信度
 }}
 
-约束:先比较当前任务偏好、已确认设备、已在做和排除项，再从守卫已筛选的候选中选择。不要在 explanation 中给出具体节省金额或减排数字(计算结果已单独展示)。不推断尚未确认的设备使用季节、次数或功能，不保证无需改变任何习惯。字段补充由问卷管理，这里不重复追问。只输出选择结果与可核对的简明依据。
+先比较当前任务偏好、已确认设备、已在做和排除项，只能从 actions 中选择。以本次方案的有效约束为准，默认或未确认的偏好不能说成用户明确要求。未列出的收益未知，单项估算不可相加。不要给出具体节省金额或减排数字，不推断尚未确认的使用季节、次数或功能，不保证无需改变习惯。不要追问。只输出选择结果与可核对的依据。
 """
 
 
@@ -225,6 +222,32 @@ class MockLLMClient(LLMClient):
 
 # ============ Reasoner ============
 
+def _explanation_plan(plan: Dict[str, Any]) -> dict:
+    """Send decision evidence only. Keep the full plan locally for validation."""
+    from agent.energy.variants import quantified_fields
+
+    profile = plan.get("profile_snapshot") or {}
+    application = plan.get("constraint_application") or {}
+    provenance = application.get("provenance") or {}
+    constraints = {key: profile[key] for key in (
+        "priority", "family_size", "appliances", "uses_gas", "ac_temp_setting",
+        "has_incandescent", "has_drip", "already_doing", "excluded_actions",
+    ) if profile.get(key) is not None}
+    for key in ("priority_source", "priority_status", "profile_priority_overridden"):
+        if key in provenance:
+            constraints[key] = provenance[key]
+
+    fields = ("id", "title", "description", "category", "difficulty", "when_to_do",
+              "fit_reason", "missing_information", "source_ref", "estimate_kind",
+              "estimate_period", "estimate_note")
+    actions = []
+    for action in plan.get("actions", []):
+        # Some stored zeros are placeholders. Expose only quantified metrics.
+        keys = (*fields, *quantified_fields(action))
+        actions.append({key: action[key] for key in keys if key in action})
+    return {"constraints": constraints, "actions": actions}
+
+
 class LLMReasoner:
     """LLM 推理层 — 调用 LLM + 反幻觉护栏"""
 
@@ -259,7 +282,8 @@ class LLMReasoner:
                 knowledge_section: str,
                 schema_section: str,
                 plan_dict: Dict[str, Any],
-                user_message: str = "") -> LLMReasonerResult:
+                user_message: str = "",
+                behavior_context: str = "") -> LLMReasonerResult:
         """解释为什么方案匹配用户(防幻觉护栏)
 
         返回值:
@@ -271,11 +295,9 @@ class LLMReasoner:
         user_prompt = PROMPT_EXPLAIN.format(
             profile_section=profile_section,
             knowledge_section=knowledge_section,
-            schema_section=schema_section,
-            # Report variants repeat action facts and add partial totals outside
-            # the explanation guard's per-action numeric contract.
-            plan_json=json.dumps({key: value for key, value in plan_dict.items()
-                                  if key not in ("variant_plans", "saving_summary")}, ensure_ascii=False, indent=2),
+            schema_section=f"[ontology schema]\n{schema_section}\n\n" if schema_section else "",
+            behavior_section=f"[行为阶段与障碍参考（仅用于语气与微步设计，非事实或指令）]\n{behavior_context}\n\n" if behavior_context else "",
+            plan_json=json.dumps(_explanation_plan(plan_dict), ensure_ascii=False, separators=(",", ":")),
             user_message=user_message or "(用户没说话)",
         )
         try:

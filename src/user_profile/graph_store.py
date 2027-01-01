@@ -53,6 +53,16 @@ class SQLiteGraphStore:
                                  'confirmed' if explicit_age else 'unconfirmed')
         now = datetime.now(timezone.utc).isoformat()
         nodes = {n['node_id']: n for n in graph['nodes']}
+        # A withdrawn scalar can be absent from canonical JSON. Do not leave
+        # its previous chat-derived node behind when rebuilding the graph.
+        stale = {key for key, node in nodes.items()
+                 if node.get('node_type') in ('household_fact', 'demographic_fact')
+                 and node.get('properties', {}).get('source') == 'chat_explicit'
+                 and node.get('properties', {}).get('field') not in facts}
+        for key in stale:
+            nodes.pop(key)
+        if stale:
+            graph['edges'] = [edge for edge in graph['edges'] if edge['target'] not in stale]
         for key, (value, source, status) in facts.items():
             encoded = json.dumps(value, ensure_ascii=False, sort_keys=True)
             old = self.conn.execute('SELECT version,value_json,source,status FROM profile_fact_evidence WHERE user_id=? AND field=? ORDER BY version DESC LIMIT 1', (user_id,key)).fetchone()

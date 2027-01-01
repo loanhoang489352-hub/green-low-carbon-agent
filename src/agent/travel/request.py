@@ -31,7 +31,10 @@ def route_with_default_origin(request):
     return request
 
 
-_DAY = re.compile(r"(?P<n>[一二两三四五六七八九十\d]+)\s*(?:天|日)(?:游|的)?")
+# Calendar days, weekdays and day ordinals are not trip durations. Block matching
+# just the second digit of a date (e.g. 21日 -> 1日) after rejecting the first.
+_DAY = re.compile(r"(?<![第几月/周一二两三四五六七八九十\d-])"
+                  r"(?P<n>[一二两三四五六七八九十\d]+)\s*(?:天|日)(?!以后|后)(?:游|的)?")
 _TRIP = re.compile(r"日游|天游|旅游|游玩|景点|行程|旅行|游览|攻略")
 _NAV = re.compile(r"怎么走|怎么去|如何去|导航|坐公交|坐地铁|通勤|路线|出行|多久|多长时间")
 _CURRENT = {"当前位置", "我的当前位置", "我现在的位置", "这里", "我这里", "当前地点", "我所在的位置"}
@@ -113,6 +116,8 @@ def _clean_place(value):
         negation = _RESTRICTION_NEGATION.search(value[:restriction.start()])
         value = value[:negation.start() if negation else restriction.start()]
     value = _ENDS.sub("", value)
+    value = re.sub(r"(?:出差|开会|参加会议|办事|探亲|就医|看病)(?:[一二两三四五六七八九十\d]+天)?$", "", value)
+    value = re.sub(r"(?:做|制定|进行)?(?:绿色低碳|绿色|低碳)?(?:出行规划|出行方案|出行建议|低碳出行|绿色出行)$", "", value)
     value = re.sub(r"(?:乘坐?|坐)(?:高铁|火车|地铁|公交|汽车|出租车)$", "", value)
     value = re.sub(r"(?:出发地|出发|出发点|为起点)$", "", value).strip(" ：:的 ")
     value = re.sub(r"(?:为终点|为目的地|去|到)$", "", value).strip()
@@ -154,6 +159,52 @@ def _city_hint(text):
     return None
 
 
+_ADMIN_SUFFIX_RE = re.compile(
+    r"(?:市|地区|盟|(?:白族|傣族|藏族|彝族|哈萨克|土家族苗族|朝鲜族|苗族侗族|布依族苗族|"
+    r"蒙古族藏族|藏族羌族|回族|壮族|维吾尔|柯尔克孜|傈僳族|景颇族|哈尼族彝族|壮族苗族|"
+    r"傣族景颇族|怒族|羌族|水族|瑶族|侗族|苗族|黎族|蒙古族)*自治州)$"
+)
+
+_COUNTY_TOURIST_ALIASES = {
+    "香格里拉": "迪庆",
+    "九寨沟": "阿坝",
+    "腾冲": "保山",
+    "阳朔": "桂林",
+    "敦煌": "酒泉",
+    "婺源": "上饶",
+    "凤凰": "湘西",
+    "平遥": "晋中",
+    "康定": "甘孜",
+    "乌镇": "嘉兴",
+    "义乌": "金华",
+    "昆山": "苏州",
+    "大理古城": "大理",
+    "丽江古城": "丽江",
+}
+
+_PROVINCE_TOP_CITIES = {
+    "云南": ["昆明", "大理", "丽江", "香格里拉", "西双版纳"],
+    "四川": ["成都", "乐山", "阿坝", "绵阳", "宜宾"],
+    "新疆": ["乌鲁木齐", "喀什", "伊犁", "吐鲁番", "阿勒泰"],
+    "浙江": ["杭州", "宁波", "嘉兴", "绍兴", "舟山"],
+    "江苏": ["南京", "苏州", "无锡", "扬州", "常州"],
+    "广东": ["广州", "深圳", "珠海", "佛山", "汕头"],
+    "福建": ["厦门", "福州", "泉州", "漳州", "南平"],
+    "海南": ["海口", "三亚", "万宁", "琼海", "陵水"],
+    "山东": ["青岛", "济南", "烟台", "威海", "泰安"],
+    "陕西": ["西安", "延安", "宝鸡", "汉中", "咸阳"],
+    "广西": ["桂林", "南宁", "北海", "柳州", "崇左"],
+    "贵州": ["贵阳", "遵义", "安顺", "黔东南", "铜仁"],
+    "湖南": ["长沙", "张家界", "湘西", "岳阳", "衡阳"],
+    "湖北": ["武汉", "宜昌", "恩施", "襄阳", "十堰"],
+    "江西": ["南昌", "上饶", "九江", "景德镇", "吉安"],
+    "安徽": ["合肥", "黄山", "芜湖", "宣城", "池州"],
+    "西藏": ["拉萨", "林芝", "日喀则", "山南", "昌都"],
+    "青海": ["西宁", "海北", "海南", "海西", "玉树"],
+    "甘肃": ["兰州", "酒泉", "张掖", "天水", "甘南"],
+}
+
+
 @lru_cache(maxsize=1)
 def _city_names():
     """Unambiguous public names from the existing, versioned offline snapshot."""
@@ -169,11 +220,53 @@ def _city_names():
                 name, code = row.get('name'), row.get('code')
                 if not name or name in ('市辖区', '省直辖县级行政区划', '自治区直辖县级行政区划'):
                     continue
-                for alias in {name, name.removesuffix('市')}:
-                    names.setdefault(alias, set()).add((name.removesuffix('市'), str(code).ljust(6, '0')))
+                short = _ADMIN_SUFFIX_RE.sub('', name) or name
+                code6 = str(code).ljust(6, '0')
+                for alias in {name, name.removesuffix('市'), short}:
+                    if alias:
+                        names.setdefault(alias, set()).add((short, code6))
     except (OSError, ValueError, TypeError, KeyError):
         pass
-    return {alias: next(iter(values)) for alias, values in names.items() if len(values) == 1}
+    resolved = {alias: next(iter(values)) for alias, values in names.items() if len(values) == 1}
+    for county, parent in _COUNTY_TOURIST_ALIASES.items():
+        if county not in resolved and parent in resolved:
+            resolved[county] = resolved[parent]
+    return resolved
+
+
+@lru_cache(maxsize=1)
+def _province_catalog():
+    """Map non-municipality provinces & autonomous regions to popular destination cities."""
+    out = {}
+    path = Path(__file__).resolve().parents[3] / 'config' / 'regions-cn.json'
+    try:
+        provinces = json.loads(path.read_text(encoding='utf-8')).get('provinces', [])
+        for province in provinces:
+            pname = str(province.get('name') or '').strip()
+            if not pname or pname in ('北京市', '天津市', '上海市', '重庆市'):
+                continue
+            short = re.sub(r'(?:省|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区)$', '', pname)
+            if not short:
+                continue
+            curated = _PROVINCE_TOP_CITIES.get(short)
+            if not curated:
+                curated = []
+                for child in (province.get('children') or [])[:6]:
+                    cn = _ADMIN_SUFFIX_RE.sub('', str(child.get('name') or ''))
+                    if cn and cn not in ('市辖区', '省直辖县级行政区划', '自治区直辖县级行政区划'):
+                        curated.append(cn)
+            for alias in {pname, short}:
+                out[alias] = (short, list(curated[:5]))
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return out
+
+
+def lookup_province(value):
+    """Return (province_short_name, suggested_cities) when value names a province/region."""
+    raw = str(value or '').strip(' ：:的 ')
+    raw = re.sub(r'^(?:我(?:们)?|请|帮我|给我|推荐|安排|规划|设计|想要|打算|准备|计划|想|要|去|到|在)+', '', raw)
+    return _province_catalog().get(raw, (None, []))
 
 
 def normalize_city(value):
@@ -208,7 +301,11 @@ def parse_travel_request(text):
     text = str(text or "").strip()
     days = _days(text)
     mode = _preferred_mode(text)
-    itinerary = bool(_TRIP.search(text) or (days and re.search(r"安排|推荐|规划|玩", text)))
+    intent = re.sub(r"(?:不(?:需要|用|要|想|必)?|无需|别)(?:安排|推荐|规划|去|看|逛|参观)?(?:任何)?(?:景点|景区|旅游|游玩|游览|旅行|行程|攻略)", "", text)
+    transport = re.search(r"出差|办事|开会|参加会议|探亲|就医|看病|(?:只|仅)(?:要|看|查|规划)?(?:交通|导航|路线|怎么走)", text)
+    itinerary = bool(_TRIP.search(intent) or (days and re.search(r"安排|推荐|规划|玩", intent)))
+    if (transport or intent != text) and not re.search(r"日游|天游|旅游|游玩|游览|攻略|推荐景点", intent):
+        itinerary = False
     # 'Travel route from A to B' still requests a precise route. A day plan,
     # attractions or an arrival itinerary retains the itinerary branch.
     point_to_point = bool(re.search(r"从[^，,；;。！？!?\n]{1,40}(?:到|去|前往)", text))

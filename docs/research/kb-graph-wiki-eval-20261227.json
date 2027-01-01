@@ -1,0 +1,160 @@
+{
+  "evidence_tier": "OFFLINE_SIM",
+  "elapsed_seconds": 0.167,
+  "curated_v2_doc_count": 14,
+  "router_clean_docs": 14,
+  "tier_a_docs": 10,
+  "ontology_entities": 163,
+  "ontology_relations": 111,
+  "tariff_provinces_baseline": 6,
+  "tariff_provinces_upgraded": 15,
+  "kb_recall_at_5": {
+    "baseline": "0/15",
+    "upgraded": "15/15"
+  },
+  "ontology_local_coverage": {
+    "baseline": "0/5",
+    "upgraded": "5/5"
+  },
+  "overall": {
+    "baseline": "0/20",
+    "upgraded": "20/20"
+  },
+  "details": [
+    {
+      "id": "Q01",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "ncsc_ghg_factor_db_v2_2026.md"
+    },
+    {
+      "id": "Q02",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "ncsc_ghg_factor_db_v2_2026.md"
+    },
+    {
+      "id": "Q03",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "ncsc_ghg_factor_db_v2_2026.md"
+    },
+    {
+      "id": "Q04",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "ncsc_ghg_factor_db_v2_2026.md"
+    },
+    {
+      "id": "Q05",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "cpcd_lifestyle_product_lca_china.md"
+    },
+    {
+      "id": "Q06",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "cpcd_lifestyle_product_lca_china.md"
+    },
+    {
+      "id": "Q07",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "cpcd_lifestyle_product_lca_china.md"
+    },
+    {
+      "id": "Q08",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "cpcd_lifestyle_product_lca_china.md"
+    },
+    {
+      "id": "Q09",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "water_heating_winter_space_heating_china.md"
+    },
+    {
+      "id": "Q10",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "water_heating_winter_space_heating_china.md"
+    },
+    {
+      "id": "Q11",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "water_heating_winter_space_heating_china.md"
+    },
+    {
+      "id": "Q12",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "water_heating_winter_space_heating_china.md"
+    },
+    {
+      "id": "Q13",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "international_carbon_factors_boundary_guide.md"
+    },
+    {
+      "id": "Q14",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "international_carbon_factors_boundary_guide.md"
+    },
+    {
+      "id": "Q15",
+      "type": "kb_recall5",
+      "baseline": false,
+      "upgraded": true,
+      "top1": "international_carbon_factors_boundary_guide.md"
+    },
+    {
+      "id": "Q16",
+      "type": "ontology_wiki",
+      "baseline": false,
+      "upgraded": true
+    },
+    {
+      "id": "Q17",
+      "type": "ontology_wiki",
+      "baseline": false,
+      "upgraded": true
+    },
+    {
+      "id": "Q18",
+      "type": "ontology_wiki",
+      "baseline": false,
+      "upgraded": true
+    },
+    {
+      "id": "Q19",
+      "type": "ontology_wiki",
+      "baseline": false,
+      "upgraded": true
+    },
+    {
+      "id": "Q20",
+      "type": "ontology_wiki",
+      "baseline": false,
+      "upgraded": true
+    }
+  ]
+}

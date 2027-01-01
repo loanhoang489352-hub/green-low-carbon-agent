@@ -46,6 +46,10 @@ def applies(request):
 def resolve_destination(name, city, budget, key):
     """Adopt exactly one matching public POI; never a nearest/fuzzy winner."""
     from .journey import _safe_name, _point, _attraction
+    from .request import lookup_province
+    prov, suggested_cities = lookup_province(name)
+    if prov and not city:
+        return {'status': 'province_disambiguation', 'province': prov, 'suggested_cities': suggested_cities, 'candidates': []}
     if not _safe_name(name):
         return {'status': 'invalid_destination', 'candidates': []}
     parameters = {'key': key, 'keywords': name, 'offset': 10, 'page': 1, 'extensions': 'all',
@@ -175,10 +179,21 @@ def build(work, services):
 
 
 def render(journey, requested):
+    from .request import lookup_province
     day = journey['days'][0]
     point = next(iter(day['places']), None)
     if not point:
         status = journey['destination_status']
+        prov, suggested_cities = lookup_province(requested)
+        if status == 'province_disambiguation' or prov:
+            pname = prov or requested
+            days = journey.get('duration_days') or 2
+            city_list = '、'.join(suggested_cities[:5]) if suggested_cities else '省内具体地级市'
+            return (
+                f'「{pname}」是省级行政区，省内各城市间距离较远，无法把整省作为单个景区核验。'
+                f'请先选定本次 {days} 日游想去的 1–2 个具体城市（如：**{city_list}**），'
+                '直接点下方快捷按钮或回复城市名，我立即通过高德地图为你拉取当地真实景点与低碳交通方案。'
+            )
         if status == 'ambiguous':
             choices = day['unresolved_places'][0].get('candidate_alternatives') or []
             names = '；'.join(p['name'] + '（' + p['city'] + '）' for p in choices)

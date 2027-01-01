@@ -39,7 +39,7 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
 
     daemon_threads = True
     block_on_close = False
-    request_queue_size = 64
+    request_queue_size = 256
 
     def __init__(self, server_address, handler, *, max_request_threads=None, **kwargs):
         if max_request_threads is None:
@@ -49,10 +49,24 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
                 max_request_threads = 64
         self.max_request_threads = max(1, min(int(max_request_threads), 512))
         self._request_slots = threading.BoundedSemaphore(self.max_request_threads)
+        self._reject_until = 0.0
         super().__init__(server_address, handler, **kwargs)
 
+    def _acquire_request_slot(self):
+        # Only the accept loop enters here. Absorb short bursts in the existing
+        # listen backlog without creating waiting threads or growing the pool.
+        if self._request_slots.acquire(blocking=False):
+            return True
+        if time.monotonic() < self._reject_until:
+            return False
+        if self._request_slots.acquire(timeout=0.35):
+            return True
+        # With stalled clients, do not pay the timeout once per queued socket.
+        self._reject_until = time.monotonic() + 0.5
+        return False
+
     def process_request(self, request, client_address):
-        if not self._request_slots.acquire(blocking=False):
+        if not self._acquire_request_slot():
             # Reject without creating another thread or parsing an unbounded
             # request body. A stalled client must not block the accept loop.
             payload = '{"ok":false,"error":{"code":"DEPENDENCY_DOWN","message":"服务繁忙，请稍后重试。","status":503,"retry_after":2}}'.encode("utf-8")
@@ -639,6 +653,8 @@ def init_app():
 
     ensure_data_dirs()
     init_all_schemas()
+    from agent.routing.demand import initialize_dialogue_wal
+    initialize_dialogue_wal()
 
     registry = get_registry()
     register_all_routes(registry)
@@ -650,6 +666,12 @@ def init_app():
     _start_mcp_registry()
 
     _register_event_subscribers()
+    try:
+        from user_profile.live_sync import start
+        start()
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("Wiki projection using foreground fallback (%s)", type(exc).__name__)
     _start_scheduler_safe()
 
     # P17: 可选 OpenTelemetry 导出(默认 no-op;配置 OTEL_EXPORTER_OTLP_ENDPOINT 才启用)
@@ -859,6 +881,9 @@ def shutdown_app(timeout_s: float = 10.0) -> None:
                 "[App] 等待超时,仍有 %d 个请求未完成,强制退出",
                 remaining_after,
             )
+
+    from user_profile.live_sync import stop
+    stop()
 
     # 2) 停止调度器
     try:

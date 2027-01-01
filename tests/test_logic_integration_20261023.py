@@ -9,6 +9,7 @@ import pytest
 
 from agent.core import GreenAgent, EnhancedAgentResponse
 from agent.trace import Trace
+from agent.routing import DialogueStateStore
 from agent.routing.task_context import bind_task_owners
 from memory.short_term import ShortTermMemory
 from db.connection import close_all
@@ -77,11 +78,11 @@ def test_concurrent_rounds_do_not_overwrite_each_other(memory):
 
 @pytest.mark.parametrize('fail', [True, False])
 @pytest.mark.parametrize('streaming', [True, False])
-def test_chat_receipt_reports_actual_transaction(memory, fail, streaming):
+def test_chat_receipt_reports_actual_transaction(memory, fail, streaming, tmp_path):
     agent = GreenAgent.__new__(GreenAgent)
     agent.short_term_memory = memory
     agent._manage_conversation = lambda uid, cid: 'c'
-    agent._dialogue_store = SimpleNamespace(load=lambda *args: {})
+    agent._dialogue_store = DialogueStateStore(tmp_path / 'dialogue.db')
     def respond(*args, **kwargs):
         if streaming:
             kwargs['on_delta']('回答')
@@ -160,13 +161,13 @@ def test_shared_prompt_contains_task_memory_and_estimate_without_truncating_ques
     assert prompt[-1] == {'role': 'user', 'content': '按最新要求回答'}
 
 
-def test_nested_save_is_deferred_and_profile_warning_is_streamed_once(memory):
+def test_nested_save_is_deferred_and_profile_warning_is_streamed_once(memory, tmp_path):
     from agent.profile_commit import record_commit
     from agent.conversation_commit import conversation_writes_deferred
     agent = GreenAgent.__new__(GreenAgent)
     agent.short_term_memory = memory
     agent._manage_conversation = lambda uid, cid: 'c'
-    agent._dialogue_store = SimpleNamespace(load=lambda *a: {})
+    agent._dialogue_store = DialogueStateStore(tmp_path / 'dialogue.db')
     def respond(uid, message, cid, **kwargs):
         assert conversation_writes_deferred(uid, cid)
         assert not conversation_writes_deferred('other', cid)

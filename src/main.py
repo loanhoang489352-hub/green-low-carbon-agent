@@ -10,19 +10,21 @@ import sys
 import threading
 from pathlib import Path
 
-# Windows UTF-8 encoding setup - BEFORE any imports
-if sys.platform == "win32":
-    import io
+# Script launches and the HTTP handler's 'from main import ...' must share
+# one warmup lock, Agent instance, and set of background subscriptions.
+if __name__ == "__main__":
+    sys.modules["main"] = sys.modules[__name__]
 
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+# Windows UTF-8 encoding setup - BEFORE any imports
+if __name__ == "__main__" and sys.platform == "win32":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 # 设置UTF-8编码环境
 os.environ["PYTHONIOENCODING"] = "utf-8"
 os.environ["PYTHONUTF8"] = "1"
 os.environ["PYTHONWARNINGS"] = "ignore"
-
-print("[DEBUG] main.py started", flush=True)
 
 print("[DEBUG] main.py started", flush=True)
 
@@ -80,8 +82,9 @@ if str(src_path) not in sys.path:
     sys.path.insert(0, str(src_path))
     print("[DEBUG] Added src to sys.path", flush=True)
 
-os.chdir(str(src_path))
-print(f"[DEBUG] Changed directory to: {os.getcwd()}", flush=True)
+if __name__ == "__main__":
+    os.chdir(str(src_path))
+    print(f"[DEBUG] Changed directory to: {os.getcwd()}", flush=True)
 
 # 延迟导入，避免启动时就卡住
 agent_instance = None

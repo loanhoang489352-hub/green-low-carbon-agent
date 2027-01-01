@@ -53,7 +53,7 @@ def parse_proposal(value, model, *, allowed_days=None):
             value = json.loads(text, object_pairs_hook=_unique_object)
         except (TypeError, ValueError):
             raise ProposalError() from None
-    if (not isinstance(value, dict) or set(value) - {'schema_version', 'days', 'assumptions'}
+    if (not isinstance(value, dict) or set(value) - {'schema_version', 'days', 'assumptions', 'compare_by', 'if_single'}
             or type(value.get('schema_version')) is not int or value['schema_version'] != 1):
         raise ProposalError()
     days = value.get('days')
@@ -110,7 +110,12 @@ def parse_proposal(value, model, *, allowed_days=None):
         total += len(normalized)
     if total > MAX_PLACES:
         raise ProposalError()
-    return {'schema_version': 1, 'days': sorted(result, key=lambda entry: entry['day']),
+    from .objectives import accepted, single_goal
+    # Reject the optional operation list atomically without losing valid stops.
+    goals = accepted(value.get('compare_by'))
+    single = single_goal(value.get('if_single'), goals)
+    return {**({'compare_by': goals} if goals else {}), **({'if_single': single} if single else {}),
+            'schema_version': 1, 'days': sorted(result, key=lambda entry: entry['day']),
             'assumptions': deepcopy(assumptions)}
 
 
@@ -134,11 +139,48 @@ def install_proposal(model, proposal, *, allowed_days=None):
                     legacy_days.append(day)
     merged.update({entry['day']: deepcopy(entry) for entry in proposal['days']})
     payload = {'schema_version': 1, 'days': list(merged.values()), 'assumptions': proposal['assumptions']}
+    for key in ('compare_by', 'if_single'):
+        if key in proposal:
+            payload[key] = proposal[key]
+        elif allowed_days is not None and key in (model.get('proposal') or {}):
+            payload[key] = model['proposal'][key]
     normalized = parse_proposal(payload, model)
     model['proposal'] = normalized
     model['proposal_legacy_days'] = legacy_days
     model.pop('proposal_error', None)
     return normalized
+
+
+def recover_requested_stops(goal, model):
+    """Recover one explicit list, preserving order. Never infer POI identity."""
+    from .journey import MAX_PLACES, MAX_PLACES_PER_DAY, _safe_name
+    count = model.get('duration_days')
+    if (type(count) is not int or not 1 <= count <= MAX_PLACES or not model.get('base_city')
+            or any(model.get(k) for k in ('proposal', 'day_stops', 'confirmed_places', 'patches', 'journey'))):
+        return None
+    text = str(goal or '')
+    if re.search(r'不|别|取消|如果|假如|或者|还是|第.+[天日]|[?？]|改为|换成|他想|她想', text):
+        return None
+    lists = re.findall(r'(?:^|[，,。；;！\n])\s*(?:我想去|我想参观|我计划去|想去的景点是)([\u4e00-\u9fff、]{3,100})(?=[。；;！\n]|$)', text)
+    if len(lists) != 1 or '、' not in lists[0]:
+        return None
+    names = lists[0].split('、')
+    last = re.fullmatch(r'([^和]{2,})和([^和]{2,})', names[-1])
+    if last:
+        names[-1:] = last.groups()
+    if (not count <= len(names) <= min(MAX_PLACES, count * MAX_PLACES_PER_DAY)
+            or len(set(names)) != len(names)
+            or any(_safe_name(n) != n or re.search('或|酒店|住宿|附近|朋友|公司|地址|尽量|帮我|顺便|然后|家|住址|再去|小区|学校|单位|同事|可选', n) for n in names)):
+        return None
+    days = []
+    for i in range(count):
+        group = names[i * len(names) // count:(i + 1) * len(names) // count]
+        days.append({'day': i + 1, 'city': model['base_city'], 'stops': [{'name': n} for n in group]})
+    try:
+        return parse_proposal({'schema_version': 1, 'days': days,
+                               'assumptions': ['按你列出的顺序分配到各天，分日安排待确认。']}, model)
+    except ProposalError:
+        return None
 
 
 def execution_days(model):

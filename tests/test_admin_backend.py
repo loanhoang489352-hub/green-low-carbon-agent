@@ -146,6 +146,25 @@ def test_admin_no_token_401(routes):
     assert status == 401
 
 
+def test_agent_caretaker_status_is_admin_only(routes, accounts, monkeypatch, tmp_path):
+    from observability import agent_caretaker
+
+    real_caretaker = agent_caretaker.AgentCaretaker
+    monkeypatch.setattr(agent_caretaker, "AgentCaretaker",
+                        lambda: real_caretaker(data_dir=tmp_path))
+    status, _ = _do("GET", "/api/admin/agent-caretaker")
+    assert status == 401
+    status, _ = _do("GET", "/api/admin/agent-caretaker",
+                    token=accounts["user"]["session_id"])
+    assert status == 403
+    status, body = _do("GET", "/api/admin/agent-caretaker",
+                       token=accounts["admin"]["session_id"])
+    assert status == 200
+    assert body["ok"] is False
+    assert body["caretaker"]["coverage"] == "uninitialized"
+    assert body["caretaker"]["issues"] == []
+
+
 # ---------------------------------------------------------------------------
 # 2. 敏感字段隔离
 # ---------------------------------------------------------------------------

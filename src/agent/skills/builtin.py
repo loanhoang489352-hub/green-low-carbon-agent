@@ -40,7 +40,7 @@ class WeatherTool(BaseTool):
 
     @property
     def description(self) -> str:
-        return "查询指定城市的天气信息，用于出行规划。返回温度、天气状况、空气质量等。"
+        return "查询城市当前天气，或按当地日期查询日预报。"
 
     @property
     def parameters(self) -> List[Dict[str, Any]]:
@@ -54,7 +54,7 @@ class WeatherTool(BaseTool):
             {
                 "name": "date",
                 "type": "string",
-                "description": "日期，格式 YYYY-MM-DD，默认查询今天",
+                "description": "预报日期，格式 YYYY-MM-DD；留空查询当前天气",
                 "required": False,
                 "default": "",
             },
@@ -75,13 +75,17 @@ class WeatherTool(BaseTool):
             from utils.web_search import WebSearcher
 
             web_searcher = WebSearcher()
-            weather = web_searcher.fetch_weather_from_api(city)
+            forecast_date = kwargs.get("date", "")
+            if not isinstance(forecast_date, str):
+                return ToolResult(success=False, error="日期须为有效的 YYYY-MM-DD",
+                                  execution_time=time.time() - start)
+            weather = web_searcher.fetch_weather_from_api(city, forecast_date=forecast_date)
 
             if weather and not weather.startswith("获取天气信息失败"):
                 return ToolResult(
                     success=True,
                     data={"city": city, "weather": weather},
-                    metadata={"source": "web_search"},
+                    metadata={"source": "Open-Meteo"},
                     execution_time=time.time() - start,
                 )
             else:

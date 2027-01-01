@@ -349,18 +349,22 @@ def test_native_task_cancel_preserves_exception_closes_client_and_cancels_run(mo
 def test_actual_enhanced_itinerary_uses_sdk_once_and_replays_without_new_transport(runtime,monkeypatch):
     import json
     from agent.run_journal import RunJournal
+    runtime.agent.use_llm = True
+    runtime.agent.response_generator._use_llm = True
+    first=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='a'*32)
+    assert first.personalization_info['travel_intake_active']
     calls=[]
     proposal={'schema_version':1,'days':[{'day':1,'city':'杭州','stops':[{'name':'西湖博物馆'},{'name':'断桥'}]}],'assumptions':['合成起点待确认']}
     def create(**kwargs):calls.append(kwargs);return response(json.dumps(proposal,ensure_ascii=False))
     client=sdk_client(module.DeepSeekClient,create)
     monkeypatch.setattr(runtime.agent.response_generator,'_get_llm_client',lambda:client)
-    result=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='b'*32)
+    result=runtime.agent.chat_enhanced('synthetic-a','跳过，直接给方案',conversation_id=first.conversation_id,command_id='b'*32)
     budget=result.personalization_info['run']['budget']
     assert budget['model_calls']==budget['llm_transport_attempts']==1 and len(calls)==1
     assert budget['provider_attempts']==len(runtime.provider.requests)>0
     journal=RunJournal(runtime.agent._dialogue_store).get('synthetic-a',result.conversation_id,result.personalization_info['run']['run_id'])
-    assert journal['budget']['llm_transport_attempts']==1 and journal['status']=='done'
-    cached=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='b'*32)
+    assert journal['budget']['llm_transport_attempts']==1 and journal['status']=='waiting_user'
+    cached=runtime.agent.chat_enhanced('synthetic-a','跳过，直接给方案',conversation_id=first.conversation_id,command_id='b'*32)
     assert cached.message==result.message and len(calls)==1
 
 
@@ -368,6 +372,11 @@ def test_enhanced_sdk_late_cancel_is_journalled_without_proposal_or_turn(runtime
     import json
     from agent.run_journal import RunJournal
     from agent.run_context import current_run
+    runtime.agent.use_llm = True
+    runtime.agent.response_generator._use_llm = True
+    first=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='a'*32)
+    assert first.personalization_info['travel_intake_active']
+    history=runtime.agent.short_term_memory.get_conversation_history(first.conversation_id)
     event=Event();contexts=[];calls=[]
     proposal={'schema_version':1,'days':[{'day':1,'city':'杭州','stops':[{'name':'西湖博物馆'}]}],'assumptions':[]}
     def create(**kwargs):
@@ -375,9 +384,9 @@ def test_enhanced_sdk_late_cancel_is_journalled_without_proposal_or_turn(runtime
         return response(json.dumps(proposal,ensure_ascii=False))
     monkeypatch.setattr(runtime.agent.response_generator,'_get_llm_client',lambda:sdk_client(module.DeepSeekClient,create))
     with pytest.raises(JobCancelled):
-        runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,cancel_event=event,command_id='c'*32)
+        runtime.agent.chat_enhanced('synthetic-a','跳过，直接给方案',conversation_id=first.conversation_id,cancel_event=event,command_id='c'*32)
     context=contexts[0]
     assert len(calls)==1 and not runtime.provider.requests
-    assert not runtime.agent.short_term_memory.get_conversation_history(context.conversation_id)
+    assert runtime.agent.short_term_memory.get_conversation_history(context.conversation_id)==history
     record=RunJournal(runtime.agent._dialogue_store).get('synthetic-a',context.conversation_id,context.run_id)
     assert record['status']=='cancelled' and record['budget']['llm_transport_attempts']==1

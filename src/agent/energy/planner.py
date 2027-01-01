@@ -22,10 +22,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
 import uuid
 import math
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -190,13 +191,62 @@ class EnergyPlanner:
         planner.save_plan(plan)   # 落 SQLite
     """
 
-    def __init__(self, db_path: Optional[Path] = None, ranking_transport=None) -> None:
+    def __init__(
+        self,
+        db_path: Optional[Path] = None,
+        ranking_transport=None,
+        *,
+        ranking_mode: Optional[str] = None,
+        comfort_soft_preference: Optional[bool] = None,
+        tariff_profile: Optional[str] = None,
+    ) -> None:
         self.db_path = db_path or ENERGY_ACTIONS_DB
         self.ranking_transport = ranking_transport
+        self.ranking_mode = ranking_mode
+        self.comfort_soft_preference = comfort_soft_preference
+        self.tariff_profile = tariff_profile
+
+    def _effective_ranking_mode(self) -> str:
+        mode = (self.ranking_mode or os.environ.get("GREEN_AGENT_RANKING_MODE", "utility_v2")).strip().lower()
+        return mode if mode in ("utility_v2", "equal_weight", "rule_v1") else "utility_v2"
+
+    def _comfort_hard_exclude(self, ranking_mode: str) -> bool:
+        if self.comfort_soft_preference is not None:
+            return not bool(self.comfort_soft_preference)
+        env_flag = os.environ.get("GREEN_AGENT_COMFORT_SOFT_PREF")
+        if env_flag is not None:
+            return env_flag.strip().lower() not in ("1", "true", "yes", "on")
+        return ranking_mode == "rule_v1"
+
+    def _lookup_city_pricing(self, city: str):
+        pricing = lookup_city_pricing(city)
+        profile_mode = (self.tariff_profile or os.environ.get("GREEN_AGENT_TARIFF_PROFILE", "default")).strip().lower()
+        if profile_mode == "beijing_drc_2026" and pricing and pricing.city == "beijing":
+            from .policies import CityTierPricing, TierPrice
+            return CityTierPricing(
+                city="beijing",
+                city_aliases=list(pricing.city_aliases),
+                tiers=[
+                    TierPrice("tier1", 0, 0.4883, "1-240 kWh/月(北京市发改委公开居民阶梯一档)"),
+                    TierPrice("tier2", 240, 0.5383, "241-400 kWh/月(北京市发改委公开居民阶梯二档)"),
+                    TierPrice("tier3", 400, 0.7883, "400+ kWh/月(北京市发改委公开居民阶梯三档)"),
+                ],
+                source_ref="official:https://fgw.beijing.gov.cn/bmcx/djcx/jzldj/202110/t20211025_2520169.htm(北京市居民生活用电电价表)",
+            )
+        return pricing
 
     # ========== 方案生成 ==========
 
-    def generate_plan(self, profile: HouseholdProfile) -> EnergyPlan:
+    def generate_plan(
+        self,
+        profile: HouseholdProfile,
+        *,
+        belief_projection=None,
+        ranking_mode: Optional[str] = None,
+        solo_only_boost: bool = False,
+        comfort_step_down_penalty: bool = False,
+        max_difficulty: Optional[int] = None,
+    ) -> EnergyPlan:
         """根据画像生成 5-10 个 action 的方案
 
         步骤:
@@ -218,7 +268,7 @@ class EnergyPlanner:
             return blocked_plan
 
         # 1. 阶梯电价(用于后续可能的"高耗电家庭建议错峰"提示)
-        city_pricing = lookup_city_pricing(profile.city)
+        city_pricing = self._lookup_city_pricing(profile.city)
         logger.info(
             "[planner] user=%s city=%s pricing=%s",
             profile.user_id, profile.city, city_pricing.city if city_pricing else None,
@@ -244,9 +294,12 @@ class EnergyPlanner:
                 deduped.append(ak)
         action_keys = deduped
 
-        # 3. 先 truncate 到 10(从主推荐池里截),再补齐每类至少 2 个(补完后不再 truncate,允许上限 12 — 任务要求 5-10,但每类至少 2 个 = 6 个起步;真实家庭常有 8-12 个)
-        # Applicability beats category quotas. Unknown devices are not invented.
-        action_keys, constraint_application = evaluate_candidates(action_keys, profile)
+        # 3. 严格可行性与基线门禁 (F \ B0 \ C_active)
+        eff_mode = ranking_mode or self._effective_ranking_mode()
+        hard_comfort = self._comfort_hard_exclude(eff_mode)
+        action_keys, constraint_application = evaluate_candidates(
+            action_keys, profile, comfort_hard_exclude=hard_comfort
+        )
 
         # 4. 拼装 EnergyAction
         actions: List[EnergyAction] = []
@@ -259,10 +312,39 @@ class EnergyPlanner:
             action.fit_reason = details["fit_reason"]
             action.missing_information = details["missing_information"]
             actions.append(action)
-        if profile.priority == "money":
-            actions.sort(key=lambda a: (-a.estimated_saving_cny, a.difficulty, a.id))
-        else:
-            actions.sort(key=lambda a: (a.difficulty, a.id))
+
+        # Layer 2: Multi-attribute utility scoring S(a | W) over [cost, carbon, comfort, effort]
+        from agent.decision.scorer import score_energy_actions, learn_online_preference_weights
+        use_belief_weights = (
+            belief_projection is not None
+            and (belief_projection.priority_provenance or {}).get("source") != "default"
+            and belief_projection.effective_priority == (profile.priority or "balanced")
+        )
+        pref_weights = getattr(self, "saved_preference_weights", None)
+        if pref_weights is None and use_belief_weights:
+            pref_weights = belief_projection.effective_weights
+        if pref_weights is None and profile.user_id and eff_mode == "utility_v2":
+            from user_profile.belief_ledger import weights_for_priority
+            _base_w = weights_for_priority(profile.priority or "balanced")
+            _learned_w, _rsi_audit = learn_online_preference_weights(
+                profile.user_id, "energy", _base_w
+            )
+            if _rsi_audit.get("applied"):
+                pref_weights = _learned_w
+        actions, scoring_result = score_energy_actions(
+            actions,
+            priority=profile.priority or "balanced",
+            weights=pref_weights,
+            ranking_mode=eff_mode,
+            solo_only_boost=solo_only_boost,
+            comfort_step_down_penalty=comfort_step_down_penalty,
+            max_difficulty=max_difficulty,
+        )
+        if eff_mode != "rule_v1":
+            scored_by_id = {s.action_id: s.to_dict() for s in scoring_result.scored}
+            for act in actions:
+                if act.id in scored_by_id:
+                    act.personalization_rank = scored_by_id[act.id]
 
         # Optional semantic ranking only reorders this guarded, code-owned list.
         # Savings values and hard applicability checks remain entirely deterministic.
@@ -283,9 +365,10 @@ class EnergyPlanner:
             actions=actions,
             total_estimated_saving_cny=round(total_cny, 2),
             total_estimated_saving_co2_kg=round(total_co2, 2),
-            created_at=datetime.utcnow().isoformat() + "Z",
+            created_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             status=PlanStatus.ACTIVE.value,
             constraint_application=bind_application(constraint_application, plan_id=plan_id),
+            scoring_summary=scoring_result.to_dict(),
         )
 
     def _tier_threshold_is_annual(self, city_pricing) -> bool:
@@ -406,6 +489,14 @@ class EnergyPlanner:
             )
             if city_pricing:
                 source_ref += f" + official:{city_pricing.source_ref}"
+        when_text = saving.when_to_do
+        if action_key == "ac_temp_up_1c" and profile.ac_temp_setting is not None:
+            try:
+                _target_c = int(round(float(profile.ac_temp_setting) + 1))
+                if 18 <= _target_c <= 30:
+                    when_text = f"今天晚上(调到 {_target_c}°C)"
+            except (TypeError, ValueError):
+                pass
         return EnergyAction(
             id=action_key,  # action_id 直接用模板 key,稳定
             category=saving.category,
@@ -415,7 +506,7 @@ class EnergyPlanner:
             estimated_saving_cny=round(annual_cny, 2),
             estimated_saving_co2_kg=round(annual_co2, 3),
             difficulty=saving.difficulty,
-            when_to_do=saving.when_to_do,
+            when_to_do=when_text,
             source_ref=source_ref,
             estimate_period="year" if annual else "unknown",
             estimate_kind="calculated" if annual else "qualitative",

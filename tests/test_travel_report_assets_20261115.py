@@ -65,12 +65,17 @@ def test_preflight_keeps_zero_unknown_and_partial_itinerary(checker):
 
 def test_page_loads_and_invokes_shared_renderer_for_live_and_history_messages():
     page = (ROOT / 'web/index.html').read_text(encoding='utf-8')
-    assert '/travel-report.js?v=20261116.1' in page
-    assert 'window.TravelReport.mount(messageDiv.querySelector' in page
+    # The current Studio owns the confirmed report link. Do not double-mount
+    # the earlier standalone renderer into a preview or an archived message.
+    assert '/theory-showcase.js?v=' in page and '/codex-stream.js?v=' in page
+    assert 'window.TheoryShowcase?.mount?.(messageEl,' in page
+    assert 'mountAssistantExtras(deliveredMessage,' in page
+    assert 'mountAssistantExtras(lastHistMsg,' in page
+    assert 'window.TravelReport.mount(' not in page
 
 
 def test_local_skill_manifest_and_standard_metadata_versions_match():
     import yaml
     package = ROOT / 'skills/low-carbon-travel'
     front = yaml.safe_load((package / 'SKILL.md').read_text(encoding='utf-8').split('---')[1])
-    assert front['metadata']['version'] == json.loads((package / 'skill.json').read_text(encoding='utf-8'))['version'] == '1.5.0'
+    assert front['metadata']['version'] == json.loads((package / 'skill.json').read_text(encoding='utf-8'))['version'] == '1.5.2'

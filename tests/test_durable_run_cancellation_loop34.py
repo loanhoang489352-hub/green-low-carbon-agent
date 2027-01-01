@@ -269,7 +269,7 @@ def test_controlled_model_late_return_is_cancelled_without_final_or_command_succ
         assert result['request_status']=='requested' and not context.cancel_event.is_set()
         return original(*args,**kwargs)
     runtime.model.chat=cancel_then_return
-    with pytest.raises(JobCancelled):runtime.agent.chat_enhanced('synthetic-a','杭州一日游',command_id='a'*32)
+    with pytest.raises(JobCancelled):runtime.agent.chat_enhanced('synthetic-a','明天从杭州东站出发去杭州旅游1天，当天往返',command_id='a'*32)
     rid,cid=seen[0];journal=RunJournal(runtime.agent._dialogue_store)
     assert journal.get('synthetic-a',cid,rid)['status']=='cancelled'
     assert journal.public_plan('synthetic-a',cid,rid) is None
@@ -329,7 +329,7 @@ def test_controlled_public_lookup_return_cannot_append_observation_after_request
         return response
     journey.urlopen=cancel_on_result
     try:
-        with pytest.raises(JobCancelled):runtime.agent.chat_enhanced('synthetic-a','杭州一日游',command_id='b'*32)
+        with pytest.raises(JobCancelled):runtime.agent.chat_enhanced('synthetic-a','明天从杭州东站出发去杭州旅游1天，当天往返',command_id='b'*32)
     finally:journey.urlopen=original
     rid,cid=seen[0];journal=RunJournal(runtime.agent._dialogue_store)
     assert journal.get('synthetic-a',cid,rid)['status']=='cancelled'

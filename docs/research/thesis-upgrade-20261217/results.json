@@ -1,0 +1,178 @@
+{
+  "generated_at": "2026-12-17",
+  "isolation": "isolated_temp_sqlite_zero_network_zero_prod",
+  "table_5_1_rq1_belief_maintenance": {
+    "arms": {
+      "frozen_initial": {
+        "wrong_exclusion_after_recovery": "0/24 (0.0%)",
+        "wrong_repush_under_standing": "12/12 (100.0%)",
+        "stale_after_retraction": "0/12 (0.0%)",
+        "ambiguous_over_persisted": "0/12 (0.0%)",
+        "overall_decision_error_rate": 0.2,
+        "total_errors": 12,
+        "total_opportunities": 60,
+        "clarifications_used": 0,
+        "avg_memory_reuse_ratio": 0.5
+      },
+      "global_decay_reject": {
+        "wrong_exclusion_after_recovery": "24/24 (100.0%)",
+        "wrong_repush_under_standing": "0/12 (0.0%)",
+        "stale_after_retraction": "0/12 (0.0%)",
+        "ambiguous_over_persisted": "12/12 (100.0%)",
+        "overall_decision_error_rate": 0.6,
+        "total_errors": 36,
+        "total_opportunities": 60,
+        "clarifications_used": 0,
+        "avg_memory_reuse_ratio": 1.0
+      },
+      "recency_ttl": {
+        "wrong_exclusion_after_recovery": "12/24 (50.0%)",
+        "wrong_repush_under_standing": "12/12 (100.0%)",
+        "stale_after_retraction": "0/12 (0.0%)",
+        "ambiguous_over_persisted": "0/12 (0.0%)",
+        "overall_decision_error_rate": 0.4,
+        "total_errors": 24,
+        "total_opportunities": 60,
+        "clarifications_used": 12,
+        "avg_memory_reuse_ratio": 0.75
+      },
+      "scoped_belief": {
+        "wrong_exclusion_after_recovery": "0/24 (0.0%)",
+        "wrong_repush_under_standing": "0/12 (0.0%)",
+        "stale_after_retraction": "0/12 (0.0%)",
+        "ambiguous_over_persisted": "0/12 (0.0%)",
+        "overall_decision_error_rate": 0.0,
+        "total_errors": 0,
+        "total_opportunities": 60,
+        "clarifications_used": 12,
+        "avg_memory_reuse_ratio": 0.5
+      },
+      "ablation_no_scope": {
+        "wrong_exclusion_after_recovery": "24/24 (100.0%)",
+        "wrong_repush_under_standing": "0/12 (0.0%)",
+        "stale_after_retraction": "0/12 (0.0%)",
+        "ambiguous_over_persisted": "0/12 (0.0%)",
+        "overall_decision_error_rate": 0.4,
+        "total_errors": 24,
+        "total_opportunities": 60,
+        "clarifications_used": 12,
+        "avg_memory_reuse_ratio": 1.0
+      },
+      "ablation_no_retraction": {
+        "wrong_exclusion_after_recovery": "0/24 (0.0%)",
+        "wrong_repush_under_standing": "0/12 (0.0%)",
+        "stale_after_retraction": "12/12 (100.0%)",
+        "ambiguous_over_persisted": "0/12 (0.0%)",
+        "overall_decision_error_rate": 0.2,
+        "total_errors": 12,
+        "total_opportunities": 60,
+        "clarifications_used": 12,
+        "avg_memory_reuse_ratio": 0.5
+      },
+      "ablation_no_clarification": {
+        "wrong_exclusion_after_recovery": "0/24 (0.0%)",
+        "wrong_repush_under_standing": "0/12 (0.0%)",
+        "stale_after_retraction": "0/12 (0.0%)",
+        "ambiguous_over_persisted": "12/12 (100.0%)",
+        "overall_decision_error_rate": 0.2,
+        "total_errors": 12,
+        "total_opportunities": 60,
+        "clarifications_used": 0,
+        "avg_memory_reuse_ratio": 0.5
+      }
+    },
+    "colloquial_probe_pass": "12/12",
+    "negative_control_false_writes": "0/6"
+  },
+  "table_5_2_rq2_multi_attribute_ranking": {
+    "energy_modes": {
+      "rule_v1": {
+        "eco_top1_quantified_co2": "0/6",
+        "eco_vs_easy_top3_distinct": "0/6",
+        "money_vs_eco_top3_distinct": "6/6",
+        "comfort_top3_zero_thermal_loss": "6/6",
+        "comfort_keeps_feasible_pool_visible": "0/6"
+      },
+      "equal_weight": {
+        "eco_top1_quantified_co2": "6/6",
+        "eco_vs_easy_top3_distinct": "0/6",
+        "money_vs_eco_top3_distinct": "0/6",
+        "comfort_top3_zero_thermal_loss": "0/6",
+        "comfort_keeps_feasible_pool_visible": "6/6"
+      },
+      "utility_v2": {
+        "eco_top1_quantified_co2": "6/6",
+        "eco_vs_easy_top3_distinct": "6/6",
+        "money_vs_eco_top3_distinct": "2/6",
+        "comfort_top3_zero_thermal_loss": "6/6",
+        "comfort_keeps_feasible_pool_visible": "6/6"
+      }
+    },
+    "beijing_tariff_top3_inversions": "0/3",
+    "travel_persona_top1": {
+      "eco_sunny": "骑行",
+      "comfort_rainy": "地铁",
+      "money_sunny": "骑行",
+      "easy_fast": "地铁"
+    }
+  },
+  "table_5_3_rq3_behavior_and_architecture": {
+    "stage_top1_pairwise_diff": {
+      "generic_first": "0/10",
+      "stage_scaffold_first": "10/10"
+    },
+    "distinct_stage_functions": "5/5",
+    "stage_function_map": {
+      "无意向": "understand_personal_relevance",
+      "意向": "weigh_cost_comfort_impact",
+      "准备": "if_then_action_plan",
+      "行动": "diagnose_and_reduce_friction",
+      "维持": "reinforce_self_efficacy_and_prevent_rebound"
+    },
+    "barrier_closed_loop_coverage": "6/6",
+    "barrier_effects": {
+      "comfort": {
+        "solo_boost": false,
+        "comfort_step_down": true,
+        "if_then_cue": false,
+        "coaching_count": 1
+      },
+      "family": {
+        "solo_boost": true,
+        "comfort_step_down": false,
+        "if_then_cue": false,
+        "coaching_count": 1
+      },
+      "forgot": {
+        "solo_boost": false,
+        "comfort_step_down": false,
+        "if_then_cue": true,
+        "coaching_count": 1
+      },
+      "temporary_barrier": {
+        "solo_boost": false,
+        "comfort_step_down": false,
+        "if_then_cue": false,
+        "coaching_count": 1
+      },
+      "unsupported": {
+        "solo_boost": false,
+        "comfort_step_down": false,
+        "if_then_cue": false,
+        "coaching_count": 1
+      },
+      "already": {
+        "solo_boost": false,
+        "comfort_step_down": false,
+        "if_then_cue": false,
+        "coaching_count": 1
+      }
+    },
+    "antigravity_architecture": {
+      "avg_progressive_tool_reduction": "72.5%",
+      "parallel_subagent_speedup": "2.91x",
+      "local_recompute_external_calls": "2/7 (saved 71.4%)",
+      "verify_repair_self_healing_rate": "5/5 (100.0%)"
+    }
+  }
+}

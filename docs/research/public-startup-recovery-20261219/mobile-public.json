@@ -1,0 +1,18 @@
+{
+  "public": {
+    "errors": [],
+    "extra": 0,
+    "commit": 1807,
+    "status": 200,
+    "visible": 2711,
+    "dom": 3028,
+    "load": 3040,
+    "edit": 3078,
+    "usable": true,
+    "hash_matches": true,
+    "paint": [
+      2020,
+      2496
+    ]
+  }
+}

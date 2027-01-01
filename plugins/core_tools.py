@@ -20,9 +20,18 @@ from agent.skills.energy_planning_skill import (
     EnergyPlannerTool,
     EnergyActionTrackerTool,
 )
+from agent.tools.meta_tools import (
+    SandboxPythonCalcTool,
+    DiscoverToolsTool,
+)
+from agent.tools.memory_tools import (
+    ReadOffloadTool,
+    MemorySearchTool,
+    MemoryRememberTool,
+)
 
 
-# (ToolClass, category, tags) —— 与旧硬编码清单一一对应
+# (ToolClass, category, tags) —— 与旧硬编码清单一一对应 + 沙箱精算与中途工具发现 + Codex 记忆工具
 TOOLS = [
     (TravelPlanningTool, "travel", ["navigation", "carbon", "weather"]),
     (KnowledgeRetrievalTool, "knowledge", ["rag", "search"]),
@@ -33,6 +42,11 @@ TOOLS = [
     (HouseholdProfileTool, "energy", ["household", "profile", "energy"]),
     (EnergyPlannerTool, "energy", ["plan", "saving", "energy"]),
     (EnergyActionTrackerTool, "energy", ["track", "completion", "energy"]),
+    (SandboxPythonCalcTool, "compute", ["sandbox", "python", "calculation", "payback"]),
+    (DiscoverToolsTool, "meta", ["discovery", "unlock", "flexibility"]),
+    (ReadOffloadTool, "memory", ["offload", "artifact", "pagination"]),
+    (MemorySearchTool, "memory", ["recall", "episodic", "archive", "history"]),
+    (MemoryRememberTool, "memory", ["remember", "preference", "constraint"]),
 ]
 
 

@@ -1,0 +1,95 @@
+[
+  {
+    "index": 0,
+    "timing_ms": {
+      "embedding_load": 15259.63,
+      "encode": 15326.98,
+      "vector": 0.38,
+      "bm25": 1.52,
+      "recall": 15334.48,
+      "rerank_load": 1017.48,
+      "rerank": 2808.88,
+      "total": 18143.48,
+      "other_recall": 5.6,
+      "rerank_after_load": 1791.4
+    },
+    "ids": [
+      "0",
+      "12",
+      "18",
+      "6",
+      "2"
+    ],
+    "applied": true,
+    "candidates": 20
+  },
+  {
+    "index": 1,
+    "timing_ms": {
+      "encode": 100.78,
+      "vector": 0.54,
+      "bm25": 0.49,
+      "recall": 102.28,
+      "rerank": 2234.37,
+      "total": 2336.74,
+      "other_recall": 0.46,
+      "rerank_load": 0.0,
+      "rerank_after_load": 2234.37
+    },
+    "ids": [
+      "0",
+      "12",
+      "18",
+      "6",
+      "2"
+    ],
+    "applied": true,
+    "candidates": 20
+  },
+  {
+    "index": 2,
+    "timing_ms": {
+      "encode": 141.86,
+      "vector": 0.56,
+      "bm25": 0.56,
+      "recall": 143.52,
+      "rerank": 2991.73,
+      "total": 3135.33,
+      "other_recall": 0.55,
+      "rerank_load": 0.0,
+      "rerank_after_load": 2991.73
+    },
+    "ids": [
+      "0",
+      "12",
+      "18",
+      "6",
+      "2"
+    ],
+    "applied": true,
+    "candidates": 20
+  },
+  {
+    "index": 3,
+    "timing_ms": {
+      "encode": 188.56,
+      "vector": 0.91,
+      "bm25": 0.71,
+      "recall": 190.97,
+      "rerank": 2711.33,
+      "total": 2902.37,
+      "other_recall": 0.78,
+      "rerank_load": 0.0,
+      "rerank_after_load": 2711.33
+    },
+    "ids": [
+      "0",
+      "12",
+      "18",
+      "6",
+      "2"
+    ],
+    "applied": true,
+    "candidates": 20
+  }
+]

@@ -208,10 +208,16 @@ class _UserWorkspace:
                 old_agent = existing.get("agent", "?")
                 old_value = existing.get("value")
                 if old_value != value:
-                    _logger.warning(
-                        f"[WM:{self.user_id}] Agent {agent_name or '?'} "
-                        f"覆盖了 key={key!r}(原 {old_agent})"
-                    )
+                    if (agent_name or "?") == old_agent:
+                        _logger.debug(
+                            f"[WM:{self.user_id}] Agent {agent_name or '?'} "
+                            f"刷新了 key={key!r}"
+                        )
+                    else:
+                        _logger.warning(
+                            f"[WM:{self.user_id}] Agent {agent_name or '?'} "
+                            f"覆盖了 key={key!r}(原 {old_agent})"
+                        )
             self.scope[key] = {
                 "value": value,
                 "type": type(value).__name__,
@@ -398,7 +404,10 @@ class WorkingMemory:
         return v if v is not None else default
 
     def delete(self, user_id: str, key: str, agent_name: Optional[str] = None) -> bool:
-        return self._get_workspace(user_id).delete(key, agent_name=agent_name)
+        deleted = self._get_workspace(user_id).delete(key, agent_name=agent_name)
+        if deleted:
+            self._save_snapshot(user_id)
+        return deleted
 
     def keys(self, user_id: str, pattern: Optional[str] = None) -> List[str]:
         return self._get_workspace(user_id).keys(pattern)

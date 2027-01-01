@@ -389,37 +389,42 @@ class PersonalizedRecommendationEngine:
         "无意向": {
             "difficulty_filter": ["easy"],
             "suggestion_count": 1,
-            "focus": "意识唤醒",
-            "tone": "鼓励性",
-            "highlight": "简单易行的小行动",
+            "focus": "认知破冰",
+            "scaffold_function": "understand_personal_relevance",
+            "tone": "低压力启发",
+            "highlight": "不改变舒适习惯的零摩擦体验",
         },
         "意向": {
             "difficulty_filter": ["easy", "medium"],
             "suggestion_count": 2,
-            "focus": "动机强化",
-            "tone": "积极正面",
-            "highlight": "行动的好处和意义",
+            "focus": "权衡对比",
+            "scaffold_function": "weigh_cost_comfort_impact",
+            "tone": "透明客观",
+            "highlight": "省钱/减碳/舒适明确取舍对比",
         },
         "准备": {
             "difficulty_filter": ["easy", "medium"],
             "suggestion_count": 2,
-            "focus": "行动计划",
-            "tone": "务实指导",
-            "highlight": "具体步骤和注意事项",
+            "focus": "执行意图计划",
+            "scaffold_function": "if_then_action_plan",
+            "tone": "务实可执行",
+            "highlight": "具体 If-Then 触发时机与遇阻备选",
         },
         "行动": {
-            "difficulty_filter": ["medium", "hard"],
+            "difficulty_filter": ["easy", "medium", "hard"],
             "suggestion_count": 2,
-            "focus": "坚持支持",
-            "tone": "支持鼓励",
-            "highlight": "成功案例和进步追踪",
+            "focus": "排障降摩擦",
+            "scaffold_function": "diagnose_and_reduce_friction",
+            "tone": "共情排障",
+            "highlight": "舒适/家人/遗忘障碍诊断与降幅微步",
         },
         "维持": {
-            "difficulty_filter": ["hard"],
+            "difficulty_filter": ["medium", "hard"],
             "suggestion_count": 2,
-            "focus": "深度拓展",
-            "tone": "专业深入",
-            "highlight": "进阶技巧和创新方法",
+            "focus": "自主巩固与防反弹",
+            "scaffold_function": "reinforce_self_efficacy_and_prevent_rebound",
+            "tone": "自主赋能",
+            "highlight": "强化自我掌控感与按需进阶拓展",
         },
     }
 
@@ -598,9 +603,13 @@ class PersonalizedRecommendationEngine:
         rejected_categories = set(category for category, aliases in CATEGORY_ALIASES.items()
             if category in rejected_topics or any(topic in aliases for topic in rejected_topics))
 
-        difficulty_filter = strategy.get("difficulty_filter", ["easy", "medium"])
+        difficulty_filter = list(strategy.get("difficulty_filter", ["easy", "medium"]))
+        if feedback["prefer_simple"] or income_adj.get("avoid_hard"):
+            difficulty_filter = [d for d in difficulty_filter if d != "hard"] or ["easy"]
         if feedback["prefer_simple"]:
             difficulty_filter = ["easy"]
+        elif income_adj.get("prefer_easy") and "easy" in difficulty_filter:
+            difficulty_filter = ["easy"] + [d for d in difficulty_filter if d != "easy"]
 
         categories = list(self.ACTION_LIBRARY.keys())
         if confirmed_interests:
@@ -625,10 +634,15 @@ class PersonalizedRecommendationEngine:
             if any(interest in aliases for interest in inferred_interests if interest not in rejected_topics)}
         confirmed_categories = {category for category, aliases in CATEGORY_ALIASES.items()
             if any(interest in aliases for interest in confirmed_interests if interest not in rejected_topics)}
+        region_val = basic.get("region") or ""
+        recent_behaviors = eco.get("action_history") or []
+        all_interest_keys = list(dict.fromkeys(confirmed_interests + inferred_interests))
         ordered_categories.sort(key=lambda category: (
             category in feedback["disliked_categories"],
             -(4 * int(category in feedback["liked_categories"])
-              + 2 * int(category in confirmed_categories) + .5 * int(category in inferred_categories)),
+              + 2 * int(category in confirmed_categories)
+              + 0.5 * int(category in inferred_categories)
+              + 0.6 * self._compute_category_weight(category, region_val, all_interest_keys, recent_behaviors)),
             priority_order[category]))
 
         suggested_actions = []
@@ -715,6 +729,38 @@ class PersonalizedRecommendationEngine:
                 )
 
         return suggested_actions[:count]
+
+    def generate_stage_suggestions(
+        self,
+        user_profile: Dict[str, Any],
+        *,
+        primary_action_id: str = "",
+        primary_action_title: str = "",
+        generic_pool: Optional[List[str]] = None,
+        slot_budget: int = 3,
+        mode: Optional[str] = None,
+    ) -> List[str]:
+        """Fixed-budget stage-matched suggestions placing the functional scaffold in slot #1."""
+        from agent.behavior_closure import select_behavior_scaffold
+
+        eco = user_profile.get("eco_profile", {})
+        stage = eco.get("behavior_stage", "意向")
+        defaults = list(generic_pool or [
+            "查看今日可执行的低门槛节能行动",
+            "对比通勤路线的碳排与耗时",
+            "查看家庭电费与减排估算依据",
+        ])
+        if mode == "generic_first":
+            return defaults[:slot_budget]
+        scaffold = select_behavior_scaffold(
+            stage=stage,
+            primary_action_id=primary_action_id,
+            primary_action_title=primary_action_title,
+            mode="enabled",
+        )
+        first = scaffold["top_slot_suggestion"]
+        tail = [item for item in defaults if item != first]
+        return ([first] + tail)[:max(1, slot_budget)]
 
     def _find_action_data(self, category: str, action_text: str, difficulty: str = None):
         """在 ACTION_LIBRARY 里按 category + action 文本查具体动作字典(兜底用)"""

@@ -43,9 +43,19 @@ def provider_attempt(seconds):
 
 
 @contextmanager
-def llm_transport_attempt(seconds):
+def llm_transport_attempt(seconds, *, deadline=None, clock=None):
     timeout = provider_timeout(seconds)
     context = current_run()
+    if deadline is not None:
+        if not math.isfinite(deadline) or not callable(clock):
+            raise ValueError('operation deadline requires a finite value and its clock')
+        if context is None:
+            raise RunScopeError('operation deadline requires an active run')
+        # Durable cancellation checks above can block. Charge that elapsed time
+        # before counting a native attempt, using the caller's deadline clock.
+        timeout = min(timeout, deadline - clock())
+        if timeout <= 0:
+            context.budget.stop_llm_wait('LLM_WAIT_TIMEOUT')
     if context is not None:
         context.budget.before_llm_transport()
     try:

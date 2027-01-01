@@ -144,18 +144,23 @@ def test_real_chat_repeated_day_update_survives_reopened_store_and_keeps_history
     assert history[-2]['content'] == '我第二天打算去无锡'
 
 
-def test_llm_receives_merged_plan_and_cannot_replace_unchanged_day(chat):
+def test_llm_receives_merged_plan_and_cannot_replace_unchanged_day(chat, monkeypatch):
+    # Exercise generation directly. An explicit cross-city origin opens the
+    # arrival verification flow; the default questionnaire runs before either.
+    monkeypatch.setenv("TRAVEL_INTAKE_AUTO", "false")
+    goal = "我想去杭州玩两天"
     agent, provider = chat;calls = []
     class Generator:
         def generate_with_llm(self, message, context):
             calls.append(context)
             return '## 第1天\n' + ('不得改写的旧第一天' if len(calls)==1 else '错误的新第一天') + '\n## 第2天\n新目的地活动建议'
     agent.use_llm = True;agent.response_generator = Generator()
-    first = agent.chat_enhanced('synthetic-a', GOAL, start_new=True)
+    first = agent.chat_enhanced('synthetic-a', goal, start_new=True)
     result = agent.chat_enhanced('synthetic-a','第二天改去苏州',first.conversation_id)
+    assert len(calls) == 2
     assert '不得改写的旧第一天' in result.message and '错误的新第一天' not in result.message
     assert '第2天：苏州' in calls[-1].application_instructions
-    assert GOAL in calls[-1].task_context['content'] and '第二天改去苏州' in calls[-1].task_context['content']
+    assert goal in calls[-1].task_context['content'] and '第二天改去苏州' in calls[-1].task_context['content']
     assert not provider.requests
 
 

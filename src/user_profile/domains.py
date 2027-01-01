@@ -39,6 +39,28 @@ FIELD_UNITS = {
     "showers_per_person_week": "次/人/周", "water_price_per_m3": "CNY/m³",
 }
 
+DOMAIN_ALIASES: dict[str, tuple[str, ...]] = {
+    "travel": ("travel",),
+    "energy": ("home_energy",),
+    "home_energy": ("home_energy",),
+    "diet": ("diet_consumption",),
+    "diet_consumption": ("diet_consumption",),
+    "basic": ("basic",),
+    "preferences": ("preferences",),
+}
+
+
+def resolve_profile_domains(domain: str | None) -> tuple[str, ...] | None:
+    """Resolve a business domain or alias (including 'energy' -> 'home_energy') to profile domain keys."""
+    if not domain:
+        return None
+    key = str(domain).strip().lower()
+    if key in DOMAIN_ALIASES:
+        return DOMAIN_ALIASES[key]
+    if key in DOMAIN_FIELDS:
+        return (key,)
+    return None
+
 
 def _confidence(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -125,9 +147,15 @@ def profile_memory_context(profile: dict, domain: str | None = None) -> dict:
     Only confirmed facts enter the compatible ``confirmed`` map. ``fact_evidence``
     preserves other explicitly labelled states for inspection, without promoting
     them to confirmation; short-term questions are not promoted here.
+    Supports business domain aliases (e.g. ``energy`` -> ``home_energy``) so
+    travel turns never pull irrelevant household size/area facts.
     """
     view = build_domain_summary(profile)
-    selected = {domain: view["domains"][domain]} if domain in view["domains"] else view["domains"]
+    resolved = resolve_profile_domains(domain)
+    if resolved is not None:
+        selected = {k: view["domains"][k] for k in resolved if k in view["domains"]}
+    else:
+        selected = view["domains"]
     confirmed = {key: {item["field"]: deepcopy(item["value"])
                        for item in data["fields"] if item["status"] == "confirmed"}
                  for key, data in selected.items()}

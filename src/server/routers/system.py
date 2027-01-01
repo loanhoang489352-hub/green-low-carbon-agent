@@ -54,6 +54,12 @@ def register_system_routes(registry) -> None:
 
         handler.send_json(local_capability_probe())
 
+    def agent_caretaker_status(handler):
+        from observability.agent_caretaker import AgentCaretaker
+
+        status = AgentCaretaker().status()
+        handler.send_json({"ok": status["coverage"] == "complete", "caretaker": status})
+
     def metrics(handler):
         """
         GET /api/metrics - LLM 调用指标 (P5-B) + Query Cache 指标 (P6.C)
@@ -87,11 +93,8 @@ def register_system_routes(registry) -> None:
         if not html_path.exists():
             html_path = handler.project_root / "web" / "index.html"
         if html_path.exists():
-            content = html_path.read_text(encoding="utf-8")
-            handler.send_response(200)
-            handler.send_header("Content-type", "text/html; charset=utf-8")
-            handler.end_headers()
-            handler.wfile.write(content.encode("utf-8"))
+            from server.startup_assets import serve_index
+            serve_index(handler, html_path)
         else:
             raise APIError("NOT_FOUND", "HTML file not found")
 
@@ -139,10 +142,21 @@ def register_system_routes(registry) -> None:
             "/eco-companion-v1.png": ("eco-companion-v1.png", "image/png"),
             "/beta-features.js": ("beta-features.js", "application/javascript; charset=utf-8"),
             "/beta-features.css": ("beta-features.css", "text/css; charset=utf-8"),
+            "/trip-choice.css": ("trip-choice.css", "text/css; charset=utf-8"),
             "/chat-experience.css": ("chat-experience.css", "text/css; charset=utf-8"),
+            "/visual-system.css": ("visual-system.css", "text/css; charset=utf-8"),
+            "/turn-guide.css": ("turn-guide.css", "text/css; charset=utf-8"),
+            "/turn-guide.js": ("turn-guide.js", "application/javascript; charset=utf-8"),
+            "/codex-ui.css": ("codex-ui.css", "text/css; charset=utf-8"),
+            "/codex-stream.js": ("codex-stream.js", "application/javascript; charset=utf-8"),
+            "/utility-mixer.js": ("utility-mixer.js", "application/javascript; charset=utf-8"),
+            "/theory-showcase.js": ("theory-showcase.js", "application/javascript; charset=utf-8"),
             "/chat-notes.js": ("chat-notes.js", "application/javascript; charset=utf-8"),
             "/chat-commands.js": ("chat-commands.js", "application/javascript; charset=utf-8"),
+            "/memory-continuity.js": ("memory-continuity.js", "application/javascript; charset=utf-8"),
             "/stream-client.js": ("stream-client.js", "application/javascript; charset=utf-8"),
+            "/company-panel.js": ("company-panel.js", "application/javascript; charset=utf-8"),
+            "/company-panel.css": ("company-panel.css", "text/css; charset=utf-8"),
             "/skills.js": ("skills.js", "application/javascript; charset=utf-8"),
             "/behavior.js": ("behavior.js", "application/javascript; charset=utf-8"),
             "/behavior.html": ("behavior.html", "text/html; charset=utf-8"),
@@ -150,6 +164,7 @@ def register_system_routes(registry) -> None:
             "/travel-report.js": ("travel-report.js", "application/javascript; charset=utf-8"),
             "/profile-wiki.js": ("profile-wiki.js", "application/javascript; charset=utf-8"),
             "/energy-card.js": ("energy-card.js", "application/javascript; charset=utf-8"),
+            "/energy-report.js": ("energy-report.js", "application/javascript; charset=utf-8"),
             "/joint-water.js": ("joint-water.js", "application/javascript; charset=utf-8"),
             "/profile-graph.js": ("profile-graph.js", "application/javascript; charset=utf-8"),
             "/profile-wiki.css": ("profile-wiki.css", "text/css; charset=utf-8"),
@@ -362,12 +377,13 @@ def register_system_routes(registry) -> None:
     )
     for asset_path in (
         "/agent-avatar.jpg", "/eco-companion-v1.png",
-        "/beta-features.js", "/beta-features.css", "/chat-experience.css", "/chat-notes.js", "/profile-wiki.js", "/profile-wiki.css", "/profile-graph.js", "/energy-card.js",
+        "/beta-features.js", "/beta-features.css", "/trip-choice.css", "/chat-experience.css", "/visual-system.css", "/codex-ui.css", "/codex-stream.js", "/utility-mixer.js", "/theory-showcase.js", "/chat-notes.js", "/profile-wiki.js", "/profile-wiki.css", "/profile-graph.js", "/energy-card.js", "/energy-report.js",
         "/pet-companion.js", "/pet-companion.css", "/chat-commands.js", "/joint-water.js",
-        "/stream-client.js", "/skills.js",
+        "/stream-client.js", "/company-panel.js", "/company-panel.css", "/skills.js", "/turn-guide.css", "/turn-guide.js",
         "/behavior.js", "/behavior.html",
         "/amap-init-worker.js",
         "/travel-report.js",
+        "/memory-continuity.js",
     ):
         registry.add_route("GET", asset_path, beta_asset, auth_required=False, description="智能体界面资源")
     registry.add_route(
@@ -379,6 +395,10 @@ def register_system_routes(registry) -> None:
     registry.add_route(
         "GET", "/api/agent/capabilities", agent_capabilities, auth_required=False,
         description="Observed local agent capabilities; no model initialization or external probe"
+    )
+    registry.add_route(
+        "GET", "/api/admin/agent-caretaker", agent_caretaker_status,
+        auth_required=True, admin_required=True, description="Agent 管家结构化问题状态",
     )
     registry.add_route(
         "GET", "/api/metrics", metrics, auth_required=False, description="LLM 调用指标(P5-B)"

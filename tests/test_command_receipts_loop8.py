@@ -114,7 +114,7 @@ def test_duplicate_while_first_model_is_running_is_refused_before_second_run(iti
                 agent.chat_enhanced('synthetic-a', MESSAGE, start_new=True, command_id=KEY)
             assert counts(agent) == (1, 1) and len(calls) == 1
         finally: release.set()
-        assert first.result(timeout=8).personalization_info['command']['status'] == 'done'
+        assert first.result(timeout=8).personalization_info['command']['status'] == 'waiting_user'
 
 
 def test_independent_processes_have_one_claim_winner(tmp_path):
@@ -213,7 +213,7 @@ def test_terminal_run_and_staged_artifact_can_repair_only_missing_receipt(itiner
         conn.execute("UPDATE agent_commands SET status='claimed',result_hash=NULL WHERE user_id=? AND command_id=?", ('synthetic-a',KEY))
     record = CommandLedger(agent._dialogue_store).get('synthetic-a', KEY)
     assert record['status'] == 'claimed'
-    assert RunJournal(agent._dialogue_store).get('synthetic-a', record['conversation_id'], record['run_id'])['status'] == 'done'
+    assert RunJournal(agent._dialogue_store).get('synthetic-a', record['conversation_id'], record['run_id'])['status'] == 'waiting_user'
     monkeypatch.setattr(CommandLedger, 'complete', original)
     monkeypatch.setattr(commands, 'OWNER_EPOCH', 'different-synthetic-worker')
     agent.short_term_memory = ShortTermMemory(agent.short_term_memory.db_path)
@@ -221,7 +221,7 @@ def test_terminal_run_and_staged_artifact_can_repair_only_missing_receipt(itiner
     replay = agent.chat_enhanced('synthetic-a', MESSAGE, start_new=True, command_id=KEY)
     assert replay.personalization_info['command']['replayed'] and len(calls) == 1 and not provider.requests
     assert counts(agent) == (1, 1)
-    assert CommandLedger(agent._dialogue_store).get('synthetic-a', KEY)['status'] == 'done'
+    assert CommandLedger(agent._dialogue_store).get('synthetic-a', KEY)['status'] == 'waiting_user'
 
 
 @pytest.mark.parametrize('corruption', ['payload', 'hash', 'artifact_marker', 'message_marker', 'deleted', 'evicted'])

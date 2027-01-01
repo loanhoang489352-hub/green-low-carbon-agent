@@ -1,0 +1,17 @@
+﻿kind,order,mode,remaining,gold,frozen,latest,opposite,actual,err_prior,err_latest,err_wrong_id,err_actual
+disjoint,AB,none,AB,111,111,001,111,111,0,2,0,0
+disjoint,AB,remove_A,B,001,000,001,110,001,1,0,3,0
+disjoint,AB,remove_B,A,110,000,110,001,110,2,0,3,0
+disjoint,AB,all,-,000,000,000,000,000,0,0,0,0
+disjoint,BA,none,AB,111,111,110,111,111,0,1,0,0
+disjoint,BA,remove_A,B,001,000,001,110,001,1,0,3,0
+disjoint,BA,remove_B,A,110,000,110,001,110,2,0,3,0
+disjoint,BA,all,-,000,000,000,000,000,0,0,0,0
+overlap,AB,none,AB,111,111,011,111,111,0,1,0,0
+overlap,AB,remove_A,B,011,000,011,110,011,2,0,2,0
+overlap,AB,remove_B,A,110,000,110,011,110,2,0,2,0
+overlap,AB,all,-,000,000,000,000,000,0,0,0,0
+overlap,BA,none,AB,111,111,110,111,111,0,1,0,0
+overlap,BA,remove_A,B,011,000,011,110,011,2,0,2,0
+overlap,BA,remove_B,A,110,000,110,011,110,2,0,2,0
+overlap,BA,all,-,000,000,000,000,000,0,0,0,0

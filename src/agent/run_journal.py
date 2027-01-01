@@ -11,7 +11,7 @@ import os
 import re
 import sqlite3
 from pathlib import Path
-from threading import Lock
+from threading import Lock, get_ident
 from uuid import uuid4
 
 from agent.routing.state_version import StateConflict
@@ -111,6 +111,39 @@ class RunJournal:
         self.owner_epoch = owner_epoch
         self._schema_ready = False
         self._schema_lock = Lock()
+        self._reader = None
+        self._step_writer = None
+        self._reader_owner = None
+
+    def bind_reader(self):
+        # Only a bound request owns a persistent handle, never a standalone journal.
+        self._reader_owner = get_ident()
+
+    def close_reader(self):
+        self._reader_owner = None
+        if self._step_writer is not None:
+            self._step_writer.close()
+            self._step_writer = None
+        if self._reader is not None:
+            self._reader.close()
+            self._reader = None
+
+    def _check_reader(self, user_id, conversation_id, run_id):
+        from agent.run_cancellation import cancellation_on_connection, RunCancellationUnavailable
+        path = Path(self.store.path)
+        stat = path.stat()
+        identity = stat.st_dev, stat.st_ino
+        if self._reader is None:
+            self._reader = sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True, timeout=2)
+            self._reader.execute('PRAGMA query_only=ON')
+            self._reader_identity = identity
+        elif self._reader_identity != identity:
+            raise RunCancellationUnavailable()
+        self._reader.execute('BEGIN')
+        try:
+            return cancellation_on_connection(self._reader, user_id, conversation_id, run_id)
+        finally:
+            self._reader.rollback()
 
     @contextmanager
     def _connection(self):
@@ -177,9 +210,13 @@ class RunJournal:
     def check_cancellation(self, run_id, user_id, conversation_id, *, conn=None):
         from agent.run_cancellation import cancellation_requested, cancellation_on_connection, RunCancellationUnavailable
         try:
-            requested = (cancellation_requested(self.store.path, user_id, conversation_id, run_id) if conn is None else
-                         cancellation_on_connection(conn, user_id, conversation_id, run_id))
-        except (RunCancellationUnavailable, sqlite3.Error):
+            if conn is not None:
+                requested = cancellation_on_connection(conn, user_id, conversation_id, run_id)
+            elif self._reader_owner == get_ident():
+                requested = self._check_reader(user_id, conversation_id, run_id)
+            else:
+                requested = cancellation_requested(self.store.path, user_id, conversation_id, run_id)
+        except (RunCancellationUnavailable, sqlite3.Error, OSError):
             raise RunJournalUnavailable() from None
         if requested:
             from agent.trace import JobCancelled
@@ -318,6 +355,22 @@ class RunJournal:
         from agent.travel.public_plan_comparison import read_comparison
         return read_comparison(self.store.path, user_id, conversation_id, left_run_id, right_run_id)
 
+    @contextmanager
+    def _step_connection(self):
+        if self._reader_owner != get_ident():
+            with self._connection() as conn:
+                yield conn
+            return
+        try:
+            if self._step_writer is None:
+                self._step_writer = self.store._connect()
+            yield self._step_writer
+        except (OSError, sqlite3.Error):
+            raise RunJournalUnavailable() from None
+        finally:
+            if self._step_writer is not None and self._step_writer.in_transaction:
+                self._step_writer.rollback()
+
     def step(self, run_id, user_id, conversation_id, entry):
         index = entry.get("id")
         if type(index) is not int or not 0 <= index < 1024:
@@ -326,7 +379,7 @@ class RunJournal:
         status = entry.get("status") if entry.get("status") in _STATUSES else "unknown"
         duration = entry.get("duration_ms")
         duration = duration if type(duration) in (int, float) and math.isfinite(duration) and 0 <= duration <= 1e9 else None
-        with self._connection() as conn:
+        with self._step_connection() as conn:
             conn.execute('BEGIN IMMEDIATE')
             self._require_running(conn, run_id, user_id, conversation_id)
             cursor = conn.execute("""INSERT INTO agent_run_steps(run_id,step_index,step_id,category,status,duration_ms)

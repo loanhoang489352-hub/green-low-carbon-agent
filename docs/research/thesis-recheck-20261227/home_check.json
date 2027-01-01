@@ -1,0 +1,89 @@
+{
+  "cases": 581,
+  "checks": [
+    {
+      "sample": "CN",
+      "matched_rows": 1000,
+      "by_order": {
+        "HCS": {
+          "switch_to_second": 33,
+          "distinct_mentions": 335,
+          "adverse_possible": 19,
+          "advantage_over_Z": 3
+        },
+        "HSC": {
+          "switch_to_second": 28,
+          "distinct_mentions": 330,
+          "adverse_possible": 17,
+          "advantage_over_Z": 2
+        },
+        "CHS": {
+          "switch_to_second": 33,
+          "distinct_mentions": 335,
+          "adverse_possible": 19,
+          "advantage_over_Z": 3
+        },
+        "CSH": {
+          "switch_to_second": 31,
+          "distinct_mentions": 333,
+          "adverse_possible": 18,
+          "advantage_over_Z": 3
+        },
+        "SHC": {
+          "switch_to_second": 25,
+          "distinct_mentions": 327,
+          "adverse_possible": 17,
+          "advantage_over_Z": 2
+        },
+        "SCH": {
+          "switch_to_second": 26,
+          "distinct_mentions": 328,
+          "adverse_possible": 18,
+          "advantage_over_Z": 3
+        }
+      }
+    },
+    {
+      "sample": "DE",
+      "matched_rows": 2000,
+      "by_order": {
+        "HCS": {
+          "switch_to_second": 235,
+          "distinct_mentions": 1150,
+          "adverse_possible": 95,
+          "advantage_over_Z": 17
+        },
+        "HSC": {
+          "switch_to_second": 231,
+          "distinct_mentions": 1146,
+          "adverse_possible": 99,
+          "advantage_over_Z": 22
+        },
+        "CHS": {
+          "switch_to_second": 232,
+          "distinct_mentions": 1147,
+          "adverse_possible": 95,
+          "advantage_over_Z": 17
+        },
+        "CSH": {
+          "switch_to_second": 210,
+          "distinct_mentions": 1125,
+          "adverse_possible": 100,
+          "advantage_over_Z": 22
+        },
+        "SHC": {
+          "switch_to_second": 204,
+          "distinct_mentions": 1119,
+          "adverse_possible": 99,
+          "advantage_over_Z": 22
+        },
+        "SCH": {
+          "switch_to_second": 200,
+          "distinct_mentions": 1115,
+          "adverse_possible": 100,
+          "advantage_over_Z": 22
+        }
+      }
+    }
+  ]
+}

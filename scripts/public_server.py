@@ -58,14 +58,25 @@ def read_env(path: Path) -> dict[str, str]:
     return {k: v for k, v in dotenv_values(path).items() if k and v is not None}
 
 
+class PublicStateUnavailable(RuntimeError):
+    code = "PUBLIC_STATE_UNAVAILABLE"
+
+    def __init__(self):
+        super().__init__(self.code + ": Runtime state cannot be verified.")
+
+
 def write_json(path: Path, value: dict) -> None:
+    serialized = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)
     path.parent.mkdir(parents=True, exist_ok=True)
     # A reader (or antivirus) can briefly hold state.json without rename sharing
     # on Windows. A fixed temp name also races concurrent writers. Neither a
     # short read lock nor another writer should kill a healthy supervisor.
     tmp = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
     try:
-        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+        with tmp.open("w", encoding="utf-8") as stream:
+            stream.write(serialized)
+            stream.flush()
+            os.fsync(stream.fileno())
         for attempt in range(12):
             try:
                 tmp.replace(path)
@@ -81,8 +92,14 @@ def write_json(path: Path, value: dict) -> None:
 def read_json(path: Path) -> dict:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
+        if path == STATE and (not isinstance(value, dict) or not value):
+            raise PublicStateUnavailable()
         return value if isinstance(value, dict) else {}
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RecursionError):
+        if path == STATE:
+            raise PublicStateUnavailable() from None
         return {}
 
 
@@ -405,8 +422,23 @@ class TunnelWatchdog:
         self.last_failure = reason
 
 
+_ignore_runtime_files = shutil.ignore_patterns(
+    "__pycache__", "*.pyc", "*.db", "*.db-*", "*.sqlite*", ".env*", "*.log", "*.bak"
+)
+
+
+def _ignore_release_files(directory, names):
+    ignored = _ignore_runtime_files(directory, names)
+    # Legacy caches and generated reports under src/data belong to no release.
+    # Keep legitimate assets such as src/<module>/data.
+    if Path(directory) == ROOT / "src":
+        ignored.update(name for name in names if name.casefold() == "data")
+    return ignored
+
+
 def prepare() -> dict:
     """Create a new immutable asset snapshot and an independent secret config."""
+    read_json(STATE)
     if not PYTHON.is_file() or not CLOUDFLARED.is_file():
         raise RuntimeError("Project .venv Python and scripts/cloudflared/cloudflared.exe are required.")
     RUNTIME.mkdir(parents=True, exist_ok=True)
@@ -444,9 +476,7 @@ def prepare() -> dict:
         source = ROOT / asset
         if not source.is_dir():
             raise RuntimeError(f"Missing required runtime asset: {asset}")
-        shutil.copytree(source, release / asset, ignore=shutil.ignore_patterns(
-            "__pycache__", "*.pyc", "*.db", "*.db-*", "*.sqlite*", ".env*", "*.log", "*.bak"
-        ))
+        shutil.copytree(source, release / asset, ignore=_ignore_release_files)
     for name in ("requirements.txt", "LICENSE"):
         if (ROOT / name).is_file():
             shutil.copy2(ROOT / name, release / name)
@@ -534,11 +564,21 @@ def stop() -> dict:
     raise RuntimeError("Stop is pending; no unrelated process was killed. Inspect supervisor.log.")
 
 
+def _verified_app_restart_count(record: dict) -> int:
+    """Missing/coerced counters are uncertainty, never unused allowance."""
+    counters = record.get('restarts') if isinstance(record, dict) else None
+    value = counters.get('server') if isinstance(counters, dict) else None
+    if type(value) is not int or value < 0:
+        raise PublicStateUnavailable()
+    return value
+
+
 def restart_app(timeout_seconds: float = 150) -> dict:
     """Restart this supervisor's app, retaining its tunnel and current public URL."""
     if not 0 < timeout_seconds <= 600:
         raise RuntimeError("App restart wait must be greater than 0 and at most 600 seconds.")
     record = read_json(STATE)
+    restart_count = _verified_app_restart_count(record)
     identities = {name: record.get(name, {}) for name in ("supervisor", "server", "tunnel")}
     if not record.get("run_id") or not all(_valid_identity(value) for value in identities.values()):
         raise RuntimeError("No complete owned public runtime state; nothing was stopped.")
@@ -548,12 +588,14 @@ def restart_app(timeout_seconds: float = 150) -> dict:
         raise RuntimeError("Public tunnel is not running; app-only restart was not attempted.")
     if read_json(STOP).get("run_id") == record["run_id"]:
         raise RuntimeError("The public supervisor is stopping; nothing was stopped.")
-    if int(record.get("restarts", {}).get("server", 0)) >= 3:
+    if restart_count >= 3:
         raise RuntimeError("Supervisor app restart allowance is exhausted; nothing was stopped.")
     if not identity_matches(identities["supervisor"]) or not identity_matches(identities["tunnel"]):
         raise RuntimeError("Owned supervisor or tunnel identity changed; nothing was stopped.")
     latest = read_json(STATE)
-    if (latest.get("run_id") != record["run_id"]
+    latest_restart_count = _verified_app_restart_count(latest)
+    if (latest_restart_count != restart_count
+            or latest.get("run_id") != record["run_id"]
             or any(latest.get(name) != identity for name, identity in identities.items())
             or latest.get("public_url") != record["public_url"]):
         raise RuntimeError("Public runtime state changed; nothing was stopped.")
@@ -640,6 +682,7 @@ def setup_named_tunnel(name: str, hostname: str) -> dict:
     Writes .public-run/cloudflared-config.yml and flips network.json to mode=named.
     The domain's DNS must already be active on Cloudflare for `route dns` to succeed.
     """
+    read_json(STATE)
     if not name or not hostname:
         raise RuntimeError("tunnel-setup needs --name and --hostname (e.g. greenagent / greenagent.top).")
     home_cf = _home_cloudflared()
@@ -682,7 +725,29 @@ def setup_named_tunnel(name: str, hostname: str) -> dict:
             "hostname": hostname, "public_url": f"https://{hostname}"}
 
 
+def record_app_exit(state: dict, child, *, exit_code: int | None,
+                    phase: str, launch_attempt: int) -> None:
+    """Record observation, not a crash diagnosis or the cause of termination."""
+    observation = {
+        "event": "app_exit_observation", "run_id": state["run_id"],
+        "pid": child.pid, "launch_attempt": launch_attempt, "phase": phase,
+        "reason": "startup_not_ready" if exit_code is None else "observed_exit",
+        "observed_at": utc_now(), "exit_code": exit_code,
+        "exit_code_hex": (f"0x{exit_code & 0xffffffff:08X}" if os.name == "nt"
+                          and exit_code is not None and -(2**31) <= exit_code < 2**32 else None),
+        "stop_requested": exit_code is None,
+    }
+    state["last_app_exit"] = observation
+    write_json(STATE, state)
+    try:
+        print(json.dumps(observation, ensure_ascii=False), flush=True)
+    except OSError:
+        # State remains the authoritative latest record if stdout is unavailable.
+        pass
+
+
 def run(run_id: str) -> None:
+    read_json(STATE)
     record = read_json(PREPARED)
     release = Path(record["release"]).resolve()
     if release.parent != (RUNTIME / "releases").resolve() or not (release / "src/main.py").is_file():
@@ -697,14 +762,19 @@ def run(run_id: str) -> None:
                  mode="named_tunnel" if tunnel_mode == "named" else "quick_tunnel")
     write_json(STATE, state)
     server = tunnel = None
+    app_exit_recorded = False
     tunnel_log = RUNTIME / f"tunnel-{run_id}-0.log"
     app_log = RUNTIME / f"app-{run_id}.log"
     restarts = {"server": 0, "tunnel": 0}
     watchdog = TunnelWatchdog()
     try:
         while read_json(STOP).get("run_id") != run_id:
-            if server is None or server.poll() is not None:
+            exit_code = server.poll() if server is not None else None
+            if server is None or exit_code is not None:
                 if server is not None:
+                    if not app_exit_recorded:
+                        record_app_exit(state, server, exit_code=exit_code, phase="runtime",
+                                        launch_attempt=restarts["server"] + 1)
                     restarts["server"] += 1
                     if restarts["server"] > 3:
                         raise RuntimeError("App failed repeatedly; inspect app log before restarting.")
@@ -713,6 +783,7 @@ def run(run_id: str) -> None:
                 server = spawn([str(PYTHON), str(release / "src/main.py"), "--host", "127.0.0.1",
                                 "--port", str(PORT)], app_log, cwd=release,
                                env=child_environment())
+                app_exit_recorded = False
                 state.update(server=process_identity(server.pid), app_log=str(app_log), status="starting")
                 write_json(STATE, state)
                 deadline = time.monotonic() + 120
@@ -721,6 +792,9 @@ def run(run_id: str) -> None:
                         return
                     time.sleep(1)
                 if not ready():
+                    record_app_exit(state, server, exit_code=server.poll(), phase="startup",
+                                    launch_attempt=restarts["server"] + 1)
+                    app_exit_recorded = True
                     stop_child(server)
                     time.sleep(2)
                     continue
@@ -798,7 +872,11 @@ def run(run_id: str) -> None:
 
 
 def status() -> dict:
-    state = read_json(STATE)
+    try:
+        state = read_json(STATE)
+    except PublicStateUnavailable:
+        return {"status": "state_unavailable", "state_error": PublicStateUnavailable.code,
+                "supervisor_alive": None, "local_ready": None, "public_url": None}
     if not state:
         return {"status": "not_prepared"}
     alive = identity_matches(state.get("supervisor", {}))
@@ -839,7 +917,7 @@ def main() -> int:
             prepare()
             result = start()
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 0
+        return 1 if result.get("status") == "state_unavailable" else 0
     except Exception as exc:
         print(f"Public entry: {exc}", file=sys.stderr)
         return 1

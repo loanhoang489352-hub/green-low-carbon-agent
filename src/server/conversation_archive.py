@@ -57,7 +57,7 @@ def _presentation(value):
     if not isinstance(value, dict) or type(value.get('schema_version')) is not int or value['schema_version'] != 1:
         return None
     # Reuse the existing pure public projection; never reinterpret old text.
-    from agent.travel.presentation import presentation_snapshot
+    from agent.travel.presentation import presentation_snapshot, rehydrate_presentation
     tool = value.get('tool_result')
     if not isinstance(tool, dict):
         tool = {}
@@ -68,8 +68,71 @@ def _presentation(value):
                 'tool_result': {'request_kind': tool.get('request_kind') if tool.get('request_kind') in ('route', 'itinerary', 'energy') else 'route',
                                 'routes': [], 'code': code}}
     kind = tool.get('request_kind')
-    return presentation_snapshot({'intent': 'energy_planning' if kind == 'energy' else 'travel_planning',
+    snap = presentation_snapshot({'intent': 'energy_planning' if kind == 'energy' else 'travel_planning',
                                   'tool_result': tool, 'suggestions': value.get('suggestions', [])})
+    return rehydrate_presentation(snap)
+
+
+def check_archived_owner(user_id, conversation_id):
+    """Reject a foreign durable conversation even after its in-memory TTL expired."""
+    uid, cid = _owner(user_id), _conversation_id(conversation_id)
+    with _archive() as conn:
+        if conn is None:
+            return
+        row = conn.execute("SELECT user_id FROM conversation_meta WHERE conversation_id=?", (cid,)).fetchone()
+        if row is not None and row['user_id'] != uid:
+            raise APIError('FORBIDDEN', '无权访问该对话')
+
+
+def _task_label(frame):
+    if not isinstance(frame, dict):
+        return None
+    domain = frame.get('domain')
+    if domain not in ('energy', 'travel'):
+        return None
+    return {'domain': domain, 'domain_label': '家庭节能' if domain == 'energy' else '低碳出行'}
+
+
+def _public_personalization(raw):
+    """Persist just UI state. No snapshots of editable facts, plans, goals or location."""
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    if raw.get('plan_stage') in ('intake', 'draft', 'confirmed', 'post_action'):
+        out['plan_stage'] = raw['plan_stage']
+    if raw.get('travel_stage') in ('intake', 'choosing', 'confirmed'):
+        out['travel_stage'] = raw['travel_stage']
+    url = raw.get('html_report_url')
+    if isinstance(url, str) and re.fullmatch(
+            r'/api/reports/by-user/[A-Za-z0-9_-]{1,128}/\d{4}/\d{2}/[A-Za-z0-9_-]{1,160}\.html', url):
+        out['html_report_url'] = url
+
+    stack = raw.get('task_stack')
+    if isinstance(stack, dict):
+        active = _task_label(stack.get('active'))
+        suspended = stack.get('suspended')
+        frames = [_task_label(i) for i in suspended[:8]] if isinstance(suspended, list) else []
+        frames = [i for i in frames if i]
+        out['task_stack'] = {'active': active, 'suspended': frames, 'total_live': len(frames) + int(bool(active))}
+
+    def counter(obj, key):
+        value = obj.get(key)
+        return value if type(value) is int and 0 <= value <= 10**9 else 0
+
+    recall = raw.get('memory_recall')
+    if isinstance(recall, dict):
+        out['memory_recall'] = {
+            'tier0_active': recall.get('tier0_active') is True,
+            'tier0_version': counter(recall, 'tier0_version'),
+            'recalled_count': counter(recall, 'recalled_count'),
+        }
+    telemetry = raw.get('knowledge_telemetry')
+    if isinstance(telemetry, dict):
+        counts = {key: counter(telemetry, key) for key in ('graph_hits', 'rag_hits', 'wiki_pages')}
+        if telemetry.get('graph_backend') in ('v1_lexical', 'neo4j_live', 'neo4j', 'local_ontology_fallback', 'none'):
+            counts['graph_backend'] = telemetry['graph_backend']
+        out['knowledge_telemetry'] = counts
+    return out or None
 
 
 def _display_message(item):
@@ -89,6 +152,11 @@ def _display_message(item):
         presentation = _presentation(meta.get('presentation'))
         if presentation is not None:
             value['metadata']['presentation'] = presentation
+        pers = _public_personalization(meta.get('personalization'))
+        if pers is not None:
+            if (presentation or {}).get('presentation_status') == 'omitted_private_location':
+                pers.pop('html_report_url', None)
+            value['metadata']['personalization'] = pers
     return value
 
 
@@ -105,7 +173,23 @@ def read_history(user_id, conversation_id):
             raise APIError('NOT_FOUND', '未找到该对话')
         if row['payload'] is None:
             raise APIError('DEPENDENCY_DOWN', _UNAVAILABLE)
-        return [value for item in _messages(row['payload']) if (value := _display_message(item)) is not None]
+        history = [value for item in _messages(row['payload']) if (value := _display_message(item)) is not None]
+    # Resolve at most the latest travel display, outside the archive read lock.
+    # Keep the original omission notice on any mismatch or missing evidence.
+    for item in reversed(history):
+        meta = item['metadata']
+        view = meta.get('presentation') or {}
+        kind = (view.get('tool_result') or {}).get('request_kind')
+        if kind not in ('itinerary', 'route'):
+            continue
+        if kind == 'itinerary' and view.get('presentation_status') == 'omitted_size_limit':
+            from server.public_plan_archive import state_path
+            from agent.travel.public_plan import archived_day_map
+            recovered = archived_day_map(state_path(), user_id, conversation_id, meta)
+            if recovered:
+                meta['presentation'] = recovered
+        break
+    return history
 
 
 def list_conversations(user_id, limit=30):

@@ -1,0 +1,1981 @@
+{
+  "grid": {
+    "examples": {
+      "native-k1-d2": {
+        "answers": [
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "fridge_temp_setting"
+          ],
+          [
+            "washer_full_load"
+          ]
+        ],
+        "case": "grid05",
+        "exact": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            3
+          ]
+        ],
+        "first": 1,
+        "goal": "comfort",
+        "panel": [
+          "ac_temp_up_1c",
+          "unplug_standby"
+        ],
+        "scale": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            3
+          ]
+        ],
+        "visible": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            1,
+            true,
+            true,
+            true,
+            2
+          ]
+        ]
+      },
+      "native-k1-d2-saving": {
+        "answers": [
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "fridge_temp_setting"
+          ],
+          [
+            "fridge_temp_setting"
+          ]
+        ],
+        "case": "grid01",
+        "exact": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            2
+          ]
+        ],
+        "first": 1,
+        "goal": "comfort",
+        "panel": [
+          "ac_temp_up_1c",
+          "unplug_standby"
+        ],
+        "scale": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            3
+          ]
+        ]
+      },
+      "native-k1-d3": {
+        "answers": [
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "fridge_temp_setting"
+          ],
+          [
+            "fridge_temp_setting"
+          ],
+          [
+            "washer_full_load"
+          ],
+          [
+            "washer_full_load"
+          ]
+        ],
+        "case": "grid05",
+        "exact": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            4,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            6,
+            2,
+            false,
+            false,
+            false,
+            6
+          ],
+          [
+            7,
+            2,
+            false,
+            false,
+            false,
+            6
+          ]
+        ],
+        "first": 2,
+        "goal": "comfort",
+        "panel": [
+          "ac_clean_filter",
+          "ac_temp_up_1c",
+          "unplug_standby"
+        ],
+        "scale": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            4,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            6,
+            2,
+            false,
+            false,
+            false,
+            6
+          ],
+          [
+            7,
+            2,
+            false,
+            false,
+            false,
+            6
+          ]
+        ],
+        "visible": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            4,
+            1,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            1,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            6,
+            1,
+            true,
+            true,
+            true,
+            4
+          ],
+          [
+            7,
+            1,
+            true,
+            true,
+            true,
+            4
+          ]
+        ]
+      },
+      "native-k1-d3-saving": {
+        "answers": [
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "unplug_standby"
+          ],
+          [
+            "fridge_temp_setting"
+          ],
+          [
+            "fridge_temp_setting"
+          ],
+          [
+            "fridge_temp_setting"
+          ],
+          [
+            "fridge_temp_setting"
+          ]
+        ],
+        "case": "grid01",
+        "exact": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            4,
+            1,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            1,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            6,
+            1,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            7,
+            1,
+            false,
+            false,
+            false,
+            4
+          ]
+        ],
+        "first": 2,
+        "goal": "comfort",
+        "panel": [
+          "ac_clean_filter",
+          "ac_temp_up_1c",
+          "unplug_standby"
+        ],
+        "scale": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            4,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            6,
+            2,
+            false,
+            false,
+            false,
+            6
+          ],
+          [
+            7,
+            2,
+            false,
+            false,
+            false,
+            6
+          ]
+        ]
+      },
+      "native-k3-d2": {
+        "answers": [
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "fridge_temp_setting",
+            "washer_full_load",
+            "ac_clean_filter"
+          ],
+          [
+            "washer_full_load",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ]
+        ],
+        "case": "grid05",
+        "exact": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            3
+          ]
+        ],
+        "first": 1,
+        "goal": "comfort",
+        "panel": [
+          "ac_temp_up_1c",
+          "unplug_standby"
+        ],
+        "scale": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            3
+          ]
+        ],
+        "visible": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            1,
+            true,
+            false,
+            true,
+            2
+          ]
+        ]
+      },
+      "native-k3-d2-saving": {
+        "answers": [
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "water_heater_off_peak"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "water_heater_off_peak"
+          ]
+        ],
+        "case": "grid03",
+        "exact": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            1
+          ]
+        ],
+        "first": 0,
+        "goal": "comfort",
+        "panel": [
+          "ac_clean_filter",
+          "water_bathing_shorter"
+        ],
+        "scale": [
+          [
+            0,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            2
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            3
+          ]
+        ]
+      },
+      "native-k3-d3": {
+        "answers": [
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "washer_full_load"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "washer_full_load"
+          ],
+          [
+            "fridge_temp_setting",
+            "washer_full_load",
+            "ac_clean_filter"
+          ],
+          [
+            "fridge_temp_setting",
+            "washer_full_load",
+            "ac_temp_up_1c"
+          ],
+          [
+            "washer_full_load",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "washer_full_load",
+            "fridge_temp_setting",
+            "water_bathing_shorter"
+          ]
+        ],
+        "case": "grid05",
+        "exact": [
+          [
+            0,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            4,
+            3,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            3,
+            false,
+            false,
+            false,
+            5
+          ],
+          [
+            6,
+            3,
+            false,
+            false,
+            false,
+            6
+          ],
+          [
+            7,
+            3,
+            false,
+            false,
+            false,
+            7
+          ]
+        ],
+        "first": 0,
+        "goal": "comfort",
+        "panel": [
+          "ac_clean_filter",
+          "ac_temp_up_1c",
+          "unplug_standby"
+        ],
+        "scale": [
+          [
+            0,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            4,
+            3,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            3,
+            false,
+            false,
+            false,
+            5
+          ],
+          [
+            6,
+            3,
+            false,
+            false,
+            false,
+            6
+          ],
+          [
+            7,
+            3,
+            false,
+            false,
+            false,
+            7
+          ]
+        ],
+        "visible": [
+          [
+            0,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            4,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            3,
+            false,
+            false,
+            false,
+            5
+          ],
+          [
+            6,
+            2,
+            true,
+            false,
+            true,
+            4
+          ],
+          [
+            7,
+            3,
+            false,
+            false,
+            false,
+            7
+          ]
+        ]
+      },
+      "native-k3-d3-saving": {
+        "answers": [
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "water_heater_off_peak"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "water_heater_off_peak"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "water_heater_off_peak"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "ac_clean_filter"
+          ],
+          [
+            "unplug_standby",
+            "fridge_temp_setting",
+            "water_heater_off_peak"
+          ]
+        ],
+        "case": "grid03",
+        "exact": [
+          [
+            0,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            1,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            2,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            1,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            4,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            5,
+            1,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            6,
+            1,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            7,
+            1,
+            false,
+            false,
+            false,
+            1
+          ]
+        ],
+        "first": 0,
+        "goal": "comfort",
+        "panel": [
+          "ac_clean_filter",
+          "ac_temp_up_1c",
+          "water_bathing_shorter"
+        ],
+        "scale": [
+          [
+            0,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            1,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            2,
+            2,
+            false,
+            false,
+            false,
+            0
+          ],
+          [
+            3,
+            2,
+            false,
+            false,
+            false,
+            1
+          ],
+          [
+            4,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            5,
+            2,
+            false,
+            false,
+            false,
+            5
+          ],
+          [
+            6,
+            2,
+            false,
+            false,
+            false,
+            4
+          ],
+          [
+            7,
+            2,
+            false,
+            false,
+            false,
+            5
+          ]
+        ]
+      }
+    },
+    "hist": {
+      "fixed-k1-d2-exact": {
+        "0": 16512,
+        "1": 6912,
+        "2": 768
+      },
+      "fixed-k1-d2-visible": {
+        "0": 16512,
+        "1": 6912,
+        "2": 768
+      },
+      "fixed-k1-d3-exact": {
+        "0": 39936,
+        "1": 26880,
+        "2": 5376,
+        "3": 768
+      },
+      "fixed-k1-d3-visible": {
+        "0": 39936,
+        "1": 26880,
+        "2": 5376,
+        "3": 768
+      },
+      "fixed-k3-d2-exact": {
+        "0": 5760,
+        "1": 11520,
+        "2": 6912
+      },
+      "fixed-k3-d2-visible": {
+        "0": 5760,
+        "1": 11520,
+        "2": 6912
+      },
+      "fixed-k3-d3-exact": {
+        "0": 7680,
+        "1": 25344,
+        "2": 25920,
+        "3": 14016
+      },
+      "fixed-k3-d3-visible": {
+        "0": 7680,
+        "1": 25344,
+        "2": 25920,
+        "3": 14016
+      },
+      "native-k1-d2-exact": {
+        "0": 16192,
+        "1": 7088,
+        "2": 912
+      },
+      "native-k1-d2-scale": {
+        "0": 13520,
+        "1": 9112,
+        "2": 1560
+      },
+      "native-k1-d2-visible": {
+        "0": 16512,
+        "1": 6912,
+        "2": 768
+      },
+      "native-k1-d3-exact": {
+        "0": 38624,
+        "1": 26928,
+        "2": 6408,
+        "3": 1000
+      },
+      "native-k1-d3-scale": {
+        "0": 28640,
+        "1": 32544,
+        "2": 9872,
+        "3": 1904
+      },
+      "native-k1-d3-visible": {
+        "0": 39936,
+        "1": 26880,
+        "2": 5376,
+        "3": 768
+      },
+      "native-k3-d2-exact": {
+        "0": 5232,
+        "1": 11632,
+        "2": 7328
+      },
+      "native-k3-d2-scale": {
+        "0": 4560,
+        "1": 11480,
+        "2": 8152
+      },
+      "native-k3-d2-visible": {
+        "0": 5760,
+        "1": 11520,
+        "2": 6912
+      },
+      "native-k3-d3-exact": {
+        "0": 6400,
+        "1": 24176,
+        "2": 27496,
+        "3": 14888
+      },
+      "native-k3-d3-scale": {
+        "0": 5184,
+        "1": 22144,
+        "2": 28928,
+        "3": 16704
+      },
+      "native-k3-d3-visible": {
+        "0": 7680,
+        "1": 25344,
+        "2": 25920,
+        "3": 14016
+      }
+    },
+    "main": {
+      "fixed-k1-d2": {
+        "all_queries": 48384,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 8448,
+        "exact_worst": 2,
+        "exact_wrong": 0,
+        "instances": 6048,
+        "panels_with_standby": 1920,
+        "same_all": 4128,
+        "states": 24192,
+        "visible_head": 0,
+        "visible_members": 0,
+        "visible_panels_wrong": 0,
+        "visible_queries": 8448,
+        "visible_worst": 2,
+        "visible_wrong": 0
+      },
+      "fixed-k1-d3": {
+        "all_queries": 218880,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 39936,
+        "exact_worst": 3,
+        "exact_wrong": 0,
+        "instances": 9120,
+        "panels_with_standby": 4128,
+        "same_all": 4992,
+        "states": 72960,
+        "visible_head": 0,
+        "visible_members": 0,
+        "visible_panels_wrong": 0,
+        "visible_queries": 39936,
+        "visible_worst": 3,
+        "visible_wrong": 0
+      },
+      "fixed-k3-d2": {
+        "all_queries": 48384,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 25344,
+        "exact_worst": 2,
+        "exact_wrong": 0,
+        "instances": 6048,
+        "panels_with_standby": 1920,
+        "same_all": 1440,
+        "states": 24192,
+        "visible_head": 0,
+        "visible_members": 0,
+        "visible_panels_wrong": 0,
+        "visible_queries": 25344,
+        "visible_worst": 2,
+        "visible_wrong": 0
+      },
+      "fixed-k3-d3": {
+        "all_queries": 218880,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 119232,
+        "exact_worst": 3,
+        "exact_wrong": 0,
+        "instances": 9120,
+        "panels_with_standby": 4128,
+        "same_all": 960,
+        "states": 72960,
+        "visible_head": 0,
+        "visible_members": 0,
+        "visible_panels_wrong": 0,
+        "visible_queries": 119232,
+        "visible_worst": 3,
+        "visible_wrong": 0
+      },
+      "native-k1-d2": {
+        "all_queries": 48384,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 8912,
+        "exact_worst": 2,
+        "exact_wrong": 0,
+        "instances": 6048,
+        "panels_with_standby": 1920,
+        "same_all": 4048,
+        "scale_head": 0,
+        "scale_members": 0,
+        "scale_more": 912,
+        "scale_panels_wrong": 0,
+        "scale_queries": 12232,
+        "scale_worst": 2,
+        "scale_wrong": 0,
+        "states": 24192,
+        "visibility_wrong_with_standby": 64,
+        "visible_head": 208,
+        "visible_members": 208,
+        "visible_panels_wrong": 136,
+        "visible_queries": 8448,
+        "visible_worst": 2,
+        "visible_wrong": 208
+      },
+      "native-k1-d3": {
+        "all_queries": 218880,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 42744,
+        "exact_worst": 3,
+        "exact_wrong": 0,
+        "instances": 9120,
+        "panels_with_standby": 4128,
+        "same_all": 4828,
+        "scale_head": 0,
+        "scale_members": 0,
+        "scale_more": 2260,
+        "scale_panels_wrong": 0,
+        "scale_queries": 58000,
+        "scale_worst": 3,
+        "scale_wrong": 0,
+        "states": 72960,
+        "visibility_wrong_with_standby": 576,
+        "visible_head": 1104,
+        "visible_members": 1104,
+        "visible_panels_wrong": 460,
+        "visible_queries": 39936,
+        "visible_worst": 3,
+        "visible_wrong": 1104
+      },
+      "native-k3-d2": {
+        "all_queries": 48384,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 26288,
+        "exact_worst": 2,
+        "exact_wrong": 0,
+        "instances": 6048,
+        "panels_with_standby": 1920,
+        "same_all": 1308,
+        "scale_head": 0,
+        "scale_members": 0,
+        "scale_more": 460,
+        "scale_panels_wrong": 0,
+        "scale_queries": 27784,
+        "scale_worst": 2,
+        "scale_wrong": 0,
+        "states": 24192,
+        "visibility_wrong_with_standby": 88,
+        "visible_head": 196,
+        "visible_members": 144,
+        "visible_panels_wrong": 268,
+        "visible_queries": 25344,
+        "visible_worst": 2,
+        "visible_wrong": 456
+      },
+      "native-k3-d3": {
+        "all_queries": 218880,
+        "exact_head": 0,
+        "exact_members": 0,
+        "exact_panels_wrong": 0,
+        "exact_queries": 123832,
+        "exact_worst": 3,
+        "exact_wrong": 0,
+        "instances": 9120,
+        "panels_with_standby": 4128,
+        "same_all": 800,
+        "scale_head": 0,
+        "scale_members": 0,
+        "scale_more": 1212,
+        "scale_panels_wrong": 0,
+        "scale_queries": 130112,
+        "scale_worst": 3,
+        "scale_wrong": 0,
+        "states": 72960,
+        "visibility_wrong_with_standby": 784,
+        "visible_head": 992,
+        "visible_members": 544,
+        "visible_panels_wrong": 760,
+        "visible_queries": 119232,
+        "visible_worst": 3,
+        "visible_wrong": 2160
+      }
+    },
+    "totals": {
+      "rankings": 17856
+    }
+  },
+  "survey": {
+    "CN": {
+      "CHS": {
+        "S_option": 100,
+        "S_selected": 42,
+        "all": 406,
+        "asked_0": 698,
+        "asked_1": 269,
+        "asked_2": 27,
+        "asked_3": 6,
+        "eligible": 302,
+        "exact": 341,
+        "intend": 176,
+        "n": 1000,
+        "no_topic": 126,
+        "one": 302,
+        "one_lost": 14,
+        "two_plus": 84,
+        "w_S_option": 101353660,
+        "w_S_selected": 42650508,
+        "w_all": 409093122,
+        "w_asked_0": 696144986,
+        "w_asked_1": 270518055,
+        "w_asked_2": 27209107,
+        "w_asked_3": 6127845,
+        "w_eligible": 303855007,
+        "w_exact": 343319804,
+        "w_intend": 177787812,
+        "w_n": 999999993,
+        "w_no_topic": 126067195,
+        "w_one": 303855007,
+        "w_one_lost": 14209526,
+        "w_two_plus": 84889096
+      },
+      "CSH": {
+        "S_option": 100,
+        "S_selected": 61,
+        "all": 406,
+        "asked_0": 698,
+        "asked_1": 271,
+        "asked_2": 25,
+        "asked_3": 6,
+        "eligible": 302,
+        "exact": 339,
+        "intend": 176,
+        "n": 1000,
+        "no_topic": 126,
+        "one": 302,
+        "one_lost": 12,
+        "two_plus": 84,
+        "w_S_option": 101353660,
+        "w_S_selected": 61934909,
+        "w_all": 409093122,
+        "w_asked_0": 696144986,
+        "w_asked_1": 272449961,
+        "w_asked_2": 25292797,
+        "w_asked_3": 6112249,
+        "w_eligible": 303855007,
+        "w_exact": 341372302,
+        "w_intend": 177787812,
+        "w_n": 999999993,
+        "w_no_topic": 126067195,
+        "w_one": 303855007,
+        "w_one_lost": 12277620,
+        "w_two_plus": 84889096
+      },
+      "HCS": {
+        "S_option": 100,
+        "S_selected": 42,
+        "all": 406,
+        "asked_0": 698,
+        "asked_1": 269,
+        "asked_2": 27,
+        "asked_3": 6,
+        "eligible": 302,
+        "exact": 341,
+        "intend": 176,
+        "n": 1000,
+        "no_topic": 126,
+        "one": 302,
+        "one_lost": 14,
+        "two_plus": 84,
+        "w_S_option": 101353660,
+        "w_S_selected": 42650508,
+        "w_all": 409093122,
+        "w_asked_0": 696144986,
+        "w_asked_1": 270665574,
+        "w_asked_2": 27061588,
+        "w_asked_3": 6127845,
+        "w_eligible": 303855007,
+        "w_exact": 343172285,
+        "w_intend": 177787812,
+        "w_n": 999999993,
+        "w_no_topic": 126067195,
+        "w_one": 303855007,
+        "w_one_lost": 14062007,
+        "w_two_plus": 84889096
+      },
+      "HSC": {
+        "S_option": 100,
+        "S_selected": 46,
+        "all": 406,
+        "asked_0": 698,
+        "asked_1": 274,
+        "asked_2": 21,
+        "asked_3": 7,
+        "eligible": 302,
+        "exact": 337,
+        "intend": 176,
+        "n": 1000,
+        "no_topic": 126,
+        "one": 302,
+        "one_lost": 9,
+        "two_plus": 84,
+        "w_S_option": 101353660,
+        "w_S_selected": 46740312,
+        "w_all": 409093122,
+        "w_asked_0": 696144986,
+        "w_asked_1": 275698634,
+        "w_asked_2": 21122610,
+        "w_asked_3": 7033763,
+        "w_eligible": 303855007,
+        "w_exact": 339045143,
+        "w_intend": 177787812,
+        "w_n": 999999993,
+        "w_no_topic": 126067195,
+        "w_one": 303855007,
+        "w_one_lost": 9028947,
+        "w_two_plus": 84889096
+      },
+      "SCH": {
+        "S_option": 100,
+        "S_selected": 74,
+        "all": 406,
+        "asked_0": 698,
+        "asked_1": 276,
+        "asked_2": 20,
+        "asked_3": 6,
+        "eligible": 302,
+        "exact": 334,
+        "intend": 176,
+        "n": 1000,
+        "no_topic": 126,
+        "one": 302,
+        "one_lost": 7,
+        "two_plus": 84,
+        "w_S_option": 101353660,
+        "w_S_selected": 75190445,
+        "w_all": 409093122,
+        "w_asked_0": 696144986,
+        "w_asked_1": 277618687,
+        "w_asked_2": 20124071,
+        "w_asked_3": 6112249,
+        "w_eligible": 303855007,
+        "w_exact": 336203576,
+        "w_intend": 177787812,
+        "w_n": 999999993,
+        "w_no_topic": 126067195,
+        "w_one": 303855007,
+        "w_one_lost": 7108894,
+        "w_two_plus": 84889096
+      },
+      "SHC": {
+        "S_option": 100,
+        "S_selected": 74,
+        "all": 406,
+        "asked_0": 698,
+        "asked_1": 277,
+        "asked_2": 18,
+        "asked_3": 7,
+        "eligible": 302,
+        "exact": 334,
+        "intend": 176,
+        "n": 1000,
+        "no_topic": 126,
+        "one": 302,
+        "one_lost": 6,
+        "two_plus": 84,
+        "w_S_option": 101353660,
+        "w_S_selected": 75190445,
+        "w_all": 409093122,
+        "w_asked_0": 696144986,
+        "w_asked_1": 278686504,
+        "w_asked_2": 18134740,
+        "w_asked_3": 7033763,
+        "w_eligible": 303855007,
+        "w_exact": 336057273,
+        "w_intend": 177787812,
+        "w_n": 999999993,
+        "w_no_topic": 126067195,
+        "w_one": 303855007,
+        "w_one_lost": 6041077,
+        "w_two_plus": 84889096
+      }
+    },
+    "DE": {
+      "CHS": {
+        "S_option": 439,
+        "S_selected": 151,
+        "all": 1372,
+        "asked_0": 1085,
+        "asked_1": 683,
+        "asked_2": 174,
+        "asked_3": 58,
+        "eligible": 915,
+        "exact": 1205,
+        "intend": 450,
+        "n": 2000,
+        "no_topic": 465,
+        "one": 915,
+        "one_lost": 68,
+        "two_plus": 352,
+        "w_S_option": 448704466,
+        "w_S_selected": 154740450,
+        "w_all": 1401857770,
+        "w_asked_0": 1064286228,
+        "w_asked_1": 710486753,
+        "w_asked_2": 172856392,
+        "w_asked_3": 52370614,
+        "w_eligible": 935713759,
+        "w_exact": 1213311379,
+        "w_intend": 470593333,
+        "w_n": 1999999987,
+        "w_no_topic": 465120426,
+        "w_one": 935713759,
+        "w_one_lost": 69056157,
+        "w_two_plus": 363756540
+      },
+      "CSH": {
+        "S_option": 439,
+        "S_selected": 183,
+        "all": 1372,
+        "asked_0": 1085,
+        "asked_1": 705,
+        "asked_2": 157,
+        "asked_3": 53,
+        "eligible": 915,
+        "exact": 1178,
+        "intend": 450,
+        "n": 2000,
+        "no_topic": 465,
+        "one": 915,
+        "one_lost": 46,
+        "two_plus": 352,
+        "w_S_option": 448704466,
+        "w_S_selected": 197604414,
+        "w_all": 1401857770,
+        "w_asked_0": 1064286228,
+        "w_asked_1": 733575279,
+        "w_asked_2": 155153131,
+        "w_asked_3": 46985349,
+        "w_eligible": 935713759,
+        "w_exact": 1184837588,
+        "w_intend": 470593333,
+        "w_n": 1999999987,
+        "w_no_topic": 465120426,
+        "w_one": 935713759,
+        "w_one_lost": 45967631,
+        "w_two_plus": 363756540
+      },
+      "HCS": {
+        "S_option": 439,
+        "S_selected": 151,
+        "all": 1372,
+        "asked_0": 1085,
+        "asked_1": 680,
+        "asked_2": 177,
+        "asked_3": 58,
+        "eligible": 915,
+        "exact": 1208,
+        "intend": 450,
+        "n": 2000,
+        "no_topic": 465,
+        "one": 915,
+        "one_lost": 71,
+        "two_plus": 352,
+        "w_S_option": 448704466,
+        "w_S_selected": 154740450,
+        "w_all": 1401857770,
+        "w_asked_0": 1064286228,
+        "w_asked_1": 707698149,
+        "w_asked_2": 175644996,
+        "w_asked_3": 52370614,
+        "w_eligible": 935713759,
+        "w_exact": 1216099983,
+        "w_intend": 470593333,
+        "w_n": 1999999987,
+        "w_no_topic": 465120426,
+        "w_one": 935713759,
+        "w_one_lost": 71844761,
+        "w_two_plus": 363756540
+      },
+      "HSC": {
+        "S_option": 439,
+        "S_selected": 162,
+        "all": 1372,
+        "asked_0": 1085,
+        "asked_1": 684,
+        "asked_2": 178,
+        "asked_3": 53,
+        "eligible": 915,
+        "exact": 1199,
+        "intend": 450,
+        "n": 2000,
+        "no_topic": 465,
+        "one": 915,
+        "one_lost": 67,
+        "two_plus": 352,
+        "w_S_option": 448704466,
+        "w_S_selected": 170701895,
+        "w_all": 1401857770,
+        "w_asked_0": 1064286228,
+        "w_asked_1": 710291232,
+        "w_asked_2": 177719787,
+        "w_asked_3": 47702740,
+        "w_eligible": 935713759,
+        "w_exact": 1208839026,
+        "w_intend": 470593333,
+        "w_n": 1999999987,
+        "w_no_topic": 465120426,
+        "w_one": 935713759,
+        "w_one_lost": 69251678,
+        "w_two_plus": 363756540
+      },
+      "SCH": {
+        "S_option": 439,
+        "S_selected": 226,
+        "all": 1372,
+        "asked_0": 1085,
+        "asked_1": 715,
+        "asked_2": 147,
+        "asked_3": 53,
+        "eligible": 915,
+        "exact": 1168,
+        "intend": 450,
+        "n": 2000,
+        "no_topic": 465,
+        "one": 915,
+        "one_lost": 36,
+        "two_plus": 352,
+        "w_S_option": 448704466,
+        "w_S_selected": 249278347,
+        "w_all": 1401857770,
+        "w_asked_0": 1064286228,
+        "w_asked_1": 744440418,
+        "w_asked_2": 144287992,
+        "w_asked_3": 46985349,
+        "w_eligible": 935713759,
+        "w_exact": 1173972449,
+        "w_intend": 470593333,
+        "w_n": 1999999987,
+        "w_no_topic": 465120426,
+        "w_one": 935713759,
+        "w_one_lost": 35102492,
+        "w_two_plus": 363756540
+      },
+      "SHC": {
+        "S_option": 439,
+        "S_selected": 226,
+        "all": 1372,
+        "asked_0": 1085,
+        "asked_1": 711,
+        "asked_2": 151,
+        "asked_3": 53,
+        "eligible": 915,
+        "exact": 1172,
+        "intend": 450,
+        "n": 2000,
+        "no_topic": 465,
+        "one": 915,
+        "one_lost": 40,
+        "two_plus": 352,
+        "w_S_option": 448704466,
+        "w_S_selected": 249278347,
+        "w_all": 1401857770,
+        "w_asked_0": 1064286228,
+        "w_asked_1": 739427279,
+        "w_asked_2": 148583740,
+        "w_asked_3": 47702740,
+        "w_eligible": 935713759,
+        "w_exact": 1179702979,
+        "w_intend": 470593333,
+        "w_n": 1999999987,
+        "w_no_topic": 465120426,
+        "w_one": 935713759,
+        "w_one_lost": 40115631,
+        "w_two_plus": 363756540
+      }
+    }
+  }
+}

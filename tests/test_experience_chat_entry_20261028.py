@@ -270,6 +270,38 @@ def test_new_session_keeps_profile_but_does_not_inherit_old_trip(chat):
     assert len(ShortTermMemory(agent.short_term_memory.db_path).get_conversation_history(old.conversation_id)) == 2
 
 
+def test_contextual_family_correction_reaches_canonical_and_energy_snapshot(chat):
+    from agent.energy.household_store import load_profile
+
+    agent, _ = chat
+    first = agent.chat_enhanced('synthetic-a', '我家6人，有空调和冰箱，给我家庭节能建议', start_new=True)
+    cid = first.conversation_id
+    assert agent.profile_manager.get_profile('synthetic-a')['behavior_profile']['home_energy_usage']['family_size'] == 6
+    agent.short_term_memory.add_message(
+        cid, 'assistant', '目前记录为6人，请告诉我实际有几口人。')
+    corrected = agent.chat_enhanced('synthetic-a', '实际五个人', cid)
+    profile = agent.profile_manager.get_profile('synthetic-a', refresh=True)
+    assert profile['behavior_profile']['home_energy_usage']['family_size'] == 5
+    assert profile['basic_info']['family_type'] == '5+'
+    assert 'family_size' in corrected.personalization_info['profile_commit']['updated_fields']
+    assert load_profile('synthetic-a').family_size == 5
+    assert '5人' in corrected.message, corrected.message
+
+
+def test_family_snapshot_failure_stops_new_plan_after_canonical_commit(chat, monkeypatch):
+    import agent.energy.household_store as household_store
+
+    agent, _ = chat
+    first = agent.chat_enhanced('synthetic-a', '我家6人，有空调和冰箱，给我家庭节能建议', start_new=True)
+    agent.short_term_memory.add_message(
+        first.conversation_id, 'assistant', '目前记录为6人，请告诉我实际有几口人。')
+    monkeypatch.setattr(household_store, 'save_profile', lambda *_args: False)
+    response = agent.chat_enhanced('synthetic-a', '实际五个人', first.conversation_id)
+    assert '节能资料同步失败' in response.message
+    assert response.tool_result is None
+    assert agent.profile_manager.get_profile('synthetic-a', refresh=True)['behavior_profile']['home_energy_usage']['family_size'] == 5
+
+
 @pytest.mark.parametrize("rate_limited", [False, True])
 def test_transit_only_never_recommends_available_driving_at_real_chat_entry(chat, rate_limited):
     agent, provider = chat

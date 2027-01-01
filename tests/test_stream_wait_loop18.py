@@ -93,7 +93,7 @@ def test_late_stream_has_one_serial_close_and_retains_capacity(tmp_path,boundary
     from agent.routing.demand import DialogueStateStore
     released=Event();in_operation=Event();concurrent=[];parts=[];calls=[]
     def block():
-        in_operation.set();released.wait(2);in_operation.clear()
+        in_operation.set();released.wait(10);in_operation.clear()
     class Stream(Chunks):
         def __iter__(self):
             if boundary=='iter':block()
@@ -113,7 +113,7 @@ def test_late_stream_has_one_serial_close_and_retains_capacity(tmp_path,boundary
     try:
         with pytest.raises(RuntimeLimit),activate_run(context):
             bind_run_journal(store)
-            for part in sdk_client(module.DeepSeekClient,create).chat_stream(MESSAGES,timeout=.03,max_retries=0):parts.append(part)
+            for part in sdk_client(module.DeepSeekClient,create).chat_stream(MESSAGES,timeout=1,max_retries=0):parts.append(part)
         assert parts==(['late'] if boundary=='close' else []) and raw.closed==0
         record=RunJournal(store).get('synthetic-a','chat',context.run_id)
         assert record['status']=='failed' and record['budget']['llm_streams_in_flight']==1

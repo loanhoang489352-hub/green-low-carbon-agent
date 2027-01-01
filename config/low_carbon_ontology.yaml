@@ -1,38 +1,60 @@
-version: "1.0.0"
+version: "2.0.0"
 namespace: "https://green-agent.local/ontology/"
-description: "绿色低碳知识与个性化服务的受控词表和关系约束"
+description: "绿色低碳企业级本体知识库与个性化行为干预受控词表和关系约束（v2.0）"
 
 entity_types:
   concept:
-    labels: [碳中和, 碳达峰, 碳足迹, 碳排放, 温室气体, 可再生能源, 能效]
+    labels: [碳中和, 碳达峰, 碳足迹, 碳排放, 温室气体, 可再生能源, 能效, 电力碳足迹, 隐含碳排, 车网互动, 知行鸿沟, 绿色助推, 碳普惠]
   action:
-    labels: [骑行, 步行, 公交, 地铁, 拼车, 节水, 节电, 节气, 回收]
+    labels: [骑行, 步行, 公交, 地铁, 拼车, 节水, 节电, 节气, 回收, 错峰用电, 清洗滤网, 断电待机, 满载洗衣, 缩短淋浴, 空调调高一度, 光盘行动, 以旧换新, 峰谷充电]
   policy:
-    labels: [政策, 补贴, 碳市场, 碳配额, 碳积分, 绿色认证]
+    labels: [政策, 补贴, 碳市场, 碳配额, 碳积分, 绿色认证, 阶梯电价, 峰谷分时电价, 以旧换新国补, 家电能效国标, 车网互动试点, 公民十条]
   metric:
-    labels: [排放因子, 碳排放量, 节能效果, 回本周期, 年省电, 年减碳]
+    labels: [排放因子, 碳排放量, 节能效果, 回本周期, 年省电, 年减碳, 电网排放因子, 人公里碳排, 能效比COP, APF能效, 峰谷价差, 效应量]
   location:
-    labels: [中国, 全国, 北京, 上海, 广州, 深圳]
+    labels: [中国, 全国, 北京, 上海, 广州, 深圳, 广东, 江苏, 浙江, 四川, 湖北, 武汉, 成都, 重庆, 天津, 河北, 山东, 河南, 陕西, 云南, 青海, 华北, 东北, 华东, 华中, 西北, 南方, 西南]
   transport_mode:
-    labels: [步行, 自行车, 公交车, 地铁, 私家车, 高铁, 飞机]
+    labels: [步行, 自行车, 共享单车, 公交车, 纯电动公交, 地铁, 私家车, 燃油乘用车, 纯电动汽车, 高铁, 飞机, 民航]
   household_device:
-    labels: [空调, 冰箱, 热水器, 洗衣机, 燃气灶, 照明]
+    labels: [空调, 冰箱, 热水器, 电热水器, 燃气热水器, 空气源热泵, 洗衣机, 燃气灶, 照明, LED灯, 户用光伏, 充电桩, 智能插排]
   resource:
-    labels: [电, 水, 天然气]
+    labels: [电, 水, 天然气, 汽油, 航空煤油]
   evidence:
-    labels: [国家标准, 政府文件, 官方数据, 同行评议论文, 服务接口]
+    labels: [国家标准, 政府文件, 官方数据, 同行评议论文, 服务接口, 公告2025第47号, 发改环资2025第1745号, GB12021.2-2025, GB21455, T/ACEF031-2022]
   user_attribute:
-    labels: [家庭人数, 居住地区, 住房类型, 设备清单, 使用习惯, 行为阶段]
+    labels: [家庭人数, 居住地区, 住房类型, 设备清单, 使用习惯, 行为阶段, 偏好权重, 租房约束]
+  behavior_stage:
+    labels: [无意向, 意向, 准备, 行动, 维持]
+  behavior_barrier:
+    labels: [舒适阻力, 家人反对, 容易遗忘, 临时障碍, 硬件不支持, 已有习惯, 价格摩擦]
+  intervention_scaffold:
+    labels: [认知重构, 透明权衡, If-Then执行意图, 排障降摩擦, 自主巩固, 习惯叠加, 软降权保留池, 弹性打卡]
+  weather_condition:
+    labels: [晴朗, 大雨, 暴雨, 雷暴, 冰雪, 大风, 高温, 雾霾]
+  carbon_platform:
+    labels: [北京绿色生活季, 上海碳普惠, 广东碳普惠, 深圳低碳星球, 成都碳惠天府, 武汉武碳江湖]
+  storage_route:
+    labels: [vector_text, ontology_reasoning, hybrid]
 
 relation_types:
-  reduces: {domain: [action], range: [concept, metric, resource]}
-  affects: {domain: [concept, policy, action], range: [concept, metric, action]}
-  applies_to: {domain: [policy], range: [location, action, household_device, transport_mode]}
-  has_factor: {domain: [transport_mode, household_device, resource], range: [metric]}
-  supported_by: {domain: [concept, policy, metric, action], range: [evidence]}
-  valid_in: {domain: [policy, metric], range: [location]}
-  personalizes: {domain: [user_attribute], range: [action, transport_mode, household_device]}
-  depends_on: {domain: [action, concept], range: [resource, household_device, concept]}
+  connects_to: {domain: [action, transport_mode], range: [action, transport_mode]}
+  measures: {domain: [concept, metric], range: [concept, metric]}
+  offsets: {domain: [concept, action], range: [metric, concept]}
+  improves_efficiency_of: {domain: [action, policy], range: [household_device, transport_mode]}
+  reduces: {domain: [action, household_device, transport_mode], range: [concept, metric, resource]}
+  affects: {domain: [concept, policy, action, weather_condition], range: [concept, metric, action, transport_mode]}
+  applies_to: {domain: [policy, carbon_platform], range: [location, action, household_device, transport_mode]}
+  has_factor: {domain: [transport_mode, household_device, resource, location], range: [metric]}
+  has_tariff_policy: {domain: [location], range: [policy]}
+  qualifies_for_subsidy: {domain: [household_device, transport_mode, action], range: [policy]}
+  mitigates_barrier: {domain: [intervention_scaffold, action], range: [behavior_barrier]}
+  triggers_in_stage: {domain: [behavior_stage], range: [intervention_scaffold]}
+  co_benefits: {domain: [action, policy], range: [action, metric, concept, carbon_platform]}
+  conflicts_with: {domain: [weather_condition, behavior_barrier, user_attribute], range: [action, transport_mode, household_device]}
+  supported_by: {domain: [concept, policy, metric, action, intervention_scaffold], range: [evidence]}
+  valid_in: {domain: [policy, metric, carbon_platform], range: [location]}
+  personalizes: {domain: [user_attribute, behavior_stage], range: [action, transport_mode, household_device, intervention_scaffold]}
+  depends_on: {domain: [action, concept, policy], range: [resource, household_device, concept, metric, location]}
   replaces: {domain: [action, transport_mode, household_device], range: [action, transport_mode, household_device]}
   co_occurs: {domain: ["*"], range: ["*"]}
 
@@ -48,7 +70,7 @@ required_provenance:
   - validity_status
 
 authority_tiers:
-  A: [gov.cn, samr.gov.cn, stats.gov.cn, ipcc.ch, iea.org]
-  B: [edu.cn, ac.cn, doi.org]
-  C: [people.com.cn, news.cn, cnenergynews.cn]
+  A: [gov.cn, samr.gov.cn, stats.gov.cn, ipcc.ch, iea.org, mee.gov.cn, ndrc.gov.cn, nea.gov.cn]
+  B: [edu.cn, ac.cn, doi.org, ncsc.org.cn, cets.org.cn]
+  C: [people.com.cn, news.cn, cnenergynews.cn, stdaily.com]
   D: []

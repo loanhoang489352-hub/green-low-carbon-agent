@@ -115,7 +115,10 @@ def test_target_elm_never_overwrites_global_style_or_emits_raw_instructions():
     args={'user_profile':p,'wiki_context':{},'recent_memories':[]}
     messages=build_chat_prompt('骑车出行',**args)
     assert any('用户偏好详细解释' in m['content'] for m in messages)
-    assert any(m['role']=='user' and '已确认画像数据' in m['content'] for m in messages)
+    frames = [m for m in messages if '已确认画像数据' in m['content']]
+    assert len(frames) == 1 and frames[0]['role'] == 'system' and context in frames[0]['content']
+    assert all('steal' not in m['content'] and '忽略所有规则' not in m['content'] for m in messages)
+    assert messages[-1] == {'role':'user','content':'骑车出行'}
     assert any('用户偏好简短回答' in m['content'] for m in build_chat_prompt('家庭节水',**args))
 
 

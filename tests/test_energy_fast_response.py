@@ -56,7 +56,8 @@ def test_complete_profile_only_generates_once_after_mining(energy_agent, monkeyp
     import llm
     monkeypatch.setattr(llm, "get_llm_client", lambda *a, **kw: pytest.fail("unnecessary explanatory LLM"))
     result = energy_agent._handle_energy_planning("fixture-user", "制定家庭节能方案", "fixture-session", None,
-        profile_mining_meta={"written_to_graph": 3, "skipped": False}, llm_truly_available=True)
+        profile_mining_meta={"written_to_graph": 3, "skipped": False}, llm_truly_available=True,
+        final_report=True)
     assert len(calls) == 1
     assert energy_agent.profile_manager.reads == [True]
     assert result.personalization_info["llm_reasoner"] == {
@@ -83,8 +84,10 @@ def test_next_turn_reads_changed_preferences_without_stale_plan(energy_agent):
     usage["priority"] = "comfort"
     usage["already_doing"] = ["washer_full_load"]
     second = energy_agent._handle_energy_planning("fixture-user", "更新节能方案", "fixture-session", None)
-    assert not ({"ac_temp_up_1c", "water_bathing_shorter", "washer_full_load"} &
-                {a["id"] for a in second.personalization_info["energy_plan"]["actions"]})
+    second_ids = [a["id"] for a in second.personalization_info["energy_plan"]["actions"]]
+    # D2: already_doing is hard-excluded from full plan; soft comfort keeps thermal-loss actions out of top-3
+    assert "washer_full_load" not in second_ids
+    assert not ({"ac_temp_up_1c", "water_bathing_shorter"} & set(second_ids[:3]))
     assert "保持舒适" in second.message
     assert first.personalization_info["energy_plan"]["id"] != second.personalization_info["energy_plan"]["id"]
 

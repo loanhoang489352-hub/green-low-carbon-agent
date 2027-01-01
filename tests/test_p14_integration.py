@@ -192,14 +192,15 @@ class TestHTMLFeatures:
         assert "省钱优先" in html
         assert "减碳优先" in html
 
-    def test_alpine_js_present(self):
+    def test_offline_variant_controls_present(self):
         html = self.reporter.render_energy_plan(
             user_id="u1",
             profile=self.profile_dict,
             profile_sources={},
             plan=_sample_plan(),
         )
-        assert "alpinejs" in html.lower() or "x-data" in html
+        assert 'data-variant-tab="easy"' in html and 'data-variant-tab="carbon"' in html
+        assert "querySelectorAll" in html and "addEventListener" in html and "connect-src 'none'" in html
 
     def test_chart_js_present(self):
         html = self.reporter.render_energy_plan(

@@ -288,19 +288,18 @@ def test_candidate_skill_mode_is_read_only_even_with_explicit_fact(manager):
     assert read_raw(manager) == before
 
 
-def test_profile_memory_bridge_replaces_snapshot_and_keeps_long_term_as_reference(manager):
+def test_profile_memory_bridge_replaces_snapshot_without_generic_prose_memory(manager):
     writes, memories = [], []
     working = SimpleNamespace(set=lambda *args, **kwargs: writes.append((args, kwargs)) or True)
     long_term = SimpleNamespace(add_memory=lambda *args, **kwargs: memories.append((args, kwargs)) or 1)
     receipt = apply_explicit_profile_updates(manager, "alice", "我家有5口人")
-    assert sync_profile_memory(manager, "alice", receipt, working, long_term) == {"working": True, "long_term": True}
+    assert sync_profile_memory(manager, "alice", receipt, working, long_term) == {"working": True, "long_term": False}
     assert writes[0][0][2]["confirmed"]["home_energy"]["family_size"] == 5
     assert writes[0][1]["importance"] < .7  # Background consolidation must not promote a stale snapshot.
-    assert memories[0][1]["memory_type"] == "profile_reference"
-    assert "5" not in memories[0][0][1]
+    assert memories == []
     no_change = apply_explicit_profile_updates(manager, "alice", "我家有5口人")
     assert sync_profile_memory(manager, "alice", no_change, working, long_term) == {"working": False, "long_term": False}
-    assert len(writes) == len(memories) == 1
+    assert len(writes) == 1
 
 
 def test_intake_replaces_current_arrays_and_synchronizes_memory(manager):

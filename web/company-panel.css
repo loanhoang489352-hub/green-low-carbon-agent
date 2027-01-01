@@ -1,0 +1,240 @@
+/* company-panel.css —— 多 Agent 协作面板(与 chat-experience.css 同一套中性绿灰风格) */
+.company-panel {
+    --cp-ink: #19372e;
+    --cp-muted: #60756c;
+    --cp-line: #dce9e1;
+    --cp-leaf: #08765b;
+    --cp-soft: #f6faf7;
+    --cp-warn: #9a6a0b;
+    --cp-warn-bg: #fbf3e2;
+    --cp-danger: #a3342b;
+    --cp-danger-bg: #fbeceb;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin: 12px 0;
+    padding: 14px;
+    border: 1px solid var(--cp-line);
+    border-radius: 16px;
+    background: #fff;
+    color: var(--cp-ink);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-family: inherit;
+}
+.company-panel *,
+.company-panel *::before,
+.company-panel *::after { box-sizing: border-box; }
+
+/* 顶部状态条 */
+.company-panel .company-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--cp-soft);
+    border: 1px solid var(--cp-line);
+    color: var(--cp-ink);
+    font-weight: 500;
+}
+.company-panel .company-status-dept { min-width: 0; }
+.company-panel .company-status-running { color: var(--cp-leaf); white-space: nowrap; }
+
+/* 分区 */
+.company-panel .company-section { margin-top: 12px; min-width: 0; }
+.company-panel .company-section-title {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cp-muted);
+    letter-spacing: .5px;
+}
+
+/* 计划轨 */
+.company-panel .company-plan-rail {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 6px;
+}
+.company-panel .company-plan-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--cp-line);
+    border-radius: 10px;
+    background: #fff;
+}
+.company-panel .plan-step-title { min-width: 0; }
+.company-panel .plan-step-status { color: var(--cp-muted); font-size: 12px; white-space: nowrap; }
+.company-panel .company-plan-step[data-status="running"] { border-color: #b3d5c1; background: #edf6ef; }
+.company-panel .company-plan-step[data-status="running"] .plan-step-status { color: var(--cp-leaf); }
+.company-panel .company-plan-step[data-status="done"] { background: var(--cp-soft); }
+.company-panel .company-plan-step[data-status="done"] .plan-step-status { color: var(--cp-leaf); }
+.company-panel .company-plan-step[data-status="blocked"] { border-color: #ecd59f; background: var(--cp-warn-bg); }
+.company-panel .company-plan-step[data-status="blocked"] .plan-step-status { color: var(--cp-warn); }
+
+/* 票树 */
+.company-panel .company-dept-group { margin-bottom: 8px; min-width: 0; }
+.company-panel .company-dept-name {
+    margin: 6px 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cp-muted);
+}
+.company-panel .company-ticket {
+    border: 1px solid var(--cp-line);
+    border-radius: 10px;
+    background: #fff;
+    margin-bottom: 6px;
+    min-width: 0;
+    overflow: hidden;
+}
+.company-panel .company-ticket-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 8px 10px;
+    cursor: pointer;
+    list-style: none;
+    min-width: 0;
+}
+.company-panel .company-ticket-head::-webkit-details-marker { display: none; }
+.company-panel .company-ticket-head::before {
+    content: '▸';
+    flex: 0 0 auto;
+    color: var(--cp-muted);
+    font-size: 11px;
+    transition: transform .15s ease;
+}
+.company-panel .company-ticket[open] > .company-ticket-head::before { transform: rotate(90deg); }
+.company-panel .company-ticket[open] > .company-ticket-head { border-bottom: 1px solid var(--cp-line); background: var(--cp-soft); }
+.company-panel .ticket-role { font-weight: 600; min-width: 0; }
+.company-panel .ticket-status { font-size: 12px; color: var(--cp-muted); }
+.company-panel .ticket-elapsed { font-size: 12px; color: var(--cp-muted); white-space: nowrap; }
+.company-panel .ticket-counts { font-size: 12px; color: var(--cp-muted); white-space: nowrap; }
+.company-panel .company-ticket[data-status="running"] { border-color: #b3d5c1; }
+.company-panel .company-ticket[data-status="running"] .ticket-status { color: var(--cp-leaf); }
+.company-panel .company-ticket[data-status="done"] .ticket-status { color: var(--cp-leaf); }
+.company-panel .company-ticket[data-status="blocked"] { border-color: #ecd59f; }
+.company-panel .company-ticket[data-status="blocked"] .ticket-status { color: var(--cp-warn); }
+.company-panel .company-ticket[data-status="failed"] { border-color: #ecc0bc; background: var(--cp-danger-bg); }
+.company-panel .company-ticket[data-status="failed"] .ticket-status { color: var(--cp-danger); }
+.company-panel .company-ticket[data-status="cancelled"] { opacity: .72; border-style: dashed; }
+.company-panel .company-ticket[data-status="cancelled"] .ticket-status { color: var(--cp-muted); }
+.company-panel .company-ticket-body { padding: 8px 10px; }
+.company-panel .ticket-summary { margin: 0; color: var(--cp-ink); }
+.company-panel .ticket-error { margin: 6px 0 0; color: var(--cp-danger); font-size: 12px; }
+
+/* 审批卡 */
+.company-panel .company-approval-list { display: grid; gap: 6px; }
+.company-panel .company-approval-card {
+    padding: 10px 12px;
+    border: 1px solid var(--cp-line);
+    border-radius: 10px;
+    background: var(--cp-soft);
+    min-width: 0;
+}
+.company-panel .approval-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+}
+.company-panel .approval-action { font-weight: 600; min-width: 0; }
+.company-panel .approval-status { font-size: 12px; color: var(--cp-muted); white-space: nowrap; }
+.company-panel .company-approval-card[data-status="requested"] { border-color: #b3d5c1; background: #edf6ef; }
+.company-panel .company-approval-card[data-status="requested"] .approval-status { color: var(--cp-leaf); }
+.company-panel .company-approval-card[data-status="approved"] .approval-status { color: var(--cp-leaf); }
+.company-panel .company-approval-card[data-status="declined"] { border-color: #ecc0bc; background: var(--cp-danger-bg); }
+.company-panel .company-approval-card[data-status="declined"] .approval-status { color: var(--cp-danger); }
+.company-panel .company-approval-card[data-status="expired"] { opacity: .75; }
+.company-panel .approval-meta {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 8px;
+    margin: 6px 0 0;
+    font-size: 12px;
+}
+.company-panel .approval-meta dt { color: var(--cp-muted); }
+.company-panel .approval-meta dd { margin: 0; min-width: 0; }
+.company-panel .approval-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.company-panel .approval-btn {
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--cp-line);
+    background: #fff;
+    color: var(--cp-ink);
+    font: inherit;
+    cursor: pointer;
+}
+.company-panel .approval-approve { background: var(--cp-leaf); border-color: var(--cp-leaf); color: #fff; }
+.company-panel .approval-decline { color: var(--cp-danger); border-color: #ecc0bc; }
+.company-panel .approval-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* 产物区 */
+.company-panel .company-artifact-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.company-panel .company-artifact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--cp-line);
+    border-radius: 10px;
+    background: #fff;
+    min-width: 0;
+}
+.company-panel .artifact-id { font-weight: 600; min-width: 0; }
+.company-panel .artifact-type,
+.company-panel .artifact-version { font-size: 12px; color: var(--cp-muted); white-space: nowrap; }
+.company-panel .artifact-ref {
+    font-size: 12px;
+    color: var(--cp-leaf);
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.company-panel .artifact-sha {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: var(--cp-muted);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* 窄屏(360 起) */
+@media (max-width: 480px) {
+    .company-panel { padding: 10px; border-radius: 12px; font-size: 12.5px; }
+    .company-panel .company-plan-rail { grid-template-columns: 1fr; }
+    .company-panel .company-ticket-head { padding: 8px; }
+    .company-panel .company-ticket-body { padding: 8px; }
+    .company-panel .approval-meta { grid-template-columns: 1fr; }
+    .company-panel .approval-meta dt { margin-top: 4px; }
+    .company-panel .approval-actions .approval-btn { flex: 1 1 0; }
+}
+
+.company-close { margin-left: auto; border: 0; background: transparent; font-size: 18px; line-height: 1; cursor: pointer; color: #5b6b66; padding: 2px 8px; border-radius: 6px; }
+.company-close:hover { background: #eef3f1; }
+.company-section[hidden] { display: none; }
+
+/* Sprint 3: WCAG 2.1 AA focus-visible and mobile touch target */
+.company-panel button:focus-visible { outline: 2px solid var(--cp-leaf, #13775b); outline-offset: 2px; }
+@media (max-width: 480px) {
+    .company-panel .company-close { min-width: 36px; min-height: 36px; }
+}

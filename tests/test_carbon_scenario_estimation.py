@@ -107,7 +107,7 @@ def test_travel_distance_produces_traceable_national_reference_co2_scenario():
     bus = assess_route_carbon("公交", 10, "北京")
     assert bus["carbon_kg"] == pytest.approx(.15)
     assert bus["carbon_status"] == "estimated_scenario"
-    assert bus["carbon_factor_version"] == "2024-appendix-f"
+    assert bus["carbon_factor_version"] == "ccg2022-f1-r2"
     assert bus["carbon_reference_scope"]["historical_reference"] is False
     assert bus["carbon_reference_scope"]["geography_transfer"] is False
     assert "CO2e" in bus["carbon_factor_unit"]

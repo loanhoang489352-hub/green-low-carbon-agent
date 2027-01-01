@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>论文修订方案 · 独立执行检查表</title><style>*{box-sizing:border-box}html{scroll-padding-top:75px}body{margin:0;background:#f7f7f2;color:#202d2a;font:17px/1.9 'Microsoft YaHei',sans-serif;overflow-wrap:anywhere}main,nav>div{max-width:1010px;margin:auto;padding:0 34px}header{background:#123b35;color:#e7f7eb;padding:22px 0;font-size:14px;letter-spacing:.08em}header div{max-width:1010px;margin:auto;padding:0 34px}nav{position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid #ccdcd1}nav div{display:flex;gap:23px;overflow:auto;white-space:nowrap}nav a{font-size:15px;padding:13px 0;text-decoration:none}a,summary{color:#0a6b5c;text-underline-offset:4px}h1,h2,h3{line-height:1.45;color:#123b35;text-wrap:pretty}h1{font-size:2.3em;margin:1.4em 0 .2em}h1+p{color:#62746c;font-size:.9em}h2{border-top:2px solid #347666;padding-top:22px;margin:60px 0 23px;font-size:1.6em}h3{font-size:1.21em;margin:35px 0 14px}blockquote{margin:26px 0;padding:4px 24px;background:#e4efe7;border-left:4px solid #267a65}strong{color:#105549}table{border-collapse:collapse;min-width:650px;width:100%;font-size:15px;line-height:1.65}th{background:#20544c;color:white;text-align:left}td,th{padding:13px 15px;vertical-align:top}td{border-bottom:1px solid #dce6df}tr:nth-child(odd){background:white}td:first-child{font-weight:bold;min-width:145px;width:23%}.table{overflow:auto;margin:24px 0}img{display:block;width:100%;max-width:675px;margin:auto}li{margin:12px 0}summary{cursor:pointer}details{margin:24px 0 70px;background:white;padding:15px;font-size:14px}summary:focus-visible,a:focus-visible,.table:focus-visible{outline:3px solid #cb7028;outline-offset:-3px}@media(max-width:640px){main,nav>div,header div{padding:0 16px}body{font-size:16px}h1{font-size:1.85em}h2{font-size:1.38em}blockquote{padding:2px 15px}nav div{gap:16px}.table:before{content:'表格可左右滑动';font-size:12px;color:#556f64}}@media print{nav,header,.table:before{display:none}body{font-size:11pt;background:white}h2,h3{break-after:avoid}tr,img{break-inside:avoid}table{min-width:0;font-size:9pt}th{background:white;color:black}main{padding:0}}nav>div{gap:20px}h2{margin-top:38px} @media print{@page{size:A4;margin:16mm}h1{font-size:19pt;margin:0}h2{font-size:13pt;margin:12px 0 6px;padding-top:6px}p,li{margin:5px 0}td,th{padding:4px 7px}body{font-size:10pt;line-height:1.55}.table{margin:8px 0}}</style><header><div>绿色智能体　 /　 论文修订方案　　 2026.12.13</div></header><nav><div><a href="#s0">背景</a><a href="#s1">研究</a><a href="#s2">贡献</a><a href="#s3">范围</a><a href="#s4">自查</a></div></nav><main><h1>论文修订方案 · 独立执行检查表</h1>
+<p>《基于消费者偏好建模的绿色智能体设计与实现》｜2026 年 12 月 13 日</p>
+<p><strong>题目固定，保留六章结构。将研究重心放在消费者多次决策中，何时可以把一次未采纳当作长期偏好证据。</strong></p>
+<h2 id="s0">为什么要改</h2>
+<p>原稿第 60 页的消费者因雨拒绝骑行，与长期不愿骑行的人当日选择一样。下一次晴天，前者应重新获得比较机会，后者应继续受到尊重。若两人都不再收到该选项，连续未选记录就难以揭示他们的取舍。</p>
+<p>原稿 187 项工程检查和合成兴趣累加验证了部分实现。另对原稿表 5-8 的五种阶段输出按位置复核，十种阶段配对中，完整列表有七对不同，前三项没有一对不同。上述证据尚未回答系统是否识别了偏好、消费者是否收到合适的帮助。</p>
+<h2 id="s1">拟研究什么</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>问题</th>
+<th>方法与比较</th>
+<th>判断依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何时应保留历史反馈？</td>
+<td>将反馈对象、原因、有效范围和撤销关系写入三层记忆，与最近记录＋更正覆盖＋时间衰减比较</td>
+<td>已解除限制的误排率和持续明确拒绝后的重推率</td>
+</tr>
+<tr>
+<td>是否更懂消费者的取舍？</td>
+<td>在相同可行集合下比较等权与个人属性权重。对暂时受限后恢复和始终可行两类经历，独立测量选择</td>
+<td>用户愿选的行动有多少在候选或排序中被遗漏</td>
+</tr>
+<tr>
+<td>阶段支持是否传递到用户？</td>
+<td>固定输出长度和位置预算，盲评最终建议的实际功能</td>
+<td>区分文字变化、恰当支持与用户理解</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s2">拟形成的贡献</h2>
+<p>以消费者选择和计划行为理论为基础，区分消费者本人感知的控制、实际行动条件、智能体保存的条件。检验障碍消失后，过时记录是否仍通过推荐范围影响后续观测。若仅减少误排，结论限定在信息管理。若进一步提高独立选择匹配，讨论推断偏好的适用条件。未追踪真实行动，不宣称改善知行鸿沟。</p>
+<h2 id="s3">执行范围与排期</h2>
+<p>以家庭节能为主实验，通勤作迁移案例。第 1–2 周重写问题、理论与研究设计，第 3–4 周补齐记录并先导，第 5–6 周完成离线检验、盲评及获准的真人选择实验，第 7–8 周分析、讨论与答辩。若具备额外时间和研究条件，再单独扩展行动追踪。</p>
+<h2 id="s4">本轮自查</h2>
+<ul>
+<li>□ 题目原文保持不变，每个研究问题都能指向一张结果表。</li>
+<li>□ 分清系统没展示、用户没选择与现实中没执行。</li>
+<li>□ 若只有个人复评，注明探索性编码。若缺少真人数据，只报告离线机制与边界。</li>
+</ul></main></html>

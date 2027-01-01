@@ -1,0 +1,570 @@
+{
+  "verified_utc": "2026-12-22T01:42:51+00:00",
+  "release_id": "20261222-013110-1b2f34",
+  "base_release_id": "20261221-004955-33cf49",
+  "manifest_sha256": "475311448464ed6a523105bf71fabd9e563db0bd0def421564e998ff793b2c38",
+  "base_manifest_sha256": "8e045067a33b42ecc206ad3c21e9258191f9f1979b2b6fceb6a9ec25cc0a727c",
+  "file_count": 685,
+  "unchanged_count": 674,
+  "changed": {
+    "src/agent/company/delegate.py": {
+      "before_sha256": "cba9dc89833abac8d25c4f7707ad820fe81fff035443edd56862acaefe7f5a59",
+      "after_sha256": "5eb3128772bc6ece095238390d0c95c13d856dba9b52a19952a3324106cfdd1f"
+    },
+    "src/agent/company/orchestrator.py": {
+      "before_sha256": "6a16adb13ae5df8f29c2da08e41f7e1cde9d94875c3caea2a4714eedfe2e43f3",
+      "after_sha256": "38915c6bb3498dc76a60a73363853eb44ea236e3056cb21509468c7057de86a4"
+    },
+    "src/agent/core.py": {
+      "before_sha256": "827b1eb4bb265feb50b18c9630ef1db6dc69f7746e9f788b8dd70c9cd6f39479",
+      "after_sha256": "dbb982c526f2b5b264be760a64f7eb2af4e667a073ff78383a620fca43b459f3"
+    },
+    "src/agent/routing/demand.py": {
+      "before_sha256": "abcf0724ab49a9e4f5c4fd8f431bc2d5fc961046526fef3cdf4b91b00a882cc0",
+      "after_sha256": "eb3de5761b577b9411f6205a38e13c39f990c960558a16451fef18d1dc2127a7"
+    },
+    "src/agent/travel/handler.py": {
+      "before_sha256": "765dc498612eb01adcb51eb1766bb2f10be3a48722161a0e0000b453c1c6c31f",
+      "after_sha256": "0a11708c072e490c574e3ff119bde99aa86c31623cffcd78e21dc58f0442d74c"
+    },
+    "src/agent/travel/itinerary.py": {
+      "before_sha256": "812fc99e927846ae21078ea8d5ac27377c1c616421230368c35f8af6cf24f5a8",
+      "after_sha256": "77c63e7b3fe9790f5fe3778df11ea773bf6a6809d2e2be2bf17cb4a197af2132"
+    },
+    "src/agent/travel/journey.py": {
+      "before_sha256": "d30391733972a2a53c2c1aa0e0e5f83fb2afafeb6069a32fce7081f71cb49c68",
+      "after_sha256": "7698aed4c026db3146aa2058234bc9e0ac785c1a7fd98e51567ad3d162eaf02b"
+    },
+    "src/server/routers/runs.py": {
+      "before_sha256": "7ebb0051d7295268c4989245dcf8e7dcda99645c6dca2743f67590ad0ac61b5b",
+      "after_sha256": "7d522ceadfe5358f8599394d22f11822870e4a7c2a46cc9ad2b3ed37450fc2c8"
+    },
+    "src/server/stream_runs.py": {
+      "before_sha256": "045705b01ab16bb95778f817f5dce52d5ba00f2457a3a456b578534de4482fc2",
+      "after_sha256": "6ddeb0bfd02b03b1e302e4c182584a095872be3330e132e644ab55023fb694a9"
+    },
+    "web/index.html": {
+      "before_sha256": "80622d165910f0c94a949df71651eb37283f99491b44d186d72318de3ab08f0c",
+      "after_sha256": "69fed12a0ab2cd308b200a5cb1bdd2da76cc4bf59859f689b99554bb487b95f2"
+    },
+    "web/stream-client.js": {
+      "before_sha256": "79d41c42172cbfff9f8ea6747034d84eefcbfa7bae25979aa2172cf3480ced3c",
+      "after_sha256": "16e9ec1d23769d3436732d06fb2a3a8f168de1741dd3126173929bc0e1e1c156"
+    }
+  },
+  "production_backup_count": 24,
+  "db_filenames_match": true,
+  "aggregates": [
+    {
+      "scope": "base",
+      "release": "20261221-004955-33cf49",
+      "hours": 72,
+      "end_utc": "2026-12-21T09:11:57+00:00",
+      "runs": 58,
+      "conversations": 12,
+      "done": 55,
+      "failed": 2,
+      "cancelled": 1,
+      "over_60s": 1,
+      "longest_s": 118.21,
+      "thread_turns": 29,
+      "unknown_last_five": 5,
+      "matched": 0,
+      "explained": 0,
+      "feedback_not_submitted": 0,
+      "task_unchanged": true
+    },
+    {
+      "scope": "candidate",
+      "release": "20261222-013110-1b2f34",
+      "hours": 72,
+      "end_utc": "2026-12-21T09:11:57+00:00",
+      "runs": 58,
+      "conversations": 12,
+      "done": 55,
+      "failed": 2,
+      "cancelled": 1,
+      "over_60s": 1,
+      "longest_s": 118.21,
+      "thread_turns": 29,
+      "unknown_last_five": 5,
+      "matched": 5,
+      "explained": 5,
+      "feedback_not_submitted": 1,
+      "task_unchanged": true,
+      "synthetic_verified_merge": true
+    }
+  ],
+  "replay_method": "same saved active version, five routing and state transitions in memory; no full dialogue or remote model replay",
+  "synthetic_status_development": {
+    "cases": 24,
+    "baseline_progress_handler_matches": 3,
+    "final_matches": 24,
+    "counterexamples": 29,
+    "invalid_name_sources": 6,
+    "post_seed_turns": 32,
+    "store_reopens": 6
+  },
+  "blocked_provider": {
+    "backend": "synthetic",
+    "first_stop_ms": 52.76,
+    "repeat_stop_ms": 53.24,
+    "upstream_termination_verified": false
+  },
+  "checks": {
+    "groups": {
+      "primary": [
+        "tests/test_context_progress1222.py",
+        "tests/test_context1221.py",
+        "tests/test_itinerary_followup_20261029.py",
+        "tests/test_itinerary_journey_20261029.py",
+        "tests/test_itinerary_review_regressions_20261029.py",
+        "tests/test_itinerary_unmatched_place_correction_20261208.py",
+        "tests/test_itinerary_plan_check_20261209.py",
+        "tests/test_itinerary_revision_loop20.py",
+        "tests/test_structured_itinerary_loop6.py",
+        "tests/test_travel_intake.py",
+        "tests/test_travel_report_followup_20261208.py",
+        "tests/test_route_confirm_20261220.py",
+        "tests/test_memory_task_resume_20261219.py",
+        "tests/test_agent_warmup_opt1220.py",
+        "tests/test_context_budget_opt1220.py",
+        "tests/test_recall_ranking_opt1221.py",
+        "tests/test_stream_runs.py",
+        "tests/test_stream_atomic_delta_20261115.py",
+        "tests/test_company_stream_e2e_opt1221.py",
+        "tests/test_conv_history_cancel_stream.py",
+        "tests/test_admission_cancellation_loop41.py",
+        "tests/test_session_state_opt1221.py",
+        "tests/test_company_travel_opt1221.py",
+        "tests/test_company_travel_services_opt1221.py",
+        "tests/test_stream_open_deadline_loop76.py",
+        "tests/test_stream_sticky_eof_loop75.py",
+        "tests/test_stream_wait_loop18.py",
+        "tests/test_stream_context1221.py",
+        "tests/test_memory_session_link_20261219.py",
+        "tests/test_steps1220.py",
+        "tests/test_multiturn_context_contract.py",
+        "tests/test_context_compactor.py",
+        "tests/test_context_state_entry_20261031.py",
+        "tests/test_travel_context_targeted_20261103.py",
+        "tests/test_travel_plan_state_context_20261212.py",
+        "tests/test_task_context_20261022.py",
+        "tests/test_codex_memory_task_stack_20261219.py",
+        "tests/test_memory_delivery_20261219.py",
+        "tests/test_dialogue_history_preservation.py",
+        "tests/test_energy_context_20261216.py",
+        "tests/test_travel_recovery_20261029.py",
+        "tests/test_run_context_20261101.py",
+        "tests/test_run_interruption_loop21.py",
+        "tests/test_durable_run_cancellation_loop34.py",
+        "tests/test_durable_wait_cancellation_loop36.py",
+        "tests/test_recovered_run_cancellation_loop35.py",
+        "tests/test_waiting_user_run_loop49.py",
+        "tests/test_intake_waiting_run_loop50.py",
+        "tests/test_route_input_waiting_loop51.py",
+        "tests/test_budget_stop_loop14.py",
+        "tests/test_llm_wait_loop17.py",
+        "tests/test_async_wait_loop19.py",
+        "tests/test_claim_recovery_race_loop22.py",
+        "tests/test_stop_confirmation_order_20261206.py",
+        "tests/test_company_core_opt1221.py",
+        "tests/test_company_delegate_opt1221.py",
+        "tests/test_company_energy_opt1221.py",
+        "tests/test_company_energy_services_opt1221.py"
+      ],
+      "related": [
+        "tests/test_plan_notes_browser1220.py",
+        "tests/test_notes_feedback_workflow.py",
+        "tests/test_live_preview_20261220.py",
+        "tests/test_profile_personalization_20261206.py",
+        "tests/test_travel_energy_staged_lifecycle_20261218.py",
+        "tests/test_travel_origin_react_20261212.py",
+        "tests/test_trace_profile_jev.py",
+        "tests/test_stop_browser_1220.py",
+        "tests/test_chat_experience_asset.py",
+        "tests/test_startup_assets_20261219.py",
+        "tests/test_command_outbox_loop82.py",
+        "tests/test_session_state_20261212.py",
+        "tests/test_month_memory_20261219.py",
+        "tests/test_context_pack_logic_20261023.py",
+        "tests/test_agent_experience_20261130.py"
+      ],
+      "company": [
+        "tests/test_context_progress1222.py",
+        "tests/test_context1221.py",
+        "tests/test_stream_context1221.py",
+        "tests/test_company_stream_e2e_opt1221.py",
+        "tests/test_route_confirm_20261220.py",
+        "tests/test_company_travel_services_opt1221.py",
+        "tests/test_company_core_opt1221.py",
+        "tests/test_company_delegate_opt1221.py",
+        "tests/test_company_energy_services_opt1221.py"
+      ]
+    },
+    "scripts": [
+      "tests/chat_notes_race_ui.cjs",
+      "tests/chat_feedback_notes_ui.cjs",
+      "tests/steps_cursor1220.cjs",
+      "tests/steps_ui1220.cjs",
+      "tests/stream_cancel_race.cjs",
+      "tests/stream_terminal_snapshot.cjs",
+      "tests/stream_framing_20261115.cjs",
+      "tests/chat_stop_ui_regression.cjs",
+      "tests/chat_trace_ui_regression.cjs",
+      "tests/chat_markdown_ui_regression.cjs",
+      "tests/stream_admission_20261213.cjs",
+      "tests/chat_experience_ui.cjs",
+      "tests/stream_progress_ui_20261115.cjs",
+      "tests/stream_one_bubble_20261212.cjs",
+      "tests/company_panel_ui.cjs",
+      "tests/company_panel_mount_ui.cjs",
+      "tests/connection_startup_ui_20261104.cjs",
+      "tests/connection_status_ui_20261104.cjs",
+      "tests/memory_continuity_ui_20261219.cjs"
+    ],
+    "results": {
+      "primary": {
+        "code": 0,
+        "ok": true,
+        "seconds": 231.96,
+        "log": "d696a69-primary.log",
+        "passed": 1197,
+        "log_sha256": "06aa3144d3931da2565ce444bea90b98f9230097154db1fe0c3f98f07efbd9a6"
+      },
+      "related": {
+        "code": 0,
+        "ok": true,
+        "seconds": 56.34,
+        "log": "d696a69-related.log",
+        "passed": 146,
+        "log_sha256": "25d85770a2a4b2c802b38c91624967e6bbbee48785e8baa66dd2f7766d72e246"
+      },
+      "company": {
+        "code": 0,
+        "ok": true,
+        "seconds": 25.04,
+        "log": "d696a69-company.log",
+        "passed": 216,
+        "log_sha256": "0c4a84a61c4482f06fb07c713176665b34d4c64cb644896986ab2d9c054089ed"
+      },
+      "chat_notes_race_ui": {
+        "code": 0,
+        "ok": true,
+        "seconds": 5.15,
+        "log": "d696a69-chat_notes_race_ui.log",
+        "log_sha256": "90a12dcfd9a45d449e9c9cfb26b4abff69df90e4dd069d9ca95da48c8ae5e920"
+      },
+      "chat_feedback_notes_ui": {
+        "code": 0,
+        "ok": true,
+        "seconds": 5.74,
+        "log": "d696a69-chat_feedback_notes_ui.log",
+        "log_sha256": "351a7c039f80f0f7e6e0a5aec1a2ed57c2f9bd572028c946bdd53f9b43a4a2f3"
+      },
+      "steps_cursor1220": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.12,
+        "log": "d696a69-steps_cursor1220.log",
+        "log_sha256": "08c2916a0866f3aa936c31dbbe64ea54bf9a4718d67334b0096e71480e8e0ce9"
+      },
+      "steps_ui1220": {
+        "code": 0,
+        "ok": true,
+        "seconds": 8.64,
+        "log": "d696a69-steps_ui1220.log",
+        "log_sha256": "75f8da71be7f164af01c1ebff4f3c92d74f107590060edef42695e1b1c4e3d97"
+      },
+      "stream_cancel_race": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.17,
+        "log": "d696a69-stream_cancel_race.log",
+        "log_sha256": "420726bbde1fff0b143d11d4feee7a40d8bb581a2d1292c85c7ae975f3b24e54"
+      },
+      "stream_terminal_snapshot": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.18,
+        "log": "d696a69-stream_terminal_snapshot.log",
+        "log_sha256": "713ca611f654773e572bf1536b1dadd1efcdc5d74958fb0ca975cbb4ca8a34ba"
+      },
+      "stream_framing_20261115": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.11,
+        "log": "d696a69-stream_framing_20261115.log",
+        "log_sha256": "963e9f13b935a36ea00da8824dc66aaa2464837cd31bb4bbd89d4babe9a815dd"
+      },
+      "chat_stop_ui_regression": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.12,
+        "log": "d696a69-chat_stop_ui_regression.log",
+        "log_sha256": "adaa45a2abf548afcbb5e11d643f4c0bd55fcfe3e3045e58381500c48d19aa14"
+      },
+      "chat_trace_ui_regression": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.13,
+        "log": "d696a69-chat_trace_ui_regression.log",
+        "log_sha256": "3a20b0c9c33350b2c21b55d0b1ce7de603b50f2ee89db2bc5fc2a078ed78b249"
+      },
+      "chat_markdown_ui_regression": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.1,
+        "log": "d696a69-chat_markdown_ui_regression.log",
+        "log_sha256": "3319ddc9f62993a8975e88eb7b186151042422f5b13db503254b3a7e85abcc9e"
+      },
+      "stream_admission_20261213": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.13,
+        "log": "d696a69-stream_admission_20261213.log",
+        "log_sha256": "3b548ecac311824d40e3097d248c0d7e1731d692d547710055b34d90f2d17b68"
+      },
+      "chat_experience_ui": {
+        "code": 0,
+        "ok": true,
+        "seconds": 10.33,
+        "log": "d696a69-chat_experience_ui.log",
+        "log_sha256": "83ac3955eb348668a5e0cce836bd7792863aaca6217de7644fec4051eb1802ad"
+      },
+      "stream_progress_ui_20261115": {
+        "code": 0,
+        "ok": true,
+        "seconds": 8.45,
+        "log": "d696a69-stream_progress_ui_20261115.log",
+        "log_sha256": "0718dd1bd96550d52bf6334e7325140d52a7b6e4ac98d968858041e327e35dd0"
+      },
+      "stream_one_bubble_20261212": {
+        "code": 0,
+        "ok": true,
+        "seconds": 7.74,
+        "log": "d696a69-stream_one_bubble_20261212.log",
+        "log_sha256": "9f32ee1426549ba5513858e377918d17286a2e46c2066e1600c88ee95258a363"
+      },
+      "company_panel_ui": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.09,
+        "log": "d696a69-company_panel_ui.log",
+        "log_sha256": "ab7291048b8815db640388a6e3dcd11cf977b86ec2d75f9496c32a4fd579ee43"
+      },
+      "company_panel_mount_ui": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.08,
+        "log": "d696a69-company_panel_mount_ui.log",
+        "log_sha256": "3440d1b4297191de3e5e4e17a0ff4023043119f9110cb2675eea7465831d73e2"
+      },
+      "connection_startup_ui_20261104": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.11,
+        "log": "d696a69-connection_startup_ui_20261104.log",
+        "log_sha256": "76b8323d04d5cb45473d557453da3b5ca7af0a8653923eba3c20996e8acc87ae"
+      },
+      "connection_status_ui_20261104": {
+        "code": 0,
+        "ok": true,
+        "seconds": 0.13,
+        "log": "d696a69-connection_status_ui_20261104.log",
+        "log_sha256": "3b91b286c759d2058d3dc265627e24b6db1ea4bf1923ecef7bdf2122bcded928"
+      },
+      "memory_continuity_ui_20261219": {
+        "code": 0,
+        "ok": true,
+        "seconds": 6.51,
+        "log": "d696a69-memory_continuity_ui_20261219.log",
+        "log_sha256": "c343731009c36d6565c9d98435e1fb1e340da5523b98241857de0e8ad2ecdd77"
+      }
+    },
+    "passed": true,
+    "harness_sha256": "45b3f9e322d55a677cfd470e94540fa33f92772421b3a36f26393e311245070c"
+  },
+  "first_online_passed": true,
+  "online": {
+    "checks": {
+      "http://127.0.0.1:8001/": {
+        "status": 200,
+        "ok": true,
+        "sha256": "c0eb341c107898af997acd68b02c0789bb79011b9e23a7f8d5803001d1015275"
+      },
+      "http://127.0.0.1:8001/api/ready": {
+        "status": 200,
+        "ok": true,
+        "sha256": "1eeb14e4f844692ce851fb68c5a6a04a6c0c749e1d1246ecebc96d851a5d2c39"
+      },
+      "http://127.0.0.1:8001/stream-client.js?v=20261222.2": {
+        "status": 200,
+        "ok": true,
+        "sha256": "16e9ec1d23769d3436732d06fb2a3a8f168de1741dd3126173929bc0e1e1c156"
+      },
+      "http://127.0.0.1:8001/company-panel.js": {
+        "status": 200,
+        "ok": true,
+        "sha256": "2c3f4e7ac539678775cd620fd2ba72ee8f0d836ed4d97193970a5848d26dee86"
+      },
+      "http://127.0.0.1:8001/company-panel.css": {
+        "status": 200,
+        "ok": true,
+        "sha256": "d1b495f955408cbfcfe95b8238541b2480a65538f85c601a83a9b1f3a37ffa88"
+      },
+      "http://127.0.0.1:8001/api/notes": {
+        "status": 401,
+        "ok": true,
+        "sha256": "7d8b9442b30126883d9251be58307721481b59e6b7e0d91f5037bff1b7b7bbfe"
+      },
+      "http://127.0.0.1:8001/api/runs/lookup": {
+        "status": 401,
+        "ok": true,
+        "sha256": "7d8b9442b30126883d9251be58307721481b59e6b7e0d91f5037bff1b7b7bbfe"
+      },
+      "https://greenagent.top/": {
+        "status": 200,
+        "ok": true,
+        "sha256": "c0eb341c107898af997acd68b02c0789bb79011b9e23a7f8d5803001d1015275"
+      },
+      "https://greenagent.top/api/ready": {
+        "status": 200,
+        "ok": true,
+        "sha256": "1eeb14e4f844692ce851fb68c5a6a04a6c0c749e1d1246ecebc96d851a5d2c39"
+      },
+      "https://greenagent.top/stream-client.js?v=20261222.2": {
+        "status": 200,
+        "ok": true,
+        "sha256": "16e9ec1d23769d3436732d06fb2a3a8f168de1741dd3126173929bc0e1e1c156"
+      },
+      "https://greenagent.top/company-panel.js": {
+        "status": 200,
+        "ok": true,
+        "sha256": "2c3f4e7ac539678775cd620fd2ba72ee8f0d836ed4d97193970a5848d26dee86"
+      },
+      "https://greenagent.top/company-panel.css": {
+        "status": 200,
+        "ok": true,
+        "sha256": "d1b495f955408cbfcfe95b8238541b2480a65538f85c601a83a9b1f3a37ffa88"
+      },
+      "https://greenagent.top/api/notes": {
+        "status": 401,
+        "ok": true,
+        "sha256": "7d8b9442b30126883d9251be58307721481b59e6b7e0d91f5037bff1b7b7bbfe"
+      },
+      "https://greenagent.top/api/runs/lookup": {
+        "status": 401,
+        "ok": true,
+        "sha256": "7d8b9442b30126883d9251be58307721481b59e6b7e0d91f5037bff1b7b7bbfe"
+      }
+    },
+    "http_ok": true,
+    "all_ok": true,
+    "restarts": {
+      "server": 0,
+      "tunnel": 0
+    },
+    "local_ready": true,
+    "status": "running",
+    "release_id": "20261222-013110-1b2f34"
+  },
+  "tests_sha256": {
+    "tests/admission_cancellation_loop41.cjs": "f24f485964dc9a582c371965f1f7626ba8990b7abc775f160c2e398e67ac7ab7",
+    "tests/chat_experience_ui.cjs": "342b94e66c3326f0479de03281c22df81510a8636c1b7358a51e5f42986e6775",
+    "tests/chat_feedback_notes_ui.cjs": "2ed4c1bded38c0f99331eb89b8f9976150db1f62849defb70b8d99b7e81e50a4",
+    "tests/chat_markdown_ui_regression.cjs": "f2947831f240a6ee9a58e17d3e6a61133a4e486ed3e63a239bd512c013d73a85",
+    "tests/chat_notes_race_ui.cjs": "a68d245ac375e51b3ebecb4a2931804c66c13fbb8d004e851e963f745a880be5",
+    "tests/chat_stop_ui_regression.cjs": "5c7eba3806b81a55a906e4c9d7c089600e48d9125e6fae8bdf9c60c00c25f7f3",
+    "tests/chat_trace_ui_regression.cjs": "b007352e897dbf908722203276032ddde437726bfc0ae6673584d47d20270ddc",
+    "tests/company_panel_mount_ui.cjs": "1184be27ddca9bfa21e4460e86466a298cf740f488c74b3d983badabcedc0cc1",
+    "tests/company_panel_ui.cjs": "bb4c22c9a1cd255ff3a5a2b0daa60f120bdb4487ee2271537bfe6eb827c8ba7b",
+    "tests/connection_startup_ui_20261104.cjs": "ac4b221a8f97228b0c9de419cd1e99fdda2cf5edac9c282edf3e126aa8bde10a",
+    "tests/connection_status_ui_20261104.cjs": "91e446b26f1b52ed0c2ecdea253e79c8b223ebdc2d9b55ec4d37f9e09392a86d",
+    "tests/memory_continuity_ui_20261219.cjs": "b0a1bb386ba972a9a1e5cc82e158b34411b83f568a1421b515632b7ced5cd99c",
+    "tests/recovered_run_cancellation_loop35.cjs": "f31804d5efb38f5769b4c2d6411b1342659b206eec52c3a1d3a4abb5ad1b46b7",
+    "tests/steps_cursor1220.cjs": "095a9c6fd90ab8b8c9cb70d19bad71fd864927ec849c306911179cebc3864dab",
+    "tests/steps_ui1220.cjs": "1bc15b64b008c040ee0cdaca2955c9343136d8bb490c10bca504b0300c24533c",
+    "tests/stream_admission_20261213.cjs": "276c53a66aa68fdfbd91a703f2773c7bfafa157e29d51a73485c8eed8c0cfa9d",
+    "tests/stream_cancel_race.cjs": "4a447923f4b964882f14dc1976d652e3b062679f4c717990b77d5110e8d5139a",
+    "tests/stream_framing_20261115.cjs": "5c603f92522b9f3df3e5734934d989b50160f817d9a9803213e8b56a0b26f278",
+    "tests/stream_one_bubble_20261212.cjs": "9a5c3be566b4738076f3e337978be6406f54666010655a1fccea0bf7fadbdf2c",
+    "tests/stream_progress_ui_20261115.cjs": "ceda5c398965c11ec7ec3a151084ed5447b0340290b9a8095fb17f5d48ccd4fb",
+    "tests/stream_terminal_snapshot.cjs": "060501c85236aecbaded6c52782f868d78be663dbfd0f715e053b8b26a6017ff",
+    "tests/test_admission_cancellation_loop41.py": "79d5e490ef1418b44386776211e7bc05d3fb150cb61fa0fd65c8f07efa697360",
+    "tests/test_agent_experience_20261130.py": "dc9b8179613690fb63329d247b08eac8bd668f1a5adcc6a88af72f5f3362c052",
+    "tests/test_agent_warmup_opt1220.py": "d32d112b1414fc940f8814787b52e19a08af496f5ee4002a2132bf73588bb7eb",
+    "tests/test_async_wait_loop19.py": "e970d07cc7ae0101f4cb7176cdb5ae0890f3456749707627194bdd74624f1513",
+    "tests/test_budget_stop_loop14.py": "d8d5aa3abed9a7b985a1264b1a5597a05b13cdeced21ef31b0f7fb69cd1a892a",
+    "tests/test_chat_experience_asset.py": "05b57f94b49b1633d83a6fd5e98f0a203297ba1a2459e9e8d1ab3142f6f92c66",
+    "tests/test_claim_recovery_race_loop22.py": "1a31244b41d75e6d12b9a189b974e16d3aa8c99734a96dabb04d1b120087f3ea",
+    "tests/test_codex_memory_task_stack_20261219.py": "39c45a5d7fae9fd0c6223541a3c5d70a6892e81e50032905d65f46e238c834aa",
+    "tests/test_command_outbox_loop82.py": "fef1a9a8f296ea2b6b747599bd5583596e0b80911829daa7a60b1df2a7fa6bbe",
+    "tests/test_company_core_opt1221.py": "0cf3f45ab2767fab6de4a22a35f8095b29a8bc9fdf1c1a0824d3d7674cc1e1c5",
+    "tests/test_company_delegate_opt1221.py": "d3d9f09a132cba6abd4b44e73b0a5d7d18c033c3f81b70bfdd406240c1fde1a6",
+    "tests/test_company_energy_opt1221.py": "f264973c8e19c16439b3e847da21a1ff45f83f43c9520030e4eb7f41e973cdfb",
+    "tests/test_company_energy_services_opt1221.py": "9f4a3e565a3763d198a988ff245de81d87f0d6302af6f4c4b13a60b000ea3a4c",
+    "tests/test_company_stream_e2e_opt1221.py": "d691810b62eb748b4ca47e513e0f25dec14bbf15a9bf5ec2b22d5d8ad6895b47",
+    "tests/test_company_travel_opt1221.py": "63f702ea29327e861d474524050f533f02b8bf0f905596c3bff83e6ae8bd9d1b",
+    "tests/test_company_travel_services_opt1221.py": "fd929f353c58992271e92197e41326c312550163eba110de468414d4cb84b18d",
+    "tests/test_context1221.py": "09588ef191127947a06b4bc5715c56888da26a9434711e8188f1d73bc1aa02c8",
+    "tests/test_context_budget_opt1220.py": "c961f4568f253503b00e77cc280497af187dc9529ec1151c7e41fce5dad2a1ee",
+    "tests/test_context_compactor.py": "4aa8fe0fda00f9fc8bf1cf2dbc1405b571849e4fa12373ce88edbeb85c3cdc7b",
+    "tests/test_context_pack_logic_20261023.py": "3e7c85be84d44863f9630404928292360bad5c98bbd5f7eb14e6cf8b47226f4e",
+    "tests/test_context_progress1222.py": "19617fcb3f8fb610cb8d72de0d5e1dec23ef54378fc114e16528e2fa95a92d03",
+    "tests/test_context_state_entry_20261031.py": "31c888fda6eebb1e53884984643d14dd024bd86cf3b2bed0f78579da3d39ec6d",
+    "tests/test_conv_history_cancel_stream.py": "6c47b1576dbae9e193f162b0bf0721992308ad1abc0e0c628b3cf5636d8ec3b1",
+    "tests/test_dialogue_history_preservation.py": "4334b20281b8318c9aadaf8aa8df8860c6bea8995055e4265ac0afb92882388b",
+    "tests/test_durable_run_cancellation_loop34.py": "a9524c78cff7566de05a55608bdb72badc968aea16927bd14bc0fc45aa168cae",
+    "tests/test_durable_wait_cancellation_loop36.py": "2bf58f40383747638882c659a5c9c2d1368c8ff253a62bd9264b19c5ac767ae7",
+    "tests/test_energy_context_20261216.py": "a5e7a96bc491185089606e242b6bbc3d9543ece9feac574e99617e6ef756960e",
+    "tests/test_intake_waiting_run_loop50.py": "67df4029d3616dd26cf1a06c5d0824ddccb3938ad75e702165a66a7cb6e53db9",
+    "tests/test_itinerary_followup_20261029.py": "7f4a19f83414c53f755db5f7371f40602e30ec66c8791aee3e604692e401c3b4",
+    "tests/test_itinerary_journey_20261029.py": "dca758c3fc09fbc56527a4c956bc1f7e8a7f873e1f9c4a540c42cf4ee8a818b0",
+    "tests/test_itinerary_plan_check_20261209.py": "b92592d51dc3cf2b055c177930b88e2c6aeca63f7a5e60c5c185fa85a7e8721a",
+    "tests/test_itinerary_review_regressions_20261029.py": "f90ec0dd103b685b569db9b6dbe9bc174eb257b0be09b699be2c64146257eede",
+    "tests/test_itinerary_revision_loop20.py": "3234596e87658be5357b14acd6053b4707c58a414355d6bcd7e9dfddee16fe07",
+    "tests/test_itinerary_unmatched_place_correction_20261208.py": "89425846153b439b5bd0dfc174353f63189ef4deea79df9827037fa249f2ea2d",
+    "tests/test_live_preview_20261220.py": "d4216a7ad30ce88d4e9682f7ba0f845142653aed1f874fdfead171866dd9ef0e",
+    "tests/test_llm_wait_loop17.py": "f07a8a2d93e78cc04c52a3dba0931764dbbbbe8c7b0a96a1b4cb7c36701a3ab3",
+    "tests/test_memory_delivery_20261219.py": "53c22835d633e3caf4a9a0acda8e9daca13f4f79747ab150ab50fbd58bfce6c7",
+    "tests/test_memory_session_link_20261219.py": "4f7ffb1e8fa46620cc4557adc1d9094223d34c9fb70d36058c2317f13dcdce2c",
+    "tests/test_memory_task_resume_20261219.py": "bb1a3b275d0de880cf4ed95c65bf3e0a0b730c6ecc7fcfd510dae6220c9f59df",
+    "tests/test_month_memory_20261219.py": "7edfdc5528f69f8f3a2276385464688c2e2f29712d88cc99ad1e9c3bbed958a6",
+    "tests/test_multiturn_context_contract.py": "32bbb19e10cce159f34ec93013c0caccecd2039e91f0315af89a63d296b16ce6",
+    "tests/test_notes_feedback_workflow.py": "d4a311f4614ec3d73d029a7f991f248e73a6fdd772753470ed32c7c733adad36",
+    "tests/test_plan_notes_browser1220.py": "235c012ef3cc2d8391be854e4273632ebb42e22d404d9c1dccae2ca104ea7a8d",
+    "tests/test_profile_personalization_20261206.py": "02ea2a2f97fb146b24e1055f2c593acf5a59d9586259a21bead3f2d6cf05f6f8",
+    "tests/test_recall_ranking_opt1221.py": "a95675bf5498d4b6cd2074c88474f6c764cfb9a10256d7db342effb8866e1e5a",
+    "tests/test_recovered_run_cancellation_loop35.py": "e075af9282912a1da821a8cc72182aa629fa8f6f66b3e7eaf111b3f158d49898",
+    "tests/test_route_confirm_20261220.py": "657c5bf640eded17c523955eac11b38ee9d0326b3ca88b7d689749c90aa90235",
+    "tests/test_route_input_waiting_loop51.py": "e0cca675f2e58b29c1b9da317016bd45da075a03dea49397dbab30ec41ab9399",
+    "tests/test_run_context_20261101.py": "10adf03af435d13f4dac58fa5eb48430eb15506f9318531ffe0b535457523eb4",
+    "tests/test_run_interruption_loop21.py": "962fe633ceaa6a92a2256585b96c7f3ae56310a4bfa760fe1442985e2a262f13",
+    "tests/test_session_state_20261212.py": "efd75d9c611ef2f95b01de533b7db8cbd810a575cd7a64946dfa958c0d1df6bc",
+    "tests/test_session_state_opt1221.py": "ead8ac0b3ee9ce324511fa0f83165625929b7ced658d370caa3eecdb0906b80c",
+    "tests/test_startup_assets_20261219.py": "c01cdcc17eff8de6d9a0423bec2a54e598244860185bc73d70b582ffa0ce4b4d",
+    "tests/test_steps1220.py": "0b9f2a229439f23b9976f38fabd21be8d6feaaceda07d0f57dc8424929623412",
+    "tests/test_stop_browser_1220.py": "2ab9c587ed8c946d268b8464617a0b8edbe8b4b8166d87d3ee08880037564081",
+    "tests/test_stop_confirmation_order_20261206.py": "94d676ef1bfba78ad5585098b54aee9b7088abe29a19be7b5603bb9c3d476d9f",
+    "tests/test_stream_atomic_delta_20261115.py": "6358ef6c75050c7c925763bfcaff93c494f57227296d9bf3030ed32ff77929d2",
+    "tests/test_stream_context1221.py": "abd88e9ba4474902a8290b9327c5c1ddbb53d95aca089fdf94973f5a80292865",
+    "tests/test_stream_open_deadline_loop76.py": "7a9588b2c51f7c1a3cf69553dd0142ea18a7dff54661c0d0ce126554ac498b0a",
+    "tests/test_stream_runs.py": "a6b97503184a41b594b1ffcc8b9b02d660a18713938e5f25020fec097c7d3ff9",
+    "tests/test_stream_sticky_eof_loop75.py": "0b3365a8572ef831de97d05107e9397597c91199d6be14f49417f76d680d39d2",
+    "tests/test_stream_wait_loop18.py": "486004017dde98be8464c488690f0631cd6bd9f60372a9768e026006b57ad2cd",
+    "tests/test_structured_itinerary_loop6.py": "35047332b7005a60945d6dedf42b49a61184d671b3899cea629a0651a906e599",
+    "tests/test_task_context_20261022.py": "5ade794acd523cf390e9a7ba8c9c91cdd3909d9112c11637ef0930887e5ebf7b",
+    "tests/test_trace_profile_jev.py": "bd67c74cf8cc94b25ba5841ccfd83503defae333ee8db8d7c568deed2cb1ec6b",
+    "tests/test_travel_context_targeted_20261103.py": "a2a34b7d06afc936eaabe7c8faaea6d7b5bb4b0954a2411a33875f05d747a5f0",
+    "tests/test_travel_energy_staged_lifecycle_20261218.py": "43a4cc704291ad121f4538da865128ec74e693f28e7a3637aaa9ebf8871177ba",
+    "tests/test_travel_intake.py": "4d01b358ad8441552af6c70c21b7c5c7dd76b0f58f80de0f5be8a8af06287099",
+    "tests/test_travel_origin_react_20261212.py": "70a366eaf2628e5e8cbef16ff1c2f842343a395d26e02899f8bb6216f9e0ac66",
+    "tests/test_travel_plan_state_context_20261212.py": "e1670453ecf88acb89a4bc8e7df553016c64bae947e094a24f9c7145741b7b7b",
+    "tests/test_travel_recovery_20261029.py": "219b09023720f0fe807f242c437b37487d9c6370e61f3aa51ca11766515e2cd8",
+    "tests/test_travel_report_followup_20261208.py": "de58c95652bca4182a20be0de4352cbd5da8ed86b592531651679e86204ee228",
+    "tests/test_waiting_user_run_loop49.py": "6ea2590e01ef145092d6b01a73616c38645876b830c1fe70fb423cc0cd2aa3d1",
+    "tests/waiting_user_recovery_loop49.cjs": "e2c81286e0edc5ac8185a321e64f275991b4ed69de9deae9e0442ed0a46c3f0d"
+  },
+  "limit": "Tests are isolated. Company-mode reruns overlap the standard suites. No new production chat or authenticated model execution."
+}

@@ -34,8 +34,10 @@ def record_priority(state: dict, message: str) -> dict:
     An invalid or ambiguous new message keeps the last valid task constraint.
     """
     envelope = _active_energy(state)
-    value = extract_priority_preference(message)
-    if envelope is not None and value is not None:
+    if envelope is None:
+        return state
+    value = extract_priority_preference(message, energy_context=True)
+    if value is not None:
         envelope["priority_constraint"] = {
             "schema_version": 1, "value": value, "source": "user_explicit",
             "task_id": envelope["task_id"], "task_version": envelope["version"],

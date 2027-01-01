@@ -34,6 +34,21 @@ class Demand:
             'clarification' if self.question else 'knowledge' if self.act == 'explain' else 'advice')
 
 
+def initialize_dialogue_wal():
+    """One startup attempt before workers start. Never change mode per request."""
+    import logging
+    from contextlib import closing
+    from paths import DATA_DIR
+    try:
+        with closing(sqlite3.connect(DATA_DIR / 'dialogue_state.db', timeout=5)) as conn:
+            if conn.execute('PRAGMA journal_mode=WAL').fetchone()[0].lower() == 'wal':
+                return True
+    except sqlite3.Error:
+        pass
+    logging.getLogger(__name__).warning('Dialogue WAL unavailable, keeping existing journal mode')
+    return False
+
+
 class DialogueStateStore:
     def __init__(self, path=None):
         from paths import DATA_DIR
@@ -83,6 +98,8 @@ class DialogueStateStore:
         if final_public_plan and (not guarded or context is None or context.journal is None):
             raise RunScopeError('final public plan requires a guarded durable execution')
         bind_task_owners(state, user_id, conversation_id)
+        from .task_stack import bind_stack_owners
+        bind_stack_owners(state, user_id, conversation_id)
         payload = json.dumps(state, ensure_ascii=False)
         public_reference = None
         with closing(self._connect()) as conn:
@@ -123,6 +140,10 @@ class DialogueStateStore:
                     except (sqlite3.Error,ValueError,TypeError,KeyError):
                         raise RunJournalUnavailable() from None
                     context.checkpoint()
+            # Lock waits and transaction work also consume this turn's budget.
+            # Check last so a stopped turn cannot publish a new task revision.
+            if context is not None:
+                context.budget.check_time()
             conn.commit()
             if guarded:
                 state._revision += 1
@@ -147,32 +168,44 @@ class DialogueStateStore:
 
 def advance_state(state, demand, text):
     from .task_context import advance_task_context
+    from .task_stack import cancel_task_frame, remember_focus, sync_task_stack, top_resumable_domain
     state = deepcopy(state)
-    knowledge_focus = (demand.domain == 'general' and demand.act == 'explain'
-                       and demand.intent in ('knowledge_query', 'location_query')
-                       and demand.rule != 'weather_explain')
+    if demand.rule == 'continue_stream':
+        # This delivery instruction is not a new topic, a form answer or a task
+        # switch. The owning stream has already added the original user turn.
+        state["last_decision"] = asdict(demand)
+        return state
+    prev_active = str(state.get("active_domain") or "")
+    switching = demand.act in ("plan", "update") and prev_active != demand.domain
+    remember_focus(state, switching=switching)
+    state["recent"] = (state.get("recent", []) + [{"role": "user", "content": text[:1200]}])[-12:]
+    state["last_decision"] = asdict(demand)
+    if demand.act == "cancel":
+        domain = demand.domain if demand.domain in ("energy", "travel") else top_resumable_domain(state)
+        if domain:
+            cancel_task_frame(state, domain)
+        else:
+            state.update(active_domain="", expected_slot=None, pending_tasks=[], last_requests={})
+        return state
+
     task_demand = demand
-    if knowledge_focus and state.get('active_domain'):
+    if prev_active and demand.domain == "general" and demand.act in ("explain", "advise", "greet"):
         task_demand = deepcopy(demand)
-        task_demand.relation = 'interrupt'
-    state['task_envelopes'] = advance_task_context(state, task_demand, text)
-    if demand.itinerary_change:
-        state.pop('travel_retry', None)
-        state['last_requests'] = {**state.get('last_requests', {}), 'travel': state['task_envelopes']['travel']['goal']}
-    state['recent'] = (state.get('recent', []) + [{'role': 'user', 'content': text[:1000]}])[-6:]
+        task_demand.relation = "interrupt"
+    state["task_envelopes"] = advance_task_context(state, task_demand, text)
+    if demand.itinerary_change and demand.rule != "travel_route_confirm_action":
+        state.pop("travel_retry", None)
+        state["last_requests"] = {**state.get("last_requests", {}), "travel": state["task_envelopes"]["travel"]["goal"]}
     if demand.relation == 'resume':
         state['pending_tasks'] = [t for t in state.get('pending_tasks', []) if t['domain'] != demand.domain]
-    if demand.act == 'cancel':
-        state.update(active_domain='', expected_slot=None, pending_tasks=[], last_requests={})
-        state.pop('energy_intake', None)
-        state.pop('intake_paused', None)
-        state.pop('report_context', None)
-    elif demand.tasks:
+    if demand.tasks:
         state['pending_tasks'] = demand.tasks
     elif demand.act in ('plan', 'update'):
         if demand.act == 'plan' and demand.domain == 'energy' and demand.relation != 'resume':
             state.pop('energy_intake', None)
             state.pop('intake_paused', None)
+            if (state.get('dialogue_act') or {}).get('domain') == 'energy':
+                state.pop('dialogue_act', None)
         if state.get('active_domain') != demand.domain:
             state['expected_slot'] = None
         state['active_domain'] = demand.domain
@@ -187,21 +220,19 @@ def advance_state(state, demand, text):
         state['pending_tasks'] = [t for t in state.get('pending_tasks', []) if t['domain'] != demand.domain]
     elif demand.relation in ('interrupt', 'switch') and state.get('energy_intake'):
         state['intake_paused'] = True
-    if knowledge_focus:
-        intake = state.get('travel_intake')
-        pending_travel_intake = isinstance(intake, dict) and bool(intake.get('queue'))
-        energy = state.get('energy_intake')
-        pending_energy_intake = isinstance(energy, dict) and bool(energy.get('queue'))
-        if pending_travel_intake:
-            # 出行澄清还在等答案:别清空 active_domain,否则问卷变成孤儿,
-            # 用户下一句回答接不上(2026-11-20 线上会话)。
-            state['active_domain'] = 'travel'
-        elif pending_energy_intake:
-            # 节能补数问卷同理:插话之后还要能接着答。
-            state['active_domain'] = 'energy'
-        else:
-            state.update(active_domain='', expected_slot=None)
-    state['last_decision'] = asdict(demand)
+    # A policy offer may invite a follow-up. Keep its separate focus without
+    # dropping the resumable task, slot or retry binding saved on the frame.
+    if (task_demand.domain == "general" and task_demand.intent == "knowledge_query"
+            and any(word in text for word in ("政策", "补贴", "碳普惠", "环保规定"))
+            and not (state.get(prev_active + "_intake") or {}).get("queue")):
+        state.update(active_domain="", expected_slot=None)
+    if demand.act in ("plan", "update") and demand.domain == "travel":
+        travel = state["task_envelopes"].get("travel") or {}
+        retry = state.get("travel_retry") or {}
+        if retry and (retry.get("task_id") != travel.get("task_id")
+                      or retry.get("task_version") != travel.get("version")):
+            state.pop("travel_retry", None)
+    sync_task_stack(state, task_demand, text, prev_active=prev_active)
     return state
 
 

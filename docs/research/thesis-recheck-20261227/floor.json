@@ -1,0 +1,190 @@
+{
+  "profile0": {
+    "d": 0,
+    "expected": 701.5460306716,
+    "observed": 710.2424242424242,
+    "coverage": 0.6268688651742491,
+    "interval": [
+      0.6007987276843179,
+      0.6536184228089411
+    ],
+    "no_access": 27,
+    "excluded_with_yes": 13,
+    "full": 0,
+    "zero_slots": 566.3030303030303,
+    "zero_hits": 100.69696969696969,
+    "n_tied": 99,
+    "min_score": 0.34
+  },
+  "profile1": {
+    "d": 1,
+    "expected": 700.6013098334,
+    "observed": 707.7142857142857,
+    "coverage": 0.6246374984239061,
+    "interval": [
+      0.5994291416267055,
+      0.650808512597339
+    ],
+    "no_access": 0,
+    "excluded_with_yes": 0,
+    "full": 0,
+    "zero_slots": 566.7142857142857,
+    "zero_hits": 100.14285714285714,
+    "n_tied": 98,
+    "min_score": 0.34
+  },
+  "profile2": {
+    "d": 2,
+    "expected": 674.7979490421,
+    "observed": 677.0,
+    "coverage": 0.5975286849073257,
+    "interval": [
+      0.5737560849531848,
+      0.6211995379148407
+    ],
+    "no_access": 0,
+    "excluded_with_yes": 0,
+    "full": 0,
+    "zero_slots": 556.0,
+    "zero_hits": 90.0,
+    "n_tied": 0,
+    "min_score": 0.6567164179
+  },
+  "joint0": {
+    "d": 0,
+    "expected": 934.059988365,
+    "observed": 935.9130434782609,
+    "coverage": 0.8260485820637784,
+    "interval": [
+      0.7998712838208911,
+      0.8539493194791257
+    ],
+    "no_access": 204,
+    "excluded_with_yes": 47,
+    "full": 108,
+    "zero_slots": 81.0,
+    "zero_hits": 29.0,
+    "n_tied": 23,
+    "min_score": 0.2536104288
+  },
+  "joint1": {
+    "d": 1,
+    "expected": 900.8092200005999,
+    "observed": 904.6666666666666,
+    "coverage": 0.7984701382759635,
+    "interval": [
+      0.7722640209471928,
+      0.8225194154579603
+    ],
+    "no_access": 0,
+    "excluded_with_yes": 0,
+    "full": 76,
+    "zero_slots": 278.0,
+    "zero_hits": 62.0,
+    "n_tied": 15,
+    "min_score": 0.3718842659
+  },
+  "joint2": {
+    "d": 2,
+    "expected": 680.3517496318,
+    "observed": 676.0,
+    "coverage": 0.5966460723742277,
+    "interval": [
+      0.5736294850844865,
+      0.620326393092974
+    ],
+    "no_access": 0,
+    "excluded_with_yes": 0,
+    "full": 0,
+    "zero_slots": 556.0,
+    "zero_hits": 90.0,
+    "n_tied": 0,
+    "min_score": 0.9975869735
+  },
+  "price_split0": {
+    "d": 0,
+    "expected": 957.8565009772,
+    "observed": 944.0,
+    "coverage": 0.8331862312444837,
+    "interval": [
+      0.8069378069752468,
+      0.8580152017534001
+    ],
+    "no_access": 232,
+    "excluded_with_yes": 56,
+    "full": 122,
+    "zero_slots": 64.0,
+    "zero_hits": 22.0,
+    "n_tied": 0,
+    "min_score": 0.259673338
+  },
+  "price_split1": {
+    "d": 1,
+    "expected": 917.9122503454,
+    "observed": 909.4,
+    "coverage": 0.8026478375992939,
+    "interval": [
+      0.7750408819693623,
+      0.8299362899495606
+    ],
+    "no_access": 0,
+    "excluded_with_yes": 0,
+    "full": 86,
+    "zero_slots": 278.0,
+    "zero_hits": 62.0,
+    "n_tied": 5,
+    "min_score": 0.4205763381
+  },
+  "price_split2": {
+    "d": 2,
+    "expected": 674.6046787706,
+    "observed": 673.0,
+    "coverage": 0.5939982347749339,
+    "interval": [
+      0.5711789477343892,
+      0.6172958863768355
+    ],
+    "no_access": 0,
+    "excluded_with_yes": 0,
+    "full": 0,
+    "zero_slots": 556.0,
+    "zero_hits": 90.0,
+    "n_tied": 0,
+    "min_score": 0.9958650386
+  },
+  "joint0-profile0": {
+    "delta": 0.1991797168895293,
+    "ci": [
+      0.16879874561092803,
+      0.23281531767626684
+    ]
+  },
+  "joint1-profile1": {
+    "delta": 0.17383263985205732,
+    "ci": [
+      0.1453473777910194,
+      0.19985020171232115
+    ]
+  },
+  "joint2-profile2": {
+    "delta": -0.0008826125330979595,
+    "ci": [
+      -0.004139244451034007,
+      0.0018298261665141702
+    ]
+  },
+  "joint1-joint0": {
+    "delta": -0.027578443787814932,
+    "ci": [
+      -0.045423949802277416,
+      -0.013656547420817145
+    ]
+  },
+  "joint2-joint1": {
+    "delta": -0.20182406590173574,
+    "ci": [
+      -0.2261409567489559,
+      -0.17478990332595137
+    ]
+  }
+}

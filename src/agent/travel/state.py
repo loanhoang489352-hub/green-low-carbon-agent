@@ -39,8 +39,18 @@ def _itinerary_city_patch(text):
                        r'(?:改去|改到|换到)\s*([^，,。；;！？!?\n]{1,60})', text)
     if not replacement and (not target or re.search(r'不|别|取消', text[:target.start()])):
         return {}
+    if not replacement and target[2]:
+        # “改到/换到” may introduce a date, duration or departure station. A
+        # destination change is destructive: it drops all confirmed stop data.
+        from .intake import _DATE_TOKENS
+        if (re.search(r'(?:日期|时间|出发日|出发地|起点|住宿|酒店|天数)\s*$', text[:target.start()])
+                or _DATE_TOKENS.match(target[2].strip())
+                or re.fullmatch(r'[一二两三四五六七八九十\d]+\s*(?:天|日|晚)(?:游|行程)?', target[2].strip())):
+            return {}
     value = _clean_place(replacement[1] if replacement else target[1] or target[2])
     if not value:
+        return {}
+    if re.fullmatch(r'(?:一个|某个|其他|别的|另一个)?(?:别的|其他|另一)?(?:城市|地方|目的地)', value):
         return {}
     city, code = normalize_city(value)
     days = None
@@ -59,30 +69,30 @@ def _itinerary_city_patch(text):
 
 
 def extract_patch(text, request):
-    """Explicit fields only. A destination-only edit cannot invent an origin."""
+    """Explicit fields only. A destination-only edit cannot invent an origin.
+
+    提问不是答案:「南京明天天气怎么样」里的「明天」不是出发日期,
+    「我从哪走比较好呢」不是出发地。这里是第一道闸(第二道在 agent/slots.py)。
+    """
     text = str(text or '').strip()
     if noncommittal(text):
+        return {}
+    from agent.slots import is_question
+    if is_question(text):
         return {}
     patch = {}
     parsed = parse_travel_request(text)
     if request.get('kind') == 'itinerary':
-        from datetime import datetime, timezone, timedelta, date
-        relative = re.search(r'今天|明天|后天', text)
-        explicit_date = re.search(r'(?<!\d)(20\d{2}-\d{1,2}-\d{1,2})(?!\d)', text)
-        if explicit_date:
-            try:
-                patch['trip_date'] = date.fromisoformat(explicit_date[1]).isoformat()
-            except ValueError:
-                pass
-        elif relative:
-            offset = {'今天': 0, '明天': 1, '后天': 2}[relative[0]]
-            patch['trip_date'] = (datetime.now(timezone(timedelta(hours=8))).date() + timedelta(days=offset)).isoformat()
+        from .intake import parse_date
+        departure = parse_date(text)
+        if departure:
+            patch['trip_date'] = departure
         if re.search(r'(?:只|仅).{0,10}(?:景区内|当地游玩)|不(?:含|包含|包括|算).{0,6}(?:往返|来回|交通)', text):
             patch['trip_scope'] = 'onsite'
         elif re.search(r'(?:包含|包括|算上|加上|含).{0,6}(?:往返|来回)|当天往返', text):
             patch['trip_scope'] = 'round_trip'
     for pattern in (r'(?:从)\s*([^，,。；;！？!?\n]{1,60}?)(?:出发|启程)',
-                    r'(?:起点|出发地|出发点)(?:改为|改成|换成|是|为|设为|[：:])\s*([^，,。；;！？!?\n]{1,60})'):
+                    r'(?:起点|出发地|出发点)(?:改为|改成|改到|换到|换成|是|为|设为|[：:])\s*([^，,。；;！？!?\n]{1,60})'):
         match = re.search(pattern, text)
         if match:
             value = _clean_place(match[1])
@@ -134,8 +144,10 @@ def request_state_for_task(task):
         request.update(schema_version=1, accommodation_request=None, sources={})
         model = task.get('itinerary')
         if isinstance(model, dict):
-            request.update(kind='itinerary', origin=model.get('origin'),
-                           origin_kind=model.get('origin_kind', 'missing'), city=model.get('base_city'),
+            model_origin = model.get('origin')
+            request.update(kind='itinerary', origin=model_origin or request.get('origin'),
+                           origin_kind=(model.get('origin_kind', 'missing') if model_origin else request.get('origin_kind', 'missing')),
+                           city=model.get('base_city'),
                            destination=model.get('destination_place') or request.get('destination') or model.get('base_city'), days=model.get('duration_days'))
         for update in task.get('updates') or []:
             request.update(extract_patch(update, request))
@@ -165,6 +177,11 @@ def merge_request_state(task, text, *, continuing):
     model = task.get('itinerary')
     if isinstance(model, dict):
         model.pop('reuse_partial_days', None)
+        if (not model.get('origin') and request.get('origin') and
+                (not continuing or request.get('origin_kind') in ('place', 'current', 'home'))):
+            model['origin'] = request['origin']
+            model['origin_kind'] = request.get('origin_kind', 'place')
+            model.setdefault('evidence', {})['origin'] = 'user_request'
         if continuing and patch and set(patch) <= {'origin', 'origin_kind', 'accommodation_request'}:
             model['reuse_partial_days'] = list(range(1, (model.get('duration_days') or 0) + 1))
         normalized_base, _ = normalize_city(model.get('base_city'))
@@ -192,6 +209,7 @@ def merge_request_state(task, text, *, continuing):
                 model.pop('proposal_legacy_days', None)
                 model.pop('reuse_partial_days', None)
                 model.pop('scenic_destination', None)
+                model.pop('selected_hotel', None)
                 model['patches'] = []
                 model.setdefault('evidence', {})['base_city'] = 'user_update'
             model['base_city'] = request['city']
@@ -204,7 +222,9 @@ def merge_request_state(task, text, *, continuing):
             model['trip_date'] = request['trip_date']
         if 'accommodation_request' in patch:
             model['accommodation_request'] = request['accommodation_request']
-        request.update(kind='itinerary', origin=model.get('origin'), origin_kind=model.get('origin_kind', 'missing'),
+        model_origin = model.get('origin')
+        request.update(kind='itinerary', origin=model_origin or request.get('origin'),
+                       origin_kind=(model.get('origin_kind', 'missing') if model_origin else request.get('origin_kind', 'missing')),
                        city=model.get('base_city'), destination=model.get('destination_place') or model.get('base_city'), days=model.get('duration_days'))
     city, code = normalize_city(request.get('city'))
     request.update(city=city, city_adcode=code)
@@ -219,6 +239,23 @@ def merge_request_state(task, text, *, continuing):
     return task
 
 
+_MODE_EXCLUSION = re.compile(
+    r'(?:今天|这次|这趟|现在|目前|下雨|太热|太冷|风大|太累|赶时间)?'
+    r'(?:我|我们)?(?:不想|不要|别|不考虑|排除|去掉|不打算|没法|不能)(?:推荐|选|用|走|坐|乘|骑|开)?'
+    r'(?:骑行|骑车|共享单车|单车|自行车|步行|走路|公交|地铁|公共交通|自驾|开车|打车|网约车)'
+)
+
+
+def has_mode_exclusion(text) -> bool:
+    text = str(text or '').strip()
+    if not text or noncommittal(text):
+        return False
+    from agent.slots import is_question
+    if is_question(text):
+        return False
+    return bool(_MODE_EXCLUSION.search(text))
+
+
 def continuation_demand(state, text):
     """Recognize business slot replies before a probabilistic intent classifier."""
     from agent.routing.demand import Demand
@@ -230,10 +267,12 @@ def continuation_demand(state, text):
     if request.get('kind') not in KINDS:
         return None
     patch = extract_patch(text, request)
+    mode_excluded = has_mode_exclusion(text)
     followup = re.search(r'(?:绿色|低碳|环保|省碳).{0,12}(?:方案|计划|安排|推荐)|(?:方案|计划).{0,8}(?:更绿色|更低碳|更环保)|重新规划', text)
-    if patch or followup:
+    if patch or mode_excluded or followup:
+        rule = 'travel_mode_constraint' if (mode_excluded and not patch) else 'travel_state_update'
         return Demand(domain='travel', act='update', relation='continue', intent='travel_planning',
-                      message=text, evidence=text[:300], rule='travel_state_update')
+                      message=text, evidence=text[:300], rule=rule)
     return None
 
 

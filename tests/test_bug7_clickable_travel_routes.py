@@ -77,8 +77,7 @@ def test_selectTravelRoute_function_exists():
     assert "renderTravelMap" in snippet, "selectTravelRoute 必须调 renderTravelMap"
     assert "focused" in snippet, "selectTravelRoute 必须切换 .focused class"
     assert "getElementById" in snippet, "selectTravelRoute 必须查 DOM"
-    # Bug18 新增:必须用 data-tool-result 属性(防缓存丢失)
-    assert "data-tool-result" in snippet, "Bug18: selectTravelRoute 必须用 data-tool-result"
+    assert "card._toolResult" in snippet, "点击历史卡片须使用卡片自己的路线结果"
 
 
 # ---------------------------------------------------------------------------

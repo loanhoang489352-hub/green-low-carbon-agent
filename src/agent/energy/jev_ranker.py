@@ -34,12 +34,30 @@ RANK_CACHE_TTL = 300.0
 RANK_CACHE_LIMIT = 128
 _rank_cache: OrderedDict = OrderedDict()
 _rank_cache_lock = Lock()
+_HTTP403_STREAK: dict[str, int] = {}
+_HTTP403_PAUSE: dict[str, float] = {}
+_SHARED_CLIENT: httpx.Client | None = None
+
+
+def _get_shared_client() -> httpx.Client:
+    global _SHARED_CLIENT
+    with _rank_cache_lock:
+        if _SHARED_CLIENT is None or _SHARED_CLIENT.is_closed:
+            _SHARED_CLIENT = httpx.Client(
+                timeout=httpx.Timeout(6.0, connect=3.0),
+                follow_redirects=False,
+                verify=True,
+                trust_env=False,
+            )
+        return _SHARED_CLIENT
 
 
 def reset_rank_cache():
     """Clear bounded in-process ranking results, e.g. for isolated tests."""
     with _rank_cache_lock:
         _rank_cache.clear()
+        _HTTP403_STREAK.clear()
+        _HTTP403_PAUSE.clear()
 
 
 def _cached_rank(key):
@@ -205,23 +223,44 @@ def rank_actions(actions, profile, *, transport=None):
                 LOG.info("jev_energy_rank provider=%s mode=%s outcome=cache_hit candidates=%d latency_ms=%d",
                          provider, mode, len(baseline), int((time.monotonic() - started) * 1000))
                 return _reuse_rank(baseline, ids, cached, mode)
+            if transport is None:
+                with _rank_cache_lock:
+                    if time.monotonic() < _HTTP403_PAUSE.get(provider, 0.0):
+                        LOG.info("jev_energy_rank provider=%s mode=%s outcome=http403_circuit_open", provider, mode)
+                        return baseline, False
             try:
                 timeout = httpx.Timeout(6.0, connect=3.0)
-                kwargs = {"timeout": timeout, "follow_redirects": False, "verify": True, "trust_env": False}
                 if transport is not None:
-                    kwargs["transport"] = transport
-                with httpx.Client(**kwargs) as client:
-                    with client.stream("POST", PROVIDERS[provider][0], json=payload,
-                                       headers={"Authorization": "Bearer " + key}) as response:
+                    kwargs = {"timeout": timeout, "follow_redirects": False, "verify": True, "trust_env": False, "transport": transport}
+                    client_cm = httpx.Client(**kwargs)
+                    close_client = True
+                else:
+                    client_cm = _get_shared_client()
+                    close_client = False
+                try:
+                    with client_cm.stream("POST", PROVIDERS[provider][0], json=payload,
+                                          headers={"Authorization": "Bearer " + key}) as response:
                         if response.status_code != 200:
                             outcome = "http_error"
+                            if transport is None and response.status_code == 403:
+                                with _rank_cache_lock:
+                                    cnt = _HTTP403_STREAK.get(provider, 0) + 1
+                                    _HTTP403_STREAK[provider] = cnt
+                                    if cnt >= 3:
+                                        _HTTP403_PAUSE[provider] = time.monotonic() + 900.0
                             raise ValueError("http_status")
+                        if transport is None:
+                            with _rank_cache_lock:
+                                _HTTP403_STREAK[provider] = 0
                         body = bytearray()
                         for chunk in response.iter_bytes(8192):
                             body.extend(chunk)
                             if len(body) > 65536:
                                 outcome = "response_limit"
                                 raise ValueError("response_limit")
+                finally:
+                    if close_client:
+                        client_cm.close()
                 parsed = _answer(json.loads(body), ids)
                 # Expected suitability: fit=1, neutral/unknown=.5, poor=0.
                 if any(a["choice"] == "unknown" for a in parsed.values()):

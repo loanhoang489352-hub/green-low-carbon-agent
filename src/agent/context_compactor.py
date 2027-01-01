@@ -35,6 +35,12 @@ def _message_tokens(msg: Any) -> int:
     return estimate_tokens(content) + 4
 
 
+# Live prompts share a larger history budget than the legacy compact API.
+MODERN_HISTORY_BUDGET_TOKENS = 4800
+MODERN_KEEP_TURNS = 6
+MAX_ADAPTIVE_KEEP_TURNS = 16
+
+
 @dataclass
 class ContextBudget:
     """各上下文块的 token 配额(保守值,兼容 6k 窗口小模型)"""
@@ -216,7 +222,7 @@ def _prepared_summary(content):
         data = json.loads(content[len(prefix):])
     except (ValueError, TypeError):
         return False
-    if not isinstance(data, dict) or not data or not set(data) <= {"user_excerpts", "previous_context", "system_excerpts"}:
+    if not isinstance(data, dict) or not data or not set(data) <= {"user_excerpts", "assistant_commitments", "previous_context", "system_excerpts"}:
         return False
     if "user_excerpts" in data:
         excerpts = data["user_excerpts"]
@@ -226,6 +232,15 @@ def _prepared_summary(content):
             if (not isinstance(item, dict) or set(item) != {"message", "role", "excerpt"}
                     or type(item["message"]) is not int or item["message"] < 1
                     or item["role"] != "user" or not isinstance(item["excerpt"], str)):
+                return False
+    if "assistant_commitments" in data:
+        commits = data["assistant_commitments"]
+        if not isinstance(commits, list) or len(commits) > 8:
+            return False
+        for item in commits:
+            if (not isinstance(item, dict) or set(item) != {"message", "role", "excerpt"}
+                    or type(item["message"]) is not int or item["message"] < 1
+                    or item["role"] != "assistant" or not isinstance(item["excerpt"], str)):
                 return False
     for key in ("previous_context", "system_excerpts"):
         if key in data and (not isinstance(data[key], list) or len(data[key]) > 1
@@ -274,12 +289,49 @@ def _extractive_summary(messages, budget, query="", prior=()):
             chosen = proposed
     if chosen:
         data = {"user_excerpts": chosen}
+        # Rolling summary v2: also preserve concise assistant commitments/decisions so multi-turn continuity isn't lost
+        commit_candidates = []
+        for index, message in enumerate(messages):
+            if message["role"] != "assistant":
+                continue
+            text = message["content"]
+            score = sum(term in text.casefold() for term in terms)
+            score += 2 * bool(re.search(r"推荐|方案|已确认|待核实|预计|If-Then|如果|建议优先|报告", text))
+            if score > 0:
+                commit_candidates.append((score, index, text))
+        commit_candidates.sort(key=lambda item: (-item[0], -item[1]))
+        commits = []
+        for _, index, text in commit_candidates[:4]:
+            citem = {"message": index + 1, "role": "assistant", "excerpt": _clip_text(text, 70, tail_fraction=0.4)}
+            proposed_commits = sorted(commits + [citem], key=lambda v: v["message"])
+            trial = dict(data, assistant_commitments=proposed_commits)
+            if prior:
+                trial["previous_context"] = [_clip_text(p["content"], 120) for p in prior[:1]]
+            body = SUMMARY_PREFIX + "\n" + SUMMARY_GUARD + "\n" + json.dumps(trial, ensure_ascii=False, separators=(",", ":"))
+            if estimate_tokens(body) + 4 <= budget:
+                commits = proposed_commits
+        if commits:
+            data["assistant_commitments"] = commits
         if prior:
             data["previous_context"] = [_clip_text(p["content"], 120) for p in prior[:1]]
         return SUMMARY_PREFIX + "\n" + SUMMARY_GUARD + "\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if prior:
         return _wrap_prior_context(prior[0]["content"], budget)
     return ""
+
+
+def _fit_live_rounds(rounds, budget):
+    """Reserve space per turn. Give unused space from short turns to verbose ones."""
+    costs = [sum(_message_tokens(m) for m in group) for group in rounds]
+    allocations = [0] * len(costs)
+    for left, index in enumerate(sorted(range(len(costs)), key=costs.__getitem__)):
+        allocation = min(costs[index], budget // (len(costs) - left))
+        allocations[index] = allocation
+        budget -= allocation
+    kept = []
+    for group, cost, allocation in zip(rounds, costs, allocations):
+        kept.extend(group if cost <= allocation else _fit_round(group, allocation))
+    return kept
 
 
 def prepare_history(history, *, current_user_message=None, keep_turns=3,
@@ -289,14 +341,48 @@ def prepare_history(history, *, current_user_message=None, keep_turns=3,
     messages = normalize_history(history, current_user_message)
     if not messages or budget < 6:
         return []
+    # Idempotency guard: if already compacted with SUMMARY_PREFIX and within budget, avoid destructive re-compaction
+    max_idempotent_turns = (
+        MAX_ADAPTIVE_KEEP_TURNS
+        if budget >= MODERN_HISTORY_BUDGET_TOKENS and keep_turns == MODERN_KEEP_TURNS
+        else max(1, int(keep_turns))
+    )
+    if (messages[0]["role"] == "system"
+            and _prepared_summary(messages[0]["content"])
+            and not any(m["role"] == "system" for m in messages[1:])
+            and len(_rounds(messages)) <= max_idempotent_turns
+            and sum(_message_tokens(m) for m in messages) <= budget):
+        return messages
     prefixes = [m for m in messages if m["role"] == "system"]
     rounds = _rounds(messages)
     keep_turns = max(1, int(keep_turns))
+    if budget >= MODERN_HISTORY_BUDGET_TOKENS and keep_turns <= MODERN_KEEP_TURNS:
+        effective_keep = min(len(rounds), keep_turns)
+        if keep_turns == MODERN_KEEP_TURNS:
+            cap_turns = min(len(rounds), MAX_ADAPTIVE_KEEP_TURNS)
+            while effective_keep < cap_turns:
+                cand_keep = effective_keep + 1
+                cand_cost = sum(_message_tokens(m) for grp in rounds[-cand_keep:] for m in grp)
+                cand_need_summary = bool(cand_keep < len(rounds) or prefixes)
+                cand_summary_reserve = min(budget // 3, 960) if cand_need_summary else 0
+                if cand_cost + cand_summary_reserve <= budget:
+                    effective_keep = cand_keep
+                else:
+                    break
+        recent = [m for round_messages in rounds[-effective_keep:] for m in round_messages]
+        older = [m for round_messages in rounds[:-effective_keep] for m in round_messages]
+        full_cost = sum(_message_tokens(m) for m in recent)
+        need_summary = bool(older or prefixes or (full_cost > budget and len(rounds) > 1))
+        summary_budget = min(budget // 3, 960) if need_summary else 0
+        summary = _extractive_summary(older, summary_budget, query or current_user_message or "", prefixes) if need_summary else ""
+        prefix = [{"role": "system", "content": summary}] if summary else []
+        available = budget - sum(_message_tokens(m) for m in prefix)
+        return prefix + _fit_live_rounds(rounds[-effective_keep:], available)
     recent = [m for round_messages in rounds[-keep_turns:] for m in round_messages]
     older = [m for round_messages in rounds[:-keep_turns] for m in round_messages]
     full_cost = sum(_message_tokens(m) for m in recent)
     need_summary = bool(older or prefixes or (full_cost > budget and len(rounds) > 1))
-    summary_budget = min(budget // 3, 533) if need_summary else 0
+    summary_budget = min(budget // 3, 960 if budget >= 3000 else 533) if need_summary else 0
     selection = compact_history(recent, budget - summary_budget, keep_last_n=2 * keep_turns)
     omitted_recent = recent[:max(0, len(recent) - len(selection.kept))]
     summary = _extractive_summary(older + omitted_recent, summary_budget,

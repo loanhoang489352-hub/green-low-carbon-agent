@@ -1,0 +1,23 @@
+{
+  "abstract": 700,
+  "ch1": 4547,
+  "ch2": 6418,
+  "ch3": 9946,
+  "ch4": 9591,
+  "ch5": 15905,
+  "ch6": 5722,
+  "apA": 2787,
+  "apB": 1620,
+  "counts": {
+    "heading": 143,
+    "p": 399,
+    "keywords": 2,
+    "tab": 33,
+    "fig": 10,
+    "eq": 28,
+    "note": 18,
+    "ref": 70
+  },
+  "cjk_body": 52129,
+  "sha256": "a0e9d889f25f26ddf3a144015b78ff5cf6bb19ece8cbb79e0416531fba17d107"
+}

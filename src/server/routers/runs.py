@@ -23,14 +23,21 @@ import queue
 import secrets
 import threading
 import time
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
+
+
+_admission_lock = threading.RLock()
 
 
 def register_run_routes(registry) -> None:
     """注册持久化流式运行路由"""
 
     from server.errors import APIError
-    from server.identity import resolve_user_id
+    from server.identity import is_logged_in, resolve_user_id
+    from server.routers.chat import command_kwargs, plan_action_kwargs
+    from server.conversation_archive import check_archived_owner
+    from agent.conversation_store import ConversationOwnershipError, get_conversation_store
     from server.stream_runs import (
         EVENT_ERROR,
         EVENT_RESULT,
@@ -38,6 +45,7 @@ def register_run_routes(registry) -> None:
         STATUS_DONE,
         STATUS_FAILED,
         STATUS_INTERRUPTED,
+        STATUS_QUEUED,
         STATUS_RUNNING,
         get_hub,
         get_stream_store,
@@ -56,7 +64,7 @@ def register_run_routes(registry) -> None:
             if is_mock_mode() is True:
                 return
         except Exception:
-            return
+            raise APIError('DEPENDENCY_DOWN', '暂时无法校验账号模型配置。') from None
         raise APIError(
             "FORBIDDEN",
             "请先在「设置」里配置你自己的 LLM API key —— 本服务各账号使用各自 key,不共享服务端 token。",
@@ -65,9 +73,17 @@ def register_run_routes(registry) -> None:
 
     def _user_id(handler, data=None) -> str:
         user_id = resolve_user_id(handler, data or {})
-        if not user_id:
+        if not is_logged_in(handler) or not user_id or user_id == 'anonymous':
             raise APIError("UNAUTHORIZED", "需要登录")
         return str(user_id)
+
+    def require_owner(conversation_id, user_id):
+        try:
+            # Check both the live owner and the durable record after a worker restart.
+            get_conversation_store().assert_owner(conversation_id, user_id)
+            check_archived_owner(user_id, conversation_id)
+        except ConversationOwnershipError:
+            raise APIError("FORBIDDEN", "无权访问该对话") from None
 
     # ---------- 开始一轮 ----------
 
@@ -84,61 +100,62 @@ def register_run_routes(registry) -> None:
         ):
             raise APIError("BAD_REQUEST", "conversation_id 格式错误。")
 
+        if conversation_id:
+            if data.get("start_new"):
+                raise APIError("BAD_REQUEST", "新对话不能指定旧会话。")
+            require_owner(conversation_id, user_id)
+        action_kwargs = plan_action_kwargs(data)
+        command_args = command_kwargs(data)
         _require_llm_key(user_id)
 
         # 幂等键:同一个 client_run_id 只跑一次(刷新页面/重试提交都不会二次烧 token)
         client_run_id = data.get("client_run_id")
+        if isinstance(client_run_id, str) and client_run_id.startswith("continue:"):
+            raise APIError("BAD_REQUEST", "无效的运行编号。")
         if not isinstance(client_run_id, str) or not client_run_id:
             client_run_id = "cr_" + secrets.token_urlsafe(16)
         client_run_id = client_run_id[:128]
 
+        loc = data.get("location")
+        if isinstance(loc, dict) and "lat" in loc and "lng" in loc:
+            handler._browser_location = dict(loc)
         request = {
             "message": message,
             "conversation_id": conversation_id,
             "start_new": bool(data.get("start_new")),
-            "location": data.get("location") or {},
-            "plan_action": data.get("plan_action"),
+            **action_kwargs,
+            **command_args,
         }
         store = get_stream_store()
 
         # 幂等优先:同一 client_run_id 已在跑 → 直接复用,不要再报"上一条还在处理"
-        stream_id, created = store.start_run(user_id, client_run_id, request)
-        if not created:
-            run = store.get_run(stream_id, user_id) or {}
-            handler.send_json(
-                {
-                    "stream_id": stream_id,
-                    "status": run.get("status", STATUS_RUNNING),
-                    "cursor": store.last_seq(stream_id),
-                    "reused": True,
-                }
-            )
-            return
-
-        try:
-            from server.chat_jobs import get_chat_job_store
-
-            if get_chat_job_store().account_busy(user_id):
+        with _admission_lock:
+            stream_id, created = store.start_run(user_id, client_run_id, request)
+            if not created:
+                run = store.get_run(stream_id, user_id) or {}
+                handler.send_json({"stream_id": stream_id,
+                                   "status": run.get("status", STATUS_RUNNING),
+                                   "cursor": store.last_seq(stream_id), "reused": True})
+                return
+            try:
+                # Only the admitted worker may enrich location. Do not persist
+                # browser coordinates, request headers or the handler in request_json.
+                request["location_context"] = SimpleNamespace(
+                    headers=dict(getattr(handler, "headers", {}) or {}),
+                    client_address=getattr(handler, "client_address", None),
+                    _browser_location=dict(getattr(handler, "_browser_location", {}) or {}),
+                )
+                # The execution lease is acquired before a 202 is returned.
+                spawn_run(stream_id, user_id, request, lambda: handler.agent, store=store)
+            except APIError:
                 store.remove_run(stream_id)
-                raise APIError("CONFLICT", "上一条消息仍在处理或停止中,请等待其结束。", retry_after=2)
-        except APIError:
-            raise
-        except Exception:
-            pass
-
-        try:
-            # 传 getter 而不是实例:懒加载的 agent 首次构造很慢,不能挡住首包
-            spawn_run(stream_id, user_id, request, lambda: handler.agent, store=store)
-        except Exception:
-            store.finish_run(
-                stream_id,
-                STATUS_FAILED,
-                error={"code": "DEPENDENCY_DOWN", "message": "当前无法开始处理,请稍后发送。"},
-            )
-            raise APIError("DEPENDENCY_DOWN", "当前无法开始处理,请稍后发送。") from None
+                raise
+            except Exception:
+                store.remove_run(stream_id)
+                raise APIError("DEPENDENCY_DOWN", "当前无法开始处理,请稍后发送。") from None
 
         handler.send_json(
-            {"stream_id": stream_id, "status": STATUS_RUNNING, "cursor": 0, "reused": False},
+            {"stream_id": stream_id, "status": STATUS_QUEUED, "cursor": 0, "reused": False},
             status=202,
         )
 
@@ -181,20 +198,30 @@ def register_run_routes(registry) -> None:
             handler.wfile.write(frame.encode("utf-8"))
             handler.wfile.flush()
 
-        try:
-            for event in store.events_since(stream_id, cursor):
-                write_frame(event["type"], event["data"], event["seq"])
-                cursor = event["seq"]
-                store.bump("replayed_events", 1)
+        def replay():
+            nonlocal cursor
+            # Freeze the upper bound so a slow subscriber can catch up even
+            # while new events arrive. The live channel covers later entries.
+            through = store.last_seq(stream_id)
+            count = 0
+            while cursor < through:
+                events = store.events_since(stream_id, cursor)
+                if not events:
+                    break
+                for event in events:
+                    write_frame(event["type"], event["data"], event["seq"])
+                    cursor = event["seq"]
+                    count += 1
+            if count:
+                store.bump("replayed_events", count)
 
+        try:
+            replay()
             while True:
                 current = store.get_run(stream_id) or {}
                 status = current.get("status", STATUS_RUNNING)
                 if status in (STATUS_DONE, STATUS_FAILED, STATUS_CANCELLED, STATUS_INTERRUPTED):
-                    # 终态:补齐落盘的最后几条事件后收尾
-                    for event in store.events_since(stream_id, cursor):
-                        write_frame(event["type"], event["data"], event["seq"])
-                        cursor = event["seq"]
+                    replay()
                     handler.wfile.write(b"event: end\ndata: {}\n\n")
                     handler.wfile.flush()
                     break
@@ -205,6 +232,9 @@ def register_run_routes(registry) -> None:
                     handler.wfile.write(b": heartbeat\n\n")
                     handler.wfile.flush()
                     continue
+                if event.seq > cursor + 1:
+                    # A slow subscriber can overrun the bounded in-memory queue.
+                    replay()
                 if event.seq <= cursor:
                     store.bump("duplicate_events_suppressed", 1)
                     continue
@@ -216,28 +246,66 @@ def register_run_routes(registry) -> None:
         finally:
             hub.unsubscribe(stream_id, channel)
 
-    def _events_json(handler, stream_id: str, after: int):
+    def _continuation_tail(run):
+        """A retry may fail before its own first token. Keep its parent context server-side."""
+        if run.get("status") not in (STATUS_INTERRUPTED, STATUS_FAILED, STATUS_CANCELLED):
+            return ""
+        req = run.get("request")
+        if not isinstance(req, dict) or req.get("plan_action"):
+            return ""
+        partial = run.get("partial_text") or ""
+        if not isinstance(partial, str):
+            return ""
+        prefix = ""
+        if run.get("parent_stream_id"):
+            prefix = req.get("continuation_prefix") or ""
+            original = req.get("original_message")
+            if (not isinstance(prefix, str) or not isinstance(original, str) or not original.strip()
+                    or not run.get("conversation_id") or run["conversation_id"] != req.get("conversation_id")):
+                return ""
+        return (prefix[-4000:] + partial[-4000:])[-4000:]
+
+    def _can_continue(run):
+        return bool(run.get("conversation_id") and _continuation_tail(run).strip())
+
+    def _events_json(handler, stream_id: str, after: int, wait_seconds: float = 0.0):
         store = get_stream_store()
-        run = store.get_run(stream_id)
+        uid = _user_id(handler)
+        run = store.snapshot(stream_id, uid)
         if run is None:
             raise APIError("NOT_FOUND", "运行记录不存在或已过期。")
         events = store.events_since(stream_id, after)
-        cursor = events[-1]["seq"] if events else after
         status = run.get("status", STATUS_RUNNING)
+        if not events and wait_seconds > 0 and status in (STATUS_QUEUED, STATUS_RUNNING):
+            wait_cap = min(max(0.0, float(wait_seconds)), 15.0)
+            hub = get_hub()
+            q = hub.subscribe(stream_id)
+            try:
+                # Re-check after subscribing to close race window
+                events = store.events_since(stream_id, after)
+                if not events:
+                    try:
+                        q.get(timeout=wait_cap)
+                    except queue.Empty:
+                        pass
+                    events = store.events_since(stream_id, after)
+                    run = store.snapshot(stream_id, uid) or run
+                    status = run.get("status", STATUS_RUNNING)
+            finally:
+                hub.unsubscribe(stream_id, q)
+        cursor = events[-1]["seq"] if events else after
         handler.send_json(
             {
                 "stream_id": stream_id,
                 "status": status,
                 "phase": run.get("phase", ""),
                 "cursor": cursor,
+                "has_more": cursor < run["cursor"],
                 "events": events,
                 "result": run.get("result") if status == STATUS_DONE else None,
                 "error": run.get("error") if status == STATUS_FAILED else None,
                 "partial_text": run.get("partial_text", ""),
-                "can_continue": bool(
-                    run.get("partial_text")
-                    and status in (STATUS_INTERRUPTED, STATUS_FAILED, STATUS_CANCELLED)
-                ),
+                "can_continue": _can_continue(run),
             }
         )
 
@@ -246,7 +314,7 @@ def register_run_routes(registry) -> None:
         parsed = urlparse(handler.path)
         stream_id, action = _parse_stream_id(parsed.path)
         store = get_stream_store()
-        run = store.get_run(stream_id, user_id)
+        run = store.get_run(stream_id, user_id) if action else store.snapshot(stream_id, user_id)
         if run is None:
             raise APIError("NOT_FOUND", "运行记录不存在或已过期。")
 
@@ -266,7 +334,12 @@ def register_run_routes(registry) -> None:
             if "text/event-stream" in accept:
                 _events_sse(handler, stream_id, max(0, after))
                 return
-            _events_json(handler, stream_id, max(0, after))
+            raw_wait = parse_qs(parsed.query).get("wait", ["0"])[0]
+            try:
+                wait_sec = float(raw_wait)
+            except (TypeError, ValueError):
+                wait_sec = 0.0
+            _events_json(handler, stream_id, max(0, after), wait_seconds=wait_sec)
             return
 
         if action:
@@ -277,8 +350,9 @@ def register_run_routes(registry) -> None:
                 "stream_id": stream_id,
                 "status": run.get("status"),
                 "phase": run.get("phase", ""),
-                "cursor": store.last_seq(stream_id),
+                "cursor": run["cursor"],
                 "conversation_id": run.get("conversation_id", ""),
+                "can_continue": _can_continue(run),
                 "partial_text": run.get("partial_text", ""),
                 "result": run.get("result"),
                 "error": run.get("error"),
@@ -292,6 +366,16 @@ def register_run_routes(registry) -> None:
 
     def runs_post(handler, data):
         user_id = _user_id(handler, data)
+        if urlparse(handler.path).path == "/api/runs/lookup":
+            key = data.get("client_run_id")
+            if not isinstance(key, str) or not 0 < len(key) <= 128:
+                raise APIError("BAD_REQUEST", "无效的运行标识。")
+            with _admission_lock:
+                found = get_stream_store().find_stream_id(user_id, key)
+            if not found:
+                raise APIError("NOT_FOUND", "运行记录不存在或已过期。")
+            handler.send_json({"stream_id": found})
+            return
         parsed = urlparse(handler.path)
         stream_id, action = _parse_stream_id(parsed.path)
         store = get_stream_store()
@@ -301,35 +385,59 @@ def register_run_routes(registry) -> None:
 
         if action == "cancel":
             cancelled = store.request_cancel(stream_id)
+            if not cancelled:
+                run = store.get_run(stream_id, user_id) or run
             handler.send_json(
                 {"stream_id": stream_id, "status": "cancelling" if cancelled else run.get("status")}
             )
             return
 
         if action == "continue":
-            partial = run.get("partial_text") or ""
-            if run.get("status") == STATUS_RUNNING:
-                raise APIError("CONFLICT", "本轮还在进行中,无需续写。")
-            if not partial:
-                raise APIError("BAD_REQUEST", "本轮没有可续写的内容。")
+            if run.get("status") not in (STATUS_INTERRUPTED, STATUS_FAILED, STATUS_CANCELLED):
+                raise APIError("CONFLICT", "仅中断的回答可以续写。")
             request = dict(run.get("request") or {})
-            original = request.get("message", "")
-            request["message"] = (
-                f"{original}\n\n"
-                "（上一轮回答被中断,以下是已经输出的部分）\n"
-                f"{partial}\n\n"
-                "请从中断处继续回答,不要重复已经输出的内容。"
+            # Never fork a second blank conversation when continuing an interrupted stream
+            resolved_cid = (
+                run.get("conversation_id")
+                or (run.get("result") or {}).get("conversation_id")
+                or request.get("conversation_id")
             )
-            request["continuation_prefix"] = partial
-            client_run_id = f"{run.get('client_run_id', 'cr')}#c{run.get('attempt', 1)}"
-            new_id, created = store.start_run(user_id, client_run_id, request, parent_stream_id=stream_id)
-            if not created:
-                handler.send_json({"stream_id": new_id, "status": run.get("status"), "reused": True})
-                return
-            store.bump("continuations", 1)
-            spawn_run(new_id, user_id, request, lambda: handler.agent, store=store)
+            if not resolved_cid or request.get("plan_action"):
+                raise APIError("CONFLICT", "无法安全续写，请回到原对话核对当前方案。")
+            tail = _continuation_tail(run)
+            if not tail.strip():
+                raise APIError("BAD_REQUEST", "本轮没有可续写的内容。")
+            require_owner(resolved_cid, user_id)
+            _require_llm_key(user_id)
+            original = request.get("original_message") or request.get("message", "")
+            # A continuation is a new text turn. Never replay a confirmation,
+            # command id, location or a recursively growing continuation request.
+            # Keep only a bounded same-owner tail, including earlier partial
+            # generations. Each child still contains just its own new deltas.
+            request = {
+                "conversation_id": resolved_cid, "start_new": False,
+                "original_message": original,
+                "message": "请从上一轮回答中断处继续，不要重复已经输出的内容。",
+                "continuation_prefix": tail,
+            }
+            client_run_id = f"continue:{stream_id}"
+            with _admission_lock:
+                new_id, created = store.start_run(user_id, client_run_id, request, parent_stream_id=stream_id)
+                if not created:
+                    child = store.get_run(new_id, user_id) or {}
+                    handler.send_json({"stream_id": new_id, "status": child.get("status"), "reused": True})
+                    return
+                try:
+                    spawn_run(new_id, user_id, request, lambda: handler.agent, store=store)
+                except APIError:
+                    store.remove_run(new_id)
+                    raise
+                except Exception:
+                    store.remove_run(new_id)
+                    raise APIError("DEPENDENCY_DOWN", "当前无法续写,请稍后重试。") from None
+                store.bump("continuations", 1)
             handler.send_json(
-                {"stream_id": new_id, "status": STATUS_RUNNING, "cursor": 0,
+                {"stream_id": new_id, "status": STATUS_QUEUED, "cursor": 0,
                  "continuation_of": stream_id, "reused": False},
                 status=202,
             )

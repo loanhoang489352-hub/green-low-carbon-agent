@@ -23,7 +23,7 @@ async def async_llm_operation(call, seconds):
             remaining = min(timeout, deadline - time.monotonic())
             if remaining <= 0:
                 context.budget.stop_llm_wait('LLM_WAIT_TIMEOUT')
-        with llm_transport_attempt(remaining) as native_timeout:
+        with llm_transport_attempt(remaining, deadline=deadline, clock=time.monotonic) as native_timeout:
             return await call(native_timeout)
     if context is None:
         return await invoke()

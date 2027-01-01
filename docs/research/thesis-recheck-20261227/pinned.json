@@ -1,0 +1,18 @@
+{
+  "release": "20261226-111448-40054b",
+  "python": "3.14.3",
+  "files": {
+    "src/user_profile/belief_ledger.py": "df0e0c69299013185ab281a31f96bd3448fa543092d993eaade4d47bb09194c2",
+    "src/user_profile/belief_extractor.py": "b5054cdd5fab66a7cd3cd93572c43342a706acf1514fef528e291a7e8ced6d87",
+    "src/agent/decision/scorer.py": "b711684efd4bdbcf5371384b66df9895b14183167d3e3ce3a1eecc1d137e9af8",
+    "src/agent/energy/planner.py": "12eb8ac48a29b8ff06b9cb98f18f1117482965a9127b77bd08365f2b1f0984ac",
+    "src/agent/energy/constraint_application.py": "7664d5eda3825cf5d863a41310dbee2777195dde71c9f64bf8ff394c6c7470ee",
+    "src/agent/energy/handler.py": "8bd88fc65dc7ec74046c320c727c6990d8514ff908b4e9321cf58395ef6f7d0e",
+    "src/agent/energy/estimation.py": "9f7dccf9c5590baa7fdd86dd6e3138f5a3add6e0f3074524b20164a41ba35496",
+    "src/agent/energy/jev_ranker.py": "fd98dcfb42a317cb9132cdd2f3d189187dc0964357aa86cbe1df4fe634dfb955",
+    "src/agent/energy/policies.py": "5be2beb4d870a459470d35d800d11f210ae200f3db9c3423cd86482fcfdf5d41",
+    "src/agent/energy/models.py": "bb26fd561bf06f8532d2552062ed1373040d60690ff1ed4f819c183bc83180c0",
+    "config/carbon_factors.json": "6395bebe3731a8f8e4d4cdbdbb2127cbcca424763791f76285c5f9bdc037cd64"
+  },
+  "environment": "sqlite temp, LLM_MOCK, online preference off, no network"
+}

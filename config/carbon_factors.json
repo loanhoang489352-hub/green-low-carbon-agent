@@ -1,4 +1,12 @@
 {
+  "hotel_mainland_cn": {
+    "value": 53.5, "gas": "CO2e", "factor_unit": "kgCO2e/room-night",
+    "version": "desnz-2025-hotel-v1", "boundary": "average_occupied_room_night",
+    "publisher": "UK DESNZ", "source_locator": "Hotel stay v1, rows 13, 35 (China)",
+    "source_url": "https://assets.publishing.service.gov.uk/media/6846a4f55e92539572806125/ghg-conversion-factors-2025-full-set.xlsx",
+    "source_sha256": "c08f24dac724a7598f54a7c7b28ad21fa88ca48d8ebd98cb9e172ffc184b5e5a",
+    "checked_at": "2026-12-13"
+  },
   "schema_version": 1,
   "registry_version": "2026-10-14",
   "transport_reference": {
@@ -18,24 +26,30 @@
   },
   "transport_passenger": {
     "national_reference": {
-      "id": "ccg_transport_passenger_lifecycle_reference_2024",
-      "version": "2024-appendix-f",
-      "reporting_year": 2024,
-      "published_at": "2024",
+      "id": "ccg_transport_passenger_lifecycle_reference_f1",
+      "version": "ccg2022-f1-r2",
+      "reporting_year": 2022,
+      "published_at": null,
       "geography": "全国",
       "publisher": "中国城市温室气体工作组（CCG）产品全生命周期排放系数库",
-      "source_title": "《交通工具温室气体排放因子》附录F",
+      "source_title": "报废机动车回收拆解企业温室气体排放核算与报告要求（征求意见稿）附录F表F.1",
+      "source_locator": "PDF 第34页，表F.1，脚注引用CCG 2022",
+      "source_sha256": "5fd2ff0427d5e215fd729ccb4f01983986481b5089b6a719e7ec6faa96e253c6",
+      "checked_at": "2026-12-13",
+      "regional_overrides": {"high_speed_rail": "北京"},
+      "proxies": {"rail_conventional": "铁路综合客运", "taxi": "柴油出租车"},
       "source_url": "https://zxd.catarc.org.cn/kfs/file/downportal?md5=3aefc60b9673dfc72ba53e67c67085bf",
       "gas": "CO2e",
       "factor_unit": "kgCO2e/person-km",
       "boundary": "transport_passenger_lifecycle_reference",
-      "use_restriction": "全国平均参考值（全生命周期口径），不是生态环境部部级统一核算因子；仅用于情景粗估，不据此登记核证减排。",
+      "use_restriction": "高铁为北京均值，其余所列因子为全国参考值（生命周期口径），不是生态环境部部级统一核算因子；仅用于情景粗估，不据此登记核证减排。",
       "values": {
         "bus_electric": 0.009,
         "bus_diesel": 0.015,
         "metro": 0.04314,
         "high_speed_rail": 0.026,
-        "rail_conventional": 0.0214,
+        "rail_conventional": 0.027,
+        "taxi_diesel": 0.045,
         "air_medium": 0.082,
         "air_large": 0.095
       }

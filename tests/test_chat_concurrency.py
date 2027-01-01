@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler
+import json
 from types import SimpleNamespace
 from pathlib import Path
 import ast
@@ -179,6 +180,164 @@ def test_simultaneous_burst_has_bounded_workers_and_admission():
         store.shutdown(wait=True)
 
 
+def test_stream_lease_burst_rejects_before_thread_creation():
+    store = ChatJobStore(max_running=4, max_queued=8)
+    leases = []
+
+    def admit(index):
+        try:
+            return store.reserve_stream_turn(f"stream-{index}")
+        except APIError as exc:
+            assert exc.status == 429
+            return None
+
+    try:
+        with ThreadPoolExecutor(max_workers=24) as clients:
+            leases = [lease for lease in clients.map(admit, range(48)) if lease]
+        assert len(leases) == 12
+        assert len(store._accounts) == 12
+        assert len(store._executor._threads) == 0
+        for lease in leases:
+            lease()
+        assert not store._accounts
+        with store.inline_turn("after-release"):
+            assert store.account_busy("after-release")
+    finally:
+        for lease in leases:
+            lease()
+        store.shutdown(wait=True)
+
+
+def test_two_hundred_outstanding_streams_use_fixed_worker_pool():
+    store = ChatJobStore(max_running=8, max_queued=192)
+    release = threading.Event()
+    done = threading.Event()
+    lock = threading.Lock()
+    completed = [0]
+    leases = []
+
+    def work(lease):
+        try:
+            assert release.wait(5)
+        finally:
+            lease()
+            with lock:
+                completed[0] += 1
+                if completed[0] == 200:
+                    done.set()
+
+    try:
+        for index in range(200):
+            lease = store.reserve_stream_turn(f'load-{index}')
+            leases.append(lease)
+            store.submit_stream(lambda lease=lease: work(lease))
+        with pytest.raises(APIError) as full:
+            store.reserve_stream_turn('load-201')
+        assert full.value.status == 429
+        assert len(store._accounts) == 200
+        assert len(store._executor._threads) <= 8
+        release.set()
+        assert done.wait(15)
+        assert not store._accounts
+    finally:
+        release.set()
+        store.shutdown(wait=True)
+
+
+def test_two_hundred_http_chat_jobs_complete_without_cross_user_results(monkeypatch):
+    """Cost-free HTTP transport/load gate with 200 isolated synthetic users."""
+    store = ChatJobStore(max_running=8, max_queued=192, max_completed=256)
+    import server.chat_jobs
+    monkeypatch.setattr(server.chat_jobs, 'get_chat_job_store', lambda: store)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            owner = self.path.removeprefix('/jobs/')
+            try:
+                job_id = store.start(owner, lambda emit: {'owner': owner})
+                status, payload = 202, {'job_id': job_id}
+            except APIError as exc:
+                status, payload = exc.status, {'code': exc.code}
+            body = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            _, _, owner, job_id = self.path.split('/')
+            try:
+                payload = store.poll(owner, job_id)
+                status = 200
+            except APIError as exc:
+                payload, status = {'code': exc.code}, exc.status
+            body = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = app.BoundedThreadingHTTPServer(('127.0.0.1', 0), Handler, max_request_threads=128)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    timings = []
+    timing_lock = threading.Lock()
+
+    def request(method, path):
+        connection = HTTPConnection('127.0.0.1', server.server_port, timeout=10)
+        try:
+            connection.request(method, path)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            connection.close()
+
+    def one_user(index):
+        started = time.monotonic()
+        owner = f'load-{index}'
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            try:
+                status, payload = request('POST', f'/jobs/{owner}')
+            except (OSError, TimeoutError):
+                time.sleep(.02)
+                continue
+            if status == 202:
+                break
+            assert status in (429, 503), (status, payload)
+            time.sleep(.02)
+        else:
+            raise AssertionError(f'HTTP admission deadline exceeded: {owner}')
+        job_id = payload['job_id']
+        while time.monotonic() < deadline:
+            status, result = request('GET', f'/poll/{owner}/{job_id}')
+            assert status == 200
+            if result['status'] == 'done':
+                assert result['result']['owner'] == owner
+                with timing_lock:
+                    timings.append(time.monotonic() - started)
+                return
+            time.sleep(.02)
+        raise AssertionError(f'HTTP completion deadline exceeded: {owner}')
+
+    try:
+        with ThreadPoolExecutor(max_workers=200) as clients:
+            list(clients.map(one_user, range(200)))
+        assert len(store._executor._threads) <= 8
+        assert not store._accounts
+        assert len(timings) == 200
+        ordered = sorted(timings)
+        print(f'HTTP synthetic 200/200 completed; p95={ordered[189]:.3f}s; '
+              f'max={ordered[-1]:.3f}s; workers={len(store._executor._threads)}')
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
 def test_http_202_does_not_wait_for_external_geolocation(monkeypatch):
     import llm
     import llm.user_keys
@@ -353,3 +512,23 @@ def test_health_http_is_responsive_when_chat_workers_and_queue_are_full(monkeypa
         server.server_close()
         thread.join(timeout=2)
         store.shutdown(wait=True)
+
+def test_short_surge_waits_once_then_rejects_until_cooldown(monkeypatch):
+    # The accept loop waits only for short bursts, and always takes a free slot.
+    from unittest.mock import Mock, call
+    server = object.__new__(app.BoundedThreadingHTTPServer)
+    server._request_slots = Mock()
+    server._request_slots.acquire.side_effect = [False, True, False, False, False, True, False, True]
+    server._reject_until = 0
+    now = [10.0]
+    monkeypatch.setattr(app, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    assert server._acquire_request_slot()
+    assert not server._acquire_request_slot()
+    assert not server._acquire_request_slot()
+    assert server._acquire_request_slot()
+    now[0] += 1
+    assert server._acquire_request_slot()
+    immediate, wait = call(blocking=False), call(timeout=0.35)
+    assert server._request_slots.acquire.call_args_list == [
+        immediate, wait, immediate, wait, immediate, immediate, immediate, wait]
+

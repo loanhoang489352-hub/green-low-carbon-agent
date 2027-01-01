@@ -1,0 +1,394 @@
+{
+  "CN": {
+    "n": {
+      "unit": 1,
+      "counts": [
+        415,
+        485,
+        74,
+        26
+      ],
+      "transfer": {
+        "none": [
+          0,
+          0,
+          74,
+          26
+        ],
+        "H": [
+          5,
+          12,
+          69,
+          14
+        ],
+        "C": [
+          8,
+          6,
+          66,
+          20
+        ],
+        "G": [
+          3,
+          3,
+          71,
+          23
+        ],
+        "HC_any": [
+          12,
+          13,
+          62,
+          13
+        ],
+        "HC_both": [
+          1,
+          5,
+          73,
+          21
+        ],
+        "any": [
+          15,
+          13,
+          59,
+          13
+        ]
+      },
+      "ambiguity": {
+        "none": {
+          "groups": 1,
+          "both": 1,
+          "ambiguous": 100,
+          "minimum": 26,
+          "pairs": 1924
+        },
+        "H": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 100,
+          "minimum": 19,
+          "pairs": 299
+        },
+        "C": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 100,
+          "minimum": 22,
+          "pairs": 404
+        },
+        "G": {
+          "groups": 4,
+          "both": 4,
+          "ambiguous": 100,
+          "minimum": 26,
+          "pairs": 892
+        },
+        "HC": {
+          "groups": 22,
+          "both": 11,
+          "ambiguous": 70,
+          "minimum": 14,
+          "pairs": 85
+        },
+        "HCG": {
+          "groups": 40,
+          "both": 7,
+          "ambiguous": 47,
+          "minimum": 8,
+          "pairs": 54
+        }
+      }
+    },
+    "w": {
+      "unit": 1000000,
+      "counts": [
+        412253080,
+        486393253,
+        75190445,
+        26163215
+      ],
+      "transfer": {
+        "none": [
+          0,
+          0,
+          75190445,
+          26163215
+        ],
+        "H": [
+          5055442,
+          12059327,
+          70135003,
+          14103888
+        ],
+        "C": [
+          8157812,
+          6112249,
+          67032633,
+          20050966
+        ],
+        "G": [
+          3109156,
+          3009790,
+          72081289,
+          23153425
+        ],
+        "HC_any": [
+          12171670,
+          13085315,
+          63018775,
+          13077900
+        ],
+        "HC_both": [
+          1041584,
+          5086261,
+          74148861,
+          21076954
+        ],
+        "any": [
+          15280826,
+          13085315,
+          59909619,
+          13077900
+        ]
+      },
+      "ambiguity": {
+        "none": {
+          "groups": 1,
+          "both": 1,
+          "ambiguous": 101353660,
+          "minimum": 26163215,
+          "pairs": null
+        },
+        "H": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 101353660,
+          "minimum": 19144440,
+          "pairs": null
+        },
+        "C": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 101353660,
+          "minimum": 22221631,
+          "pairs": null
+        },
+        "G": {
+          "groups": 4,
+          "both": 4,
+          "ambiguous": 101353660,
+          "minimum": 26163215,
+          "pairs": null
+        },
+        "HC": {
+          "groups": 22,
+          "both": 11,
+          "ambiguous": 71006005,
+          "minimum": 14088503,
+          "pairs": null
+        },
+        "HCG": {
+          "groups": 40,
+          "both": 7,
+          "ambiguous": 47905834,
+          "minimum": 8099197,
+          "pairs": null
+        }
+      }
+    }
+  },
+  "DE": {
+    "n": {
+      "unit": 1,
+      "counts": [
+        877,
+        684,
+        226,
+        213
+      ],
+      "transfer": {
+        "none": [
+          0,
+          0,
+          226,
+          213
+        ],
+        "H": [
+          47,
+          119,
+          179,
+          94
+        ],
+        "C": [
+          22,
+          62,
+          204,
+          151
+        ],
+        "G": [
+          44,
+          99,
+          182,
+          114
+        ],
+        "HC_any": [
+          60,
+          132,
+          166,
+          81
+        ],
+        "HC_both": [
+          9,
+          49,
+          217,
+          164
+        ],
+        "any": [
+          90,
+          153,
+          136,
+          60
+        ]
+      },
+      "ambiguity": {
+        "none": {
+          "groups": 1,
+          "both": 1,
+          "ambiguous": 439,
+          "minimum": 213,
+          "pairs": 48138
+        },
+        "H": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 439,
+          "minimum": 132,
+          "pairs": 10990
+        },
+        "C": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 439,
+          "minimum": 157,
+          "pairs": 11828
+        },
+        "G": {
+          "groups": 4,
+          "both": 4,
+          "ambiguous": 439,
+          "minimum": 150,
+          "pairs": 11729
+        },
+        "HC": {
+          "groups": 21,
+          "both": 20,
+          "ambiguous": 438,
+          "minimum": 125,
+          "pairs": 3244
+        },
+        "HCG": {
+          "groups": 74,
+          "both": 50,
+          "ambiguous": 380,
+          "minimum": 102,
+          "pairs": 770
+        }
+      }
+    },
+    "w": {
+      "unit": 1000000,
+      "counts": [
+        854602987,
+        696692534,
+        249278347,
+        199426119
+      ],
+      "transfer": {
+        "none": [
+          0,
+          0,
+          249278347,
+          199426119
+        ],
+        "H": [
+          46666833,
+          112562932,
+          202611514,
+          86863187
+        ],
+        "C": [
+          22957564,
+          54493057,
+          226320783,
+          144933062
+        ],
+        "G": [
+          45028849,
+          89981532,
+          204249498,
+          109444587
+        ],
+        "HC_any": [
+          61516115,
+          122793657,
+          187762232,
+          76632462
+        ],
+        "HC_both": [
+          8108282,
+          44262332,
+          241170065,
+          155163787
+        ],
+        "any": [
+          93352758,
+          142163677,
+          155925589,
+          57262442
+        ]
+      },
+      "ambiguity": {
+        "none": {
+          "groups": 1,
+          "both": 1,
+          "ambiguous": 448704466,
+          "minimum": 199426119,
+          "pairs": null
+        },
+        "H": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 448704466,
+          "minimum": 126386235,
+          "pairs": null
+        },
+        "C": {
+          "groups": 5,
+          "both": 5,
+          "ambiguous": 448704466,
+          "minimum": 160675179,
+          "pairs": null
+        },
+        "G": {
+          "groups": 4,
+          "both": 4,
+          "ambiguous": 448704466,
+          "minimum": 150748670,
+          "pairs": null
+        },
+        "HC": {
+          "groups": 21,
+          "both": 20,
+          "ambiguous": 448343391,
+          "minimum": 121968987,
+          "pairs": null
+        },
+        "HCG": {
+          "groups": 74,
+          "both": 50,
+          "ambiguous": 386157545,
+          "minimum": 96173962,
+          "pairs": null
+        }
+      }
+    }
+  }
+}

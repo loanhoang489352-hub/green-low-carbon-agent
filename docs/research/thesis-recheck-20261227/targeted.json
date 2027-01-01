@@ -1,0 +1,288 @@
+{
+  "2": {
+    "total": {
+      "last_survivor": {
+        "n": 192,
+        "blocked": 86,
+        "wrong_restore": 14,
+        "wrong_block": 0,
+        "errors": 14
+      },
+      "release": {
+        "n": 192,
+        "blocked": 86,
+        "wrong_restore": 48,
+        "wrong_block": 0,
+        "errors": 48
+      },
+      "identified": {
+        "n": 192,
+        "blocked": 86,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 48,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 36,
+      "wrong_without_ask": 0
+    },
+    "0": {
+      "last_survivor": {
+        "n": 48,
+        "blocked": 38,
+        "wrong_restore": 14,
+        "wrong_block": 0,
+        "errors": 14
+      },
+      "release": {
+        "n": 48,
+        "blocked": 38,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "identified": {
+        "n": 48,
+        "blocked": 38,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 0,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 12,
+      "wrong_without_ask": 0
+    },
+    "1": {
+      "last_survivor": {
+        "n": 96,
+        "blocked": 48,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "release": {
+        "n": 96,
+        "blocked": 48,
+        "wrong_restore": 48,
+        "wrong_block": 0,
+        "errors": 48
+      },
+      "identified": {
+        "n": 96,
+        "blocked": 48,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 48,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 24,
+      "wrong_without_ask": 0
+    },
+    "2": {
+      "last_survivor": {
+        "n": 48,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "release": {
+        "n": 48,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "identified": {
+        "n": 48,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 0,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 0,
+      "wrong_without_ask": 0
+    }
+  },
+  "3": {
+    "total": {
+      "last_survivor": {
+        "n": 2048,
+        "blocked": 1148,
+        "wrong_restore": 252,
+        "wrong_block": 0,
+        "errors": 252
+      },
+      "release": {
+        "n": 2048,
+        "blocked": 1148,
+        "wrong_restore": 936,
+        "wrong_block": 0,
+        "errors": 936
+      },
+      "identified": {
+        "n": 2048,
+        "blocked": 1148,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 936,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 436,
+      "wrong_without_ask": 0
+    },
+    "0": {
+      "last_survivor": {
+        "n": 256,
+        "blocked": 212,
+        "wrong_restore": 84,
+        "wrong_block": 0,
+        "errors": 84
+      },
+      "release": {
+        "n": 256,
+        "blocked": 212,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "identified": {
+        "n": 256,
+        "blocked": 212,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 0,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 52,
+      "wrong_without_ask": 0
+    },
+    "1": {
+      "last_survivor": {
+        "n": 768,
+        "blocked": 552,
+        "wrong_restore": 168,
+        "wrong_block": 0,
+        "errors": 168
+      },
+      "release": {
+        "n": 768,
+        "blocked": 552,
+        "wrong_restore": 552,
+        "wrong_block": 0,
+        "errors": 552
+      },
+      "identified": {
+        "n": 768,
+        "blocked": 552,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 552,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 192,
+      "wrong_without_ask": 0
+    },
+    "2": {
+      "last_survivor": {
+        "n": 768,
+        "blocked": 384,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "release": {
+        "n": 768,
+        "blocked": 384,
+        "wrong_restore": 384,
+        "wrong_block": 0,
+        "errors": 384
+      },
+      "identified": {
+        "n": 768,
+        "blocked": 384,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 384,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 192,
+      "wrong_without_ask": 0
+    },
+    "3": {
+      "last_survivor": {
+        "n": 256,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "release": {
+        "n": 256,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "identified": {
+        "n": 256,
+        "blocked": 0,
+        "wrong_restore": 0,
+        "wrong_block": 0,
+        "errors": 0
+      },
+      "prior_pool": 0,
+      "ref_pool": 0,
+      "prior_head": 0,
+      "prior_top3": 0,
+      "ask": 0,
+      "wrong_without_ask": 0
+    }
+  },
+  "pools": {
+    "1": [
+      "water_bathing_shorter",
+      "unplug_standby",
+      "washer_full_load",
+      "fridge_temp_setting",
+      "water_heater_off_peak",
+      "ac_clean_filter",
+      "water_heater_temp_down"
+    ],
+    "0": [
+      "water_bathing_shorter",
+      "unplug_standby",
+      "washer_full_load",
+      "ac_temp_up_1c",
+      "fridge_temp_setting",
+      "water_heater_off_peak",
+      "ac_clean_filter",
+      "water_heater_temp_down"
+    ]
+  }
+}

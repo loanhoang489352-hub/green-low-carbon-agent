@@ -1,0 +1,132 @@
+{
+  "初稿": {
+    "sha256": "202f0d49304582213abe65658e5c0367ef9145e3b4eb05bcd69fd30e245404f8",
+    "prior_match": true,
+    "kind": "25504446"
+  },
+  "RoboCup智能体的开发与应用_余澄丹.caj": {
+    "sha256": "91d18470213e2364f61610adf033ed3b6f371861f77e01b3caa3fe23de6f0926",
+    "prior_match": true,
+    "kind": "484e0000"
+  },
+  "中小学教师项目式教学设计智能体的设计与开发_刘月.caj": {
+    "sha256": "d0c8525a17b4d14ae5cd77c8d812f9d2c53db12ef792095dce65cc5c9f3a3702",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "信息科技课程中项目式学习支架智能体搭建及应用研究_侯望哲.caj": {
+    "sha256": "63db6f345d72c1f68ad16990f85f7b30d3699dba789cd9fb03a066fcbb34cdd1",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "图书馆智能体Skills研究：分类框架、开发流程与应用场景_赵杨.caj": {
+    "sha256": "1d641d0543d6537597e62103aab70584112fdec9f7e8551503203b7cb86f4ec9",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "基于人工智能的政府治理模式变革研究_王张华.caj": {
+    "sha256": "8fa59dd36e1f77f7484ec97521e97b81dc1260732b29d0a50f509d2b8da82e0f",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "基于多Agent和蒙特卡洛仿真的J产业园软件开发项目进度优化研究_刘雪纯.caj": {
+    "sha256": "8ba01c401d9a32c035031785fe5c38f468e0dcafd26387216715da75f28f70b8",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "基于多agent技术的椅子设计应用研究_杨莉娜.caj": {
+    "sha256": "82c3f5c2f38e85640ddd363325cc3aafd66d6cad2130605902aed6cf1ff7adf3",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "基于多智能体的工科学生经济决策能力系统的研究与开发_樊晓杰.caj": {
+    "sha256": "48ee222403da37f67af1b792e1fddf9901aaa63d0f3bc9e67bd37483d573bbba",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "基于多智能体的炼厂生产调度优化系统开发_刘丽杰.caj": {
+    "sha256": "00e3e58c73c0ed8aa9f38a821e44bc8fc8a0697d91007dd12f802ddd5acec0c6",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "基于大语言模型增强的蒙特卡洛树搜索的复杂任务智能规划方法研究_王思懿.caj": {
+    "sha256": "904edc6276fe5034ef1b806403a46655cd8052fe09fdb892a1096ab217c02426",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "基于大语言模型多智能体的调试数据标注方法的研究与系统开发_刘嘉瑞.caj": {
+    "sha256": "ffa81fe1eaba43465950bf83849e9b17c132dc90dc5c303dcdef235d8c15cb4e",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "基于大语言模型的信息技术学科助教智能体设计与开发_吴晓彤.caj": {
+    "sha256": "071d337901140d855caab7ae08c61d6801d706ca530618b229d237ebb3289738",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "基于智能体开发的初中美术叠石技艺课程设计与实践研究_王佳晨.caj": {
+    "sha256": "1f159e5a17239acf7e87bc17241e8d68d30439e5303dbe8abe1c2ba95807224c",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "基于检索增强生成技术的科学教育智能体开发及系统实现_李小雨.caj": {
+    "sha256": "83222398ab52955be920f5b27c5e67ea51268700c013a03eecfa13ecebacd949",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "基于知识图谱与多智能体的山东文化公共数据开发路径研究_周燕.caj": {
+    "sha256": "470b1484b782eea080b2297bfdebb57e721158bc1e9767c5109a5fcb0f42681b",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "基于社会线索的编程小助手智能体设计与开发_马翔宇.caj": {
+    "sha256": "8f3cf54da24328c006474fb482d0e9e2ad061e5b993f69631e89dc7b8624033f",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "多智能体冶铸轧调度系统的开发研究_李彪.caj": {
+    "sha256": "fd1f902b1000d362485e013da16a565cd92ccfc213978caceafa9d46518624cb",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "多智能体分布式实时仿真实验系统开发与规划算法研究_祖丽楠.caj": {
+    "sha256": "be639210695ec4693d9b040ef82c4799d934d07cd4d5f9826185618965955911",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "网络化多智能体编队控制方法及实时仿真平台开发_梁玉鑫.caj": {
+    "sha256": "cb9d9ece3516915a0a48bde614b377db8701a5823ca165f95c81e1a86f3c1094",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "面向农业垂直领域的智能体构建与开发_彭跃.caj": {
+    "sha256": "ca3dac41ff7c4ea9a9601e8c8a0d6c2492832f8bca96c9ff9b88ffe0f46cb633",
+    "prior_match": true,
+    "kind": "4b444820"
+  },
+  "面向小学信息科技课程的跨学科教学设计智能体开发与应用研究_刘荣.caj": {
+    "sha256": "ed57063cff0e371c8cbcb3f66d3fe2fcad8737ffbba9922bb6f842987cf59133",
+    "prior_match": true,
+    "kind": "43414a00"
+  },
+  "高中数学生成式探究习智能体的开发与应用_孙博轩.caj": {
+    "sha256": "79d70f9636625e24c5980597c5545703bd0ed8f4ad3edeb174ccb6913eb3537f",
+    "prior_match": true,
+    "kind": "484e0000"
+  },
+  "论文修订稿.docx": {
+    "sha256": "c62deea52e002b81183f8b9ea367e6bf3f09c9eff88ffddc5e44f62eaf1a4e42",
+    "prior_match": true,
+    "kind": "504b0304"
+  },
+  "论文修订稿.pdf": {
+    "sha256": "594ca540a6ebbcf420b6d65386074df08135ac42ae3ae76d3390f75fe1774a7a",
+    "prior_match": true,
+    "kind": "25504446"
+  },
+  "开题报告.docx": {
+    "sha256": "9898e2b8c6bec763082bfff810f1377637516b7a1ebabdfa48812ee64273c4f7",
+    "prior_match": false,
+    "kind": "504b0304"
+  }
+}

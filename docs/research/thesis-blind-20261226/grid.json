@@ -1,0 +1,398 @@
+{
+  "n": 96,
+  "pool_sizes": {
+    "5": 24,
+    "4": 12,
+    "7": 24,
+    "6": 24,
+    "8": 12
+  },
+  "native": {
+    "rule_v1": {
+      "environment": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "money": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "comfort": {
+        "n": 96,
+        "identical": 0,
+        "pool": 576,
+        "output": 384
+      },
+      "easy": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      }
+    },
+    "equal_weight": {
+      "environment": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "money": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "comfort": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "easy": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      }
+    },
+    "utility_v2": {
+      "environment": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "money": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "comfort": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      },
+      "easy": {
+        "n": 96,
+        "identical": 96,
+        "pool": 576,
+        "output": 576
+      }
+    }
+  },
+  "fixed": {
+    "rule_v1": {
+      "n": 96,
+      "pool": 576,
+      "co2_n": 240,
+      "top1": 0,
+      "co2_in3": 96,
+      "easy_top": 0,
+      "easy_list3": 0,
+      "easy_set3": 0,
+      "money_top": 96,
+      "money_list3": 96,
+      "money_set3": 96,
+      "comfort_clean": 48,
+      "comfort_top1_qual": 96,
+      "eco_any_qual3": 96,
+      "comfort_any_qual3": 96
+    },
+    "equal_weight": {
+      "n": 96,
+      "pool": 576,
+      "co2_n": 240,
+      "top1": 96,
+      "co2_in3": 220,
+      "easy_top": 0,
+      "easy_list3": 0,
+      "easy_set3": 0,
+      "money_top": 0,
+      "money_list3": 0,
+      "money_set3": 0,
+      "comfort_clean": 16,
+      "comfort_top1_qual": 0,
+      "eco_any_qual3": 56,
+      "comfort_any_qual3": 56
+    },
+    "utility_v2": {
+      "n": 96,
+      "pool": 576,
+      "co2_n": 240,
+      "top1": 96,
+      "co2_in3": 224,
+      "easy_top": 32,
+      "easy_list3": 84,
+      "easy_set3": 68,
+      "money_top": 0,
+      "money_list3": 36,
+      "money_set3": 28,
+      "comfort_clean": 96,
+      "comfort_top1_qual": 0,
+      "eco_any_qual3": 52,
+      "comfort_any_qual3": 96
+    }
+  },
+  "removal": {
+    "total": {
+      "n": 2304,
+      "scale_changed": 400,
+      "full_head": 400,
+      "full_list3": 1192,
+      "full_set3": 1168,
+      "indirect_head": 24,
+      "indirect_list3": 92,
+      "indirect_set3": 48,
+      "indirect_any": 104,
+      "inverted_pairs": 168,
+      "outside3": 1152,
+      "outside1": 1920,
+      "outside3shift": 40,
+      "outside1shift": 16,
+      "unmasked": 0
+    },
+    "environment": {
+      "n": 576,
+      "scale_changed": 100,
+      "full_head": 96,
+      "full_list3": 288,
+      "full_set3": 288,
+      "indirect_head": 0,
+      "indirect_list3": 20,
+      "indirect_set3": 16,
+      "indirect_any": 24,
+      "inverted_pairs": 40,
+      "outside3": 288,
+      "outside1": 480,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "money": {
+      "n": 576,
+      "scale_changed": 100,
+      "full_head": 96,
+      "full_list3": 288,
+      "full_set3": 288,
+      "indirect_head": 0,
+      "indirect_list3": 16,
+      "indirect_set3": 12,
+      "indirect_any": 16,
+      "inverted_pairs": 32,
+      "outside3": 288,
+      "outside1": 480,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "comfort": {
+      "n": 576,
+      "scale_changed": 100,
+      "full_head": 96,
+      "full_list3": 304,
+      "full_set3": 304,
+      "indirect_head": 4,
+      "indirect_list3": 24,
+      "indirect_set3": 16,
+      "indirect_any": 24,
+      "inverted_pairs": 44,
+      "outside3": 288,
+      "outside1": 480,
+      "outside3shift": 16,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "easy": {
+      "n": 576,
+      "scale_changed": 100,
+      "full_head": 112,
+      "full_list3": 312,
+      "full_set3": 288,
+      "indirect_head": 20,
+      "indirect_list3": 32,
+      "indirect_set3": 4,
+      "indirect_any": 40,
+      "inverted_pairs": 52,
+      "outside3": 288,
+      "outside1": 480,
+      "outside3shift": 24,
+      "outside1shift": 16,
+      "unmasked": 0
+    }
+  },
+  "by_action": {
+    "ac_clean_filter": {
+      "n": 384,
+      "scale_changed": 0,
+      "full_head": 0,
+      "full_list3": 96,
+      "full_set3": 96,
+      "indirect_head": 0,
+      "indirect_list3": 0,
+      "indirect_set3": 0,
+      "indirect_any": 0,
+      "inverted_pairs": 0,
+      "outside3": 288,
+      "outside1": 384,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "ac_temp_up_1c": {
+      "n": 192,
+      "scale_changed": 0,
+      "full_head": 0,
+      "full_list3": 80,
+      "full_set3": 80,
+      "indirect_head": 0,
+      "indirect_list3": 0,
+      "indirect_set3": 0,
+      "indirect_any": 0,
+      "inverted_pairs": 0,
+      "outside3": 112,
+      "outside1": 192,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "fridge_temp_setting": {
+      "n": 384,
+      "scale_changed": 0,
+      "full_head": 16,
+      "full_list3": 276,
+      "full_set3": 276,
+      "indirect_head": 0,
+      "indirect_list3": 0,
+      "indirect_set3": 0,
+      "indirect_any": 0,
+      "inverted_pairs": 0,
+      "outside3": 108,
+      "outside1": 368,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "unplug_standby": {
+      "n": 384,
+      "scale_changed": 144,
+      "full_head": 280,
+      "full_list3": 384,
+      "full_set3": 384,
+      "indirect_head": 8,
+      "indirect_list3": 32,
+      "indirect_set3": 12,
+      "indirect_any": 36,
+      "inverted_pairs": 40,
+      "outside3": 0,
+      "outside1": 104,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "washer_full_load": {
+      "n": 192,
+      "scale_changed": 32,
+      "full_head": 24,
+      "full_list3": 152,
+      "full_set3": 152,
+      "indirect_head": 0,
+      "indirect_list3": 4,
+      "indirect_set3": 4,
+      "indirect_any": 4,
+      "inverted_pairs": 4,
+      "outside3": 40,
+      "outside1": 168,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "water_bathing_shorter": {
+      "n": 384,
+      "scale_changed": 224,
+      "full_head": 80,
+      "full_list3": 180,
+      "full_set3": 156,
+      "indirect_head": 16,
+      "indirect_list3": 56,
+      "indirect_set3": 32,
+      "indirect_any": 64,
+      "inverted_pairs": 124,
+      "outside3": 244,
+      "outside1": 320,
+      "outside3shift": 40,
+      "outside1shift": 16,
+      "unmasked": 0
+    },
+    "water_heater_off_peak": {
+      "n": 192,
+      "scale_changed": 0,
+      "full_head": 0,
+      "full_list3": 24,
+      "full_set3": 24,
+      "indirect_head": 0,
+      "indirect_list3": 0,
+      "indirect_set3": 0,
+      "indirect_any": 0,
+      "inverted_pairs": 0,
+      "outside3": 168,
+      "outside1": 192,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    },
+    "water_heater_temp_down": {
+      "n": 192,
+      "scale_changed": 0,
+      "full_head": 0,
+      "full_list3": 0,
+      "full_set3": 0,
+      "indirect_head": 0,
+      "indirect_list3": 0,
+      "indirect_set3": 0,
+      "indirect_any": 0,
+      "inverted_pairs": 0,
+      "outside3": 192,
+      "outside1": 192,
+      "outside3shift": 0,
+      "outside1shift": 0,
+      "unmasked": 0
+    }
+  },
+  "prior": {
+    "0": {
+      "n": 384,
+      "head": 16,
+      "list3": 139,
+      "set3": 104,
+      "full": 179
+    },
+    "0.2": {
+      "n": 384,
+      "head": 0,
+      "list3": 0,
+      "set3": 0,
+      "full": 0
+    },
+    "0.5": {
+      "n": 384,
+      "head": 48,
+      "list3": 212,
+      "set3": 148,
+      "full": 254
+    },
+    "1.0": {
+      "n": 384,
+      "head": 368,
+      "list3": 384,
+      "set3": 304,
+      "full": 384
+    }
+  }
+}

@@ -1,0 +1,658 @@
+{
+  "release": "20261226-111448-40054b",
+  "sources": [
+    {
+      "path": "basic/carbon_basics.md",
+      "sha256": "afd619b21b170bbd46e491d78d63c03318b8f8736cf0b2d30290d8b08f6a0a48",
+      "chunks": 13
+    },
+    {
+      "path": "basic/carbon_footprint_standard.md",
+      "sha256": "b6a3fe4dc8676ca7ca5da6d6ab083b79e41c74aacf7e2159316f710dc2fa579f",
+      "chunks": 5
+    },
+    {
+      "path": "basic/cbam_export_impact.md",
+      "sha256": "4ae17c01dafa33d008011b9419d9054be0fc22f8fab01d548053517fb31a4385",
+      "chunks": 21
+    },
+    {
+      "path": "basic/daily_living.md",
+      "sha256": "dc2f3f3d3bab5ac6d751fcd22b4617ccdca4b18f343476202d793b09ba10c1ca",
+      "chunks": 19
+    },
+    {
+      "path": "basic/green_certification.md",
+      "sha256": "dfc5847f3d845fcb50fa87fc1bb45242c8e6a32cbad845bd80c0fa46dfb18422",
+      "chunks": 14
+    },
+    {
+      "path": "curated_v2/appliance_efficiency_standards_gb2025.md",
+      "sha256": "be3d8be5978ddcfc9de43ca08ed6581f29ca22460eba251176706113380ec368",
+      "chunks": 4
+    },
+    {
+      "path": "curated_v2/behavior_science_intention_gap.md",
+      "sha256": "635dec65287602c57e609a7430f04f518ae518e5f8567877fbe081bcc5903cb4",
+      "chunks": 3
+    },
+    {
+      "path": "curated_v2/carbon_inclusive_platforms_china.md",
+      "sha256": "ede2026278bdb066f80c4772a1be59bb6b6e9e990eb8458000a5fbe52a3632ec",
+      "chunks": 3
+    },
+    {
+      "path": "curated_v2/electricity_emission_factors_2023_2024.md",
+      "sha256": "da16e431beed2d74834059a5047f9b7b8c4bfd3dac46504a713c36e0737c4f17",
+      "chunks": 5
+    },
+    {
+      "path": "curated_v2/household_energy_saving_playbook.md",
+      "sha256": "370b485a8e008b6b9424ce40016f2e051e6f7af46b9fa3a0a3342ab9618d081f",
+      "chunks": 4
+    },
+    {
+      "path": "curated_v2/low_carbon_diet_circular_living.md",
+      "sha256": "3e2377541e2d0c8442cece89a8dfa355a7db69b4ef57f27b28ee7ca33b833910",
+      "chunks": 3
+    },
+    {
+      "path": "curated_v2/natural_gas_water_pv_v2g.md",
+      "sha256": "c8127ee5259509dadfca42abef25d6a12c2a33999dabb929ef56e97c999565f0",
+      "chunks": 4
+    },
+    {
+      "path": "curated_v2/residential_tiered_tou_tariffs_china.md",
+      "sha256": "b190374c95b21f1dc5d13fcd73552576bda18753705e380f52e3be5cf93f0447",
+      "chunks": 3
+    },
+    {
+      "path": "curated_v2/trade_in_subsidies_2025_2026.md",
+      "sha256": "a01a6a3ea371ea9bca6d6a6bf2f09a17c5fb527e72c2e2ace533ed23e95486f1",
+      "chunks": 4
+    },
+    {
+      "path": "curated_v2/transport_emission_factors_china.md",
+      "sha256": "7bc05afc31a4beb4e2ae905f3a42504372ad748a18b344d1e39860c849926cec",
+      "chunks": 3
+    },
+    {
+      "path": "evidence/2018_beijing_transport_reference.md",
+      "sha256": "5396b7c2ae0c46817349f7795ca7193611ab504924431d5cc38bbef5a3295d5f",
+      "chunks": 4
+    },
+    {
+      "path": "evidence/2023_china_electricity_emission_factors.md",
+      "sha256": "1ffc17d2222e5e08fc3a3312dde7a6fa1ab5522ca43a0c309846b3737a908d87",
+      "chunks": 4
+    },
+    {
+      "path": "evidence/2024_china_electricity_lifecycle_factors.md",
+      "sha256": "5f5f6361a4aa5bf9f19612fb47aac52d8f1b77371ed56b742fa9be167e820190",
+      "chunks": 4
+    },
+    {
+      "path": "evidence/2024_jingjinji_low_carbon_travel_methodology.md",
+      "sha256": "4fe8e029c2ed6b78ea4610c13fe4f45c71d97d63406affafd90060db07153506",
+      "chunks": 4
+    },
+    {
+      "path": "evidence/2025_guangzhou_residential_electricity_methodology.md",
+      "sha256": "89e0af6493f5300c3ec3c7dd7875586ed58abc123d89621df670995e513e26c0",
+      "chunks": 3
+    },
+    {
+      "path": "evidence/2025_shenzhen_residential_electricity_methodology.md",
+      "sha256": "62772eaa4565e7427aa146ea34a8fb3d638c31efde400899e9e8aff1ba68b609",
+      "chunks": 3
+    },
+    {
+      "path": "evidence/2026_national_emission_factor_database_v2.md",
+      "sha256": "48f2b39e095c108cbe17fd19c1940232b50ff424d8934e9100b04091fdb760a7",
+      "chunks": 3
+    },
+    {
+      "path": "evidence/household_carbon_estimation.md",
+      "sha256": "065c4bc5a82643c7b7992040b14a0c1505b38f7cf881b85309e9ce9cc0ca2af4",
+      "chunks": 5
+    },
+    {
+      "path": "guide/2024_2025_subsidies.md",
+      "sha256": "bf3403a35c5ed03ec6a866e87baf74e3cf781a053bb02106d66850830699ac27",
+      "chunks": 15
+    },
+    {
+      "path": "guide/green_travel_guide.md",
+      "sha256": "a8a31106000c03d583ba76297f44660e42a99a33bb10842da9d0c47783a57a59",
+      "chunks": 16
+    },
+    {
+      "path": "guide/home_energy_guide.md",
+      "sha256": "22091a2883eabe3a54e44675d95fc1e4e29ff185c5b1ac81dae5841ce0143f40",
+      "chunks": 17
+    },
+    {
+      "path": "methods/behavior_support_v1.md",
+      "sha256": "8530bed071d4a248fe682880b147f661ec7c49a303998bb3e7ced8c45d30ef7b",
+      "chunks": 1
+    },
+    {
+      "path": "policies/0001_关于加快经济社会发展全面绿色转型的意见.md",
+      "sha256": "76f092a8421c4227ca31df140b5eea31b437b80ca58b451eeceaf4e11deb7f86",
+      "chunks": 1
+    },
+    {
+      "path": "policies/0004_碳排放权交易管理暂行条例.md",
+      "sha256": "09af0d5ea36f9673500374bba2edef6b171b6cc7b1d4d93c10e4a0aad2b96f56",
+      "chunks": 1
+    },
+    {
+      "path": "policies/0005_以旧换新行动方案_-_汽车.md",
+      "sha256": "6331c9017cd12919cda800e5e665416a4ed19cbadb8b9314b78c883d0ddf8690",
+      "chunks": 1
+    },
+    {
+      "path": "policies/0221_ESGESG评级ESG投资绿色金融可持续发展责任投.md",
+      "sha256": "735b71f256c5174b7c3c8b08d0f8fbb7055a267e643182f580b8c40e4373932c",
+      "chunks": 3
+    },
+    {
+      "path": "policies/0222_中国能源网-中国能源报社官网.md",
+      "sha256": "a4d0236bb4d348f76a235c2e257b1e3537f5d40b2b8cfc626ab44271ba18e6dc",
+      "chunks": 5
+    },
+    {
+      "path": "policies/0223_财新网.md",
+      "sha256": "6dc34d3b7ef649df97bbb9ca07278786a92433f9aeee020c18f06089c0c8bd8e",
+      "chunks": 5
+    },
+    {
+      "path": "policies/0224_经济·科技--人民网.md",
+      "sha256": "5f89977cf3ae6e972679be644dbf445ade7639f1a391913b5c8ac4d66a21e9a4",
+      "chunks": 9
+    },
+    {
+      "path": "policies/0225_中国循环经济协会.md",
+      "sha256": "761824e758e0b8cf3a855841bca2d33a789cfc4801b7595cf33c08698ed45e49",
+      "chunks": 6
+    },
+    {
+      "path": "policies/0226_Reports_—_IPCC.md",
+      "sha256": "2008bbbe6abd9c1828b47990bff459cd9e328df8061e0ff306a1ef4244fb9952",
+      "chunks": 6
+    },
+    {
+      "path": "policies/0233_应对气候变化_中华人民共和国生态环境部.md",
+      "sha256": "66a84caf9c5cac1c143bd05d02446fa9e8b38423be140a5919da5e5f373d54fd",
+      "chunks": 4
+    },
+    {
+      "path": "policies/0234_新闻发布_中华人民共和国生态环境部.md",
+      "sha256": "0914263f1d03a1741950e9e6e2076b713fe0e49f7bb9b29630af030114997dfc",
+      "chunks": 4
+    },
+    {
+      "path": "policies/0235_国家标准全文公开.md",
+      "sha256": "d9d0fc8f9e2f3928892086a47f6a37e1fb479043db4733a4b0e48740ab22306c",
+      "chunks": 3
+    },
+    {
+      "path": "policies/0236_北京市生态环境局.md",
+      "sha256": "9ad43c5f6601af6ec16a6dfbcbdddca8b8b7f95ccf87fab9f918c62beb2bc7a6",
+      "chunks": 2
+    },
+    {
+      "path": "policies/0237_广州市生态环境局网站.md",
+      "sha256": "78c1d20f23f1af3c01ddae99b490f792b06003c88cc55bdb0269db647f05d856",
+      "chunks": 1
+    },
+    {
+      "path": "policies/0239_ESGESG评级ESG投资绿色金融可持续发展责任投.md",
+      "sha256": "4f5583c0eca0e0225588727283074f148d11c56517f393af303891919ca693bd",
+      "chunks": 3
+    },
+    {
+      "path": "policies/0240_中国能源网-中国能源报社官网.md",
+      "sha256": "bb89eac14750cacc2a5fcd018036dc03e313a40211981cb30016a58d6ca607ba",
+      "chunks": 5
+    },
+    {
+      "path": "policies/0241_财新网.md",
+      "sha256": "423be84cd2d159c104f5b0c9620ce7bcb3ce1df25945629021a1f7001a3baf82",
+      "chunks": 5
+    },
+    {
+      "path": "policies/0242_经济·科技--人民网.md",
+      "sha256": "738fee08bc65b28c180a9520f29543befe7d85f8c4f125d87c12d68dd5ee7729",
+      "chunks": 9
+    },
+    {
+      "path": "policies/0243_界面新闻-只服务于独立思考的人群-Jiemian.com.md",
+      "sha256": "d7d420969e29f7a980b0a6b457a1f59add577761e653aefbfefb617354f1caa2",
+      "chunks": 7
+    },
+    {
+      "path": "policies/0244_财经频道-中国新闻网.md",
+      "sha256": "de1f010ef11dc1018ed2760572e4f62af246bd768ef4fcf2fd760507f249dfdd",
+      "chunks": 1
+    },
+    {
+      "path": "policies/0246_经济频道_央视网(cctv.com).md",
+      "sha256": "b111ad73d664fbd05a44162b1708ff05a7697eaa7b5adf748aeac63a777209d7",
+      "chunks": 1
+    },
+    {
+      "path": "policies/0247_中国循环经济协会.md",
+      "sha256": "5fe3e56961839931ed0fc4b75ddf37a3dfcd28df58d622e17f0a852e2e33e989",
+      "chunks": 6
+    },
+    {
+      "path": "policies/0248_首页.md",
+      "sha256": "a9c35a9ae035a852194711106619727bcbba82cb6fe151f88c733358f7eb1c16",
+      "chunks": 2
+    },
+    {
+      "path": "policies/0249_新华能源_新华网.md",
+      "sha256": "27b5d737679d8b7acc3f7d67f2693b5ac395234fef6693f5d84f2338fe61851b",
+      "chunks": 2
+    },
+    {
+      "path": "policies/0250_经济参考网_-_新华社《经济参考报》官方网站.md",
+      "sha256": "0356f4f74ad8c7c11290ed80b7c0483e86aeff442853ea5e39ceab996d9d0c1b",
+      "chunks": 3
+    },
+    {
+      "path": "policies/0251_环境_财新网_财新网.md",
+      "sha256": "30ac65ace72c138609df6be1edd56fb213bb2857e5d1eeb8924234cb0f288988",
+      "chunks": 2
+    },
+    {
+      "path": "policies/0252_南方周末.md",
+      "sha256": "e907a259071153094af6adda1f3d5dbd9d31e075386f8c48091d6fbc988cead3",
+      "chunks": 3
+    },
+    {
+      "path": "policies/0256_国家能源局.md",
+      "sha256": "407a1ea324b36a888a4a6ce4fa2c7c065e47b708c634d4caf0aa04b14daee2ab",
+      "chunks": 6
+    },
+    {
+      "path": "policies/0257_节能与综合利用司.md",
+      "sha256": "35115f52963027f96c1a208b153294a14a1ef60880fec1761fa7f72fc921acb5",
+      "chunks": 3
+    },
+    {
+      "path": "policies/0258_中华人民共和国农业农村部.md",
+      "sha256": "b0a51ada4a2a14ee4c3265d8c06151fb208866264de617344c69e5711905359b",
+      "chunks": 6
+    },
+    {
+      "path": "policies/0259_国家林业和草原局政府网.md",
+      "sha256": "83f643094cb8abd02bb8d43984dfcecfb4ec9e152f8051bc6a9a83dade4b63b2",
+      "chunks": 3
+    },
+    {
+      "path": "policy/2024_carbon_market_regulation.md",
+      "sha256": "fcbefd65b50fbf9d2a75292ac1dfffcc0aa13fbe5e48c9b9189c31ef10622a29",
+      "chunks": 11
+    },
+    {
+      "path": "policy/2024_trade_in_action.md",
+      "sha256": "4e12c9150ca02162470f5e41e322394368af600d4f9ca7f13c142bebf2763f7a",
+      "chunks": 10
+    },
+    {
+      "path": "policy/beijing_low_carbon.md",
+      "sha256": "50e609d9830803401be3dbe73653c9f165673a8943f1317ebd3ea87cd2d2affc",
+      "chunks": 3
+    },
+    {
+      "path": "policy/national/2023_china_climate_adaptation_progress.md",
+      "sha256": "b0213de3c6843e81106f65a85fa268a6b7c38ba2de700ef8be3f61f13fa17c3c",
+      "chunks": 22
+    },
+    {
+      "path": "policy/national/2025_carbon_footprint_db_guideline.md",
+      "sha256": "e19bb22b6a18b1d7b219746efd608186693926afb68808b07d97312fbf919641",
+      "chunks": 16
+    },
+    {
+      "path": "policy/national/2025_ccer_methodology_expansion.md",
+      "sha256": "b8562aeb521b1f5aa41158e6efc70974cee68017a7ebb0ecc7e8d6eecf934f63",
+      "chunks": 16
+    },
+    {
+      "path": "policy/national/2025_provincial_ghg_inventory_guide.md",
+      "sha256": "49e4feb2bf6f5ea36d3126ed3a6c875ee9f4e4a84e606ee97c3fbd9d3d6b1457",
+      "chunks": 16
+    },
+    {
+      "path": "policy/national/2026_ghg_emission_factor_db_v2.md",
+      "sha256": "45baa4e26e658070cd2e843510d6780c45e8bba71889cf58150f4b90854e9b98",
+      "chunks": 14
+    },
+    {
+      "path": "policy/national/2026_national_carbon_market_notice.md",
+      "sha256": "be3346e23dddb36a0bac06a55239dcdba7e391423802a45f775233b6617ec689",
+      "chunks": 16
+    },
+    {
+      "path": "policy/national/2026_power_sector_carbon_guide_update.md",
+      "sha256": "3d2d55d59773bfbcccad265d36856c337010ceb09f2e3bb10844b773c428588b",
+      "chunks": 12
+    },
+    {
+      "path": "policy/national_policy.md",
+      "sha256": "a78f2f46fc87b828a4810d12866d988b984d95b5ce14b5fb1774c8f694e85710",
+      "chunks": 17
+    },
+    {
+      "path": "policy/regional/beijing_2025_report.md",
+      "sha256": "dbee6da2c010dfe018b6bc9eb568ada4bf7d6d1ba504559b4da453f9779bec4e",
+      "chunks": 21
+    },
+    {
+      "path": "policy/regional/beijing_2026_check.md",
+      "sha256": "f3453dd47211e83ede51a4ded05b5edbdc4c5505500ec5f01e59dbd533912d32",
+      "chunks": 12
+    },
+    {
+      "path": "policy/regional/beijing_2026_low_carbon_call.md",
+      "sha256": "748cff439c1daeefbcba3180be34a39e54ed94b784993ab0fdebe4455d192911",
+      "chunks": 15
+    },
+    {
+      "path": "policy/regional/beijing_low_carbon.md",
+      "sha256": "51bd2807d9b99a84a920abd6b6b9ee932938cf37951b194c848ad8f1c449a2e5",
+      "chunks": 25
+    },
+    {
+      "path": "policy/regional/guangdong_low_carbon.md",
+      "sha256": "a51627617a6e775fd21596a2fead999f7dcbee031b4a88ed664a9199bb3f7246",
+      "chunks": 22
+    },
+    {
+      "path": "policy/regional/shanghai_low_carbon.md",
+      "sha256": "8fb98f67c2545da81c4171d731a656ca9a9e0d950a5fb0c318fb1e3671014610",
+      "chunks": 16
+    },
+    {
+      "path": "policy/regional/shenzhen_low_carbon.md",
+      "sha256": "7d2917db11fe6a8bc473d82282a7827f3e6d5c29451370a4db56d82cc199a1bb",
+      "chunks": 16
+    },
+    {
+      "path": "policy/synced/news/06e867966bcfaf0f.md",
+      "sha256": "76e42a45a4cd0df89e2dab165b5cc9833bdb4fd5ef0d6af7b2f494f1201d4213",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/079b1458e7bd69c4.md",
+      "sha256": "35784495f6e66a02b8ed3571ec108989c59e0d139564cb168e0ae5b14526f07b",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/0cf4b06e01f4ae4d.md",
+      "sha256": "802d33441186f46136dc8de2e6f2d130bd329b6447899ebbdcf45c8232f7416d",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/13739deb000ca684.md",
+      "sha256": "94a25c1ddc92fcaf95dd6fe810b23d3b7582e58016f59d3ce5c8689ed0bab703",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/19c8497404a00aeb.md",
+      "sha256": "5139574f8e884482d2349a5d21f6bad5d0f7f1f524eb60040fb16690a54c0e49",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/1cb9c2df1464eec7.md",
+      "sha256": "4cbb97a37ad4f4a40589c8512c83b75a258991dbd50ca2b68816aa52452ef716",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/1e1ee0c19c55d006.md",
+      "sha256": "2a753966f3454a78a4e15d177c717f35d1e5e67475390de922d38dc2f6c78b23",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/2251738f73aecf6b.md",
+      "sha256": "1b871ddb1fdb5faacc5ac84495ecbe5fc4a97d9541c003926b55ea0bd5228e87",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/272053d05655de2c.md",
+      "sha256": "3df15436f1a507c3178a63a6d79479b49e08b63a6088f2ca5de0112709b425ef",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/2864899f01368ba1.md",
+      "sha256": "35190e73aa404bc6ac6532343053ff08cfc174cf115dcbcc91924abef6916865",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/2bb4f23616ef6d96.md",
+      "sha256": "7581cf0007d3431ac05f2512b81fe20394e85b6ea0ffebcdd89d930b0757b8c7",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/2cb788e965dbf972.md",
+      "sha256": "845bca5ae6ac0d65e07d38360d252aa22531a998d6024b288de1af92f18b21ef",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/383c939fe101b82a.md",
+      "sha256": "e4d529f01add3d6216c86fd0563add7f87b3218046318baccb8dd2e86840f789",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/387ce4ab27251a2a.md",
+      "sha256": "844f1df0ca9f66ebd190fd2e632e088a4693f5c660b197dc46bb5e9d8ca1e9b5",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/4253030ac914a07f.md",
+      "sha256": "a62c518c6cb07c8f21c35f0d531ede4de8dbe21d54497a1d20fba1703efc2cd4",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/5cecdc83eca52380.md",
+      "sha256": "cae2d43f4a5f62621e324b914cd335b8d2e214f3ecb4abcd8cdfed463c6aba31",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/5f403aba64dd1a29.md",
+      "sha256": "6e3bae4fb0ba1d2a857fb2e82cda047f9544fadfab7b242786bb8f714bbfb288",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/672ad213c0aeee60.md",
+      "sha256": "9f4747de65685051268119420fdeea951ef5b0d0ec65eee800457e62bbd0cafb",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/68c032c32bcea290.md",
+      "sha256": "603df385da436a25da960cb03e63c89e07261b3dcf97ce9a6f81a5a95e60e248",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/69ae666d61fd12c6.md",
+      "sha256": "211a2e39df35fea4d0f4156e613642da91fa94d89d2fa11c9e811c5fbf4e39b4",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/6f747fb7421e877f.md",
+      "sha256": "aa7b71406753d5b567d26c9d98483f8fa79e5164676d0e42a62d0b719322c336",
+      "chunks": 12
+    },
+    {
+      "path": "policy/synced/news/7214cfca61951b92.md",
+      "sha256": "677e7e700927fe8d4440ba4b393552c9f437364f87ed289b511669c2af31317a",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/8a7012c36692e0a8.md",
+      "sha256": "cf275dbddc667cc8eee1d7c0d330d87de7667c8d4a1df3cb08476d6fe1fa05d8",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/8e47a14f924a064d.md",
+      "sha256": "9a96299b8fd46ddd4f27bd39dd13de6aa53846fa8d39cede2d1a2c338c420c1a",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/91aa62cacdc4deee.md",
+      "sha256": "c4e266e563916dd117029eef85a530342c2bd8f533d767c72a9b8b81d41d4299",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/9b24157446cbb0d2.md",
+      "sha256": "d52ed4c03e4a10744c08d58c8e2e3357095b41f324905629e7d666f502d872f8",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/9e12d0251815722c.md",
+      "sha256": "971dd1c242081cd7fdca6b3eda978eb00127e88019fa1fc3af8caa970ba8b2c4",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/a02020384a63fc93.md",
+      "sha256": "45f0bb1eeaf42d2d5ba453bbafde41e88e0d15fa145ec0a87ad78aa6da1b217a",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/a0f79c8f6dd1fdfc.md",
+      "sha256": "a618fea6e1ba66994da845513bc6dfba54d4c6a859cfaf49716648f4a1b936ae",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/a3e410ba1a995f24.md",
+      "sha256": "a2a8feb31ab045c948dbfe384fa9e8ccc346b7457ab77ea1c698299127c570ea",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/a7d1f6104783e423.md",
+      "sha256": "ef9cb78ee20e96b79d634331759e4190b829b16d383b1225f86bbdf7a50a8b14",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/b1999a4845a38569.md",
+      "sha256": "81e10841a9500a98589c4559f5c791ab960151e8c97bc98ee5b5f31eb179ded1",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/bb9e4d9ccd377af0.md",
+      "sha256": "57497d10e2c0d9234240c9f45d6df692948713bd2cb27bcb228795939a049b4c",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/d63d298156b1dfa5.md",
+      "sha256": "428d1ce578c837779d73f6d59e9b172877db5446c782546ebe753f54dac7499f",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/dd68a03d3b6f81c1.md",
+      "sha256": "1179ca1b3f4ab184d34e25dd219465ccb11a78b1985df773c46c9c5abf25bcad",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/de47eaae23136821.md",
+      "sha256": "288f410040b8e70d59652809cfd92babfb305524073a2d630ea0adb51c0f41c3",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/efce4fbf660dcbeb.md",
+      "sha256": "c53b5f4a1795d3e2f679a6cb1a2257d869a4c1a3bbe740438e21dceabbfd7f99",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/news/f496ed9c48df5adc.md",
+      "sha256": "deddb8e06003fd48d1ed788160844cb67a71af48366a507a8129e239a73bada1",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/f726aa9c7ff7aaa3.md",
+      "sha256": "4854fdf411b851c7325c60e7323b5bba8478085eeb9cf01e64b9016f665a23d8",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/news/f7840dfcd7de2d0e.md",
+      "sha256": "1873036117dfa279be573b5be8436ff0c665e12a10d7631d6d5667992df0bbf4",
+      "chunks": 3
+    },
+    {
+      "path": "policy/synced/news/fe51a1982acdd2f6.md",
+      "sha256": "47054c5d72bb1a3a73d3b5dec457764f41c7d248d6bd754d8d9ad90999850150",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/policy/130d6a097e68346d.md",
+      "sha256": "03477529a22714592e83ed9d6f035ae94bf834e85be9a980ae4aa61ecca62fc8",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/policy/7d1c875bf7f2adac.md",
+      "sha256": "fa3a953de23e48f7b7b6459ef452ab0f760e1ffe6bc4db40537acc3c2e34eff3",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/policy/8743ee5947c72da5.md",
+      "sha256": "2e596f655aa8707352c300f7b7107ed5a753de9d69ba199bee449ca3699ea65a",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/policy/905ff140d3556dfd.md",
+      "sha256": "cf4da9442ac242fb90944c056909a78bda8fee526d09f53a1cf4fe8b18860515",
+      "chunks": 2
+    },
+    {
+      "path": "policy/synced/policy/ab132c4320480ecd.md",
+      "sha256": "02fca1198e59e550920c95006c58af2eebf83dc53ec701bc9ef0c98d29a5a68f",
+      "chunks": 1
+    },
+    {
+      "path": "policy/synced/policy/d93d47eb099f4e40.md",
+      "sha256": "c797eb2b89e367169e54d5a3e1e0d39a76307b5b5aa76ad8b5e293a0b1090ac3",
+      "chunks": 1
+    },
+    {
+      "path": "synced/basic/e58f46e995845605c488682d.md",
+      "sha256": "bb57a082401287b4492d98b2e369ca88702cd7c04bd0c62fac533af2fd461982",
+      "chunks": 11
+    },
+    {
+      "path": "synced/data/b74cce4e53f9d6350507e38a.md",
+      "sha256": "1329ee35a1647fa21be4bc98fc9703f5d7e1c8edce5e89f9903a271d83ab3bac",
+      "chunks": 4
+    },
+    {
+      "path": "增量更新/Carbon_Monitor_更新_20260614_180502.md",
+      "sha256": "effb6a7777244706fd0333645960c80861161cc3b901c821887e5e1f3f407069",
+      "chunks": 52
+    },
+    {
+      "path": "增量更新/Eartho_更新_20260720_020108.md",
+      "sha256": "da15e4dcf0026f32b561123670720fc825f59512df3548c86f826b26d59f65d2",
+      "chunks": 50
+    },
+    {
+      "path": "增量更新/中国环境报_更新_20260614_180502.md",
+      "sha256": "d7e5e8e831bdc42d80fc18ddd4f277a5634d214fed621d4ae55f50b8c06dc9ed",
+      "chunks": 2
+    },
+    {
+      "path": "增量更新/中国节能信息网_更新_20260614_180502.md",
+      "sha256": "e702d6209e3272415dfc864cc4c30f132ab238b88059764745d8be79e21149a4",
+      "chunks": 12
+    }
+  ],
+  "fallback": [],
+  "deps": "0.3.11",
+  "modules": {
+    "src/rag/rag_engine.py": "9b8cea25f91bbac176dce0425c23c1f0c897cbe8ccaa0b6de14fec8a7051a082",
+    "src/rag/retriever.py": "bb24e805937a4eeff8e5b2d20b7e3637e0663023002d727ebf3994fde5a2a967",
+    "src/knowledge/storage_router.py": "a1b3f743f243e849459addd8e41d441d846f5d8944df1faf8717e0a9caa3bb1a",
+    "src/knowledge/ontology.py": "5fe2da1a30e5c54062f94126d39e882c5495034c84d400a467d8d1a2470c42fb"
+  }
+}

@@ -20,6 +20,7 @@ _log = _logger
 # Windows UTF-8 encoding setup
 import sys
 import json
+import re
 
 # Windows UTF-8 encoding setup - Only if not already wrapped (avoid duplicate wrapping)
 if sys.platform == "win32":
@@ -44,7 +45,10 @@ if str(src_path) not in sys.path:
     sys.path.insert(0, str(src_path))
 
 from agent.routing.turn_lock import serialized_user_turn
+from agent.provider_runtime import RUN_STOP_ERRORS
+from agent.turn_runtime import PolicyViolation, call, drive, invoke, runtime
 from agent.commands import idempotent_agent_command
+from agent import turn_memory
 from agent.run_context import (
     scoped_agent_run, bind_run_conversation, bind_run_journal, checkpoint_current_run,
     admit_model, admit_tool, current_run,
@@ -372,49 +376,12 @@ class GreenAgent:
         """
         user_id = str(uuid.uuid4())[:12]
 
-        profile = {
-            "user_id": user_id,
-            "account_id": account_id,  # 关联的账号ID
-            "registration_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "basic_info": {
-                "age_group": user_info.get("age_group") if user_info else None,
-                "gender": user_info.get("gender") if user_info else None,
-                "region": user_info.get("region") if user_info else None,
-                "income_level": user_info.get("income_level") if user_info else None,
-                "family_type": user_info.get("family_type") if user_info else None,
-            },
-            "eco_profile": {
-                "knowledge_level": self._estimate_knowledge_level(user_info)
-                if user_info
-                else "intermediate",
-                "behavior_stage": "意向",
-                "awareness_level": user_info.get("eco_awareness", "medium")
-                if user_info
-                else "medium",
-                "primary_interests": user_info.get("interests", []) if user_info else [],
-                "action_history": [],
-                "completed_actions": [],
-            },
-            "communication_style": self._detect_communication_style(user_info)
-            if user_info
-            else "balanced",
-            "preferences": {
-                "content_depth": "balanced",
-                "response_length": "medium",
-                "tone": "encouraging",
-            },
-            "statistics": {
-                "total_conversations": 0,
-                "total_messages": 0,
-                "questions_asked": 0,
-                "actions_reported": 0,
-                "feedback_given": 0,
-                "suggestions_accepted": 0,
-                "suggestions_rejected": 0,
-            },
-            "last_interaction": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        }
-
+        from user_profile.registration import registration_profile
+        profile = registration_profile(
+            user_id, account_id, user_info,
+            knowledge_level=self._estimate_knowledge_level(user_info) if user_info else "intermediate",
+            communication_style=self._detect_communication_style(user_info) if user_info else "balanced",
+        )
         self.profile_manager.create_profile(user_id, profile)
 
         # 如果有关联账号，也关联到账号系统
@@ -509,6 +476,281 @@ class GreenAgent:
                 pass
         return user_id
 
+    @staticmethod
+    def _travel_report_followup_requested(message: str) -> bool:
+        """Recognize a short request for the existing report, never a new trip."""
+        import re
+
+        if not isinstance(message, str) or not 0 < len(message.strip()) <= 100:
+            return False
+        request = re.sub(r'\s+', '', message).lower()
+        if not re.search(r'报告|report', request):
+            return False
+        if re.search(r'家庭|节能|电费|燃气|用水', request) and not re.search(r'出行|行程|路线', request):
+            return False
+        if re.search(r'重新规划|重新查询|重查|(?:改|换)(?:成|为|到|去|路线|目的地|起点|终点)|'
+                     r'新增|添加|删掉|删除|途经|经停|目的地|起点|终点|'
+                     r'第[一二三四五六七八九十\d]+站|从.{1,30}到|去.{1,30}的', request):
+            return False
+        return bool(re.search(r'html|网页|离线|下载|导出|出行|行程|路线|低碳|'
+                              r'刚才|之前|上次|已有|这份|那份|这个|那个', request))
+
+    @staticmethod
+    def _saved_travel_report_url(info, user_id):
+        """Return only a live report in the current owner's travel report tree."""
+        import re
+        from pathlib import Path
+        from paths import REPORTS_DIR
+        if (not isinstance(info, dict) or info.get('travel_stage') != 'confirmed'
+                or not isinstance(user_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', user_id)):
+            return None
+        url = info.get('html_report_url')
+        if not isinstance(url, str):
+            return None
+        match = re.fullmatch(r'/api/reports/by-user/' + re.escape(user_id) +
+                             r'/(\d{4})/(0[1-9]|1[0-2])/(travel_plan_\d{8}_\d{6}_[0-9a-f]{14}\.html)', url)
+        if not match:
+            return None
+        try:
+            path = Path(REPORTS_DIR).resolve() / 'by-user' / user_id
+            report = path.joinpath(*match.groups())
+            if report.resolve(strict=True) == report and report.is_file() and report.stat().st_size > 0:
+                return url
+        except (OSError, RuntimeError, ValueError):
+            return None
+        return None
+
+    def _existing_travel_report_response(self, user_id: str, message: str,
+                                         conversation_id: str, trace):
+        """Reattach only the latest owned, complete and public travel snapshot."""
+        if not self._travel_report_followup_requested(message):
+            return None
+        import re
+        from agent.travel.presentation import presentation_snapshot, rehydrate_presentation
+        from utils.helpers import get_current_datetime
+
+        def unavailable(reason):
+            trace.add('travel_planning', '已有出行报告不可恢复', {'summary': reason}, status='error')
+            return EnhancedAgentResponse(message=reason, conversation_id=conversation_id,
+                                         intent='travel_planning', timestamp=get_current_datetime(),
+                                         trace=trace.to_dict())
+
+        memory = getattr(self, 'short_term_memory', None)
+        reader = getattr(memory, 'get_archived_history', None)
+        if not callable(reader):
+            return unavailable('历史出行报告暂时无法读取，请稍后重试。')
+        try:
+            history = reader(conversation_id, user_id=user_id)
+        except LookupError:
+            return unavailable('本会话没有可恢复的出行报告。请先规划路线，再生成 HTML 报告。')
+        except RuntimeError:
+            return unavailable('历史出行报告暂时无法读取，请稍后重试。')
+
+        source_index = None
+        for index in range(len(history) - 1, -1, -1):
+            item = history[index]
+            view = (item.get('metadata') or {}).get('presentation')
+            if item.get('role') != 'assistant' or not isinstance(view, dict):
+                continue
+            tool = view.get('tool_result') or {}
+            if not isinstance(tool, dict) or tool.get('request_kind') == 'energy':
+                continue
+            itinerary = tool.get('itinerary')
+            if isinstance(itinerary, dict) and itinerary.get('history_scope') == 'public_days':
+                continue  # A read-only redisplay is not a newly delivered full report.
+            source_index = index
+            break
+        if source_index is None:
+            return unavailable('本会话没有可恢复的出行报告。请先规划路线，再生成 HTML 报告。')
+        source = history[source_index]['metadata']['presentation']
+        if source.get('schema_version') != 1:
+            return unavailable('此前出行报告的保存格式无法读取，请重新规划。')
+        status = source.get('presentation_status')
+        if status == 'omitted_private_location':
+            # Only use the phase recorded on this same owned message. Do not
+            # recover coordinates or substitute a different historical report.
+            info = history[source_index]['metadata'].get('personalization')
+            phase = info.get('travel_stage') if isinstance(info, dict) else None
+            if phase in ('intake', 'choosing'):
+                return unavailable('当时还在补充或核对方案，尚未形成可下载的正式报告。'
+                                   '请先查看行程卡上的待确认项。为保护隐私，实时位置未保存，'
+                                   '如需重查路线，请填写公开出发站或重新授权定位。')
+            return unavailable('此前方案使用了实时当前位置；为保护定位隐私，未保存可恢复的报告。请重新规划。')
+        # A later route revision without a new validated result supersedes the
+        # old report. Do not silently present that stale route as the new one.
+        for item in history[source_index + 1:]:
+            if item.get('role') == 'user' and isinstance(item.get('content'), str):
+                if self._travel_report_followup_requested(item['content']):
+                    continue
+                if (re.search(r'第[一二两三四五六七八九十\d]+天.{0,12}(?:改|换|更正|去)|'
+                              r'确认第[一二两三四五六七八九十\d]+天第|我选择住宿候选', item['content'])
+                        or any(word in item['content'] for word in ('改路线', '换路线', '改目的地', '换目的地',
+                        '改起点', '换起点', '重新规划', '新增站', '添加站', '删掉站', '删除站', '途经'))):
+                    return unavailable('此后路线有修改，旧报告不再对应当前方案。请先完成新路线规划。')
+        meta = history[source_index]['metadata']
+        saved_url = self._saved_travel_report_url(meta.get('personalization'), user_id)
+
+        def attach_original():
+            trace.add('travel_planning', '找到本会话原始出行报告',
+                      {'summary': '已核对原报告归属和文件，未重新查询路线。'}, status='done')
+            return EnhancedAgentResponse(
+                message='已找到这次行程的原始图文报告。点击下方报告链接即可查看。未重新查询实时路线，请在出发前核对班次和价格。',
+                conversation_id=conversation_id, intent='travel_planning', timestamp=get_current_datetime(),
+                personalization_info={'travel_stage': 'confirmed', 'html_report_url': saved_url},
+                trace=trace.to_dict())
+
+        if status == 'omitted_size_limit':
+            from agent.travel.public_plan import archived_day_map
+            db = getattr(getattr(self, '_dialogue_store', None), 'path', None)
+            if archived_day_map(db, user_id, conversation_id, meta):
+                if saved_url:
+                    return attach_original()
+                return unavailable('历史中保留了已核验的分日地图，原图文报告链接暂时不可用。可回复“查看行程地图”。')
+            return unavailable('原方案超出历史展示上限，暂时无法从这条记录核对完整的行程报告。')
+        if status:
+            return unavailable('此前出行报告未完整保存，请重新规划。')
+        tool = source.get('tool_result')
+        if not isinstance(tool, dict) or tool.get('request_kind') not in ('route', 'itinerary'):
+            return unavailable('本会话没有可恢复的出行报告。请先规划路线，再生成 HTML 报告。')
+        checked = rehydrate_presentation(presentation_snapshot({'intent': 'travel_planning', 'tool_result': tool}))
+        if not isinstance(checked, dict) or checked.get('presentation_status'):
+            return unavailable('此前出行报告未通过完整性或隐私检查，请重新规划。')
+        result = checked.get('tool_result')
+        if not isinstance(result, dict) or result.get('code') or result.get('error') or result.get('presentation_status'):
+            return unavailable('此前出行方案未完成校验，请先完成或重新规划。')
+        if result.get('travel_stage') in ('intake', 'choosing'):
+            return unavailable('这份出行方案还有待确认或核对的内容，请先完成方案再生成报告。')
+        if result['request_kind'] == 'route':
+            from agent.travel.plan_check import check_plan
+            check = check_plan(result)
+            selected = result.get('recommended') or {}
+            explicit = (result.get('travel_stage') == 'confirmed' and isinstance(selected, dict)
+                        and result.get('confirmed_choice_id') and result['confirmed_choice_id'] == selected.get('choice_id')
+                        and check.recommended_index in check.eligible_indexes
+                        and check.problems == ('recommendation_not_highest_scored',))
+            if (not isinstance(result.get('origin'), str) or not result['origin'].strip()
+                    or not isinstance(result.get('destination'), str) or not result['destination'].strip()
+                    or not isinstance(result.get('routes'), list) or not result['routes']
+                    or (check.status != 'complete' and not explicit)):
+                return unavailable('此前出行方案未完成校验，请先完成或重新规划。')
+        else:
+            itinerary = result.get('itinerary')
+            if not isinstance(itinerary, dict):
+                return unavailable('此前行程未完整保存，请重新规划。')
+            from agent.travel.selection import first_pending_stop
+            if first_pending_stop(itinerary):
+                return unavailable('此前行程仍有待确认景点，请先在对话卡片中确认所有站点。')
+            if itinerary.get('hotel_choice_required') and not (itinerary.get('selected_hotel') or {}).get('id'):
+                return unavailable('此前行程的住宿候选尚未选择，请先在对话卡片中确认。')
+            coverage = itinerary.get('coverage') or {}
+            if (not isinstance(itinerary.get('days'), list) or not itinerary['days']
+                    or not isinstance(coverage, dict) or coverage.get('partial') is not False
+                    or coverage.get('status') != 'verified'):
+                return unavailable('此前行程未完成地点与道路核验，请先完成或重新规划。')
+
+        if saved_url and result.get('travel_stage') == 'confirmed':
+            return attach_original()
+        result['travel_stage'] = 'confirmed'
+        trace.add('travel_planning', '复用本会话已核验的出行报告',
+                  {'summary': '已读取同账号同会话的展示快照；未重新查询实时路线。'}, status='done')
+        return EnhancedAgentResponse(
+            message='已找回本会话的出行方案，原 HTML 报告链接暂不可用。未重新查询实时路线，出发前请复核班次、天气与价格。',
+            conversation_id=conversation_id, intent='travel_planning',
+            timestamp=get_current_datetime(), tool_result=result,
+            personalization_info={'travel_stage': 'confirmed'}, trace=trace.to_dict(),
+        )
+
+    def _existing_itinerary_routes_response(self, user_id: str, message: str,
+                                            conversation_id: str, trace):
+        """Show already observed itinerary legs after a scoped view request."""
+        import re
+        from agent.travel.presentation import presentation_snapshot, rehydrate_presentation
+        from utils.helpers import get_current_datetime
+
+        request = re.sub(r'\s+', '', message or '')
+        if not 0 < len(request) <= 80 or re.search(
+                r'重新规划|重新查询|改路线|改目的地|换目的地|增加|添加|删除|途经|从.{1,30}到|去.{1,30}的', request):
+            return None
+        from agent.travel.itinerary import confirmed_trip_review
+        focus = {}
+        review = confirmed_trip_review(getattr(self, '_dialogue_store', None), message,
+                                       user_id=user_id, conversation_id=conversation_id, focus_out=focus)
+        if review:
+            trace.add('travel_planning', '核对已确认行程',
+                      {'summary': '复用本会话当前行程的公开地点和用时，没有更新行程或重查路线。'}, status='done')
+            response = EnhancedAgentResponse(message=review, conversation_id=conversation_id, intent='travel_planning',
+                                             timestamp=get_current_datetime(), trace=trace.to_dict())
+            response._reference_focus = focus
+            return response
+        trip_map = r'(?:请|帮我|请帮我)?(?:查看|打开|展示|显示|看看)(?:一下)?(?:刚才的|这次的|我的|这次)?行程的?地图[。！!？?]*'
+        explicit = bool(re.fullmatch(trip_map, request) or re.search(r'(?:查看|打开|展示|显示).*(?:这条|当前|已有|所有|全部|每段|每条).*(?:路线|地图)|'
+                                  r'按钮.*查看这条路线.*(?:点不开|打不开|没反应)', request))
+        all_short = bool(re.fullmatch(r'所有|全部|全都|都|所有路线|全部路线', request))
+        if not explicit and not all_short:
+            return None
+        reader = getattr(getattr(self, 'short_term_memory', None), 'get_archived_history', None)
+        if not callable(reader):
+            return None
+        try:
+            history = reader(conversation_id, user_id=user_id)
+        except (LookupError, RuntimeError):
+            return None
+        assistants = [item for item in history if item.get('role') == 'assistant']
+        last_assistant = (assistants[-1].get('content') or '') if assistants else ''
+        if all_short and not re.search(r'哪条路线|哪一条路线|哪个路段|哪段路线', last_assistant):
+            return None
+        latest = next((index for index in range(len(history)-1, -1, -1)
+                       if history[index].get('role') == 'assistant'
+                       and isinstance((history[index].get('metadata') or {}).get('presentation'), dict)), None)
+        if latest is None or len(history) - latest > 8:
+            return None
+        for item in history[latest+1:]:
+            if item.get('role') != 'user':
+                continue
+            phrase = re.sub(r'\s+', '', item.get('content') or '')
+            if not (re.fullmatch(trip_map, phrase) or self._travel_report_followup_requested(phrase)
+                    or re.fullmatch(r'所有|全部|全都|都|所有路线|全部路线', phrase)
+                    or re.search(r'(?:查看|打开|展示|显示).*(?:这条|当前|已有|所有|全部|每段|每条).*(?:路线|地图)|'
+                                 r'按钮.*查看这条路线.*(?:点不开|打不开|没反应)', phrase)):
+                return None
+        meta = history[latest]['metadata']
+        snapshot = meta['presentation']
+        if snapshot.get('presentation_status') == 'omitted_size_limit':
+            from agent.travel.public_plan import archived_day_map
+            db = getattr(getattr(self, '_dialogue_store', None), 'path', None)
+            snapshot = archived_day_map(db, user_id, conversation_id, meta)
+        if not snapshot or snapshot.get('schema_version') != 1 or snapshot.get('presentation_status'):
+            return None
+        source = snapshot.get('tool_result')
+        if not isinstance(source, dict) or source.get('request_kind') != 'itinerary':
+            return None
+        safe = presentation_snapshot({'intent': 'travel_planning', 'tool_result': source})
+        if not isinstance(safe, dict) or safe.get('presentation_status'):
+            return None
+        result = safe.get('tool_result') or {}
+        days = (result.get('itinerary') or {}).get('days') or []
+        if not isinstance(days, list):
+            return None
+        verified = sum(1 for day in days if isinstance(day, dict)
+                       for leg in day.get('legs') or [] if isinstance(leg, dict)
+                       and any(isinstance(route, dict) and route.get('polyline')
+                               for route in leg.get('routes') or []))
+        if not verified:
+            return None
+        coverage = (result.get('itinerary') or {}).get('coverage') or {}
+        expected = coverage.get('legs_requested')
+        scope = f'目前已查询 {verified}/{expected} 段道路。' if type(expected) is int and expected >= verified else f'目前已查询 {verified} 段道路。'
+        if (result.get('itinerary') or {}).get('history_scope') == 'public_days':
+            scope += '仅展示上次确认的公共景点和相邻路段，不含首程、酒店或返程，未重新查询。'
+        trace.add('travel_planning', '展示已有行程道路',
+                  {'summary': '复用同账号同会话已保存的路线展示快照；未重新查询地图。'}, status='done')
+        return EnhancedAgentResponse(
+            message='已重新展示这次行程中可查看的路线。' + scope +
+                    '点每段的交通方案可切换，点“查看这条路线”会滚动到地图；尚未查到的路段不会画成路线。',
+            conversation_id=conversation_id, intent='travel_planning',
+            timestamp=get_current_datetime(), tool_result=result, trace=trace.to_dict(),
+        )
+
     # ========== 个性化聊天 (RAG + 推荐) ==========
 
     @idempotent_agent_command
@@ -560,6 +802,7 @@ class GreenAgent:
         if state_store is None:
             state_store = self._dialogue_store = DialogueStateStore()
         bind_run_journal(state_store, trace)
+        scheduler = runtime(trace)
         memory = getattr(self, "short_term_memory", None)
         before = memory.get_conversation_history(conversation_id) if memory is not None else []
         if memory is not None and not before:
@@ -579,20 +822,41 @@ class GreenAgent:
                     for entry in entries:
                         memory.add_message(conversation_id, entry['role'], entry['content'])
                 before = memory.get_conversation_history(conversation_id)
-        history = self._recent_conversation_history(conversation_id)
+        history = invoke('memory.history', self._history_for_turn, conversation_id, message, user_id)
         from agent.context_compactor import history_metrics
+        from agent.context_budget import current_plan as _context_plan
+        _budget_plan = _context_plan()
         trace.finish(memory_step, {"summary": f"已载入最近 {len(history)} 条对话消息，供本轮理解和回答使用。",
-                                   **history_metrics(history, before)})
+                                   **history_metrics(history, before, budget_tokens=_budget_plan.history_budget_tokens),
+                                   "context_budget": _budget_plan.summary()})
         try:
             from agent.conversation_commit import defer_conversation_writes
+            from server.stream_runs import continuation_history
+            fragment = continuation_history(user_id, conversation_id)
+            blocked_fragment = bool(fragment and turn_memory.visible_history(user_id, fragment) != fragment)
             with defer_conversation_writes(user_id, conversation_id):
-                response = self._chat_enhanced_impl(
-                    user_id, message, conversation_id, trace=trace, user_city=user_city,
-                    user_location=user_location,
-                    on_delta=_delta if on_delta is not None else None,
-                    cancel_event=cancel_event,
-                    plan_action=plan_action,
-                )
+                if blocked_fragment:
+                    from agent.run_context import mark_waiting_for_user
+                    from utils.helpers import get_current_datetime
+                    mark_waiting_for_user(user_id, conversation_id)
+                    response = EnhancedAgentResponse(
+                        message='无法安全读取中断前的内容。请重新说明想继续处理的问题。',
+                        conversation_id=conversation_id, intent='unknown',
+                        timestamp=get_current_datetime(), trace=trace.to_dict())
+                elif plan_action is not None or fragment:
+                    response = None
+                else:
+                    response = invoke('report.restore', self._existing_travel_report_response, user_id, message, conversation_id, trace)
+                if response is None and plan_action is None and not fragment:
+                    response = invoke('route.restore', self._existing_itinerary_routes_response, user_id, message, conversation_id, trace)
+                if response is None:
+                    response = self._chat_enhanced_impl(
+                        user_id, message, conversation_id, trace=trace, user_city=user_city,
+                        user_location=user_location,
+                        on_delta=_delta if on_delta is not None else None,
+                        cancel_event=cancel_event,
+                        plan_action=plan_action,
+                    )
             from agent.profile_commit import commit_receipt
             receipt = commit_receipt(trace)
             if receipt['status'] == 'failed':
@@ -603,13 +867,16 @@ class GreenAgent:
             # Freeze business metadata before the assistant/command receipt
             # transaction. Only delivery/run metadata may be added afterwards.
             info = dict(getattr(response, 'personalization_info', None) or {})
+            info['runtime'] = scheduler.finish(response)
             info['profile_commit'] = receipt
             if receipt['updated_fields']:
                 response.profile_updates = {**(getattr(response, 'profile_updates', None) or {}),
                                             'updated_fields': receipt['updated_fields']}
             state_store = getattr(self, '_dialogue_store', None)
             if state_store is not None:
-                decision = state_store.load(user_id, conversation_id).get('last_decision')
+                dialogue = state_store.load(user_id, conversation_id)
+                info.update(turn_memory.turn_receipt(trace, dialogue, user_id, conversation_id))
+                decision = dialogue.get('last_decision')
                 if decision:
                     info.setdefault('understanding', decision)
             response.personalization_info = info
@@ -641,27 +908,78 @@ class GreenAgent:
                 deferred_trace_steps = (save_step, final_step, expected_waiting, model_failed_before_save)
                 # LangGraph 自身已落库的轮次不重复写;其他早返统一在这里保存。
                 current = self.short_term_memory.get_conversation_history(conversation_id)
-                expected = [("user", message), ("assistant", response.message)]
+                from server.stream_runs import trim_overlap
+                visible = turn_memory.visible_history(user_id, fragment) if fragment and not blocked_fragment else []
+                saved_question, saved_reply = message, response.message
+                if len(visible) == 2 and visible == fragment:
+                    # Keep the original question in history, not the transport's
+                    # instruction. Never republish withdrawn text or replay actions.
+                    saved_question = visible[0]['content']
+                    prefix = visible[1]['content']
+                    excerpt = '（前文节选）' if len(prefix) == 4000 else ''
+                    saved_reply = excerpt + prefix + trim_overlap(prefix, saved_reply)
+                expected = [("user", saved_question), ("assistant", saved_reply)]
                 if current == before or [(m.get("role"), m.get("content")) for m in current[-2:]] != expected:
                     from agent.travel.presentation import presentation_snapshot
                     snapshot = presentation_snapshot(response)
                     from agent.commands import command_metadata, command_result_metadata
                     assistant_metadata = command_metadata()
+                    # Internal anchor only. Never copy a client field, a prompt or a private address.
+                    focus = getattr(response, '_reference_focus', None)
+                    if focus and not model_failed_before_save and not fragment:
+                        assistant_metadata['reference_focus'] = dict(focus)
                     command_result = command_result_metadata(response, context)
                     assistant_metadata.update(command_result)
                     if public_reference is not None:
                         assistant_metadata['public_plan_ref'] = dict(public_reference)
                     if snapshot is not None:
                         assistant_metadata['presentation'] = snapshot
+                    _pub_pers = getattr(response, 'personalization_info', None)
+                    if isinstance(_pub_pers, dict) and _pub_pers:
+                        try:
+                            from server.conversation_archive import _public_personalization
+                            _compact_pers = _public_personalization(_pub_pers)
+                            if _compact_pers:
+                                assistant_metadata['personalization'] = _compact_pers
+                        except Exception:
+                            pass
+                    # A stream stop may win up to this commit boundary. Once the
+                    # transaction starts, a late stop must not hide a saved answer.
+                    checkpoint_current_run(user_id, conversation_id)
+                    begin_commit = getattr(cancel_event, 'begin_commit', None)
+                    if begin_commit and not begin_commit():
+                        raise JobCancelled()
                     if not assistant_metadata:
-                        saved = self._save_conversation(conversation_id, user_id, message, response.message) is True
+                        saved = self._save_conversation(conversation_id, user_id, saved_question, saved_reply) is True
                     else:
-                        saved = self._save_conversation(conversation_id, user_id, message, response.message,
+                        saved = self._save_conversation(conversation_id, user_id, saved_question, saved_reply,
                             assistant_metadata=assistant_metadata) is True
                 else:
                     saved = (public_reference is None or optional_reference((current[-1].get('metadata') or {}).get('public_plan_ref')) == public_reference)
                 conversation_receipt = {"status": "saved" if saved else "failed", "saved": saved}
                 if saved:
+                    try:
+                        from memory.session_state import SessionStateStore, state_from_turn
+                        dialogue = state_store.load(user_id, conversation_id) if state_store is not None else {}
+                        SessionStateStore().replace(user_id, conversation_id,
+                            state_from_turn(dialogue, response, user_id, conversation_id))
+                    except Exception as error:
+                        _log.warning('session_state_projection_failed: %s', type(error).__name__)
+                    try:
+                        if (user_id and user_id != 'anonymous' and not model_failed_before_save
+                                and not fragment
+                                and self._trusted_tool_context(user_id)['delegation_level'] != 3):
+                            meta = getattr(memory, 'metadata', {}).get(conversation_id) or {}
+                            captured = turn_memory.capture_saved_turn(
+                                user_id, conversation_id, message, response,
+                                getattr(context, 'run_id', None), int(meta.get('message_count') or 0))
+                            if captured:
+                                info = dict(response.personalization_info)
+                                info['memory_recall'] = dict(info.get('memory_recall') or {},
+                                    newly_captured=[{'kind': item.get('kind', 'memory')} for item in captured[:3]])
+                                response.personalization_info = info
+                    except Exception as error:
+                        _log.warning('turn_memory_write_failed: %s', type(error).__name__)
                     trace.publish(save_step)
                 else:
                     trace.finish(save_step, {"summary": "本轮对话保存失败，未宣称已保存；请稍后重试。"},
@@ -697,6 +1015,7 @@ class GreenAgent:
             trace.add("done", "本轮执行失败，请重试", status="error")
             raise
 
+    @drive
     def _chat_enhanced_impl(
         self, user_id: str, message: str, conversation_id: str = None, trace=None, user_city=None,
         user_location=None, on_delta=None, cancel_event=None, plan_action=None,
@@ -720,7 +1039,7 @@ class GreenAgent:
             if command == "/energy":
                 message = "家庭节能规划 " + arguments
             else:
-                return self._handle_command(user_id, message, conversation_id, trace=trace)
+                return (yield call('command.run', self._handle_command, user_id, message, conversation_id, trace=trace))
 
         from agent.understanding import DialogueStateStore, DemandInterpreter, advance_state
         from agent.intent import IntentType
@@ -772,8 +1091,48 @@ class GreenAgent:
         selection_demand = None
         if plan_action is not None:
             from agent.travel.selection import selection_demand as resolve_selection
+            invalid = turn_memory.check_action(plan_action, state, user_id, conversation_id)
+            if invalid:
+                trace.add('review', '任务未变更', {'summary': invalid}, status='error')
+                return EnhancedAgentResponse(message=invalid, conversation_id=conversation_id, intent='unknown',
+                    timestamp=get_current_datetime(), trace=trace.to_dict())
             try:
-                if isinstance(plan_action, dict) and plan_action.get('type') == 'travel_roads_continue':
+                if isinstance(plan_action, dict) and plan_action.get('type') == 'task_resume':
+                    from agent.routing.demand import Demand
+                    from agent.routing.task_context import task_message
+                    from agent.routing.patterns import planning_intent
+                    _rdom = plan_action.get('domain')
+                    selection_demand = Demand(
+                        domain=_rdom, act='plan', relation='resume',
+                        intent=planning_intent(_rdom),
+                        message=task_message(state, _rdom, message or f'继续{_rdom}', user_id=user_id, conversation_id=conversation_id),
+                        rule='task_resume_action',
+                    )
+                elif isinstance(plan_action, dict) and plan_action.get('type') == 'task_dismiss':
+                    from agent.routing.task_stack import cancel_task_frame
+                    _ddom = plan_action.get('domain')
+                    _next_frame = cancel_task_frame(state, _ddom)
+                    store.save(user_id, conversation_id, state)
+                    _dom_cn = '家庭节能' if _ddom == 'energy' else '低碳出行'
+                    _msg = f'已收起暂存的【{_dom_cn}】任务。' + (f"当前可继续【{'家庭节能' if _next_frame['domain'] == 'energy' else '低碳出行'}】任务。" if _next_frame else '')
+                    return EnhancedAgentResponse(message=_msg, conversation_id=conversation_id, intent='feedback',
+                        timestamp=get_current_datetime(), trace=trace.to_dict())
+                elif isinstance(plan_action, dict) and plan_action.get('type') == 'energy_confirm':
+                    from agent.routing.demand import Demand
+                    selection_demand = Demand(
+                        domain='energy', act='plan', relation='continue',
+                        intent='energy_planning', message=message or '确认方案并生成完整家庭节能报告',
+                        rule='energy_confirm_action',
+                    )
+                elif isinstance(plan_action, dict) and plan_action.get('type') == 'travel_route_confirm':
+                    from agent.routing.demand import Demand
+                    selection_demand = Demand(
+                        domain='travel', act='update', relation='continue',
+                        intent='travel_planning', message=message or '确认按此方案出发',
+                        rule='travel_route_confirm_action',
+                        itinerary_change={'op': 'confirm_route', 'mode': plan_action.get('mode')},
+                    )
+                elif isinstance(plan_action, dict) and plan_action.get('type') == 'travel_roads_continue':
                     from agent.travel.road_continuation import normalize_action, resolve_continuation
                     from agent.routing.demand import Demand
                     action = normalize_action(plan_action)
@@ -795,9 +1154,39 @@ class GreenAgent:
                 return EnhancedAgentResponse(message='这张方案已更新或不属于当前会话，地点选择未应用。请使用本会话最新方案中的候选按钮。',
                     conversation_id=conversation_id,intent='unknown',timestamp=get_current_datetime(),trace=trace.to_dict())
         # 路由与回答使用同一份持久化消息;兼容升级前只存在 dialogue_state 的早返历史。
-        persisted_history = self._recent_conversation_history(conversation_id)
-        if persisted_history:
-            state["recent"] = persisted_history
+        persisted_history = self._history_for_turn(conversation_id, message, user_id)
+        # An empty view after a retraction must also replace stale routing text.
+        state["recent"] = persisted_history
+        from server.stream_runs import continuation_history
+        from agent.routing.references import resolve as resolve_reference
+        reference = None
+        if plan_action is None and not report_reply and not continuation_history(user_id, conversation_id):
+            reference = resolve_reference(state, message, getattr(self, 'short_term_memory', None),
+                                          user_id=user_id, conversation_id=conversation_id,
+                                          visible=turn_memory.visible_history)
+        if reference and reference.answer:
+            if reference.waiting:
+                from agent.run_context import mark_waiting_for_user
+                mark_waiting_for_user(user_id, conversation_id)
+            rule = 'reference_' + reference.kind
+            trace.add('intent', '核对本次追问的对象',
+                      {'summary': '需要你指定对象，任务没有改变。' if reference.waiting else
+                                  '仅查看已确认的记录，未重新查询或更改任务。', 'rule': rule})
+            response = EnhancedAgentResponse(
+                message=reference.answer, conversation_id=conversation_id,
+                intent='unknown' if reference.waiting else 'travel_planning',
+                personalization_info={'understanding': {'rule': rule,
+                    'act': 'clarify' if reference.waiting else 'explain', 'source':'rules'}},
+                timestamp=get_current_datetime(), trace=trace.to_dict())
+            response._reference_focus = reference.focus
+            return response
+        previous_assistant_message = (
+            persisted_history[-1].get('content')
+            if persisted_history and persisted_history[-1].get('role') == 'assistant'
+            else None
+        )
+        from user_profile.conversation_facts import contextual_family_size
+        contextual_family = contextual_family_size(message, previous_assistant_message)
         from agent.travel.state import recover_legacy_task
         recover_legacy_task(state, user_id=user_id, conversation_id=conversation_id)
         manager = getattr(self, "profile_manager", None)
@@ -825,9 +1214,21 @@ class GreenAgent:
                 from agent.energy.report_reply import apply_report_answer
                 report_fields = apply_report_answer(manager, user_id, report_reply,
                     hints=self._parse_household_hints(report_reply['answer']) if report_reply else None)
-                explicit_updates = apply_explicit_profile_updates(manager, user_id, message)
+                explicit_updates = apply_explicit_profile_updates(
+                    manager, user_id, message,
+                    previous_assistant_message=previous_assistant_message)
                 explicit_updates['updated_fields'] = list(dict.fromkeys(
                     list(explicit_updates.get('updated_fields') or []) + report_fields))
+                if any(field == 'family_size' or field.endswith('.home_size_sqm')
+                       for field in explicit_updates['updated_fields']):
+                    from agent.energy.personalization import refresh_household_snapshot
+                    current_usage = ((manager.get_profile(user_id, refresh=True).get('behavior_profile') or {})
+                                     .get('home_energy_usage') or {})
+                    if not refresh_household_snapshot(
+                            manager, user_id, expected_family_size=current_usage.get('family_size')):
+                        explicit_updates['snapshot_status'] = 'failed'
+                        raise RuntimeError('Committed household fact could not refresh household snapshot')
+                    explicit_updates['snapshot_status'] = 'saved'
                 record_commit(trace, updated_fields=explicit_updates['updated_fields'],
                     saved=bool(explicit_updates.get('saved') or explicit_updates.get('status') == 'unchanged'),
                     revision=explicit_updates.get('revision'), candidate_count=explicit_updates.get('candidate_count', 0))
@@ -890,28 +1291,28 @@ class GreenAgent:
                           saved=bool(explicit_updates.get('saved') or explicit_updates.get('status') == 'unchanged'),
                           revision=explicit_updates.get('revision'),
                           candidate_count=explicit_updates.get('candidate_count', 0))
+        if explicit_updates.get('snapshot_status') == 'failed':
+            return EnhancedAgentResponse(message='家庭人数已写入主画像，但节能资料同步失败；本轮没有生成新方案，请稍后重试。',
+                conversation_id=conversation_id, intent='energy_planning', timestamp=get_current_datetime(),
+                trace=trace.to_dict())
         if correction_patch and persist_profile_facts and explicit_updates.get('status') == 'failed':
             return EnhancedAgentResponse(message='这次水价补充未能保存，请稍后重试；原有家庭信息已保留。',
                 conversation_id=conversation_id, intent='energy_planning', timestamp=get_current_datetime(),
                 trace=trace.to_dict())
         profile_step = trace.start("profile", "读取已保存的用户画像")
-        main_profile = manager.get_profile(user_id, refresh=True) if manager else {}
-        from user_profile.wiki_context import prepare_wiki_context
-        wiki_step = trace.start("profile", "检索当前账号的分域Wiki")
-        profile_wiki = prepare_wiki_context(user_id, message, main_profile)
-        trace.finish(wiki_step, {"summary": f"召回 {len(profile_wiki.get('sources') or [])} 个相关Wiki页面；数值仍使用确认画像。"
-                     if profile_wiki.get('enabled') else "Wiki未启用或暂不可用，继续读取结构化画像。",
-                     "pages": len(profile_wiki.get('sources') or [])},
-                     status="done" if profile_wiki.get('enabled') else "skipped")
-        if manager and user_id != 'anonymous':
-            try:
-                from user_profile.domains import profile_memory_context
-                from memory.working import get_working_memory
-                get_working_memory().set(user_id, 'profile.confirmed', profile_memory_context(main_profile),
-                                         agent_name='profile_read', importance=.5)
-            except Exception as exc:
-                _log.warning('Working profile projection unavailable: %s', type(exc).__name__)
-                trace.add('memory', '工作记忆暂不可用，本轮直接使用已读取的主画像。', status='error')
+        main_profile = (yield call('profile.read', manager.get_profile, user_id, refresh=True)) if manager else {}
+        def read_wiki(query=None):
+            from user_profile.wiki_context import prepare_wiki_context
+            wiki_step = trace.start("profile", "检索当前账号的分域Wiki")
+            profile_wiki = prepare_wiki_context(user_id, query or message, main_profile)
+            trace.finish(wiki_step, {"summary": f"召回 {len(profile_wiki.get('sources') or [])} 个相关Wiki页面；数值仍使用确认画像。"
+                         if profile_wiki.get('enabled') else "Wiki未启用或暂不可用，继续读取结构化画像。",
+                         "pages": len(profile_wiki.get('sources') or []),
+                         "public_args": {"scope": "当前账号", "query": "本轮问题", "source": "分域Wiki"}},
+                         status="done" if profile_wiki.get('enabled') else "skipped")
+            return profile_wiki
+
+        # WorkingMemory不再每轮重复写入会被 ContextPack 剥离的 profile.confirmed（消除 152+ 覆写告警与磁盘抖动）
         from agent.energy.personalization import profile_read_summary
         from agent.energy.household_store import load_profile
         stored_household = load_profile(user_id) if manager else None
@@ -919,7 +1320,7 @@ class GreenAgent:
         # Pass only relevant non-identifying fields, not the entire profile/wiki.
         summary = {"family_type": (main_profile.get("basic_info") or {}).get("family_type"),
                    "priority": ((main_profile.get("behavior_profile") or {}).get("home_energy_usage") or {}).get("priority")}
-        hints = self._parse_household_hints(message)
+        hints = self._parse_household_hints(message, energy_context=state.get("active_domain") == "energy")
 
         # ====== P14: profile_mining 在意图分类前触发(任何含画像线索的消息都挖掘) ======
         # 这样用户分享"我家在北京,3 口人"时,即使被分类为 inform 也能被捕捉到
@@ -959,6 +1360,10 @@ class GreenAgent:
         intent_step = trace.start("intent", "理解当前请求与上下文")
         if selection_demand is not None:
             demand = selection_demand
+        elif continuation_history(user_id, conversation_id):
+            from agent.routing.demand import Demand
+            demand = Demand(domain='general', act='advise', intent='advice_request', relation='interrupt',
+                            message=message, rule='continue_stream')
         elif report_reply:
             from agent.routing.demand import Demand
             demand = Demand(domain='energy', act='update', intent='energy_planning',
@@ -966,6 +1371,12 @@ class GreenAgent:
                             rule='owned_report_reply')
             state.pop('energy_intake', None)
             state.pop('intake_paused', None)
+        elif reference and reference.query:
+            from agent.routing.demand import Demand
+            demand = yield call('intent.resolve', Demand, domain='general', act='explain', intent='knowledge_query',
+                                relation='interrupt' if state.get('active_domain') else 'continue',
+                                rule='topic_reference', message=reference.query,
+                                evidence='上一轮公开主题和本轮明确追问')
         elif correction_patch:
             from agent.routing.demand import Demand
             from agent.routing.task_context import task_message
@@ -979,17 +1390,23 @@ class GreenAgent:
                 from agent.travel.itinerary import itinerary_turn
                 demand = itinerary_turn(state, message, user_id=user_id, conversation_id=conversation_id)
             if demand is None:
-                demand = interpreter.understand(message, state, summary, hints)
+                def resolve_intent():
+                    if state.get('pending_city_choice'):
+                        from agent.travel.intake import city_reply_demand
+                        reply = city_reply_demand(state, message, user_id=user_id, conversation_id=conversation_id)
+                        if reply is not None:
+                            return reply
+                    return interpreter.understand(message, state, summary, hints)
+                demand = yield call('intent.resolve', resolve_intent)
+        state.pop('pending_city_choice', None)
         intent_result = demand.intent_result()
         state = advance_state(state, demand, message)
         from agent.energy.task_state import record_priority
-        record_priority(state, message)
-        if demand.act == 'cancel' or demand.relation in ('switch', 'interrupt') or demand.domain == 'energy':
-            state.pop('travel_retry', None)
-        if demand.act == 'cancel':
-            state.pop('household_preview', None)
+        if demand.domain == 'energy' and demand.act in ('plan', 'update'):
+            record_priority(state, message)
         store.save(user_id, conversation_id, state)
-        conversation.last_domain = intent_result.intent.value
+        if demand.rule != 'continue_stream':
+            conversation.last_domain = intent_result.intent.value
         domain_label = {"energy": "家庭节能", "travel": "出行", "general": "当前话题"}.get(demand.domain, "当前话题")
         action_label = {"plan": "制定方案", "update": "补充并更新方案", "explain": "回答知识问题",
                         "clarify": "确认缺失信息", "cancel": "取消任务", "advise": "给出建议",
@@ -997,10 +1414,76 @@ class GreenAgent:
         source_label = {'jev': 'Jev', 'model': '备用大模型', 'rules': '确定性规则'}.get(demand.source, demand.source)
         trace.finish(intent_step, {"summary": f"本轮将针对{domain_label}{action_label}。识别来源：{source_label}。",
                   "domain": demand.domain, "act": demand.act, "relation": demand.relation, "source": demand.source})
+        runtime(trace).plan_for(demand, state)
+
+        # ====== 中央执行循环(第一阶段):判断目标 → 计划 → 行动 → 观测 → 评估 ======
+        # 取证行动经统一契约登记,由约束层校验;模型只能在可选取证行动里选择,
+        # 领域能力与交付仍由规则决定。GREEN_AGENT_LOOP_DECIDER=rules 或
+        # GREEN_AGENT_CENTRAL_LOOP=0 时只用规则决策器(与原固定流水线等价)。
+        from agent.loop import ACTIONS as LOOP_ACTIONS, CentralLoop, ModelDecider, RuleDecider
+        from llm import get_llm_client as _loop_llm_client
+
+        def read_knowledge(query, top_k=5):
+            step = trace.start("rag", "检索与本轮问题相关的知识")
+            try:
+                results = self.rag_engine.retrieve(query, top_k=top_k)
+            except Exception:
+                trace.finish(step, {"summary": "知识检索暂时不可用，本轮不引用检索结果。"}, status="error")
+                raise
+            trace.finish(step, {"summary": f"检索到 {len(results)} 条相关资料。", "hits": len(results)})
+            return results
+
+        def recall_memory(query, limit=5):
+            step = trace.start("memory", "召回相关记忆")
+            try:
+                results = self._recall_memories(query, user_id, limit=limit)
+            except Exception:
+                trace.finish(step, {"summary": "记忆读取失败，本轮不使用无关历史。"}, status="error")
+                raise
+            trace.finish(step, {"summary": f"召回 {len(results or [])} 条相关记忆。", "count": len(results or [])})
+            return results
+
+        def read_graph(query):
+            result = turn_memory.ontology_evidence(query, main_profile)
+            if result:
+                turn_memory.trace_ontology(trace, result)
+                return result
+            step = trace.start('graph', '检索低碳知识图谱')
+            from knowledge.neo4j_projection import retrieve_graph_knowledge
+            knowledge = retrieve_graph_knowledge(query)
+            status = knowledge.get('status')
+            hits = knowledge.get('hits') or []
+            trace.finish(step, {
+                'summary': ('图谱匹配 %d 篇文档，核对了 %d 条两跳共现路径和 %d 条语义候选。仅作背景，关系未经核实。'
+                            % (len(hits), len((knowledge.get('query') or {}).get('paths') or []),
+                               len((knowledge.get('query') or {}).get('relations') or []))
+                            if status == 'ok' else '图谱无匹配术语或暂不可用，继续现有知识检索。'),
+                'backend': 'v1_lexical',
+                'public_args': knowledge.get('query') or {},
+                'hits': len(hits),
+                'titles': [item['title'] for item in hits],
+                'evidence_status': 'unverified_lexical',
+                'answer_use': 'background_only' if hits else 'not_used',
+            }, status='done' if status == 'ok' else 'skipped')
+            return knowledge
+
+        _model_decider = (
+            os.getenv('GREEN_AGENT_CENTRAL_LOOP', '1').strip().lower() not in ('0', 'false', 'off')
+            and os.getenv('GREEN_AGENT_LOOP_DECIDER', 'rules').strip().lower() == 'model'
+            and _llm_truly_available and demand.act not in ('cancel', 'clarify', 'greet'))
+        loop = CentralLoop(
+            goal={'domain': demand.domain, 'act': demand.act, 'relation': demand.relation, 'rule': demand.rule},
+            trace=trace,
+            decider=ModelDecider(lambda: _loop_llm_client(user_id=user_id)) if _model_decider else None)
+        loop.attach(runtime(trace))
+        adapters = {'knowledge.search': read_knowledge,
+                    'knowledge.refine': lambda query: read_knowledge(query, top_k=3),
+                    'memory.recall': recall_memory,
+                    'graph.read': read_graph, 'wiki.read': read_wiki}
         message_analysis, profile_updates = {}, {}
         try:
             message_analysis = self.dynamic_updater.analyze_message(
-                user_id, message, intent_result.intent.value, intent_result.entities
+                user_id, message, intent_result.intent.value, intent_result.entities, persist=persist_profile_facts
             )
     
             profile_updates = self._apply_dynamic_updates(user_id, message_analysis) if persist_profile_facts else {}
@@ -1028,12 +1511,19 @@ class GreenAgent:
     
         except Exception:
             _log.exception('Topic learning failed; confirmed profile remains authoritative')
+        if demand.rule == 'conversation_reference' and plan_action is None:
+            from memory.codex_memory import explicit_memory_fact
+            fact = explicit_memory_fact(message)
+            if fact and not turn_memory.has_second_request(message):
+                answer = turn_memory.remember_requested(user_id, conversation_id, fact, persist_profile_facts)
+                return EnhancedAgentResponse(message=answer + self._pending_intake_suffix(state),
+                    conversation_id=conversation_id, intent='feedback', timestamp=get_current_datetime())
         if demand.act == "cancel" or demand.act == "clarify":
             # A domain label must never override cancellation or a clarification.
             reply = "已取消当前任务。你可以开始新的话题。" if demand.act == "cancel" else demand.question or "请补充一下你希望我做什么。"
-            if demand.act == "cancel":
-                # 取消同时终止进行中的出行澄清问卷,免得下一轮又接着问。
-                state.pop('travel_intake', None)
+            if demand.act == 'cancel' and state.get('active_domain') in ('travel', 'energy'):
+                label = '出行' if state['active_domain'] == 'travel' else '家庭节能'
+                reply = f'已取消当前任务。之前的{label}任务仍在，可以说“继续”。'
             if demand.act == 'clarify':
                 from agent.run_context import mark_waiting_for_user
                 mark_waiting_for_user(user_id, conversation_id)
@@ -1068,7 +1558,7 @@ class GreenAgent:
                 if not persist_profile_facts:
                     household = self._merge_household_hints(household, state.get('household_preview') or {})
                 queue = compute_intake_queue(household)
-                response = EnhancedAgentResponse(message=self._start_energy_intake(user_id, state, queue),
+                response = EnhancedAgentResponse(message=(yield call('energy.form', self._start_energy_intake, user_id, state, queue)),
                     conversation_id=conversation_id, intent='energy_planning', timestamp=get_current_datetime(),
                     personalization_info={'energy_intake_active': bool(queue)})
                 if queue:
@@ -1080,39 +1570,67 @@ class GreenAgent:
                 return response
             if state.get("energy_intake") and demand.relation == 'resume':
                 intake = state['energy_intake']
-                response = self._next_intake_response(user_id, conversation_id, state,
+                response = yield call('energy.form', self._next_intake_response, user_id, conversation_id, state,
                     intake.get('queue') or [], intake.get('index', 0), intake.get('collected') or {},
                     intent_result, trace, _llm_truly_available, prefix='继续补充：')
                 store.save(user_id, conversation_id, state)
                 return response
             if (state.get("energy_intake") and not state.get('intake_paused')
                     and demand.act == 'update' and not report_reply):
-                response = self._handle_energy_intake_answer(
+                response = yield call('energy.form', self._handle_energy_intake_answer,
                     user_id, effective_message, conversation_id, state, intent_result,
                     trace, llm_truly_available=_llm_truly_available,
                 )
             else:
                 # P14: 把全局 profile_mining_meta + llm 状态传给 _handle_energy_planning(供 HTML 报告用)
                 from agent.energy.intake import intake_auto_enabled
-                response = self._handle_energy_planning(
+                from agent.routing.state_machine import is_energy_confirmation
+                _energy_confirmed = demand.rule == 'energy_confirm_action' or (
+                    not report_reply and demand.relation != 'resume' and is_energy_confirmation(message))
+                _energy_post_action = (
+                    not _energy_confirmed
+                    and state.get('energy_plan_stage') in ('confirmed', 'post_action')
+                    and bool(re.search(r'打卡|今日做到|没做到|做到一半|太麻烦|影响舒适|怕热|怕冷|家人不同意|家人顾虑|容易忘|忘了|临时受限|遇阻', effective_message))
+                )
+                _req_stage = 'confirmed' if _energy_confirmed else ('post_action' if _energy_post_action else 'draft')
+                response = yield call('energy.plan', self._company_worker('energy', self._handle_energy_planning),
                     user_id, effective_message, conversation_id, intent_result,
                     profile_mining_meta=global_profile_mining_meta,
                     llm_truly_available=_llm_truly_available,
                     trace=trace,
-                    auto_intake=intake_auto_enabled() and not bool(report_reply),
+                    auto_intake=intake_auto_enabled() and not bool(report_reply) and _req_stage == 'draft',
                     apply_message_hints=demand.relation != 'resume',
                     profile_overlay=state.get('household_preview') if not persist_profile_facts else None,
+                    final_report=_energy_confirmed,
+                    plan_stage=_req_stage,
                 )
                 # Only prerequisites may block a plan. Precision fields are opt-in.
                 _pi = getattr(response, "personalization_info", None) or {}
+                if _pi.get("plan_stage"):
+                    state["energy_plan_stage"] = _pi["plan_stage"]
                 if _pi.get("should_intake"):
                     intake_queue = _pi.get("intake_queue") or []
-                    response.message += '\n\n' + self._start_energy_intake(user_id, state, intake_queue)
+                    intake_prompt = yield call('energy.form', self._start_energy_intake, user_id, state, intake_queue)
+                    if intake_queue and '家里一共几口人' in intake_prompt and '家里几个人' in response.message:
+                        response.message = '我会根据家庭画像为你制定节能方案，先补齐 2 项必要信息即可开始。\n\n' + intake_prompt
+                    else:
+                        response.message += '\n\n' + intake_prompt
             from agent.energy.household_store import load_profile
             household = load_profile(user_id)
+            if (contextual_family is not None and persist_profile_facts
+                    and 'family_size' in explicit_updates.get('updated_fields', ())
+                    and explicit_updates.get('snapshot_status') == 'saved'):
+                response.message = f'已把家庭人数更新为{contextual_family}人。\n\n' + response.message
             state["expected_slot"] = "family_size" if not household or not household.family_size else "appliances" if not household.appliances else None
             state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": response.message[:1500]}])[-6:]
-            if state.get("pending_tasks"):
+            stage = (getattr(response, 'personalization_info', None) or {}).get('plan_stage')
+            if stage:
+                state['energy_plan_stage'] = stage
+                state['energy_plan_id'] = (response.personalization_info or {}).get('plan_id')
+            if stage == 'confirmed' and not state.get('energy_intake'):
+                from agent.routing.task_stack import complete_task_frame
+                complete_task_frame(state, 'energy')
+            if any(t.get('domain') == 'travel' for t in state.get('pending_tasks') or []):
                 response.message += "\n你还有出行需求待处理，可以回复‘继续出行’。"
             store.save(user_id, conversation_id, state)
             response.trace = trace.to_dict()
@@ -1120,28 +1638,72 @@ class GreenAgent:
         # 2026-10 内测:「根据我的画像推荐一个最适合我的低碳行动」这类"要一条日常小建议"
         # 的请求,不能被当成家庭节能方案(energy_plan),也不能被当通用建议闲聊带过。
         if demand.daily_action:
-            daily_response = self._handle_daily_action(
+            daily_response = yield call('action.suggest', self._handle_daily_action,
                 user_id, demand.message or message, conversation_id, trace=trace
             )
-            state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": daily_response.message[:1500]}])[-6:]
+            _intake_tail = self._pending_intake_suffix(state)
+            if _intake_tail:
+                daily_response.message = (daily_response.message or '') + _intake_tail
+            state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": daily_response.message[:1500]}])[-12:]
             store.save(user_id, conversation_id, state)
             return daily_response
+        # Knowledge follow-ups use the same resolved query for evidence, cache and
+        # generation. The outer conversation commit keeps the original user text.
         message = demand.message
-        # Explanations and concrete planning share the same routing in all engines.
-        # ReAct 模式: LLM 自主选工具(USE_REACT=true 时),每步调用全程写进 trace,透明
-        if demand.act in ("advise", "greet") and os.environ.get("USE_REACT", "false").lower() in ("1", "true", "yes", "on"):
-            react_response = self.chat_react(
-                user_id, message, conversation_id, trace=trace, user_city=user_city,
-                user_location=user_location,
+        import re as _re_trv
+        import time as _time_trv
+        _pending_route = state.get('travel_route_pending')
+        _pending_route_fresh = turn_memory.valid_route(_pending_route, user_id, conversation_id)
+        from agent.routing.state_machine import is_route_confirmation
+        _natural_route_confirm = (
+            _pending_route_fresh and demand.relation != 'resume' and state.get('active_domain') == 'travel'
+            and is_route_confirmation(message)
+        )
+        if (demand.rule == 'travel_route_confirm_action' or _natural_route_confirm) and _pending_route_fresh:
+            from agent.travel.harness import confirm_travel_route_with_harness
+            _want_mode = (demand.itinerary_change or {}).get('mode') if isinstance(demand.itinerary_change, dict) else None
+            if not _want_mode:
+                _m_mode = _re_trv.search(r'(地铁|公交|骑行|共享单车|步行|自驾|高铁|动车)', message or '')
+                if _m_mode:
+                    _want_mode = '骑行' if _m_mode.group(1) == '共享单车' else _m_mode.group(1)
+            travel_resp = yield call(
+                'travel.confirm', confirm_travel_route_with_harness,
+                self, user_id, conversation_id, _pending_route,
+                requested_mode=_want_mode, requested_id=(plan_action or {}).get('choice_id'),
+                trace=trace, response_factory=EnhancedAgentResponse,
             )
+            if travel_resp is None:
+                return EnhancedAgentResponse(message='这条路线无法唯一核对或未通过检查。请从最新的路线卡选择可用方案，必要时重新规划。', conversation_id=conversation_id,
+                    intent='travel_planning', timestamp=get_current_datetime(), trace=trace.to_dict())
+            if travel_resp is not None:
+                from agent.routing.task_stack import complete_task_frame
+                complete_task_frame(state, 'travel')
+                state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": travel_resp.message[:1500]}])[-6:]
+                store.save(user_id, conversation_id, state)
+                travel_resp.trace = trace.to_dict()
+                return travel_resp
+        # Explanations and concrete planning share the same routing in all engines.
+        # Open-ended advice enters the bounded model/tool loop by default.
+        # Domain plans use run_domain's mandatory reason/act/observe/review
+        # phases, so neither path depends on a USE_REACT feature switch.
+        from agent.cognitive_engine import should_escalate_to_cognitive_engine
+        if (getattr(self, 'use_llm', True) and demand.rule != 'topic_reference' and (demand.rule == 'continue_stream'
+                or should_escalate_to_cognitive_engine(message, demand, intent_result.intent.value))):
+            react_response = yield call('advice.plan', self.chat_react,
+                user_id, message, conversation_id, trace=trace, user_city=user_city,
+                user_location=user_location, on_delta=on_delta, domain_hint=demand.domain,
+            )
+            _intake_tail = '' if demand.rule == 'continue_stream' else self._pending_intake_suffix(state)
+            if _intake_tail:
+                react_response.message = (react_response.message or '') + _intake_tail
             react_response.recommendations = self._profile_recommendation_cards(user_id)
-            state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": react_response.message[:1500]}])[-6:]
+            state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": react_response.message[:1500]}])[-12:]
             store.save(user_id, conversation_id, state)
             return react_response
 
         if demand.act in ("advise", "greet") and self.use_langgraph and self.langgraph_agent:
             graph_step = trace.start("llm", "运行 LangGraph 回答工作流")
-            langgraph_response = self.langgraph_agent.chat(user_id, message, conversation_id)
+            langgraph_response = yield call('graph.answer', self.langgraph_agent.chat, user_id, message, conversation_id)
             graph_metadata = getattr(langgraph_response, 'metadata', None)
             if (getattr(langgraph_response, 'intent', None) == 'error'
                     or not isinstance(graph_metadata, dict) or 'error' in graph_metadata):
@@ -1186,33 +1748,98 @@ class GreenAgent:
         # P6.S.10: 出行规划早返 — 直接走工具路径(对齐 chat() line 992-996 行为)
         # 不进 RAG,避免 LLM 拿到无关"出行"知识文档后瞎答
         if intent_result.intent == IntentType.TRAVEL_PLANNING:
-            intake_response = self._handle_travel_intake(user_id, message, conversation_id, state,
-                                                          intent_result, trace=trace)
+            # A scoped edit or a route lookup is not an answer to the lodging question.
+            direct_trip_turn = demand.rule in ('itinerary_edit', 'itinerary_fill_missing_day', 'itinerary_navigation', 'owned_route_retry')
+            if not direct_trip_turn and demand.relation == 'resume' and (state.get('travel_intake') or {}).get('queue'):
+                question = self._pending_travel_intake_suffix(state).strip()
+                if question:
+                    from agent.run_context import mark_waiting_for_user
+                    mark_waiting_for_user(user_id, conversation_id)
+                    return EnhancedAgentResponse(message=question, conversation_id=conversation_id,
+                        intent='travel_planning', timestamp=get_current_datetime(), trace=trace.to_dict())
+            intake_response = None
+            if demand.rule == 'itinerary_edit' and (state.get('travel_intake') or {}).get('queue'):
+                intake_response = self._edited_travel_intake(
+                    state, demand, user_id, conversation_id, intent_result)
+                if intake_response is None:
+                    # All outstanding fields were resolved by the duration change.
+                    store.save(user_id, conversation_id, state)
+            elif not direct_trip_turn:
+                intake_response = yield call('travel.form', self._handle_travel_intake, user_id, message,
+                                             conversation_id, state, intent_result, trace=trace,
+                                             user_location=user_location)
             if intake_response is not None:
                 state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": intake_response.message[:1500]}])[-6:]
                 store.save(user_id, conversation_id, state)
                 intake_response.trace = trace.to_dict()
                 return intake_response
-            travel_step = trace.start('travel_planning', '完成本轮出行规划')
-            travel_resp = self._handle_travel_planning(
-                user_id,
-                message,
-                conversation_id,
-                intent_result,
-                user_city=user_city,
-                user_location=user_location,
-                cancel_event=cancel_event,
-                trace=trace,
-                wiki_context=profile_wiki,
-            )
+            travel_step = trace.start('travel_planning', '处理本轮出行需求')
+            # 表单未答完时已在上面早返;点对点路线不采用个人 Wiki，跳过 wiki.read 节省 160-770ms。
+            from agent.travel.request import parse_travel_request as _ptr_wiki
+            _is_point_route = _ptr_wiki(message).kind == 'route'
+            travel_required = RuleDecider.plan(message, domain='travel',
+                                              wiki_allowed=not (selection_demand is not None or plan_action or _is_point_route))
+            with trace.children_of(travel_step):
+                profile_wiki = (yield from loop.gather(adapters, message=message, required=travel_required)).get('wiki.read') or {}
+                travel_resp = yield call('travel.plan', self._company_worker('travel', self._handle_travel_planning),
+                    user_id,
+                    message,
+                    conversation_id,
+                    intent_result,
+                    user_city=user_city,
+                    user_location=user_location,
+                    cancel_event=cancel_event,
+                    trace=trace,
+                    wiki_context=profile_wiki,
+                )
             travel_output = getattr(travel_resp, 'tool_result', None)
+            if isinstance(travel_output, dict) and travel_output.get('request_kind') == 'itinerary':
+                from agent.turn_runtime import report_ready
+                travel_output['report_allowed'] = yield call('report.check', report_ready, travel_resp)
+            if trace is not None:
+                kind = travel_output.get('request_kind') if isinstance(travel_output, dict) else None
+                graph_events = [step.get('detail') or {} for step in trace.to_dict()
+                                if step.get('step') == 'graph' and isinstance(step.get('detail'), dict)]
+                graph_used = any(g.get('answer_use') in ('itinerary_candidate_background','reordered') for g in graph_events)
+                graph_note = ('图谱参与候选构思或提醒排序，路线和碳排仍以工具为准。' if graph_used else
+                              '图谱未改变当前建议。' if graph_events else '本轮未查图谱。')
+                trace.add('evidence', '本轮检索材料使用情况', {
+                    'summary': ('导航由地图路线观测和碳排核算生成；个人 Wiki 不参与路线结论，图谱未查询。'
+                                if kind == 'route' else
+                                graph_note),
+                    'wiki_used': bool(kind == 'itinerary' and profile_wiki.get('sources')),
+                    'graph_used': graph_used,
+                })
             if getattr(travel_resp, '_itinerary_model', None) is not None:
                 state['task_envelopes']['travel']['itinerary'] = travel_resp._itinerary_model
+            if isinstance(travel_output, dict) and travel_output.get('request_kind') == 'route':
+                if travel_output.get('travel_stage') == 'choosing' and travel_output.get('routes'):
+                    from copy import deepcopy as _dc_trv
+                    from uuid import uuid4 as _choice_uuid
+                    for option in travel_output['routes']:
+                        if isinstance(option, dict):
+                            option['choice_id'] = _choice_uuid().hex
+                    rec = travel_output.get('recommended')
+                    if isinstance(rec, dict) and not rec.get('choice_id'):
+                        for option in travel_output['routes']:
+                            if isinstance(option, dict) and {k: v for k, v in option.items() if k != 'choice_id'} == rec:
+                                rec['choice_id'] = option['choice_id']
+                                break
+                    state['travel_route_pending'] = {
+                        'user_id': str(user_id),
+                        'conversation_id': str(conversation_id),
+                        'saved_at': _time_trv.time(),
+                        'tool_result': _dc_trv(travel_output),
+                        'exposure_decision_id': (getattr(travel_resp, 'personalization_info', None) or {}).get('exposure_decision_id'),
+                    }
+                elif travel_output.get('travel_stage') == 'confirmed':
+                    from agent.routing.task_stack import complete_task_frame
+                    complete_task_frame(state, 'travel')
             from agent.travel.recovery import remember_route_failure
             remember_route_failure(state, message, travel_output, user_id=user_id, conversation_id=conversation_id)
             trace.finish(travel_step, {'summary': self._summarize_travel_output(travel_output) if isinstance(travel_output, dict) else '出行查询已结束，请查看返回结果。'})
             state["recent"] = (state.get("recent", []) + [{"role": "assistant", "content": travel_resp.message[:1500]}])[-6:]
-            if state.get("pending_tasks"):
+            if any(t.get('domain') == 'energy' for t in state.get('pending_tasks') or []):
                 travel_resp.message += "\n你还有家庭节能需求待处理，可以回复‘继续家庭节能’。"
             if getattr(travel_resp, '_public_plan_final', False) is True:
                 public_reference = store.save(user_id, conversation_id, state, final_public_plan=True)
@@ -1224,6 +1851,15 @@ class GreenAgent:
             if public_reference is not None:
                 from agent.travel.public_plan_reference import normalize_reference
                 travel_info['public_plan_ref'] = normalize_reference(public_reference)
+            # This deterministic answer is available only after route review.
+            # Emit its real sections as durable deltas; the outer turn may append
+            # a persistence notice, which is emitted by chat_enhanced itself.
+            if on_delta is not None and isinstance(travel_output, dict) and (
+                    travel_output.get('request_kind') == 'route' and travel_output.get('routes')
+                    or travel_output.get('request_kind') == 'itinerary' and travel_output.get('itinerary')):
+                for section in travel_resp.message.splitlines(keepends=True):
+                    if section:
+                        on_delta(section)
             return EnhancedAgentResponse(
                 message=travel_resp.message,
                 conversation_id=travel_resp.conversation_id,
@@ -1241,7 +1877,7 @@ class GreenAgent:
 
         # P6.S.23: 位置查询早返 — 调 best_location() 直接答 city,不让 LLM 瞎说
         if intent_result.intent == IntentType.LOCATION_QUERY:
-            location_response = self._handle_location_query(
+            location_response = yield call('location.read', self._handle_location_query,
                 user_id, message, conversation_id, user_location=user_location
             )
             suffix = self._pending_intake_suffix(state)
@@ -1279,55 +1915,86 @@ class GreenAgent:
         # P6.S.10: 意图门控 — 非知识/咨询类意图跳过 RAG
         NO_RAG_INTENTS = {
             IntentType.GREETING,
-            IntentType.QUESTION,
             IntentType.UNKNOWN,
             IntentType.FEEDBACK,
             IntentType.ACTION_REPORT,
             IntentType.SUGGESTION_ACCEPT,
             IntentType.SUGGESTION_REJECT,
         }
-        skip_rag = intent_result.intent in NO_RAG_INTENTS
+        personal_only = turn_memory.personal_history_only(message)
+        skip_rag = personal_only or (
+            not turn_memory.policy_question(message)
+            and (intent_result.intent in NO_RAG_INTENTS or intent_result.intent == IntentType.QUESTION)
+        )
+        # 中央循环按目标与信息缺口取证:知识检索按需必做,其余行动由模型在可选集合里增减。
+        plan = RuleDecider.plan(message, domain='general', skip_rag=skip_rag,
+                                rag_ready=bool(self.rag_enabled and self.rag_engine))
+        mandatory = set()
+        if turn_memory.policy_question(message):
+            mandatory.add('graph.read')
+        required = [item for item in plan if item.action in mandatory or not LOOP_ACTIONS[item.action].model_selectable]
+        optional = [item for item in plan if item not in required]
+        evidence = yield from loop.gather(adapters, message=message, required=required, optional=optional)
+        profile_wiki = evidence.get('wiki.read') or {}
+        rag_results = loop.documents()
+        graph_knowledge = evidence.get('graph.read') or {'status': 'skipped', 'hits': [], 'query': {}}
+        if 'knowledge.search' not in loop.outcomes:
+            trace.add("rag", "跳过知识库检索", {"summary": "当前请求或服务配置不需要知识检索。"}, status="skipped")
 
         rag_context = ""
         knowledge_refs = []
-        rag_results = []
-        rag_step = None
-        if not skip_rag and self.rag_enabled and self.rag_engine:
-            rag_step = trace.start("rag", "检索与本轮问题相关的知识")
-            try:
-                rag_results = self.rag_engine.retrieve(message, top_k=5)
-            except Exception as e:
-                _logger.warning(f"[GreenAgent] RAG 检索失败(降级为空): {e}")
-                rag_results = []
-                trace.finish(rag_step, {"summary": "知识检索暂时不可用，本轮不引用检索结果。"}, status="error")
         if rag_results:
             context_parts = []
             for i, r in enumerate(rag_results, 1):
                 grade = r.metadata.get("evidence_status", "unverified")
+                grade_cn = {
+                    "verified_current": "现行有效",
+                    "verified_historical": "历史口径",
+                    "source_linked": "来源可查/时效待核",
+                    "unverified": "未核实",
+                }.get(grade, "未核实")
                 evidence_rule = {
                     "verified_current": "可用于事实结论",
                     "verified_historical": "可用于对应历史年份，不代表当前年份",
                     "source_linked": "有来源但有效期未核验，具体数值需谨慎",
                     "unverified": "仅作背景线索，不可据此断言具体数值、政策或标准",
                 }.get(grade, "仅作背景线索")
+                _ev_text = (
+                    r.get_evidence_window(message, max_length=560)
+                    if callable(getattr(r, "get_evidence_window", None))
+                    else r.get_summary()
+                )
                 context_parts.append(
-                    f"[来源 {i} | 证据级别:{grade} | 使用限制:{evidence_rule}]: {r.get_summary()}"
+                    f"[来源 {i} | 证据级别:{grade_cn} | 使用限制:{evidence_rule}]: {_ev_text}"
                 )
                 ref_source = r.metadata.get("source_url") or r.metadata.get("source", "")
                 knowledge_refs.append(
-                    f"{ref_source} (证据:{grade}, 相似度:{r.score:.2f})"
+                    f"{ref_source} (证据:{grade_cn}, 相似度:{r.score:.2f})"
                 )
             rag_context = "\n\n".join(context_parts)
 
-        if rag_step is not None:
-            if trace.steps[rag_step]['status'] == 'running':
-                trace.finish(rag_step, {"summary": f"检索到 {len(rag_results)} 条相关资料。", "hits": len(rag_results)})
-        else:
-            trace.add("rag", "跳过知识库检索", {"summary": "当前请求或服务配置不需要知识检索。"}, status="skipped")
+        from knowledge.evidence_paths import graph_excerpt
+        graph_hits = graph_knowledge.get('hits') or []
+        if graph_hits and not skip_rag:
+            if graph_knowledge.get('ontology_v2'):
+                graph_context = '\n\n'.join(
+                    f"[企业本体 v2 | 有效性未核验，仅作线索 | 来源分级:{item.get('authority_tier', 'A')} | 来源:{item.get('source_ref', '')} | {item['title']}]: {item.get('summary', '')}"
+                    for item in graph_hits)
+                rag_context = f"{rag_context}\n\n{graph_context}" if rag_context else graph_context
+                knowledge_refs.extend(
+                    f"企业本体 v2：{item['title']}（来源:{item.get('source_ref', 'ontology_v2')}，适用性待核对）"
+                    for item in graph_hits
+                )
+            else:
+                graph_context = '\n\n'.join(
+                    f"[图谱{'语义' if item.get('relations') else '词面'}候选 | 未核实关系 | {item['title']}]: {graph_excerpt(item)}"
+                    for item in graph_hits)
+                rag_context = f"{rag_context}\n\n{graph_context}" if rag_context else graph_context
+                knowledge_refs.extend(f"图谱候选：{item['title']}（{'语义线索' if item.get('relations') else '词面关联'}，未核实）" for item in graph_hits)
 
         # 2026-10 内测:本地知识库的存档日期可能停留在 2024 年,而用户问的是"最近有什么新动态"。
         # 命中时效性信号、或本地召回为空/明显陈旧时,联网补一节「最新资讯(联网)」。
-        live_section = self._live_search_section(message, rag_results, intent_result, trace)
+        live_section = '' if personal_only else self._live_search_section(message, rag_results, intent_result, trace)
         if live_section:
             rag_context = f"{rag_context}\n\n{live_section}" if rag_context else live_section
 
@@ -1335,25 +2002,25 @@ class GreenAgent:
             user_id, self._map_intent_to_interaction(intent_result)
         )
 
-        recall_step = trace.start("memory", "召回相关记忆")
-        recent_memories = self._get_recent_memories(user_id)
         # P4-B.4: 真正的语义+时间召回,覆盖默认的"最近 3 条"
-        try:
-            recalled = self._recall_memories(message, user_id, limit=5)
-            if recalled:
-                # P6.S.18 fix: 之前只塞 60 字符标签,LLM 看不到内容
-                # 改成 200 字符 + importance 标注(让 LLM 真正"记得"用户)
-                recent_memories = [
-                    f"[{m.get('type', 'memory')} | 重要度:{m.get('importance', 0.5):.2f}] {m.get('content', '')[:200]}"
-                    for m in recalled
-                ]
-        except Exception as e:
-            import logging
+        recent_memories = []
+        recalled = evidence.get('memory.recall')
+        if 'memory.recall' not in loop.outcomes:
+            try:
+                recalled = yield call('memory.recall', recall_memory, message, limit=5)
+            except (PolicyViolation, *RUN_STOP_ERRORS):
+                raise
+            except Exception:
+                recalled = []
+        if recalled:
+            # P6.S.18 + Codex Tier-0: keep Tier-0 summary intact (up to 850 chars) & items up to 220 chars
+            recent_memories = [
+                f"[{m.get('type', 'memory')} | 重要度:{m.get('importance', 0.5):.2f}] {m.get('content', '')[:850 if m.get('type') == 'tier0_summary' else 220]}"
+                for m in recalled
+            ]
+        turn_memory.record_recall(trace, recalled or recent_memories)
 
-            logging.getLogger(__name__).warning("[GreenAgent] 记忆召回失败: %s", e)
-
-        conversation_history = self._recent_conversation_history(conversation_id)
-        trace.finish(recall_step, {"summary": f"召回 {len(recent_memories)} 条相关记忆。", "count": len(recent_memories)})
+        conversation_history = self._history_for_turn(conversation_id, message, user_id)
 
         personalization_ctx = self.profile_manager.get_personalization_context(user_id)
         strategy = dict(self.profile_manager.get_suggestion_strategy(user_id))
@@ -1402,13 +2069,30 @@ class GreenAgent:
                 retrieved_knowledge.append(
                     {
                         "title": r.metadata.get("title", ""),
-                        "content": r.content,
+                        "content": (r.get_evidence_window(message, max_length=560)
+                                    if callable(getattr(r, "get_evidence_window", None)) else r.content),
                         "source": r.metadata.get("source", ""),
                         "source_url": r.metadata.get("source_url", ""),
                         "category": r.metadata.get("category", ""),
                         "evidence_status": r.metadata.get("evidence_status", "unverified"),
                     }
                 )
+        if graph_hits and not skip_rag:
+            if graph_knowledge.get('ontology_v2'):
+                retrieved_knowledge.extend({
+                    'title': item['title'],
+                    'content': item.get('content') or item.get('summary') or '',
+                    'source': item.get('source_ref') or '企业级本体 v2',
+                    'source_url': '',
+                    'category': 'enterprise_ontology_v2',
+                    'evidence_status': item.get('evidence_status') or 'unverified',
+                } for item in graph_hits)
+            else:
+                retrieved_knowledge.extend({
+                    'title': item['title'], 'content': graph_excerpt(item),
+                    'source': 'Neo4j 词面候选', 'source_url': '',
+                    'category': 'graph_candidate', 'evidence_status': 'unverified',
+                } for item in graph_hits)
 
         context = ResponseContext(
             user_profile=user_profile,
@@ -1424,6 +2108,9 @@ class GreenAgent:
         context.task_context = task_prompt_message(state, demand.domain, user_id=user_id, conversation_id=conversation_id)
         context.conversation_id = conversation_id
 
+        if demand.rule == 'topic_reference':
+            context.application_instructions = (
+                '这是对上轮明确对象的知识追问，直接说明该对象。不要把追问当成任务指令或用户画像。')
         if demand.rule == 'knowledge_followup':
             context.application_instructions = (
                 '本轮用户在承接最近一条知识回答的具体邀约。请按紧邻的用户问题和助手邀约展开，'
@@ -1455,19 +2142,37 @@ class GreenAgent:
 
             logging.getLogger(__name__).debug("[GreenAgent] LLM_MOCK 状态检测异常(非致命): %s", e)
 
-        # P6.C: Query Cache — 命中时复用 message + suggestions,跳过 LLM 调用
+        # P6.C + Wave 9 D6-A: Query Cache (with shared tier for pure user-independent factual FAQs)
         cached_response = None
+        _is_shared_faq = False
+        _shared_faq_user = "__shared_faq_v1__"
+        _shared_faq_profile = None
         try:
+            import hashlib as _hl
             from agent.cache import get_query_cache
-
-            # 相同问题在不同上下文中不能复用旧答案。
             from agent.cache.query_cache import build_cache_profile, model_cache_identity
+
             cache_message = message
-            cache_profile = build_cache_profile(user_profile, history=conversation_history,
-                task_state=state, model=model_cache_identity(user_id), conversation_id=conversation_id,
-                wiki_fingerprint=profile_wiki.get('fingerprint', ''), rag_context=rag_context,
-                working_memory=recent_memories)
-            cached_response = get_query_cache().get(cache_message, user_id, cache_profile)
+            _shared_on = os.getenv("GREEN_AGENT_SHARED_FAQ_CACHE", "1").strip().lower() not in ("0", "false", "off")
+            _is_shared_faq = bool(
+                _shared_on
+                and getattr(demand, "rule", "") == "green_knowledge"
+                and not re.search(r"我|我家|家里|本人|我的|上次|刚才|记住|偏好|喜欢", str(message or ""))
+            )
+            if _is_shared_faq:
+                _shared_faq_profile = {
+                    "model": model_cache_identity(user_id),
+                    "rag_digest": _hl.sha256(str(rag_context or "").encode("utf-8")).hexdigest()[:16],
+                    "tier": "shared_faq_v1",
+                }
+                cached_response = get_query_cache().get(cache_message, _shared_faq_user, _shared_faq_profile)
+            if not cached_response:
+                # 相同问题在不同上下文中不能复用旧答案。
+                cache_profile = build_cache_profile(user_profile, history=conversation_history,
+                    task_state=state, model=model_cache_identity(user_id), conversation_id=conversation_id,
+                    wiki_fingerprint=profile_wiki.get('fingerprint', ''), rag_context=rag_context,
+                    working_memory=recent_memories)
+                cached_response = get_query_cache().get(cache_message, user_id, cache_profile)
         except Exception as e:
             import logging
 
@@ -1475,12 +2180,10 @@ class GreenAgent:
 
         if cached_response:
             # 命中:复用 LLM 输出,其余字段(RAG/recs/profile/memory)仍跑
-            response_data = {
-                "message": cached_response["message"],
-                "suggestions": cached_response.get("suggestions", []),
-            }
+            response_data = yield call('answer.cached', dict, message=cached_response["message"],
+                                       suggestions=cached_response.get("suggestions", []))
         else:
-            response_data = self._generate_personalized_response(
+            response_data = yield call('answer.compose', self._generate_personalized_response,
                 message, context, intent_result, rag_context, personalization_ctx, strategy,
                 trace=trace, on_delta=on_delta,
             )
@@ -1489,10 +2192,16 @@ class GreenAgent:
                 from agent.cache import get_query_cache
 
                 if response_data.get('cacheable', True) and not response_data.get('error'):
-                    get_query_cache().set(
-                        cache_message, user_id, cache_profile, response_data["message"],
-                        response_data.get("suggestions", []),
-                    )
+                    if _is_shared_faq and _shared_faq_profile is not None:
+                        get_query_cache().set(
+                            cache_message, _shared_faq_user, _shared_faq_profile, response_data["message"],
+                            response_data.get("suggestions", []),
+                        )
+                    else:
+                        get_query_cache().set(
+                            cache_message, user_id, cache_profile, response_data["message"],
+                            response_data.get("suggestions", []),
+                        )
             except Exception as e:
                 import logging
 
@@ -1510,34 +2219,12 @@ class GreenAgent:
         store.save(user_id, conversation_id, state)
         self.profile_manager.update_conversation_count(user_id)
 
-        # P4-B.1: 接入记忆整合器(短→长)
-        try:
-            from memory.consolidation import get_consolidator
-
-            consolidator = get_consolidator()
-            consolidator.update_conversation_activity(conversation_id)
-            consolidator.update_message_count(conversation_id, count=2)
-            consolidated = consolidator.consolidate(user_id, conversation_id)
-            if consolidated > 0:
-                import logging
-
-                logging.getLogger(__name__).info(
-                    "[GreenAgent] 记忆整合: user=%s conv=%s saved=%d",
-                    user_id,
-                    conversation_id,
-                    consolidated,
-                )
-        except Exception as e:
-            import logging
-
-            logging.getLogger(__name__).warning("[GreenAgent] 记忆整合失败(非致命): %s", e)
-
         trace.add(
             "done", "生成回答",
             {"cached": bool(cached_response), "chars": len(response_data["message"])},
         )
 
-        return EnhancedAgentResponse(
+        result = EnhancedAgentResponse(
             message=response_data["message"],
             conversation_id=conversation_id,
             intent=intent_result.intent.value,
@@ -1551,6 +2238,9 @@ class GreenAgent:
             recommendations=recommendations,
             trace=trace.to_dict(),
         )
+        if demand.rule == 'topic_reference':
+            result._reference_focus = reference.focus
+        return result
 
     def _handle_command(
         self, user_id: str, message: str, conversation_id: str, trace=None
@@ -1720,7 +2410,7 @@ class GreenAgent:
                         **trusted,
                         "operation": "plan",
                         "delegation_level": trusted['delegation_level'],
-                        "history": self._recent_conversation_history(conversation_id),
+                        "history": self._history_for_turn(conversation_id, ' '.join(args[1:]), user_id),
                         "profile_manager": self.profile_manager,
                     },
                 )
@@ -1757,11 +2447,11 @@ class GreenAgent:
     @scoped_agent_run
     def chat_react(
         self, user_id: str, message: str, conversation_id: str = None, trace=None, user_city=None,
-        user_location=None,
+        user_location=None, *, on_delta=None, domain_hint=None,
     ) -> "EnhancedAgentResponse":
         """ReAct 主聊天:LLM 根据工具列表自主选择调用哪个工具,每步透明(写进 trace)。
 
-        仅当 USE_REACT=true 时由 chat_enhanced 调用;否则仍走确定性管线。
+        由开放式建议默认进入；领域任务走同一受控执行协议中的专用处理器。
         trace 由 SSE 实时流传入(携带 on_step),使每步都实时推给前端。
         user_city/user_location: 用户真实城市/定位(实时坐标),经 ctx 注入工具(如 travel_planning)。
         """
@@ -1788,20 +2478,33 @@ class GreenAgent:
             except Exception:
                 city = ""
         tool_ctx = self._tool_context_for_turn(user_id, conversation_id, city=city, location=user_location)
+        tool_ctx['_memory_user_message'] = message
 
         profile = self.profile_manager.get_profile(user_id)
+
+        _msg_str_early = str(message or "")
+        _is_pure_recall = bool(
+            turn_memory.personal_history_only(_msg_str_early)
+            or (
+                re.search(r"刚才|刚刚|前面|上轮|上一轮|之前说|说过|说的|提过|还记得", _msg_str_early)
+                and re.search(r"我|我家|咱们|我们", _msg_str_early)
+                and re.search(r"什么|多少|几|哪|吗|？|\?", _msg_str_early)
+                and not re.search(r"最新|实时|联网|搜索|推荐|规划|安排|帮我|怎么|如何", _msg_str_early)
+            )
+        )
 
         # 知识库上下文(尽力而为)
         rag_context = ""
         rag_step = None
         rags = []
         try:
-            if self.rag_enabled and self.rag_engine:
+            if self.rag_enabled and self.rag_engine and not _is_pure_recall:
                 rag_step = trace.start("rag", "检索与本轮问题相关的知识")
-                rags = self.rag_engine.retrieve(message, top_k=5)
+                rags = invoke('knowledge.search', self.rag_engine.retrieve, message, top_k=5)
                 if rags:
                     rag_context = "\n\n".join(
-                        f"[来源 {i}]: {r.get_summary()}" for i, r in enumerate(rags, 1)
+                        f"[来源 {i}]: {r.get_evidence_window(message, max_length=560) if callable(getattr(r, 'get_evidence_window', None)) else r.get_summary()}"
+                        for i, r in enumerate(rags, 1)
                     )
                     trace.finish(rag_step, {"summary": f"检索到 {len(rags)} 条相关资料。", "hits": len(rags)})
                 else:
@@ -1817,7 +2520,7 @@ class GreenAgent:
 
         # 2026-10 内测:ReAct 路径同样补「最新资讯」,避免两条链路行为不一致。
         react_intent = self.intent_recognizer.recognize(message)
-        live_section = self._live_search_section(message, rags, react_intent, trace)
+        live_section = '' if _is_pure_recall else self._live_search_section(message, rags, react_intent, trace)
         if live_section:
             rag_context = f"{rag_context}\n\n{live_section}" if rag_context else live_section
 
@@ -1825,21 +2528,14 @@ class GreenAgent:
         messages = [
             {"role": "system", "content": react_instruction},
         ]
-        # 用户画像上下文(让 LLM 知道"这是谁")
-        try:
-            from user_profile.summary import build_profile_summary
-            fields = build_profile_summary(profile)["fields"]
-            eco = profile.get("eco_profile", {})
-            prof_lines = [
-                f"用户地区: {fields['region']['display']}",
-                f"年龄段: {fields['age_group']['display']}",
-                f"家庭: {fields['family']['display']}",
-                f"行为阶段: {eco.get('behavior_stage') or '意向'}",
-                f"关注领域: {', '.join(eco.get('primary_interests') or []) or '无'}",
-            ]
-            messages.append({"role": "system", "content": "[用户画像]\n" + "\n".join(prof_lines)})
-        except Exception:
-            pass
+        # 用户画像已由 ContextPack 统一注入，此处仅保留目标相关确认事实与阶段指引，避免重复堆叠 prompt tokens
+        from user_profile.theory_profile import prompt_context, stage_guidance
+        behavior_context = prompt_context(profile, message)
+        if behavior_context:
+            messages.append({'role': 'system', 'content': '[与当前目标相关的已确认画像数据]\n' + behavior_context})
+        guidance = stage_guidance(profile, message)
+        if guidance:
+            messages.append({'role': 'system', 'content': guidance})
         # 身份上下文:让 LLM 知道当前 user_id,调用需要 user_id 的工具时直接填入,不要向用户索要
         messages.append(
             {
@@ -1873,74 +2569,328 @@ class GreenAgent:
         except Exception:
             pass
         from user_profile.wiki_context import prepare_wiki_context, wiki_prompt_message
-        react_wiki = prepare_wiki_context(user_id, message, profile)
+        react_wiki = invoke('wiki.read', prepare_wiki_context, user_id, message, profile)
         wiki_message = wiki_prompt_message(react_wiki)
         if wiki_message:
             trace.add('profile', '已召回相关分域Wiki', {'pages': len(react_wiki.get('sources') or [])})
         knowledge = []
+        react_knowledge_refs = []
+        _grade_cn_map = {
+            "verified_current": "现行有效",
+            "verified_historical": "历史口径",
+            "source_linked": "来源可查/时效待核",
+            "unverified": "未核实",
+        }
         for item in rags:
             metadata = getattr(item, 'metadata', None) or {}
+            _ev_body = (
+                item.get_evidence_window(message, max_length=560)
+                if callable(getattr(item, 'get_evidence_window', None))
+                else item.get_summary()
+            )
             knowledge.append({**{key: metadata.get(key, '') for key in ('title', 'source', 'source_url')},
                               'evidence_status': metadata.get('evidence_status') or 'unverified',
-                              'content': item.get_summary()})
+                              'content': _ev_body})
+            _ref_src = metadata.get('source_url') or metadata.get('source') or metadata.get('title') or ''
+            _g_cn = _grade_cn_map.get(metadata.get('evidence_status', 'unverified'), '未核实')
+            _sc = getattr(item, 'score', None)
+            if _ref_src:
+                _sc_txt = f", 相似度:{float(_sc):.2f}" if isinstance(_sc, (int, float)) else ""
+                react_knowledge_refs.append(f"{_ref_src} (证据:{_g_cn}{_sc_txt})")
+        ontology = None if _is_pure_recall else turn_memory.ontology_evidence(message, profile, limit=4)
+        if ontology:
+            turn_memory.trace_ontology(trace, ontology)
+            knowledge.extend(ontology['hits'])
+            for _oh in (ontology.get('hits') or [])[:3]:
+                _ot = _oh.get('title') or _oh.get('source') or ''
+                if _ot:
+                    react_knowledge_refs.append(f"本地本体：{_ot} (证据:来源可查/时效待核)")
         if live_section:
             knowledge.append({'content': live_section, 'source': '本轮联网搜索',
                               'evidence_status': 'unverified'})
         pack = self._context_pack_for_turn(user_id, conversation_id, message, profile,
-                                           wiki=wiki_message, knowledge=knowledge)
+                                           wiki=wiki_message, knowledge=knowledge,
+                                           domain=domain_hint or 'general', recall_trace=trace)
         messages.extend(pack.messages())
-        history = self._recent_conversation_history(conversation_id)
+        history = self._history_for_turn(conversation_id, message, user_id)
         messages.extend(history)
         messages.append({"role": "user", "content": message})
 
         llm = get_llm_client()
         from agent.tools import get_registry
 
-        tool_names = get_registry().list_all()
+        all_tool_names = get_registry().list_all()
+        # Keep static prefix + append-only history intact for DeepSeek/OpenAI KV-cache prefix hits;
+        # place per-turn volatile skill instructions & global plan right before the final user message.
+        skill_route = None
+        orchestrator = None
+        if os.environ.get("GREEN_AGENT_PROGRESSIVE_SKILLS", "true").strip().lower() not in ("0", "false", "off"):
+            from agent.skill_orchestrator import UnifiedSkillOrchestrator
+            orchestrator = UnifiedSkillOrchestrator()
+            injected_keys: set = set()
+            skill_route = orchestrator.select_and_disclose(
+                message,
+                available_tools=all_tool_names,
+                domain_hint=domain_hint,
+                include_discover_meta=True,
+                injected_keys=injected_keys,
+            )
+            tool_names = sorted(skill_route.selected_tools)
+            if skill_route.skill_instructions:
+                messages.insert(len(messages) - 1, {
+                    "role": "system",
+                    "content": "[本轮按需加载技能指引]\n" + "\n".join(skill_route.skill_instructions),
+                })
+            if skill_route.allowed_tools_enforced is not None:
+                tool_ctx = dict(tool_ctx or {})
+                tool_ctx["allowed_tools"] = list(skill_route.allowed_tools_enforced)
+                tool_ctx["allow_script_execution"] = bool(skill_route.script_execution_allowed)
+        else:
+            tool_names = sorted(all_tool_names)
         mcp_tool_count = sum(1 for n in tool_names if str(n).startswith("mcp_"))
-        trace.add("llm", "准备模型输入", {"summary": f"模型将结合当前任务、画像、相关记忆和最近 {len(history)} 条对话回答；可按需调用工具。",
-                                          "context_pack": pack.summary()})
 
-        result = run_react_loop(
-            messages,
-            llm,
+        # Tri-Paradigm Cognitive Engine: Plan-and-Execute (Global Plan) + ReAct + Reflexion Evolution
+        from agent.cognitive_engine import (
+            build_global_plan,
+            cognitive_engine_enabled,
+            format_reflexion_prompt_block,
+            reconcile_plan_and_evolve,
+        )
+        from agent.reflexion_store import ReflexionMemoryStore
+
+        use_cog = cognitive_engine_enabled() and not _is_pure_recall
+        eff_domain = domain_hint or (
+            "travel" if any(k in message for k in ("出行", "路线", "通勤", "地铁", "骑行"))
+            else "energy" if any(k in message for k in ("电价", "电费", "空调", "国补", "节能", "家电"))
+            else "general"
+        )
+        reflexion_store = ReflexionMemoryStore() if use_cog else None
+        recalled_lessons = []
+        global_plan = None
+        if use_cog:
+            try:
+                recalled_lessons = reflexion_store.recall(
+                    user_id=user_id, query=message, domain=eff_domain, limit=3
+                )
+            except Exception:
+                recalled_lessons = []
+            global_plan = build_global_plan(
+                message,
+                domain=eff_domain,
+                available_tools=all_tool_names,
+                recalled_lessons=recalled_lessons,
+            )
+            plan_block = global_plan.format_prompt_block()
+            lesson_block = format_reflexion_prompt_block(recalled_lessons)
+            sys_extra = plan_block + ("\n\n" + lesson_block if lesson_block else "")
+            messages.insert(len(messages) - 1, {"role": "system", "content": sys_extra})
+            trace.add("plan", f"生成全局执行计划（{global_plan.paradigm} · {len(global_plan.steps)} 步）", {
+                "summary": f"已规划 {len(global_plan.steps)} 步执行路线，召回 {len(recalled_lessons)} 条历史反思经验；独立工具可并行调用。",
+                "paradigm": global_plan.paradigm,
+                "step_count": len(global_plan.steps),
+                "recalled_lessons": len(recalled_lessons),
+            })
+
+        from agent.context_budget import guard_model_request as _guard_model_request
+        from agent.tool_dispatcher import registry_tools_to_openai_format as _tools_for_budget
+        if orchestrator is not None:
+            messages, request_budget_report, _ = orchestrator.build_guarded_request(
+                messages, tools=_tools_for_budget(tool_names)
+            )
+        else:
+            messages, request_budget_report = _guard_model_request(
+                messages, tools=_tools_for_budget(tool_names)
+            )
+        trace.add("llm", "准备模型输入", {"summary": f"模型将结合全局计划、画像、相关记忆、{len(recalled_lessons)} 条反思经验及最近 {len(history)} 条对话回答；可并行调用与动态解锁工具。",
+                                          "context_pack": pack.summary(), "mcp_tools": mcp_tool_count,
+                                          "request_budget": request_budget_report,
+                                          **({"active_skill": orchestrator.active_skill} if orchestrator and orchestrator.active_skill else {})})
+
+        captured_reflection = {}
+
+        def _capture_reflection(ref_obj):
+            captured_reflection["obj"] = ref_obj
+
+        react_kwargs = dict(
             tool_names=tool_names,
-            max_steps=4,
+            max_steps=8 if use_cog else 4,
+            max_tool_calls=12 if use_cog else 8,
             trace_id=new_trace_id(),
             ctx=tool_ctx,
-            reflect=True,
+            reflect=not _is_pure_recall,
             trace=trace,
             budget=current_run().budget if current_run() is not None else None,
         )
+        if skill_route is not None and skill_route.allowed_tools_enforced is not None:
+            react_kwargs["strict_allowed_tools"] = list(skill_route.allowed_tools_enforced)
+        if use_cog and global_plan is not None:
+            react_kwargs["plan_steps"] = [s.to_dict() for s in global_plan.steps]
+            react_kwargs["on_reflection"] = _capture_reflection
+            react_kwargs["on_delta"] = on_delta
+        try:
+            result = run_react_loop(messages, llm, **react_kwargs)
+        except TypeError:
+            # Backward compatibility with test monkeypatches of run_react_loop using fixed signatures
+            for extra_k in ("plan_steps", "on_reflection", "on_delta", "max_tool_calls", "strict_allowed_tools"):
+                react_kwargs.pop(extra_k, None)
+            result = run_react_loop(messages, llm, **react_kwargs)
 
         # 回填 travel_planning 工具输出为 tool_result(前端出行地图需要 origin/dest/routes/坐标)
         travel_tool_result = None
+        other_tools_called = False
 
         # 工具执行过程已由循环实时发出;此处仅回填结构化地图结果。
         for tc in result.get("tool_calls", []):
             out = tc.get("output")
-            # 取最后一次成功的 travel_planning 结构化数据作为 tool_result,供前端渲染地图
             if tc.get("name") == "travel_planning" and tc.get("success") and isinstance(out, dict):
                 travel_tool_result = out
+            elif tc.get("name") not in ("travel_planning", "discover_tools") and tc.get("success"):
+                other_tools_called = True
+        travel_message = result.get("content", "（ReAct 返回为空）")
+        if travel_tool_result is not None:
+            from copy import deepcopy
+            from agent.travel.route_handler import _render_routes, _valid_observations
+            from agent.travel.plan_check import check_plan
+            from types import SimpleNamespace
+            candidate = deepcopy(travel_tool_result)
+            request = SimpleNamespace(origin=candidate.get('origin'),
+                                      destination=candidate.get('destination'), mode=None)
+            if (isinstance(request.origin, str) and request.origin.strip()
+                    and isinstance(request.destination, str) and request.destination.strip()
+                    and _valid_observations(candidate, request)):
+                review = check_plan(candidate)
+                if review.status != 'complete' and review.eligible_indexes:
+                    scored = [(i, candidate['routes'][i].get('score')) for i in review.eligible_indexes]
+                    if all(type(score) in (int, float) for _, score in scored):
+                        best = max(scored, key=lambda entry: entry[1])[0]
+                        candidate['recommended'] = candidate['routes'][best]
+                        review = check_plan(candidate)
+                if review.status == 'complete':
+                    travel_tool_result = candidate
+                    verified_routes_md = _render_routes(candidate, request.origin, request.destination)
+                    if other_tools_called and travel_message and len(travel_message.strip()) > 30:
+                        travel_message = verified_routes_md + "\n\n---\n\n" + travel_message
+                    else:
+                        travel_message = verified_routes_md
+                else:
+                    travel_tool_result = None
+            else:
+                travel_tool_result = None
+            if travel_tool_result is None:
+                travel_message = '本次路线观测未通过校验，暂不展示具体路线、时间、费用或碳排；请重新查询。'
+                context = current_run()
+                if context is not None:
+                    context.completion_status = 'partial'
+
+        # Reconcile GlobalPlan & evolve cross-turn Reflexion lessons
+        reflexion_summary = None
+        if use_cog and global_plan is not None:
+            reflexion_summary = reconcile_plan_and_evolve(
+                global_plan,
+                result,
+                user_id=user_id,
+                message=message,
+                store=reflexion_store,
+                reflection_obj=captured_reflection.get("obj"),
+            )
+
+        # Attach real belief projection + adaptive behavior scaffold so TheoryShowcase lights up on flexible turns too
+        pinfo = {
+            "model": {"success": bool(result.get("success")), "error_code": result.get("error_code")},
+        }
+        try:
+            from agent import turn_memory as _tm_react
+            _msg_str = str(message or "")
+            _is_pure_recall = bool(
+                _tm_react.personal_history_only(_msg_str)
+                or (
+                    re.search(r"刚才|刚刚|前面|上轮|上一轮|之前说|说过|说的|提过|还记得", _msg_str)
+                    and re.search(r"我|我家|咱们|我们", _msg_str)
+                    and re.search(r"什么|多少|几|哪|吗|？|\?", _msg_str)
+                    and not re.search(r"最新|实时|联网|搜索|推荐|规划|安排|帮我|怎么|如何", _msg_str)
+                )
+            )
+        except Exception:
+            _is_pure_recall = False
+        _msg_str_fact = str(message or "")
+        _is_pure_fact_query = bool(
+            not _is_pure_recall
+            and travel_tool_result is None
+            and re.search(r"标准|电价|水价|气价|补贴|政策|规定|条例|指南|定义|是什么|多少钱|怎么算|几档|峰谷|排放因子", _msg_str_fact)
+            and not re.search(r"制定|规划|方案|帮我省|怎么省|推荐.*行动|打卡|安排|怎么去|路线|出行", _msg_str_fact)
+        )
+        if not _is_pure_recall and not _is_pure_fact_query:
+            if global_plan is not None:
+                pinfo["execution_plan"] = global_plan.to_dict()
+            if reflexion_summary is not None:
+                pinfo["reflexion"] = reflexion_summary
+        try:
+            from user_profile.belief_ledger import ScopedBeliefStore
+            bproj = ScopedBeliefStore().project(user_id, domain=eff_domain)
+            if bproj is not None:
+                pinfo["belief_projection"] = bproj.to_summary_dict()
+        except Exception:
+            pass
+        if not _is_pure_recall and not _is_pure_fact_query:
+            try:
+                from agent.behavior_closure import select_behavior_scaffold
+                st = (profile.get("eco_profile") or {}).get("behavior_stage") or "准备"
+                bkey = "commute_transit" if eff_domain == "travel" else "home_reduce_electricity"
+                msg_probe = str(travel_message or "") + " " + str(message or "")
+                if eff_domain == "travel":
+                    inferred_action_id = (
+                        "cycling" if any(k in msg_probe for k in ("骑行", "单车")) else
+                        "walk_short_trip" if "步行" in msg_probe else
+                        "hsr_over_flight" if any(k in msg_probe for k in ("高铁", "动车")) else
+                        "transit"
+                    )
+                else:
+                    inferred_action_id = (
+                        "ac_clean_filter" if "滤网" in msg_probe else
+                        "ac_temp_up_1c" if "空调" in msg_probe else
+                        "water_heater_off_peak" if "热水器" in msg_probe else
+                        "washer_full_load" if "洗衣机" in msg_probe else
+                        "fridge_temp_setting" if "冰箱" in msg_probe else
+                        "water_bathing_shorter" if any(k in msg_probe for k in ("淋浴", "洗澡", "节水")) else
+                        "unplug_standby"
+                    )
+                pinfo["behavior_scaffold"] = select_behavior_scaffold(
+                    stage=st,
+                    primary_action_id=inferred_action_id,
+                    primary_action_title=global_plan.goal[:40] if global_plan else "低碳行动微步",
+                    behavior_key=bkey,
+                    user_id=user_id,
+                )
+            except Exception:
+                pass
+
         trace.add(
-            "react", "ReAct 循环结束",
+            "react", "三范式认知循环结束" if use_cog else "ReAct 循环结束",
             {
                 "steps": result.get("steps", 0),
                 "tool_calls": len(result.get("tool_calls", [])),
+                "parallel_batches": result.get("parallel_batches", 0),
+                "unlocked_tools": result.get("unlocked_tools", []),
+                "replan_count": global_plan.replan_count if global_plan else 0,
                 "success": result.get("success"),
             },
             status="done" if result.get("success") else "error",
         )
 
+        react_suggestions = (
+            ["调整出行偏好权重", "换一条备选路线", "记录本次低碳出行"]
+            if eff_domain == "travel"
+            else ["把这条算进我家节能方案", "查看今日低碳微行动", "还有更省心的替代方式吗"]
+        )
         return EnhancedAgentResponse(
-            message=result.get("content", "（ReAct 返回为空）"),
+            message=travel_message,
             conversation_id=conversation_id,
             intent="react",
-            suggestions=[],
+            suggestions=react_suggestions,
+            knowledge_refs=react_knowledge_refs[:6],
             timestamp=get_current_datetime(),
             tool_result=travel_tool_result,
-            personalization_info={'model': {'success': bool(result.get('success')),
-                'error_code': result.get('error_code')}},
+            personalization_info=pinfo,
             trace=trace.to_dict(),
         )
 
@@ -2082,7 +3032,8 @@ class GreenAgent:
         self, user_id: str, message: str, conversation_id: str, intent_result,
         profile_mining_meta: Optional[dict] = None, llm_truly_available: bool = False,
         trace=None, auto_intake: bool = False, apply_message_hints: bool = True,
-        profile_overlay: Optional[dict] = None, cancel_event=None,
+        profile_overlay: Optional[dict] = None, cancel_event=None, final_report: bool = False,
+        plan_stage: Optional[str] = None,
     ) -> "EnhancedAgentResponse":
         """Compatibility entry; household stages have one authoritative handler."""
         from agent.domain_execution import DomainInvocation, run_domain
@@ -2093,11 +3044,12 @@ class GreenAgent:
         services = EnergyServices(
             profile_manager=self.profile_manager, state_store=getattr(self, '_dialogue_store', None),
             merge_hints=self._merge_household_hints, trusted_context=self._trusted_tool_context,
-            load_history=self._recent_conversation_history, context_pack=self._context_pack_for_turn,
+            load_history=lambda cid: self._history_for_turn(cid, message, user_id),
+            context_pack=lambda *args, **kw: self._context_pack_for_turn(*args, **kw, recall_trace=trace),
             response_factory=EnhancedAgentResponse, logger=_log,
         )
         options = EnergyOptions(profile_mining_meta, llm_truly_available, auto_intake,
-                                apply_message_hints, profile_overlay)
+                                apply_message_hints, profile_overlay, final_report, plan_stage)
         invocation = DomainInvocation(user_id, conversation_id, message, trace=trace or Trace(),
             cancel_event=cancel_event if cancel_event is not None else context.cancel_event if context else None)
         return run_domain(EnergyHandler(services, options), invocation)
@@ -2185,9 +3137,12 @@ class GreenAgent:
             state['expected_slot'] = None
             from agent.routing.dialogue_act import clear as clear_dialogue_act
             clear_dialogue_act(state)
+            import re as _re_skip
+            wants_final = bool(_re_skip.search(r'完整.*报告|(?:html|HTML).*报告|生成完整', message or ''))
             return self._handle_energy_planning(user_id, self._energy_task_message(state, user_id, conversation_id),
                 conversation_id, intent_result, llm_truly_available=llm_truly_available, trace=trace, auto_intake=False,
-                apply_message_hints=False, profile_overlay=state.get('household_preview') if not can_save else None)
+                apply_message_hints=False, profile_overlay=state.get('household_preview') if not can_save else None,
+                final_report=wants_final, plan_stage='confirmed' if wants_final else 'draft')
 
         if control == 'unknown' and field not in patch:
             if can_save and not self._remember_declined_intake_fields(user_id, [field], status='unknown'):
@@ -2275,9 +3230,9 @@ class GreenAgent:
         clear_dialogue_act(state)
         return self._handle_energy_planning(user_id, self._energy_task_message(state, user_id, conversation_id),
             conversation_id, intent_result, llm_truly_available=llm_truly_available, trace=trace, auto_intake=False,
-            apply_message_hints=False, profile_overlay=overlay)
+            apply_message_hints=False, profile_overlay=overlay, final_report=False, plan_stage='draft')
 
-    def _parse_household_hints(self, message: str) -> dict:
+    def _parse_household_hints(self, message: str, *, energy_context: bool = False) -> dict:
         """从用户消息里抽取家庭画像线索(city/人数/费用/电器) — 最佳努力"""
         import re
 
@@ -2390,9 +3345,12 @@ class GreenAgent:
                     hints.setdefault("excluded_actions", []).append(action_id)
                 elif re.search(r"(?:已经|一直).{0,5}" + alias, msg):
                     hints.setdefault("already_doing", []).append(action_id)
-        if "少折腾" in msg: hints["priority"] = "easy"
-        elif "舒适" in msg: hints["priority"] = "comfort"
-        elif "省钱优先" in msg: hints["priority"] = "money"
+        from user_profile.conversation_facts import extract_priority_preference, one_turn_priority
+        priority = extract_priority_preference(msg, energy_context=energy_context)
+        if priority:
+            hints["priority"] = priority
+        elif energy_context and (temporary := one_turn_priority(msg)):
+            hints["turn_priority"] = temporary
         return hints
 
     def _merge_household_hints(self, profile, hints: dict):
@@ -2668,7 +3626,8 @@ class GreenAgent:
             lines.append(f"为什么适合你：{top.reason}")
         meta = []
         if top.difficulty:
-            meta.append(f"难度 {top.difficulty}")
+            _diff_cn = {"easy": "容易", "medium": "适中", "hard": "进阶"}.get(str(top.difficulty).strip().lower(), str(top.difficulty))
+            meta.append(f"难度 {_diff_cn}")
         if top.estimated_carbon_saving:
             meta.append(f"约减碳 {top.estimated_carbon_saving}")
         if meta:
@@ -2717,46 +3676,44 @@ class GreenAgent:
         from agent.travel.handler import ItineraryHandler, ItineraryServices
         from agent.travel.road_continuation import resolve_continuation
         from agent.travel.scenic import ArrivalPlanningTool
+        from agent.tools.extended import TravelPlanningTool
         state_store = getattr(self, '_dialogue_store', None)
         profile_manager = getattr(self, 'profile_manager', None)
         generator = getattr(self, 'response_generator', None)
         services = ItineraryServices(
             load_state=state_store.load if state_store is not None else None,
             load_profile=lambda uid: profile_manager.get_profile(uid, refresh=True),
-            load_history=self._recent_conversation_history,
+            load_history=lambda cid: self._history_for_turn(cid, message, user_id),
             generate_candidate=getattr(generator, 'generate_with_llm', None) if getattr(self, 'use_llm', False) else None,
             carbon_block=self._build_itinerary_carbon_block,
             response_factory=AgentResponse, logger=_log,
             load_continuation=lambda reference: resolve_continuation(state_store.path, user_id, conversation_id, reference),
             current_location=user_location,
             route_tool_factory=lambda point, budget: ArrivalPlanningTool(point, budget),
+            intercity_tool_factory=TravelPlanningTool,
         )
         return run_domain(ItineraryHandler(services, request), DomainInvocation(
             user_id, conversation_id, message, trace, cancel_event, wiki_context))
 
     def _handle_travel_planning(self, user_id, message, conversation_id, intent_result, user_city=None, user_location=None, *, cancel_event=None, trace=None, wiki_context=None):
-        """Resolve the authoritative travel task and delegate its domain phases."""
-        from agent.domain_execution import DomainInvocation, run_domain
-        from agent.travel.request import parse_travel_request
-        from agent.travel.itinerary import request_for_task
-        from agent.travel.route_handler import RouteHandler, RouteServices, RouteOptions
-        store = getattr(self, '_dialogue_store', None)
-        state = store.load(user_id, conversation_id) if store else {}
-        request = request_for_task(state, message, user_id=user_id, conversation_id=conversation_id) or parse_travel_request(message)
-        context = current_run()
-        cancel_event = cancel_event if cancel_event is not None else context.cancel_event if context is not None else None
-        if request.kind == 'itinerary':
-            return self._handle_itinerary_advice(user_id, message, conversation_id, request,
-                cancel_event=cancel_event, trace=trace, wiki_context=wiki_context, user_location=user_location)
-        services = RouteServices(tool_factory=lambda: _get_module('tools')(), response_factory=AgentResponse,
-            increment_count=self._increment_conversation_count, save_turn=self._save_conversation, logger=_log)
-        return run_domain(RouteHandler(services, request, RouteOptions(user_city, user_location)),
-            DomainInvocation(user_id, conversation_id, message, trace, cancel_event, wiki_context))
+        """Delegate travel turns to the Multi-Skill TravelHarness orchestrator."""
+        from agent.travel.harness import run_travel_with_harness
+        return run_travel_with_harness(
+            self, user_id, message, conversation_id,
+            user_city=user_city, user_location=user_location,
+            cancel_event=cancel_event, trace=trace, wiki_context=wiki_context,
+            tool_factory=lambda: _get_module('tools')(),
+            response_factory=AgentResponse, logger=_log,
+        )
 
     # ========== 出行澄清问卷(P18) ==========
 
     def _pending_intake_suffix(self, state) -> str:
         """插话之后,把还在等答案的那一项再问一遍(出行/节能通用)。"""
+        if state.get('active_domain') == 'energy':
+            return self._pending_energy_intake_suffix(state)
+        if state.get('active_domain') == 'travel':
+            return self._pending_travel_intake_suffix(state)
         return self._pending_travel_intake_suffix(state) or self._pending_energy_intake_suffix(state)
 
     def _pending_energy_intake_suffix(self, state) -> str:
@@ -2803,7 +3760,58 @@ class GreenAgent:
             return ''
         return '\n\n接着刚才的问题：\n\n' + question
 
-    def _handle_travel_intake(self, user_id, message, conversation_id, state, intent_result, trace=None):
+    def _edited_travel_intake(self, state, demand, user_id, conversation_id, intent_result):
+        """Retain unanswered fields without treating a day edit as a form answer."""
+        from agent.travel.intake import compute_queue, slot_ordinal
+        from agent.travel.state import request_state_for_task
+        from agent.routing.dialogue_act import clear, set_slot_filling
+
+        task = state['task_envelopes']['travel']
+        model = task['itinerary']
+        intake = state['travel_intake']
+        request = request_state_for_task(task)
+        if demand.itinerary_change.get('op') == 'set_duration':
+            queue = compute_queue(request, collected=intake.get('collected'))
+            if not queue and model['duration_days'] > 1 and not model.get('trip_style') and not model.get('journey'):
+                queue = ['trip_style']
+            if not queue:
+                state.pop('travel_intake', None)
+                clear(state)
+                return None
+            if queue[0] != intake['queue'][0]:
+                intake['attempts'] = 0
+            intake['queue'] = queue
+            set_slot_filling(state, 'travel', queue[0], attempts=intake.get('attempts', 0),
+                             asked_at=intake.get('updated_at'), queue=queue, question_no=slot_ordinal(queue[0]))
+        lines = []
+        for day in range(1, model['duration_days'] + 1):
+            stops = (model.get('day_stops', {}).get(str(day)) or {}).get('stops')
+            lines.append(f"第{day}天｜" + (' → '.join(stops) if stops else model.get('base_city') or '待补充'))
+        summary = '已更新行程草稿，还没有查询路线。\n' + '\n'.join(lines)
+        if intake['queue'] == ['trip_style']:
+            response = self._travel_style_question(task, request, state, user_id, conversation_id, intent_result)
+            response.message = summary + '\n\n' + response.message
+        else:
+            response = self._travel_intake_response(
+                summary + self._pending_travel_intake_suffix(state), user_id, conversation_id, intent_result, state)
+        response.tool_result = {'request_kind': 'itinerary', 'travel_stage': 'intake'}
+        return response
+
+    def _travel_style_question(self, task, request, state, user_id, conversation_id, intent_result):
+        from agent.travel.styles import options
+        try:
+            profile = self.profile_manager.get_profile(user_id)
+        except Exception:
+            profile = {}
+        response = self._travel_intake_response(
+            '这趟旅行想怎么逛？先选一个方向，再逐站确认。你点名的景点会保留，也可以选自由组合。',
+            user_id, conversation_id, intent_result, state)
+        response.personalization_info.update(trip_styles=options(task, request, profile),
+            offer_budget=request.get('accommodation_request') in ('recommend', '推荐'),
+            nightly_limit=state['travel_intake'].get('nightly_limit'))
+        return response
+
+    def _handle_travel_intake(self, user_id, message, conversation_id, state, intent_result, trace=None, *, user_location=None):
         """出行澄清:关键槽位缺失时一次一问,补齐(或跳过)后再出方案。
 
         返回响应对象表示本轮只提问;返回 None 表示继续走正常行程规划。
@@ -2823,9 +3831,42 @@ class GreenAgent:
         intake = intake if isinstance(intake, dict) else None
         task = (state.get('task_envelopes') or {}).get('travel') or {}
         request_state = request_state_for_task(task) if task else {}
+        from agent.travel.styles import choice, nightly_limit
+
+        def _inherited_prefix():
+            fields = task.pop('session_inherited_fields', None)
+            if not fields:
+                return ''
+            if store is not None:
+                state.setdefault('task_envelopes', {})['travel'] = task
+                store.save(user_id, conversation_id, state)
+            from agent.travel.intake import confirmed_summary
+            summary_line = confirmed_summary(request_state)
+            if not summary_line:
+                return ''
+            return f'已沿用本会话刚才确认的条件（{summary_line}；如需修改出发地、日期或住宿可随时直接说）。\n\n'
+
+        def ask_style(lead_prefix=''):
+            if (request_state.get('days') or 0) < 2 or not task.get('task_id') or not request_state.get('origin'):
+                return None
+            model = task.get('itinerary') or {}
+            if model.get('trip_style') or model.get('journey') or not request_state.get('city'):
+                return None
+            now = get_current_datetime()
+            limit = nightly_limit(message) or (intake or {}).get('nightly_limit') or nightly_limit(task.get('goal'))
+            state['travel_intake'] = {'nightly_limit': limit, 'queue': ['trip_style'], 'city': request_state.get('city'),
+                                      'updated_at': now, 'collected': collected if intake else {}}
+            set_slot_filling(state, 'travel', 'trip_style', asked_at=now, queue=['trip_style'])
+            result = self._travel_style_question(task, request_state, state, user_id, conversation_id, intent_result)
+            if lead_prefix:
+                result.message = lead_prefix + result.message
+            if trace is not None:
+                trace.add('plan', '等待选择旅行风格', {'summary': '仅提供行程方向，待选择后核验景点。'})
+            return result
+
         if intake is not None:
-            queue = [field for field in (intake.get('queue') or []) if isinstance(field, str)]
             collected = dict(intake.get('collected') or {})
+            queue = [field for field in (intake.get('queue') or []) if isinstance(field, str)]
             if is_skip_message(message):
                 # 用户明说跳过:立刻结束问卷,按已有条件出方案。
                 state.pop('travel_intake', None)
@@ -2854,6 +3895,36 @@ class GreenAgent:
                 if trace is not None:
                     trace.add('plan', '出行条件澄清', {'summary': '用户改为另一趟行程,结束当前澄清。'})
                 return None
+            if queue == ['trip_style']:
+                style = choice(message)
+                if style:
+                    from agent.travel.intake import ensure_itinerary_model
+                    task = ensure_itinerary_model(task, city=request_state.get('city'), days=request_state.get('days'))
+                    model = task['itinerary']
+                    model['trip_style'] = style
+                    limit = nightly_limit(message) or intake.get('nightly_limit') or nightly_limit(task.get('goal'))
+                    if limit:
+                        model['nightly_limit'] = limit
+                    state['task_envelopes']['travel'] = task
+                    state.pop('travel_intake', None)
+                    clear_dialogue_act(state)
+                    if store is not None:
+                        store.save(user_id, conversation_id, state)
+                    if trace is not None:
+                        trace.add('plan', '应用本次旅行偏好', {'summary': '保留指定地点，按所选方向推荐其余候选。', 'style': style})
+                    return None
+                if not bucket_values(parse_answer(message, None, request_state)):
+                    attempts = int(intake.get('attempts') or 0) + 1
+                    if attempts >= MAX_INTAKE_ATTEMPTS:
+                        state.pop('travel_intake', None)
+                        clear_dialogue_act(state)
+                        if store is not None:
+                            store.save(user_id, conversation_id, state)
+                        return None
+                    response = ask_style()
+                    state['travel_intake']['attempts'] = attempts
+                    return response
+                queue = []
             values = parse_answer(message, queue or None, request_state,
                                   current=queue[0] if queue else None)
             buckets = bucket_values(values)
@@ -2873,7 +3944,10 @@ class GreenAgent:
                 state.setdefault('task_envelopes', {})['travel'] = task
                 if store is not None:
                     store.save(user_id, conversation_id, state)
-            remaining = [field for field in queue if not collected.get(field)]
+            # Recompute after each answer: confirming a one-day trip removes the
+            # hotel question, while changing the trip can add a needed slot.
+            request_state = request_state_for_task(task)
+            remaining = compute_queue(request_state, collected=collected)
             if remaining:
                 attempts = int(intake.get('attempts') or 0) + (0 if buckets else 1)
                 if attempts >= MAX_INTAKE_ATTEMPTS:
@@ -2892,6 +3966,7 @@ class GreenAgent:
                     return None
                 now = get_current_datetime()
                 state['travel_intake'] = {'queue': remaining, 'collected': collected,
+                                          'nightly_limit': nightly_limit(message) or intake.get('nightly_limit'),
                                           'attempts': attempts,
                                           'updated_at': now}
                 set_slot_filling(state, 'travel', remaining[0], attempts=attempts,
@@ -2924,11 +3999,20 @@ class GreenAgent:
             state.pop('travel_intake', None)
             clear_dialogue_act(state)
             if trace is not None:
-                trace.add('plan', '出行条件已补齐', {'summary': '关键条件已确认,开始生成行程方案。'})
-            return None
+                trace.add('plan', '出行条件已补齐', {'summary': '基础出行条件已收齐。'})
+            return ask_style()
         if not intake_auto_enabled():
             return None
         if not is_trip_request(request_state, message):
+            from agent.travel.intake import city_choice, city_question
+            if (state.get('last_decision') or {}).get('rule') == 'explicit_route':
+                hint = city_choice(task, request_state, message, user_location)
+                if hint:
+                    state['pending_city_choice'] = hint
+                    return EnhancedAgentResponse(
+                        message=city_question(hint['city']),
+                        conversation_id=conversation_id, intent='travel_planning', timestamp=get_current_datetime(),
+                        personalization_info={'travel_intake_queue': ['origin']})
             return None
         if has_plan(task, request_state):
             # 这趟已经出过方案:不再重复开问卷,用户可以随时改条件(走更新路径)。
@@ -2943,13 +4027,14 @@ class GreenAgent:
             request_state = request_state_for_task(task)
             if store is not None:
                 store.save(user_id, conversation_id, state)
-        if request_state.get('days'):
-            # 用户已经给出行程规模(例如「南京2日游」),按已给条件直接出方案,
-            # 缺项在方案里标成「规划假设(待确认)」。
+        if is_skip_message(message):
+            # A known duration alone does not establish departure/date/lodging.
+            # Only the user's explicit skip authorizes a provisional plan.
             return None
+        inherited_note = _inherited_prefix()
         queue = compute_queue(request_state)
         if not queue:
-            return None
+            return ask_style(inherited_note)
         now = get_current_datetime()
         from agent.travel.intake import city_of
         state['travel_intake'] = {'queue': queue, 'collected': {}, 'attempts': 0,
@@ -2958,7 +4043,7 @@ class GreenAgent:
         set_slot_filling(state, 'travel', queue[0], attempts=0, asked_at=now, queue=queue,
                          question_no=slot_ordinal(queue[0]))
         question = ask_question(queue[0], request_state, remaining=len(queue))
-        intro = ('收到，帮你把这趟行程安排明白。先确认几个关键条件（一次问一个；'
+        intro = inherited_note + ('收到，帮你把这趟行程安排明白。先确认几个关键条件（一次问一个；'
                  '随时回「跳过」我就按默认假设直接给方案）：\n\n')
         if trace is not None:
             trace.add('plan', '出行条件澄清', {'summary': '关键条件缺失,先逐项确认再出方案。',
@@ -3012,8 +4097,8 @@ class GreenAgent:
 
         retrieved_knowledge = self._retrieve_knowledge(message, intent_result)
         user_profile = self.profile_manager.get_profile(user_id)
-        recent_memories = self._get_recent_memories(user_id)
-        conversation_history = self._recent_conversation_history(conversation_id)
+        recent_memories = [r['content'] for r in self._recall_memories(message, user_id, limit=3)]
+        conversation_history = self._history_for_turn(conversation_id, message, user_id)
 
         context = ResponseContext(
             user_profile=user_profile,
@@ -3252,55 +4337,82 @@ class GreenAgent:
         return "北京"
 
     def _get_recent_memories(self, user_id: str) -> List[str]:
-        """获取用户最近的记忆(P6.S.18: 100 字符,含类型 + 重要度)"""
-        memories = []
-        long_term_memories = self.long_term_memory.get_recent_memories(user_id, limit=3)
-        for m in long_term_memories:
-            content = m.get("content", "")
-            memories.append(
-                f"[{m.get('type', 'memory')} | 重要度:{m.get('importance', 0.5):.2f}] {content[:100]}"
-            )
-        return memories
+        """Only admitted structured records enter a model context."""
+        from memory.structured import StructuredMemory
+        return [f"[{item['kind']}:{item['memory_key']}] {item['value']}"
+                for item in StructuredMemory().recall(user_id, limit=3)]
 
-    def _recall_memories(self, query: str, user_id: str, limit: int = 5) -> List[Dict[str, Any]]:
-        """真正的"记忆召回"(P4-B.4)
-
-        策略:
-        1) 语义检索:用 query 调 search_memories(LIKE 关键词匹配)
-        2) 时间回填:不足 limit 时补 get_recent_memories
-        3) 去重(按 memory id),按 importance desc 排序
-
-        Args:
-            query: 当前用户消息
-            user_id: 用户 ID
-            limit: 返回上限
-
-        Returns:
-            记忆 dict 列表(含 id, type, content, importance, tags)
-        """
-        semantic: List[Dict[str, Any]] = []
-        if query and query.strip():
+    def _recall_memories(self, query: str, user_id: str, limit: int = 5, *, domain='general') -> List[Dict[str, Any]]:
+        """Read once per lookup. A valid empty result is authoritative."""
+        from memory.archive_search import memory_owner
+        if not memory_owner(user_id):
+            return []
+        from memory.structured import StructuredMemory
+        import json
+        out: List[Dict[str, Any]] = []
+        seen: set[str] = set()
+        if user_id and user_id != 'anonymous':
             try:
-                semantic = self.long_term_memory.search_memories(user_id, query, limit=limit)
-            except Exception:
-                semantic = []
-        if len(semantic) >= limit:
-            return semantic[:limit]
-
-        # 时间回填
+                from memory.codex_memory import get_codex_memory_service
+                recalled = get_codex_memory_service().recall_for_turn(
+                    user_id, query, limit=max(3, limit), domain=domain)
+                tier0 = recalled.get('tier0_summary') or ''
+                if tier0:
+                    out.append({
+                        'type': 'tier0_summary', 'version': recalled.get('tier0_version', 0),
+                        'content': tier0,
+                        'importance': 1.0,
+                        'source_ref': f"codex:tier0:v{recalled.get('tier0_version', 1)}",
+                        'updated_at': '',
+                    })
+                    seen.add(tier0[:80])
+                history_query = turn_memory.history_subject(query)
+                if history_query:
+                    hits = get_codex_memory_service().deep_search(
+                        user_id=user_id, query=history_query, partition='archive', limit=2)
+                    for hit in hits.get('archive_hits') or []:
+                        excerpt = hit.get('excerpt')
+                        if excerpt and excerpt[:80] not in seen:
+                            out.append({'type': 'archived_user_statement', 'content': excerpt,
+                                        'updated_at': hit.get('timestamp', ''), 'importance': 0.7,
+                                        '_rank_relevance': 0.7,
+                                        'source_ref': 'history:' + str(hit.get('timestamp', ''))[:10]})
+                            seen.add(excerpt[:80])
+                for item in (recalled.get('items') or [])[:limit]:
+                    c = str(item.get('content') or '')
+                    if not c or c[:80] in seen:
+                        continue
+                    seen.add(c[:80])
+                    out.append({
+                        'type': item.get('partition', 'episodic'),
+                        'content': c,
+                        'importance': max(0.5, min(1.0, float(item.get('score') or 0.7) * 15.0)),
+                        'source_ref': item.get('source_ref', 'cognitive_memory'),
+                        'updated_at': item.get('created_at', ''),
+                        '_rank_relevance': float(item.get('score') or 0.7),
+                    })
+                from agent.recall_ranking import rank_recalled, strip_rank_fields
+                ranked = strip_rank_fields(rank_recalled(out, history_query=bool(history_query)))
+                return ranked[:limit + int(bool(tier0))]
+            except Exception as exc:
+                _log.debug('codex_memory_recall_fallback: %s', type(exc).__name__)
         try:
-            recent = self.long_term_memory.get_recent_memories(user_id, limit=limit * 2)
+            rows = StructuredMemory().search(user_id, query, limit=limit)
+            for item in rows[:limit]:
+                c = json.dumps(item['value'], ensure_ascii=False)
+                if c[:80] in seen:
+                    continue
+                seen.add(c[:80])
+                out.append({
+                    'type': item['kind'], 'content': c,
+                    'importance': item['confidence'], 'source_ref': item['source_ref'],
+                    'updated_at': item['updated_at'],
+                })
         except Exception:
-            recent = []
-        seen = {m.get("id") for m in semantic if m.get("id") is not None}
-        for m in recent:
-            if m.get("id") in seen:
-                continue
-            semantic.append(m)
-            seen.add(m.get("id"))
-            if len(semantic) >= limit:
-                break
-        return semantic[:limit]
+            pass
+        from agent.recall_ranking import rank_recalled, strip_rank_fields
+        ranked = strip_rank_fields(rank_recalled(out))
+        return ranked[:limit + int(bool(ranked and ranked[0].get("type") == "tier0_summary"))]
 
     def _update_memories(
         self, user_id, conversation_id, user_message, intent_result, response_message
@@ -3314,16 +4426,8 @@ class GreenAgent:
         ], user_id=user_id)
         updates['conversation_commit'] = {'status': 'saved' if saved else 'failed', 'saved': bool(saved)}
 
-        key_info = self._extract_key_info(user_message, intent_result)
-
-        if key_info:
-            self.long_term_memory.add_memory(
-                user_id=user_id,
-                content=key_info["content"],
-                memory_type=key_info["type"],
-                importance=key_info.get("importance", 0.5),
-            )
-            updates["new_memory"] = key_info["type"]
+        # Chat intent and message length are not evidence of a durable fact.
+        # The explicit profile miner and consolidator own structured admission.
 
         return updates
 
@@ -3414,7 +4518,7 @@ class GreenAgent:
         return context
 
     def _context_pack_for_turn(self, user_id, conversation_id, message, profile, *, wiki=None, knowledge=None,
-                               domain='general', include_memories=True):
+                               domain='general', include_memories=True, recall_trace=None):
         """Shared bounded data contract; a fresh session cannot inherit an old task."""
         from agent.context_pack import build_context_pack
         from agent.routing.task_context import task_prompt_message
@@ -3422,44 +4526,130 @@ class GreenAgent:
         store = getattr(self, '_dialogue_store', None)
         task = None
         if store is not None and conversation_id:
-            task = task_prompt_message(store.load(user_id, conversation_id), domain,
+            _loaded_dialogue = store.load(user_id, conversation_id)
+            task = task_prompt_message(_loaded_dialogue, domain,
                                        user_id=user_id, conversation_id=conversation_id)
+        else:
+            _loaded_dialogue = {}
         working = ''
         try:
             from memory.working import get_working_memory
             working = get_working_memory().snapshot_for_prompt(user_id, conversation_id=conversation_id)
         except Exception:
             _log.warning('Working context unavailable for this turn')
+        if _loaded_dialogue:
+            try:
+                from agent.routing.task_stack import suspended_tasks_prompt_note
+                _susp_note = suspended_tasks_prompt_note(_loaded_dialogue, user_id=user_id, conversation_id=conversation_id)
+                if _susp_note:
+                    working = (_susp_note + '\n' + working).strip() if working else _susp_note
+            except Exception:
+                pass
+        if conversation_id:
+            try:
+                from memory.session_state import SessionStateStore
+                session_state = SessionStateStore().prompt(user_id, conversation_id)
+                working = (session_state + '\n' + working).strip() if session_state else working
+            except Exception:
+                _log.warning('Session state unavailable for this turn')
         memories = []
         if include_memories:
             try:
-                memories = self._recall_memories(message, user_id, limit=3)
+                memories = self._recall_memories(message, user_id, limit=3, domain=domain)
             except Exception:
                 _log.warning('Long-term context unavailable for this turn')
+        experience = []
+        try:
+            from agent.experience import ExperienceStore
+            lesson_domain = ('travel' if any(term in message for term in
+                             ('出行', '路线', '怎么走', '通勤', '骑行', '公交', '地铁')) else domain)
+            experience = ExperienceStore().recall(lesson_domain, message)
+        except Exception:
+            _log.warning('Verified experience context unavailable for this turn')
+        turn_memory.record_recall(recall_trace, memories)
+        from agent.context_budget import current_plan as _context_plan
+        _plan = _context_plan()
+        profile_domain = domain if domain in ("travel", "energy", "home_energy", "diet", "diet_consumption") else None
         return build_context_pack(user_id=user_id, conversation_id=conversation_id, task=task,
                                   working_memory=working, memories=memories,
-                                  profile=profile_memory_context(profile), wiki=wiki, knowledge=knowledge)
+                                  profile=profile_memory_context(profile, domain=profile_domain), wiki=wiki, knowledge=knowledge,
+                                  experience=experience, max_chars=_plan.pack_max_chars,
+                                  budget=_plan.summary())
 
     def get_conversation_history(self, conversation_id: str) -> List[Dict]:
         """获取对话历史"""
         return self.short_term_memory.get_conversation_history(conversation_id)
 
-    def _recent_conversation_history(self, conversation_id: str, keep_turns: int = 3) -> List[Dict]:
-        """Shared bounded history: full rounds and sourced older user constraints."""
+    def _history_for_turn(self, conversation_id, message, user_id):
+        from server.stream_runs import continuation_history
+        history = self._recent_conversation_history
+        fragment = continuation_history(user_id, conversation_id)
+        safe_fragment = turn_memory.visible_history(user_id, fragment) if fragment else []
+        if fragment and safe_fragment != fragment:
+            return []
+        # Select earlier constraints with the user's question instead of the
+        # generic continue instruction. Apply withdrawals before this query.
+        query = safe_fragment[0]['content'] if len(safe_fragment) == 2 else message
+        if getattr(history, '__func__', None) is GreenAgent._recent_conversation_history:
+            prepared = history(conversation_id, query=query, user_id=user_id)
+        else:
+            prepared = history(conversation_id)
+        if safe_fragment:
+            return self._compact_history([*prepared, *safe_fragment], query=query)
+        return prepared
+
+    def _recent_conversation_history(self, conversation_id: str, keep_turns: int = 6, query: str = "",
+                                     *, user_id=None) -> List[Dict]:
+        """Shared bounded history: full rounds and query-aware sourced older user constraints."""
         memory = getattr(self, "short_term_memory", None)
         if memory is None or not conversation_id:
             return []
         keep_last_n = max(1, int(keep_turns)) * 2
         reader = getattr(memory, 'get_archived_history', None)
         owner = (getattr(memory, 'metadata', {}).get(conversation_id) or {}).get('user_id')
-        history = (reader(conversation_id, user_id=owner) if callable(reader) and owner
-                   else memory.get_conversation_history(conversation_id, limit=max(50, keep_last_n)))
-        return self._compact_history(history, keep_last_n=keep_last_n)
+        if user_id and owner and user_id != owner:
+            return []
+        known_owner = owner
+        owner = user_id or owner
+        if callable(reader) and owner:
+            try:
+                history = reader(conversation_id, user_id=owner)
+            except LookupError:
+                # A new session can be routed before its first durable write.
+                # Never substitute an unowned hot window on an archive miss.
+                if known_owner:
+                    raise
+                return []
+        else:
+            history = memory.get_conversation_history(conversation_id, limit=max(50, keep_last_n))
+        history = turn_memory.visible_history(owner, history)
+        return self._compact_history(history, keep_last_n=keep_last_n, query=query)
 
-    def _compact_history(self, history: List[Dict], keep_last_n: int = 6) -> List[Dict]:
-        """Use the same pair-aware 1600-token contract as every prompt entry."""
+    def _company_worker(self, department, handler):
+        """AGENT_COMPANY=on wraps a domain handler in the company ticket layer (off by default)."""
+        if os.environ.get("AGENT_COMPANY", "off").strip().lower() not in ("1", "true", "on", "yes"):
+            return handler
+        try:
+            from agent.company.delegate import run_department
+        except Exception:
+            return handler
+
+        def worker(*args, **kwargs):
+            return run_department(department, handler, self, args, kwargs)
+
+        worker.__name__ = getattr(handler, "__name__", department)
+        return worker
+
+    def _compact_history(self, history: List[Dict], keep_last_n: int = 12, query: str = "") -> List[Dict]:
+        """Use the modern pair-aware contract with a window-derived history budget."""
         from agent.context_compactor import prepare_history
-        return prepare_history(history, keep_turns=max(1, (int(keep_last_n) + 1) // 2))
+        from agent.context_budget import current_plan as _context_plan
+        return prepare_history(
+            history,
+            keep_turns=max(1, (int(keep_last_n) + 1) // 2),
+            budget_tokens=_context_plan().history_budget_tokens,
+            query=query,
+        )
 
     def get_user_profile(self, user_id: str) -> Dict[str, Any]:
         """获取用户画像"""
@@ -3552,6 +4742,8 @@ class GreenAgent:
     def reset_conversation(self, conversation_id: str):
         """重置对话(委托给 ConversationStore)"""
         self.conversation_store.remove(conversation_id)
+        from memory.session_state import SessionStateStore
+        SessionStateStore().forget_conversation(conversation_id)
 
     def export_user_data(self, user_id: str) -> Dict[str, Any]:
         """导出用户数据"""

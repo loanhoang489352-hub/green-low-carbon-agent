@@ -62,7 +62,7 @@ class SyntheticProvider:
 
     def open(self, request, **kwargs):
         url = getattr(request, "full_url", request)
-        query = urllib.parse.parse_qs(urllib.parse.parse_qsplit(url).query)
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
         with self.guard:
             self.requests.append((url, query))
         if "restapi.amap.com/v3/place/text" in url:
@@ -102,6 +102,18 @@ class SyntheticProvider:
         return JsonResponse({"status": "1"})
 
 
+class StubResponseGenerator:
+    """只替换最后成文那一步(等价于 LLM 不可用时的本地模板)。
+
+    之前夹具里没有它,于是「问卷进行中插一句别的问题」这条路径根本没被测到 ——
+    提问被当成槽位答案的 bug 正是从这条缝里漏过去的。
+    """
+
+    def generate_response(self, user_input, context=None, **kwargs):
+        return {"message": f"【模板回复】{user_input}", "suggestions": [],
+                "knowledge_refs": [], "response_type": "template"}
+
+
 @pytest.fixture
 def chat(tmp_path, monkeypatch):
     for key, value in {
@@ -139,6 +151,7 @@ def chat(tmp_path, monkeypatch):
     agent.conversation_store = ConversationStore()
     agent.active_conversations = agent.conversation_store._conversations
     agent.user_conversations = agent.conversation_store._user_index
+    agent.response_generator = StubResponseGenerator()
     agent.profile_manager.create_profile("synthetic-a")
     provider = SyntheticProvider()
     monkeypatch.setattr(urllib.request, "urlopen", provider.open)
@@ -151,8 +164,8 @@ def chat(tmp_path, monkeypatch):
 # 1. 纯函数层
 # ---------------------------------------------------------------------------
 def test_city_destination_without_duration_enters_the_intake():
-    request = parse_travel_request("我要去南京").as_dict()
-    assert intake.is_trip_request(request, "我要去南京") is True
+    request = parse_travel_request("我要去南京旅游").as_dict()
+    assert intake.is_trip_request(request, "我要去南京旅游") is True
     assert intake.compute_queue(request) == ["days", "trip_date", "origin", "lodging"]
 
 
@@ -256,7 +269,7 @@ def test_apply_values_writes_slots_into_the_travel_task_only():
 # ---------------------------------------------------------------------------
 def test_bare_city_request_asks_one_question_per_turn(chat):
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     assert first.tool_result is None, "澄清轮不得直接出方案"
     assert "待几天" in first.message
     assert first.personalization_info.get("travel_intake_active") is True
@@ -280,7 +293,7 @@ def test_bare_city_request_asks_one_question_per_turn(chat):
 
 def test_skip_ends_the_intake_and_the_plan_is_produced(chat):
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     assert first.tool_result is None
     second = agent.chat_enhanced("synthetic-a", "跳过，直接给方案", first.conversation_id,
                                  user_city="北京")
@@ -293,7 +306,7 @@ def test_skip_ends_the_intake_and_the_plan_is_produced(chat):
 
 def test_clarification_answers_never_reach_the_permanent_profile(chat):
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     agent.chat_enhanced("synthetic-a", "2天，从北京南站出发", first.conversation_id, user_city="北京")
     profile = agent.profile_manager.get_profile("synthetic-a")
     blob = json.dumps(profile, ensure_ascii=False)
@@ -302,7 +315,7 @@ def test_clarification_answers_never_reach_the_permanent_profile(chat):
 
 def test_accommodation_request_is_answered_by_a_tool_not_by_a_guess(chat):
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     agent.chat_enhanced("synthetic-a", "2天", first.conversation_id, user_city="北京")
     agent.chat_enhanced("synthetic-a", "明天从北京南站出发", first.conversation_id, user_city="北京")
     last = agent.chat_enhanced("synthetic-a", "你帮我挑几个候选", first.conversation_id, user_city="北京")
@@ -377,7 +390,7 @@ def test_hotel_lookup_returns_only_verified_name_and_address():
 
 def test_unparseable_answers_stop_after_three_attempts(chat):
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     assert first.tool_result is None
     for _ in range(intake.MAX_INTAKE_ATTEMPTS - 1):
         reply = agent.chat_enhanced("synthetic-a", "呃……回头再说", first.conversation_id,
@@ -392,14 +405,21 @@ def test_unparseable_answers_stop_after_three_attempts(chat):
 def test_known_duration_only_skips_the_days_question(chat):
     agent, provider = chat
     result = agent.chat_enhanced("synthetic-a", "长沙2日游路线推荐", user_city="北京", start_new=True)
-    assert result.tool_result is not None, "已给天数的请求直接出方案"
-    assert result.tool_result["request_kind"] == "itinerary"
+    assert result.tool_result is None, "天数已知仍需确认出发日期等缺项"
+    assert result.personalization_info['travel_intake_queue'][0] == 'trip_date'
+    assert 'days' not in result.personalization_info['travel_intake_queue']
+    skipped = agent.chat_enhanced('synthetic-a', '跳过，直接给方案', result.conversation_id, user_city='北京')
+    assert skipped.tool_result is not None
+    assert skipped.tool_result['request_kind'] == 'itinerary'
 
 
 def test_conditions_stated_in_the_first_sentence_are_recorded_not_assumed(chat):
     agent, provider = chat
     result = agent.chat_enhanced("synthetic-a", "后天从北京南站出发去长沙玩两天，住新街口附近",
                                  user_city="北京", start_new=True)
+    assert result.personalization_info['travel_intake_queue'] == ['trip_style']
+    assert not result.personalization_info['offer_budget']
+    result = agent.chat_enhanced('synthetic-a', '我选自由组合', result.conversation_id, user_city='北京')
     assert result.tool_result is not None
     state = agent._dialogue_store.load("synthetic-a", result.conversation_id)
     request_state = state["task_envelopes"]["travel"]["request_state"]
@@ -427,7 +447,7 @@ def test_current_location_answer_is_not_stolen_by_the_location_intent(chat):
     行程再也没出方案,用户看到的只是一条定位信息。
     """
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     assert "待几天" in first.message
     second = agent.chat_enhanced("synthetic-a", "一天", first.conversation_id, user_city="北京")
     assert "哪天出发" in second.message
@@ -436,7 +456,8 @@ def test_current_location_answer_is_not_stolen_by_the_location_intent(chat):
 
     fourth = agent.chat_enhanced("synthetic-a", "当前位置", third.conversation_id, user_city="北京")
     assert fourth.intent == "travel_planning", "问卷中的回答不该被判成位置查询"
-    assert "住宿" in fourth.message, "接住答案后要继续问下一项"
+    assert "lodging" not in (fourth.personalization_info.get("travel_intake_queue") or [])
+    assert fourth.tool_result["request_kind"] == "itinerary", "无过夜需求的一日游应继续收集景点"
     assert "浏览器定位显示" not in fourth.message
 
     state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
@@ -449,7 +470,7 @@ def test_current_location_answer_is_not_stolen_by_the_location_intent(chat):
 def test_a_side_question_does_not_orphan_the_intake(chat):
     """插一句别的问题(「我在哪」)不能把问卷变成孤儿。"""
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     agent.chat_enhanced("synthetic-a", "一天", first.conversation_id, user_city="北京")
     side = agent.chat_enhanced("synthetic-a", "我在哪", first.conversation_id, user_city="北京")
     assert side.intent == "location_query"
@@ -538,7 +559,7 @@ def test_disambiguation_offers_options_instead_of_repeating_the_question():
 
 def test_the_dialogue_act_is_written_while_the_intake_is_open(chat):
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
     act = state.get("dialogue_act") or {}
     assert act.get("kind") == "slot_filling"
@@ -553,7 +574,7 @@ def test_the_dialogue_act_is_written_while_the_intake_is_open(chat):
 
 def test_bare_one_advances_the_intake_and_never_writes_a_dirty_origin(chat):
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     assert "待几天" in first.message
     second = agent.chat_enhanced("synthetic-a", "1", first.conversation_id, user_city="北京")
     assert "哪天出发" in second.message, "「1」应当被当作天数"
@@ -571,7 +592,7 @@ def test_the_2102_session_reaches_a_plan_without_a_dirty_origin(chat):
     agent, provider = chat
     conversation_id = None
     replies = []
-    for text in ["我要去南京", "1", "1", "1天", "明天", "你帮我候选"]:
+    for text in ["我要去南京旅游", "1", "1", "1天", "明天", "你帮我候选"]:
         response = agent.chat_enhanced("synthetic-a", text, conversation_id, user_city="北京",
                                        start_new=conversation_id is None)
         conversation_id = response.conversation_id
@@ -625,7 +646,7 @@ def test_intake_answers_never_reach_long_term_memory():
 def test_a_new_destination_starts_another_trip_instead_of_filling_the_slot(chat):
     """问卷进行中改目的地 = 新的一趟行程,不是问卷答案。"""
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     assert "待几天" in first.message
     second = agent.chat_enhanced("synthetic-a", "我要去上海", first.conversation_id, user_city="北京")
     state = agent._dialogue_store.load("synthetic-a", first.conversation_id)
@@ -636,9 +657,52 @@ def test_a_new_destination_starts_another_trip_instead_of_filling_the_slot(chat)
 def test_restating_a_known_condition_is_not_a_miss(chat):
     """再说一次已经记下的条件(「1天」)不该掉进「没接住」的循环。"""
     agent, provider = chat
-    first = agent.chat_enhanced("synthetic-a", "我要去南京", user_city="北京", start_new=True)
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
     second = agent.chat_enhanced("synthetic-a", "1", first.conversation_id, user_city="北京")
     assert "哪天出发" in second.message
     third = agent.chat_enhanced("synthetic-a", "1天", second.conversation_id, user_city="北京")
     assert "没接住" not in third.message, "已经记下的条件被重说时不该当成没接住"
     assert "哪天出发" in third.message, "当前这一项仍然要问"
+
+
+def test_a_weather_question_is_not_a_departure_date(chat):
+    """问天气不是回答:「明天」不能被写成出发日期(2026-11-21 线上复现)。"""
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
+    second = agent.chat_enhanced("synthetic-a", "2天", first.conversation_id, user_city="北京")
+    assert "哪天出发" in second.message
+    third = agent.chat_enhanced("synthetic-a", "南京明天天气怎么样", second.conversation_id, user_city="北京")
+    state = agent._dialogue_store.load("synthetic-a", second.conversation_id)
+    collected = (state.get("travel_intake") or {}).get("collected") or {}
+    assert "trip_date" not in collected, "提问里的日期被写成了已确认的出发日期"
+    assert "哪天出发" in third.message, "插话之后要把这一项重新问一遍"
+
+
+def test_a_question_is_not_a_place(chat):
+    """「我从哪走比较好呢」是提问,不是出发地。"""
+    agent, provider = chat
+    first = agent.chat_enhanced("synthetic-a", "我要去南京旅游", user_city="北京", start_new=True)
+    second = agent.chat_enhanced("synthetic-a", "2天", first.conversation_id, user_city="北京")
+    agent.chat_enhanced("synthetic-a", "我从哪走比较好呢", second.conversation_id, user_city="北京")
+    state = agent._dialogue_store.load("synthetic-a", second.conversation_id)
+    collected = (state.get("travel_intake") or {}).get("collected") or {}
+    assert "origin" not in collected, "提问被当成了出发地"
+    origin = ((state.get("task_envelopes") or {}).get("travel") or {}).get("request_state") or {}
+    assert origin.get("origin") in (None, ""), "提问被写进了任务信封的出发地"
+
+
+def test_a_question_clause_never_fills_a_slot():
+    """单元级:句子里的问句片段不落槽位,纯答案照旧。"""
+    from agent.slots import is_question, parse_slots
+    from agent.travel.intake import TRAVEL_SLOTS, parse_answer
+
+    assert is_question("南京明天天气怎么样")
+    assert is_question("我从哪走比较好呢")
+    assert not is_question("2天")
+    assert not is_question("明天")
+    assert not is_question("南京南站")
+
+    specs = TRAVEL_SLOTS.specs()
+    assert parse_slots("南京明天天气怎么样", specs, current="trip_date") == {}
+    assert parse_slots("明天", specs, current="trip_date").get("trip_date")
+    assert "origin" not in parse_answer("我从哪走比较好呢")

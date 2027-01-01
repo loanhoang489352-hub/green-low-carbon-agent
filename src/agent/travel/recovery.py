@@ -7,7 +7,8 @@ from agent.travel.request import parse_travel_request
 
 def recovery_demand(state, text, *, user_id, conversation_id):
     task = (state.get('task_envelopes') or {}).get('travel') or {}
-    if (state.get('active_domain') != 'travel' or task.get('status') != 'active'
+    from agent.routing.task_stack import top_resumable_domain
+    if (top_resumable_domain(state) != 'travel' or task.get('status') not in ('active', 'paused')
             or task.get('user_id') != str(user_id)
             or task.get('conversation_id') != str(conversation_id)):
         return None
@@ -28,7 +29,7 @@ def recovery_demand(state, text, *, user_id, conversation_id):
                       message=text, evidence=text[:300], rule='owned_route_retry_deferred',
                       question=f'已保留本次路线：{parsed.origin} → {parsed.destination}。准备好时回复“重试路线查询”，我再查询。')
     retry_now = re.fullmatch(r'(?:请|帮我)?(?:现在|再|重新)?(?:重试|查询|查一下|查一次|重查|重新查询)(?:一下|一次)?(?:刚才的|这条|路线|路线查询|出行路线|刚才的路线)?[。！!\s]*', text)
-    confirm = awaiting and re.fullmatch(r'(?:是|是的|好的|好|可以|确认|重试吧)[。！!\s]*', text)
+    confirm = task.get('status') == 'active' and awaiting and re.fullmatch(r'(?:是|是的|好的|好|可以|确认|重试吧)[。！!\s]*', text)
     if retry_now or confirm:
         return Demand(domain='travel', act='plan', intent='travel_planning',
                       relation='resume', message=request, evidence=text[:300], rule='owned_route_retry')

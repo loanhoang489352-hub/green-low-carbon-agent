@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "findings": [],
+  "independence_score": 0.87,
+  "pairwise_similarities": {
+    "methods_reviewer.md vs contribution_reviewer.md": 0.1292,
+    "methods_reviewer.md vs clarity_reviewer.md": 0.1712,
+    "contribution_reviewer.md vs clarity_reviewer.md": 0.0842
+  }
+}

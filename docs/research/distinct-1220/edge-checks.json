@@ -1,0 +1,148 @@
+{
+  "checks": {
+    "http://127.0.0.1:8001/api/ready": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/live-state": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/beta-features.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "5ac51016486cb190af194c49919f21cc3176edfde1bcd390bbf0095123d3afb1"
+    },
+    "http://127.0.0.1:8001/memory-continuity.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "fc99ee8c74203ea9518e97089184b6786e9f175cdd9b60c6b4b481efe323cec5"
+    },
+    "http://127.0.0.1:8001/energy-card.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "479b62603d55174e6b326753ea26be88606f9007bbcdc10a4987df351eb2a6c7"
+    },
+    "http://127.0.0.1:8001/utility-mixer.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "ea8f1b587be0e0cfe06ba71e3439227ace1fc78dade76429f82a7217bf21a51b"
+    },
+    "http://127.0.0.1:8001/theory-showcase.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "4cb192a89f599fe0e6c2cce73e4a08383e83cedbd7474c8db207d015d314049a"
+    },
+    "http://127.0.0.1:8001/travel-map.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "8738d22d1e13651cd661bdf3cedd403c8c21c854b42222223274390f1caf8f8b"
+    },
+    "http://127.0.0.1:8001/codex-ui.css": {
+      "status": 200,
+      "ok": true,
+      "sha256": "6efc6018c9c74e63d24f16f49a999b1ad02ae3a80343c4cf8c61fb32c36dc1d6"
+    },
+    "http://127.0.0.1:8001/api/memory/overview": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/export-obsidian": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/conversations": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/pin": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/forget": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/correct": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/remember": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/ready": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/api/live-state": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/beta-features.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "5ac51016486cb190af194c49919f21cc3176edfde1bcd390bbf0095123d3afb1"
+    },
+    "https://greenagent.top/memory-continuity.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "fc99ee8c74203ea9518e97089184b6786e9f175cdd9b60c6b4b481efe323cec5"
+    },
+    "https://greenagent.top/energy-card.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "479b62603d55174e6b326753ea26be88606f9007bbcdc10a4987df351eb2a6c7"
+    },
+    "https://greenagent.top/utility-mixer.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "ea8f1b587be0e0cfe06ba71e3439227ace1fc78dade76429f82a7217bf21a51b"
+    },
+    "https://greenagent.top/theory-showcase.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "4cb192a89f599fe0e6c2cce73e4a08383e83cedbd7474c8db207d015d314049a"
+    },
+    "https://greenagent.top/travel-map.js": {
+      "status": 200,
+      "ok": true,
+      "sha256": "8738d22d1e13651cd661bdf3cedd403c8c21c854b42222223274390f1caf8f8b"
+    },
+    "https://greenagent.top/codex-ui.css": {
+      "status": 200,
+      "ok": true,
+      "sha256": "6efc6018c9c74e63d24f16f49a999b1ad02ae3a80343c4cf8c61fb32c36dc1d6"
+    },
+    "https://greenagent.top/api/memory/overview": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/export-obsidian": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/conversations": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/pin": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/forget": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/correct": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/remember": {
+      "status": 401,
+      "ok": true
+    }
+  },
+  "all_ok": true,
+  "release_id": "20261220-041202-f48e1b"
+}

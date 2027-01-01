@@ -65,7 +65,7 @@ def test_real_enhanced_entry_records_five_phases_and_same_run(runtime, monkeypat
     assert contract['validation'] == {'status': 'complete', 'scope': 'guarded_household_actions', 'problems': []}
     assert contract['revision'] == {'status': 'not_requested'}
     assert seen == [(name, result.personalization_info['run']['run_id']) for name in PHASES]
-    assert plan_count(runtime) == 1 and len(reports(runtime)) == 2
+    assert plan_count(runtime) == 1 and len(reports(runtime)) == 0
 
 
 def test_core_compatibility_entry_stays_thin():
@@ -161,7 +161,8 @@ def test_cancel_after_render_keeps_prior_plan_but_does_not_start_report_write(ru
     def stopped(*args, **kwargs):
         result = render(*args, **kwargs); event.set(); return result
     monkeypatch.setattr(HTMLReporter, 'render_energy_plan', stopped)
-    with pytest.raises(JobCancelled): run_domain(handler(runtime.agent), invocation(event))
+    h = handler(runtime.agent); h.options = replace(h.options, final_report=True)
+    with pytest.raises(JobCancelled): run_domain(h, invocation(event))
     assert plan_count(runtime) == 1, 'cancellation does not roll back a previously committed plan'
     assert not reports(runtime)
 
@@ -173,7 +174,8 @@ def test_cancel_after_first_file_does_not_write_the_second_copy(runtime, monkeyp
         if 'by-user' in path.parts and path.suffix == '.html': event.set()
         return result
     monkeypatch.setattr(Path, 'write_text', stopped)
-    with pytest.raises(JobCancelled): run_domain(handler(runtime.agent), invocation(event))
+    h = handler(runtime.agent); h.options = replace(h.options, final_report=True)
+    with pytest.raises(JobCancelled): run_domain(h, invocation(event))
     assert plan_count(runtime) == 1 and len(reports(runtime)) == 1
     assert 'by-user' in reports(runtime)[0].parts
 

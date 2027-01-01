@@ -1,0 +1,27 @@
+{
+  "window": [
+    "2026-11-19T23:11:00+08:00",
+    "2026-12-19T23:11:00+08:00"
+  ],
+  "archive": {
+    "with_user_turns": 94,
+    "user_turns": 423,
+    "questions_or_hypotheticals": 32,
+    "task_time_markers": 20,
+    "correction_markers": 1,
+    "explicit_save_markers": 0,
+    "repeated_subject_chats": 8
+  },
+  "store_at_audit": {
+    "memory_turns": 3,
+    "memory_sources": 1,
+    "rollout_summaries": 1,
+    "user_memory_summary": 1,
+    "episodes_by_status": {
+      "active": 1
+    },
+    "structured_by_status": {
+      "active": 53
+    }
+  }
+}

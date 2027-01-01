@@ -45,7 +45,7 @@ class Router:
         self.jev_diagnostics = {}
 
     def _skip_jev(self, outcome, reason=None):
-        self.jev_diagnostics = {'outcome': outcome, 'latency_ms': 0, 'applied': False}
+        self.jev_diagnostics = {'outcome': outcome, 'latency_ms': 0, 'applied': False, 'executed': False}
         if reason:
             self.jev_diagnostics['reason'] = reason
         if self.trace is not None:
@@ -54,7 +54,7 @@ class Router:
                 'injected_model': '当前使用指定的分类器'}
             precise = {'destination_only_rule': '目的地已明确，本轮由现有规则识别出行任务；起点由后续定位或澄清补齐',
                        'injected_classifier': '本轮使用已指定的分类器，保留确定性出行识别'}
-            self.trace.add('intent', 'Jev 意图增强', {'summary': '未调用：' + precise.get(reason, reasons.get(outcome, outcome)) + '。',
+            self.trace.add('intent', 'Jev 意图增强', {**self.jev_diagnostics, 'summary': '未调用：' + precise.get(reason, reasons.get(outcome, outcome)) + '。',
                            **({'reason': reason} if reason else {})}, status='skipped')
 
     def _jev(self, text, state, expected=None):
@@ -95,8 +95,16 @@ class Router:
                     'timeout': 'Jev 超时，使用备用识别。', 'connection_error': 'Jev 连接失败，使用备用识别。',
                     'shadow': 'Jev 仅作观察，不改变本轮路由。',
                     'rule_conflict': 'Jev 判断与明确请求不一致，保留确定性规则。',
-                    'http_402': 'Jev 账户额度不足，使用备用识别。'}.get(outcome, 'Jev 未返回可采用的判断，使用备用识别。')
-                status = 'error' if outcome.startswith('http_') or outcome in ('timeout', 'connection_error') else 'skipped'
+                    'http_401': 'Jev 服务拒绝鉴权（401），使用备用识别；请检查密钥配置。',
+                    'http_402': 'Jev 账户额度不足，使用备用识别。',
+                    'region_unavailable': 'Jev 在当前地区不可用，本轮使用备用识别。',
+                    'region_paused': 'Jev 地区限制暂停期间，直接使用备用识别。',
+                    'http_403': 'Jev 服务拒绝访问（403），使用备用识别；请检查账号、模型权限或服务策略。',
+                    'invalid_response_or_config': 'Jev 返回格式未通过校验或配置无效，使用备用识别。',
+                    'invalid_model': 'Jev 模型配置不在允许列表，使用备用识别。',
+                    'missing_key': 'Jev 未配置密钥，使用备用识别。',
+                    }.get(outcome, 'Jev 未返回可采用的判断，使用备用识别。')
+                status = 'error' if outcome.startswith('http_') or outcome in ('timeout', 'connection_error', 'region_unavailable') else 'skipped'
             self.trace.finish(index, {**info, 'summary': summary}, status=status)
         return proposal
 
@@ -110,6 +118,12 @@ class Router:
             return Demand(domain=kw.pop('domain', domain), act=act, intent=intent,
                           relation=relation, evidence=text[:300], message=text,
                           routing=dict(self.jev_diagnostics), **kw)
+
+        control = self.state_machine.control(text, state)
+        if control is not None:
+            self._skip_jev('deterministic_control')
+            control.routing = dict(self.jev_diagnostics)
+            return control
 
         # 对话动作优先:补槽位进行中时,这一轮先归当前槽位,
         # 关键词快捷分支(位置/知识)不能抢走问卷答案(2026-11-20 线上会话)。
@@ -125,7 +139,8 @@ class Router:
             return result('explain', 'location_query', 'interrupt' if active else 'new', domain='general')
         if is_green_knowledge_query(text):
             expected = result('explain', 'knowledge_query', 'interrupt' if active else 'new', domain='general', rule='green_knowledge')
-            if self.model is None:
+            _skip_det_jev = os.getenv('GREEN_AGENT_DETERMINISTIC_SKIP_JEV', '1').strip().lower() not in ('0', 'false', 'off')
+            if self.model is None and not _skip_det_jev:
                 expected = self._jev(text, state, expected=expected) or expected
             else:
                 self._skip_jev('deterministic_control')
@@ -153,13 +168,28 @@ class Router:
         # 1) 确定性规则链(继续/取消/填槽 + 关键词前置)
         sm = self.state_machine.handle(text, state, hints, profile, recurse=self.understand)
         if sm is not None:
+            _skip_det_jev = os.getenv('GREEN_AGENT_DETERMINISTIC_SKIP_JEV', '1').strip().lower() not in ('0', 'false', 'off')
             if (sm.rule in ('explicit_plan', 'clarification_answer', 'green_knowledge', 'itinerary_request')
-                    and self.model is None):
+                    and self.model is None and not _skip_det_jev):
                 sm = self._jev(sm.message, state, expected=sm) or sm
             else:
                 self._skip_jev('deterministic_control')
             sm.routing = dict(self.jev_diagnostics)
             return sm
+
+        # 1.5) 家庭节能障碍/替换快捷保护：用户在节能会话中或明确针对家电/省电表达不适或替换时，
+        # 必须留在家庭节能规划域重排/排除，绝不落入通用日常出行微建议。
+        _energy_barrier_appliance = bool(re.search(r'空调|冰箱|洗衣机|热水器|电费|水费|燃气|省电|节能|节水|调高|调低', text))
+        _energy_barrier_pivot = bool(re.search(r'不想|做不到|太热|太冷|不舒服|太麻烦|换个|换一个|替代|其他办法|别的办法|换项|去掉', text))
+        if _energy_barrier_appliance and _energy_barrier_pivot and not re.search(r'去.+玩|一日游|两日游|怎么走|坐地铁|骑行', text):
+            self._skip_jev('deterministic_control')
+            return result(
+                'plan',
+                'energy_planning',
+                'continue' if active == 'energy' else 'switch' if active else 'new',
+                domain='energy',
+                rule='energy_barrier_pivot',
+            )
 
         if re.fullmatch(r'\s*确认(?:方案|路线)?[。！!\s]*', text):
             self._skip_jev('deterministic_control')
@@ -245,8 +275,10 @@ class Router:
                 'update用于当前家庭节能任务的明确资料补充，或当前旅行行程的局部修改。'
                 '旅行日序修改应承接原行程，不是缺起终点的新导航。新一趟旅行、假设和历史查询不能提交为更新。'
                 '不要根据旧画像猜测当前意图。')
+            from .task_stack import task_stack_projection, top_resumable_domain
             payload = {'message': text, 'active_domain': state.get('active_domain'),
-                'expected_slot': state.get('expected_slot'), 'recent': state.get('recent', [])[-6:],
+                'expected_slot': state.get('expected_slot'), 'recent': state.get('recent', [])[-10:],
+                'task_stack': task_stack_projection(state),
                 'profile': profile}
             from agent.travel.state import classifier_projection
             payload['travel_task'] = classifier_projection(state)
@@ -269,7 +301,8 @@ class Router:
                 return None
             if raw['act'] in ('plan', 'update') and raw['domain'] == 'general':
                 return None
-            if raw['act'] == 'update' and (raw['domain'] not in ('energy', 'travel') or state.get('active_domain') != raw['domain']):
+            allowed_update_domains = {d for d in (state.get('active_domain'), top_resumable_domain(state)) if d}
+            if raw['act'] == 'update' and (raw['domain'] not in ('energy', 'travel') or raw['domain'] not in allowed_update_domains):
                 return None
             intent = planning_intent(raw['domain']) if raw['act'] in ('plan', 'update') else {'explain': 'knowledge_query', 'report': 'action_report', 'clarify': 'unknown'}[raw['act']]
             if raw['act'] == 'clarify' and not raw['question'].strip():

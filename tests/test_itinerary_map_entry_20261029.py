@@ -60,6 +60,8 @@ class PublicPlaces:
 
 @pytest.fixture
 def itinerary_chat(chat, monkeypatch):
+    # These legacy cases isolate map/provider behavior; intake has its own tests.
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
     agent, old_provider = chat
     from agent.travel import journey
     provider = PublicPlaces()

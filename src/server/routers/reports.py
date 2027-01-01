@@ -71,12 +71,17 @@ def register_report_routes(registry) -> None:
             parts = rel.split("/")
             if parts[0] == "by-user" and (len(parts) < 2 or parts[1] != str(user_id)):
                 raise APIError("FORBIDDEN", "无权访问他人报告")
-            # by-date/ 不带 user_id 也能看(匿名 demo)
+            if parts[0] == "by-date" and len(parts) >= 3:
+                fname = parts[-1]
+                expected_prefix = f"{str(user_id)[:8]}_"
+                if "_" in fname and not fname.startswith(expected_prefix):
+                    raise APIError("FORBIDDEN", "无权访问他人日期归档报告")
         # 未登录用户:放行(适合匿名 demo 路径)
 
-        # 读文件 + 返回
+        # 读文件 + 返回（在线托管页允许同源回传打卡/遇阻；离线下载文件保持 connect-src 'none'）
         try:
             content = full.read_text(encoding="utf-8")
+            content = content.replace("connect-src 'none'", "connect-src 'self'", 1)
         except Exception as e:
             raise APIError("INTERNAL", f"读报告失败: {e}")
 
@@ -86,6 +91,10 @@ def register_report_routes(registry) -> None:
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("Referrer-Policy", "no-referrer")
         handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+        )
         handler.end_headers()
         handler.wfile.write(content.encode("utf-8"))
 

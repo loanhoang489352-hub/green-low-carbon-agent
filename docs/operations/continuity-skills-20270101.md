@@ -1,0 +1,177 @@
+# 行程连续性、记忆边界、上下文预算、渐进式 Agent Skills 与技能市场本地实施记录
+
+- **日期**：2027-01-01
+- **状态**：本地已实现并通过隔离验收，**未提交（no git commit/push）、未发布上线（no deploy）**；生产环境、真实用户数据与外部付费接口零触碰。
+- **设计依据**：[continuity-skills-20270101.md](../design/continuity-skills-20270101.md)
+
+## 一、分工与协作情况
+
+本轮由 Antigravity 唯一集成负责人接手上一任 Codex 工作者（`ctx_5b66cabc130a`）已完成的第一批成果并独占公共 `core.py`、公共契约与最终集成，全程未启动任何 Codex 子代理：
+
+1. **主集成负责人（Antigravity）**：
+   - 审计第一批基线并补齐 `CE-1.1`（跨城锚点漂移失效守卫）与 `CE-2.3`（试用/示例/fixture 防落库）反例及测试；
+   - 独立完成 Track 2A（统一最小任务投影、分域画像选择含 `energy -> home_energy` 别名、全链路请求 Token 预算守卫）与 Track 2B（`low-carbon-travel` 三阶段渐进式披露试点、校验和/版本强绑定、单飞去重、`allow_implicit_invocation` / `allowed-tools` / 脚本执行边界拦截）；
+   - 执行全量 24 组隔离 Python 回归、4 视口 Playwright 复测与文档归档。
+2. **只读调研子代理（Antigravity `research` × 2）**：并行审计技能市场后端门禁、运行时加载、前端市场结构、画像分域与模型调用入口。
+3. **Track 2C 独立子线（Antigravity `self` · `Skill Market State & UI Engineer`）**：在互不重叠文件集合内完成技能市场真实生效状态对齐、同名内置/扩展独立卡片、`admission_rejected` 拒载治理、只读指导与可执行逐项授权分离及 3 流程 UI 优化与专项验证。
+
+## 二、完整文件清单、备份基线与安全恢复方式
+
+### 1. 修改文件（共 27 份，原件均已完整备份于 `.dev-run/continuity-skills-20270101-local/before/` 与 `before.json`）
+
+**第一批（行程、记忆、画像与市场安全）**：
+- `src/agent/domain_execution.py`
+- `src/agent/routing/task_context.py`（本轮补充统一最小任务投影 `minimal_task_projection` 与 `plan_state` 扩展）
+- `src/agent/travel/handler.py`
+- `src/agent/travel/itinerary.py`（本轮补充 `CE-1.1` 跨城锚点漂移下游无显式城市站点及旧路段/接驳失效守卫）
+- `src/agent/travel/itinerary_plan_check.py`
+- `src/agent/travel/selection.py`
+- `src/agent/turn_runtime.py`
+- `src/memory/archive_search.py`
+- `src/memory/codex_memory.py`
+- `src/memory/consolidation.py`
+- `src/memory/structured.py`
+- `src/user_profile/conversation_facts.py`（本轮补充 `CE-2.3` 试用/沙箱/演示/fixture 过滤）
+- `src/user_profile/domain_mining.py`
+- `src/user_profile/graph_store.py`
+
+**第二批（上下文预算、渐进式 Agent Skills 与技能市场前后端）**：
+- `src/agent/context_budget.py`（新增 `estimate_request_tokens` 与 `guard_model_request` 最终请求预算守卫）
+- `src/agent/core.py`（接入分域画像 `profile_memory_context(profile, domain=...)`、单飞去重 `injected_keys`、`strict_allowed_tools` 透传与 `guard_model_request`）
+- `src/agent/skill_router.py`（三阶段渐进式披露、审核门禁与校验和/版本强绑定、单飞去重、`allow_implicit_invocation`/`allowed-tools` 执行）
+- `src/agent/tool_dispatcher.py`（`dispatch_tool_call` 与 `_run_react_loop_impl` 前置 `allowed_tools` / `strict_allowed_tools` 与未授权脚本拦截）
+- `src/user_profile/domains.py`（新增 `DOMAIN_ALIASES` 支持 `energy -> home_energy` 并按业务域裁剪画像）
+- `src/skill_market/catalog.py`（`gate="approved"` 标注、同名内置/扩展拆分为独立条目、暴露真实生效态字段）
+- `src/skill_market/installer.py`（对账 `applied` 拒载结果，拒载/错误不落库 `enabled=True`，新增 `rollback`）
+- `src/skill_market/loader.py`（细化 `admission_rejected` 原因与空注册 `registration_empty` / `effective_active=False`）
+- `src/server/routers/skills.py`（透传真实生效状态与错误原因，新增 `POST /api/skills/rollback`，拦截内置技能切换）
+- `web/index.html`（`#skills-tab` 增设「发现 / 场景方案 / 我的技能」三视图切换，保留全部既有 ID 与事件契约）
+- `web/skills.js`（同名独立卡、HTTP 200 `admission_rejected`/空体不误报、异常包禁试与重试/回退/移除、只读与可执行逐项授权及受限态、试用沙箱隔离）
+- `web/codex-ui.css`（市场视图标签、状态/受限徽章、错误横幅、权限勾选列表、零横向溢出与移动端 `>=44px` 触控热区）
+- `docs/PROJECT_MEMORY.md`（更新索引）
+
+### 2. 新增文件（共 8 份）
+- `src/agent/travel/operation.py`
+- `tests/test_task_operation_20270101.py`
+- `tests/test_travel_continuity_20270101.py`
+- `tests/test_memory_correction_20270101.py`
+- `tests/test_context_budget_20270101.py`
+- `tests/test_progressive_skills_20270101.py`
+- `tests/test_skill_market_state_20270101.py`
+- `tests/market_safety_20270101.cjs`
+- `docs/operations/continuity-skills-20270101.md`（本实施记录）
+
+### 3. 安全恢复方式（严禁 `git reset` / `git clean`）
+1. 对照 `.dev-run/continuity-skills-20270101-local/before.json` 核验当前工作树文件哈希，确认无额外人工编辑；
+2. 逐个从 `.dev-run/continuity-skills-20270101-local/before/<relpath>` 覆盖恢复上述 27 份已修改文件；
+3. 移出上述 9 份本次新增文件即可完整回退至任务前脏工作树基线。
+
+## 三、第一批 + 第二批改造前后对照与反例/红线逐项核对
+
+### 1. 独立评审 9 个反例（CE-1.1 ~ CE-3.3）核对结果
+| 编号 | 反例要求 | 验证结果 | 对应测试 |
+|---|---|---|---|
+| CE-1.1 | 单站/单日修改触发跨城锚点漂移：显式城市前序站冻结不重查，旧锚点路段与接驳标脏失效（不复用旧碳排），下游依赖旧城市偏置的同名站失效重校/澄清不卡死 | **通过** | `test_travel_continuity_20270101.py::test_ce_1_1_cross_city_anchor_drift_freezes_prior_and_invalidates_downstream` |
+| CE-1.2 | 零候选恢复期慢查询晚到 + 超时重试：单调版本 + CAS/幂等拦截，不覆写已解析站点、不回退版本、不触发额外地图调用 | **通过** | `test_travel_continuity_20270101.py::test_ce_1_2_late_slow_query_and_retry_cannot_overwrite_resolved_stop`、`test_task_operation_20270101.py` |
+| CE-1.3 | 澄清期无关插话零副作用；显式切新行程解绑旧租约不混拼旧站点；双用户并发回调校验主体零串台 | **通过** | `test_travel_continuity_20270101.py::test_ce_1_3_clarify_interjection_new_trip_switch_and_cross_user_isolation` |
+| CE-2.1 | 显式遗忘/撤回或否定纠正后，撤回前旧巩固批次重试与跨重启召回均不复活，且保留独立表单/来源事实 | **通过** | `test_memory_correction_20270101.py::test_retraction_survives_both_consolidators_old_batch_and_restart`、`test_withdrawal_keeps_new_independent_form_and_structured_fact`、`test_stale_async_rollup_is_rejected` |
+| CE-2.2 | 否定句与混合语句分句纠正不留旧脏事实 | **通过** | `test_memory_correction_20270101.py::test_negation_never_affirms_an_unrelated_mode_and_retracts_exact_match`、`test_household_negation_is_scoped_to_its_object` |
+| CE-2.3 | 试用/Skill/Fixture 示例零落库；跨用户缓存/召回/画像严格绑定主体零泄露 | **通过** | `test_memory_correction_20270101.py::test_ce_2_3_trial_fixture_zero_persistence_and_cross_user_recall_isolation`、`market_safety_20270101.cjs` |
+| CE-3.1 | 统一最小任务投影 + 分域画像选择（travel 不注入家庭人口/面积，兼容 energy 别名）+ 最终请求（含 tools/system/ContextPack/history）Token 预算守卫保活任务与技能硬约束 | **通过** | `test_context_budget_20270101.py`（3/3） |
+| CE-3.2 | 三阶段渐进式 Skill 披露（Tier 1 元数据 -> Tier 2 正文 -> Tier 3 分支 references）；未审包永不入运行时；单飞去重不重复注入；`allow_implicit_invocation=False` 拦截隐式触发；撤销审核/篡改校验和即阻断 | **通过** | `test_progressive_skills_20270101.py`（前 3 项） |
+| CE-3.3 | `allowed-tools` 与未授权脚本执行边界在 `dispatch_tool_call` 与 `run_react_loop`（含 `discover_tools` 禁绕过）全入口一致执行 | **通过** | `test_progressive_skills_20270101.py::test_ce_3_3_allowed_tools_and_script_execution_guard_enforced_in_dispatcher` |
+
+### 2. 四条放行红线核对结果
+1. **保护审核门禁**：未修改 `src/skill_market/quality.py`、`manifest.py`、`standard.py` 与 `config/skill_market_*reviewed.json`；仓库未过审 `skills/low-carbon-travel` 1.5.2 仍被拦在发现页与运行时之外（返回 `unreviewed_revision`），同名共存通过隔离合成已审样例验证。
+2. **禁止未审文本/脚本进入运行时**：`ProgressiveSkillRouter` 仅加载审核且校验和匹配的 `SKILL.md` 与 `references/*.md`，严禁加载或执行 `scripts/`；`tool_dispatcher` 前置拦截越权工具与未授权脚本路径。
+3. **市场真实生效状态与拒载治理**：HTTP 200 返回 `applied.status=admission_rejected` 或空注册时不标为已启用、不弹成功提示，管理页展示错误原因并禁试、提供重试/回退/移除；同名内置 `v2.0.0`（只读）与扩展 `v1.5.2`（可执行）拆分为独立卡片，操作扩展不影响内置。
+4. **零生产污染与沙箱隔离**：所有 Python 测试经 `.dev-run/continuity-skills-20270101-local/check.py` 审计钩子离线隔离运行（禁外网/禁外部库写入），浏览器验证全程离线拦截合成 API，试用沙箱零 `/api/runs`、`/api/chat`、`/api/profile`、`/api/memory` 写入。
+
+## 四、执行的完整验证命令与结果统计
+
+1. **全量隔离 Python 回归（24 组套件，覆盖第一批 287+ 回归与本轮全部新增测试）**：
+   - 命令：`python .dev-run/continuity-skills-20270101-local/check.py test_task_operation_20270101 test_travel_continuity_20270101 test_memory_correction_20270101 test_context_budget_20270101 test_progressive_skills_20270101 test_skill_market_state_20270101 test_skill_market test_skill_files_20261115 test_context_budget_opt1220 test_context_compactor test_context_pack_logic_20261023 test_context_optimization_20261223 test_profile_domains test_task_context_20261022 test_travel_plan_state_context_20261212 test_itinerary_journey_20261029 test_itinerary_followup_20261029 test_itinerary_plan_check_20261209 test_itinerary_unmatched_place_correction_20261208 test_context1221 test_context_progress1222 test_multiturn_context_contract test_recall_ranking_opt1221 test_session_state_opt1221`
+   - 结果：**408 passed, 0 failed in 37.47s**。
+2. **桌面与移动端浏览器端到端验收（Playwright 离线合成 API）**：
+   - 命令：`$env:NODE_PATH="C:\Users\25034\AppData\Roaming\npm\node_modules"; node tests/market_safety_20270101.cjs`
+   - 结果：**4/4 视口全过**（`1280×800`、`360×740`、`1440×900`、`390×844`），验证了发现/场景方案/我的技能三流程、同名内置/扩展独立卡、HTTP 200 `admission_rejected` 与空体不误报、异常包禁试与重试/回退/移除、只读指导与可执行逐项授权及受限态、试用沙箱零写入、键盘操作与 Esc 返回焦点、零横向溢出与移动端 `>=44px` 触控热区。
+3. **既有基线对照（不可消除的预期失败项说明）**：
+   - `test_skill_market_quality_20261206::test_public_market_only_admits_curated_executable_product_package`（1 failed, 2 passed）：因仓库内真实 `skills/low-carbon-travel` 1.5.2 当前尚未更新 `config/skill_market_local_reviewed.json` 校验和，按红线要求保留审核拦截（`unreviewed_revision`），不盲改白名单放行。
+   - `tests/skills_market_ui.cjs`：4 项技能市场 UI 断言全过；末尾既有聊天 `.retry-btn` 断言超时（未修改聊天流代码，属既有独立问题）。
+
+## 五、已知限制与下一步
+
+- 本轮全部验证均为本地合成数据、模拟 SDK 与离线拦截浏览器验收，**未部署上线**，不构成真实公网服务或自然人行为减排证据。
+- 若后续需要放行仓库 `skills/low-carbon-travel` v1.5.2，需按独立人工审核流程核验包内容后更新 `config/skill_market_local_reviewed.json`，再按受管发布流程上线。
+
+---
+
+## 六、第二阶段补充实施记录（长期演进与人工放行准备 · `task_50ea3ab888bb`）
+
+- **设计文档**：[continuity-skills-phase2-20270101.md](../design/continuity-skills-phase2-20270101.md)
+- **人工放行审核包**：[skill-release-review-20270101.md](skill-release-review-20270101.md)（含固定信息块、6 项人工勾选清单、9 份文件防 TOCTOU 哈希、CE-6.1~6.3 强制阻断项核验表与 `config/skill_market_local_reviewed.json` 干跑草案；**未改动** `quality.py` 与正式白名单）
+
+### 1. 本阶段分工与文件增量
+- **Track A（Antigravity `self` 子代理 · `Memory Governance & Experience Loop Engineer`）**：
+  - 新增：`src/memory/deletion_proof.py`、`tests/test_memory_deletion_and_experience_20270101.py`
+  - 修改（均已在 `before.json` 备份）：`src/memory/long_term.py`、`src/agent/experience.py`
+- **Track B & Track C（主集成负责人 Antigravity 独占 `core.py`/公共契约与最终集成）**：
+  - 新增：`src/agent/skill_orchestrator.py`、`tests/test_skills_migration_orchestrator_20270101.py`、`docs/design/continuity-skills-phase2-20270101.md`、`docs/operations/skill-release-review-20270101.md`、以及全量产品技能三层目录文件：
+    - `skills/energy-planning/references/appliance-baseline.md`、`skills/energy-planning/references/report-contract.md`
+    - `skills/policy-query/references/evidence-grading.md`
+    - `skills/carbon-accounting/SKILL.md`、`skills/carbon-accounting/references/factor-boundaries.md`、`skills/carbon-accounting/references/report-export.md`
+    - `skills/daily-behavior-coaching/SKILL.md`、`skills/daily-behavior-coaching/references/ttm-if-then.md`
+    - `skills/memory-continuity/SKILL.md`、`skills/memory-continuity/references/retraction-and-isolation.md`
+  - 修改（均已在 `before.json` 备份，累计全部修改文件 **29 份**）：`src/agent/skill_router.py`、`src/agent/core.py`、`web/skills.js`、`tests/market_safety_20270101.cjs`、`docs/PROJECT_MEMORY.md`。
+
+### 2. 第二阶段独立评审反例（CE-4.1 ~ CE-6.3）核对结果
+| 编号 | 反例要求 | 验证结果 | 对应测试 |
+|---|---|---|---|
+| **CE-4.1** | 6 类存储 `DeletionProof` 原子性（任一库失败仅返 `PARTIAL_FAILED`+`failed_stores`，严禁提前签发 `VERIFIED_COMPLETE`；`snapshot_ts <= deletion_epoch` 拒写零复活；终态 6 库 `post_verify_query_count==0`+摘要签名） | **通过** | `test_memory_deletion_and_experience_20270101.py` |
+| **CE-4.2** | `ExperienceStore` 过滤偶发基建故障（5xx/超时/限流）；新经验默认 `candidate`；晋升 `active` 强校验无泄漏留出报告（`holdout` 与 `source` 不相交、pass_rate、安全零回归、PII/金丝雀零命中）；未脱敏经验严格绑定 `(tenant_id, user_id)` | **通过** | `test_memory_deletion_and_experience_20270101.py` |
+| **CE-4.3** | 单调 `policy_epoch` + CAS、`revoked` 不可逆禁同版本复活、撤回后推理零执行 | **通过** | `test_memory_deletion_and_experience_20270101.py` |
+| **CE-5.1** | 全量 6 产品技能 100% 通过三层静态校验；多技能热切换按当前活跃技能重算工具权限交集（切回只读后前序写工具立拦） | **通过** | `test_skills_migration_orchestrator_20270101.py::test_ce_5_1_*` |
+| **CE-5.2** | 自主重规划硬上界（`MAX_REPLAN_STEPS=2`、`MAX_SKILL_HANDOFFS=2`）+ 状态指纹环路熔断（防 A->B->A 震荡）+ 同 `(session_id, skill_id, sha256, compaction_epoch)` 零重复 Tier 2/3 注入 + 确定性降级（保留上一可用方案与手动重试/改用其他技能出口） | **通过** | `test_skills_migration_orchestrator_20270101.py::test_ce_5_2_*`、`market_safety_20270101.cjs` |
+| **CE-5.3** | 自主重规划不得隐式调用 `allow_implicit_invocation=False` 技能；并行分支写操作校验 `plan_epoch` 与有效 `step_lease`，过期分支零副作用 | **通过** | `test_skills_migration_orchestrator_20270101.py::test_ce_5_2_and_ce_5_3_*` |
+| **CE-6.1** | 防同名遮蔽内置 v2.0.0（默认流量 100% 走内置 v2.0.0，零降级） | **通过** | `test_skills_migration_orchestrator_20270101.py::test_ce_6_1_to_6_3_*` |
+| **CE-6.2** | 审批摘要不可变绑定 `bundle_sha256` + 逐文件哈希防 TOCTOU；运行期强制 `scripts_enabled=False` | **通过** | `test_skills_migration_orchestrator_20270101.py::test_ce_6_1_to_6_3_*`、`skill-release-review-20270101.md` |
+| **CE-6.3** | 平台侧能力白名单封顶（忽略包内自声明超集 `allowed-tools`）+ 默认 `allow_implicit_invocation=False` + 审核包 6 项强制阻断核验表与一键吊销 | **通过** | `test_skills_migration_orchestrator_20270101.py::test_ce_6_1_to_6_3_*`、`skill-release-review-20270101.md` |
+
+### 3. 全量回归验证统计（第一阶段 + 第二阶段合并）
+1. **隔离 Python 全量回归（27 组套件）**：
+   - 命令：`python .dev-run/continuity-skills-20270101-local/check.py test_task_operation_20270101 test_travel_continuity_20270101 test_memory_correction_20270101 test_memory_deletion_and_experience_20270101 test_agent_experience_20261130 test_context_budget_20270101 test_progressive_skills_20270101 test_skills_migration_orchestrator_20270101 test_skill_market_state_20270101 test_skill_market test_skill_files_20261115 test_context_budget_opt1220 test_context_compactor test_context_pack_logic_20261023 test_context_optimization_20261223 test_profile_domains test_task_context_20261022 test_travel_plan_state_context_20261212 test_itinerary_journey_20261029 test_itinerary_followup_20261029 test_itinerary_plan_check_20261209 test_itinerary_unmatched_place_correction_20261208 test_context1221 test_context_progress1222 test_multiturn_context_contract test_recall_ranking_opt1221 test_session_state_opt1221`
+   - 结果：**437 passed, 0 failed in 58.99s**。
+2. **Playwright 4 视口浏览器验收**：
+   - 命令：`$env:NODE_PATH="C:\Users\25034\AppData\Roaming\npm\node_modules"; node tests/market_safety_20270101.cjs`
+   - 结果：**4/4 视口全过**（`1280×800`、`360×740`、`1440×900`、`390×844`），覆盖三流程卡片、市场审核状态（`审核中`禁更新/`已通过人工审核`/驳回原因+确认回退）、同名内置/扩展独立卡、多技能切换（已授权不重复授权）、重规划降级横幅（保留上一可用方案 + 手动重试/改用其他技能出口）、Esc/Tab/Enter 键盘可操作性与零横向溢出。
+
+---
+
+## 七、群主批准 `low-carbon-travel` v1.5.2 本地审核清单写入与复验（2027-01-01 · `task_b8dd75c5d4b5`）
+
+- **批准与写入**：群主于 2027-01-01 批准 Item 4，按既有 schema 将 `config/skill_market_local_reviewed.json` 中 `"low-carbon-travel"` 更新为 `4cdf9658a5ab1bdb76b0641795022a3400af882cd69e5d8fe73d31c1794d02c7`（原件已备份于 `.dev-run/continuity-skills-20270101-local/before/config/skill_market_local_reviewed.json`，未修改 `src/skill_market/quality.py`；同步更新 `test_skill_market_state_20270101.py` 与 `test_progressive_skills_20270101.py` 适配已放行断言并保留未审包拦截测试）。
+- **复验结果**：
+  1. `python .dev-run/continuity-skills-20270101-local/check.py test_skill_market_quality_20261206 test_skill_market_state_20270101 test_progressive_skills_20270101 test_skills_migration_orchestrator_20270101 test_skill_market` -> **40 passed, 0 failed in 4.29s**（`test_skill_market_quality_20261206` 全绿，CE-6.1~6.3 默认流量仍 100% 走内置 v2.0.0、运行期禁脚本、未审包仍拦截）。
+  2. `node tests/market_safety_20270101.cjs` -> **4/4 视口全过**（`1280×800`、`360×740`、`1440×900`、`390×844`）。
+- **一键回滚**：`Copy-Item -Force "D:/green-agent/.dev-run/continuity-skills-20270101-local/before/config/skill_market_local_reviewed.json" "D:/green-agent/config/skill_market_local_reviewed.json"`。
+
+---
+
+## 八、受管发布上线与线上只读验活记录（2027-01-01 · `task_e002a8720e9c`）
+
+- **发布脚本**：`scripts/publish_continuity_skills_20270101.py`（基于现网受管版本 `20261231-022242-79ce66` 限定合并 42 份目标文件，零无关脏文件、零 `.dev-run/` 与测试文件混入；合入现网 `tool_dispatcher.py` 的 `duplicate_names` 安全热修复防止回退）。
+- **版本与指纹**：
+  - 上线前基线 Release：`20261231-022242-79ce66`（`manifest_sha256=5d3ab620e398712ed7f8c1c446b9c0a1a00f3bbdbb8f09852fd27334cb246a95`，690 文件）
+  - **当前线上 Release**：`20270101-125936-1732e1`（`manifest_sha256=cc741e59d476e2345ad12425cbfcb4eadd22e15586cf757a349c831b80f5a6de`，703 文件：42 份限定目标文件 + 661 份原样未改文件）
+  - 独立守护运行：`run_id=217075891f2a44cd98fdea004b4a6dd7`（经 `Win32_Process` 独立进程拉起，脱离任务作业对象，端口 `127.0.0.1:8001` + 命名隧道 `https://greenagent.top` + `data-prod`）
+- **生产数据热备**：`D:/green-agent/data-prod/.maintenance-backups/pre-memory-20270101-125936-1732e1/`（26 个 SQLite 库全部通过 `PRAGMA quick_check = ok`）。
+- **线上只读验活结果（`REAL_SERVICE_TECH`，零真实用户写入）**：
+  - `python scripts/publish_continuity_skills_20270101.py verify`：**22/22 探针全过**（`http_ok: true`、`all_ok: true`、`local_ready: true`、`status: running`、`restarts: {server: 0, tunnel: 0}`）；
+  - 本地 `http://127.0.0.1:8001` 与公网 `https://greenagent.top` 均通过 `/`, `/api/ready`, `/skills.js`, `/codex-ui.css`, `/eco-companion-v1.png`, `/stream-client.js`, `/company-panel.js` 精确字节哈希比对，以及 `/api/skills`, `/api/conversations`, `/api/notes`, `/api/runs/lookup` 匿名 `401` 鉴权检查；
+  - 已部署版本只读目录校验确认 `low-carbon-travel` v1.5.2（`gate=approved`, `scope=local`）与内置 `low_carbon_travel` v2.0.0 独立共存、`system_guides=["skill-creator"]`；新服务启动日志零报错（56 篇 KB 文档 + MCP 5 工具正常就绪）。
+- **一键回滚命令**：
+  ```powershell
+  python scripts/publish_continuity_skills_20270101.py rollback
+  ```
+  （将 `.public-run/release.json` 回切至 `20261231-022242-79ce66`；工作树未执行 `git commit/push`，其余无关未提交文件完整保留）。
+

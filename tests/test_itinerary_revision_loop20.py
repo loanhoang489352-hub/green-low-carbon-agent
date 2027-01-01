@@ -13,6 +13,8 @@ MISSING='未匹配的合成展览馆'
 
 
 def candidates(runtime,monkeypatch,names):
+    # Exercise post-intake revision directly, independent of the intake UI.
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
     def chat(messages,**kwargs):
         runtime.model.calls.append(messages)
         return SimpleNamespace(content=json.dumps({'schema_version':1,'days':[{'day':1,'city':'杭州',
@@ -108,6 +110,10 @@ def test_reprojection_keeps_point_sources_time_and_other_day_geometry_without_io
     task={**work.task,'itinerary':revised.model}
     action={'type':'travel_place','task_id':task['task_id'],'task_version':3,'day':1,'place_index':3,'poi_id':'b'}
     with pytest.raises(ValueError): selected_point(task,action)
+    with pytest.raises(ValueError, match='earlier'):
+        selected_point(task,{**action,'place_index':2})
+    first = task['itinerary']['journey']['days'][0]['places'][0]
+    first['selection_status'] = 'user_confirmed'
     assert selected_point(task,{**action,'place_index':2})['id']=='b'
 
 

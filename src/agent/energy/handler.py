@@ -4,8 +4,13 @@ from copy import deepcopy
 from time import perf_counter
 from typing import Any, Callable, Optional
 import os
+import threading
 import uuid
 from agent.domain_execution import DomainInvocation, DomainValidation
+
+_DRAFT_EXPLANATION_LOCK = threading.Lock()
+_DRAFT_EXPLANATION_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+_DRAFT_EXPLANATION_MAX = 256
 from agent.run_context import checkpoint_current_run, RunScopeError
 from agent.model_admission import reserve_model_call
 from agent.run_journal import RunJournalUnavailable
@@ -33,6 +38,8 @@ class EnergyOptions:
     auto_intake: bool = False
     apply_message_hints: bool = True
     profile_overlay: dict | None = None
+    final_report: bool = False
+    plan_stage: str | None = None
 
 @dataclass
 class EnergyWork:
@@ -48,6 +55,7 @@ class EnergyWork:
     can_save: bool = False
     planner: Any = None
     focus: str = ''
+    turn_priority: str | None = None
     plan: Any = None
     candidate_actions: dict = field(default_factory=dict)
     plan_elapsed_ms: float = 0
@@ -66,6 +74,15 @@ class EnergyWork:
     constraint_provenance: dict | None = None
     constraint_task: dict = field(default_factory=dict)
     constraint_application: dict | None = None
+    belief_projection: Any = None
+    main_profile: dict | None = None
+    barrier_adaptation: Any = None
+    behavior_scaffold: dict | None = None
+    exposure_decision_id: str | None = None
+    belief_clarification: str | None = None
+    draft_id: str | None = None
+    expected_draft: str | None = None
+    confirmation_status: str | None = None
 
 class EnergyPlanInvalid(RuntimeError):
 
@@ -104,6 +121,7 @@ class EnergyHandler:
         from agent.energy.weekly import WeeklyEnergy
         from agent.energy.personalization import resolve_profile
         main_profile = self.services.profile_manager.get_profile(work.invocation.user_id, refresh=True)
+        work.main_profile = main_profile
         work.profile, work.profile_sources = resolve_profile(work.invocation.user_id, main_profile, load_profile(work.invocation.user_id))
         if work.options.profile_overlay:
             work.profile = self.services.merge_hints(work.profile, work.options.profile_overlay)
@@ -116,27 +134,75 @@ class EnergyHandler:
                 and task.get('conversation_id') == str(invocation.conversation_id)
                 and type(task.get('version')) is int and task['version'] > 0):
             work.constraint_task = {'task_id':task.get('task_id'), 'task_version':task['version']}
+            if task_state.get('energy_plan_stage') == 'draft' and not task_state.get('energy_intake'):
+                work.draft_id = task_state.get('energy_plan_id')
         work.profile = self.services.merge_hints(work.profile, task_hints)
         if task_hints:
             work.profile_sources['priority'] = '本会话已明确的任务偏好'
         from user_profile.domain_mining import extract_household_patch
-        work.hints = extract_household_patch(work.invocation.message) if work.options.apply_message_hints else {}
-        if work.options.apply_message_hints:
-            from user_profile.conversation_facts import extract_priority_preference
-            current_priority = extract_priority_preference(work.invocation.message)
-            if current_priority:
-                work.hints['priority'] = current_priority
+        work.hints = (extract_household_patch(work.invocation.message, energy_context=True)
+                      if work.options.apply_message_hints else {})
         work.profile = self.services.merge_hints(work.profile, work.hints)
         work.profile_sources.update({key: '本轮对话明确提供' for key in work.hints if key != 'removed_appliances'})
+        from user_profile.conversation_facts import one_turn_priority
+        if work.options.apply_message_hints and not work.hints:
+            work.turn_priority = one_turn_priority(work.invocation.message)
+            if work.turn_priority:
+                work.profile.priority = work.turn_priority
+                work.profile_sources['priority'] = '仅本轮，不更改常用偏好'
         work.profile.intake_pending = not bool(work.profile.family_size and work.profile.appliances)
-        work.profile.excluded_actions = list(set(work.profile.excluded_actions or []) | set(WeeklyEnergy().exclusions(work.invocation.user_id)))
-        from agent.energy.constraint_application import source_context
-        work.constraint_provenance = source_context(work.profile, main_profile,
-            task_hints=task_hints, current_hints=work.hints, temporary_overlay=work.options.profile_overlay)
+        weekly_service = WeeklyEnergy()
+        work.profile.excluded_actions = list(set(work.profile.excluded_actions or []) | set(weekly_service.exclusions(work.invocation.user_id)))
+        work.barrier_adaptation = weekly_service.barrier_adaptation(work.invocation.user_id)
         work.delegation_level = self.services.trusted_context(work.invocation.user_id)['delegation_level']
         work.can_save = work.delegation_level != 3
+        try:
+            from user_profile.belief_ledger import ScopedBeliefStore
+            from user_profile.belief_extractor import extract_beliefs, apply_extracted_beliefs
+            belief_store = ScopedBeliefStore()
+            turn_id = getattr(work.invocation, 'turn_id', '') or uuid.uuid4().hex
+            if work.options.apply_message_hints and work.invocation.message:
+                ext = extract_beliefs(work.invocation.message, domain_hint='energy')
+                work.belief_clarification = ext.clarification_prompt
+                if work.can_save and ext.beliefs:
+                    apply_extracted_beliefs(
+                        belief_store, work.invocation.user_id, ext,
+                        turn_id=turn_id, session_id=work.invocation.conversation_id,
+                    )
+            _eval_ctx = {
+                "city": str(work.profile.city or ""),
+                "priority": str(work.profile.priority or "balanced"),
+            }
+            work.belief_projection = belief_store.project(
+                work.invocation.user_id, domain='energy', turn_id=turn_id, eval_context=_eval_ctx,
+            )
+            if work.belief_projection.excluded_targets:
+                work.profile.excluded_actions = list(
+                    set(work.profile.excluded_actions or []) | work.belief_projection.excluded_targets
+                )
+            if work.belief_projection.already_doing_targets:
+                work.profile.already_doing = list(
+                    set(work.profile.already_doing or []) | work.belief_projection.already_doing_targets
+                )
+        except Exception as exc:
+            self.services.logger.debug('ScopedBeliefStore energy integration skipped: %s', exc)
+            work.belief_projection = None
+        from agent.energy.constraint_application import source_context
+        work.constraint_provenance = source_context(work.profile, main_profile,
+            task_hints={} if work.turn_priority else task_hints, current_hints=work.hints,
+            temporary_overlay={'priority': work.turn_priority} if work.turn_priority else work.options.profile_overlay)
         work.planner = EnergyPlanner()
-        work.focus = {'comfort': '保持舒适', 'money': '省钱', 'easy': '少折腾', 'environment': '减碳'}.get(work.profile.priority, '容易开始')
+        from user_profile.utility_prefs import load_saved_weights
+        from user_profile.belief_ledger import weights_for_priority
+        current = work.turn_priority or work.hints.get('priority')
+        proj = work.belief_projection
+        saved = None if current else load_saved_weights(
+            work.invocation.user_id, 'energy', provenance=getattr(proj, 'priority_provenance', None))
+        work.planner.saved_preference_weights = weights_for_priority(current) if current else saved
+        if not current and not saved and proj and proj.priority_provenance.get('source') == 'chat_explicit':
+            work.planner.saved_preference_weights = proj.effective_weights
+        focus = current or (proj.effective_priority if proj and work.planner.saved_preference_weights else work.profile.priority)
+        work.focus = '已保存的权重' if saved else {'comfort': '保持舒适', 'money': '省钱', 'easy': '少折腾', 'environment': '减碳'}.get(focus, '容易开始')
         work.trace.finish(work.energy_step, {'summary': f'采用本轮解析后的家庭资料；本轮按{work.focus}优先，排除已完成和不适用措施。', 'input_fields': sorted(work.profile_sources), 'priority': work.profile.priority})
         return work
 
@@ -147,7 +213,32 @@ class EnergyHandler:
         _check = lambda *args: self._checkpoint(work)
         work.energy_step = work.trace.start('energy_planning', '筛选家庭措施并计算有依据的收益', {'summary': '先校验设备与约束，再匹配行动、代入现有参数并排序；缺依据的收益保留为未知。', 'executor': 'EnergyPlanner.generate_plan'})
         plan_started = perf_counter()
-        work.plan = work.planner.generate_plan(work.profile)
+        solo_boost = bool(getattr(work.barrier_adaptation, 'solo_only_boost', False))
+        comfort_step_down = bool(getattr(work.barrier_adaptation, 'comfort_step_down_penalty', False))
+        adaptive_max_diff = None
+        try:
+            from agent.energy.behavior_science import compute_adaptive_difficulty
+            from server.routers.utility_prefs import load_user_behavior_events
+            _beh_events = load_user_behavior_events(work.invocation.user_id, 'household_energy')
+            if _beh_events:
+                _diff_info = compute_adaptive_difficulty(_beh_events, behavior_key='household_energy')
+                adaptive_max_diff = _diff_info.get('max_difficulty')
+        except Exception:
+            adaptive_max_diff = None
+        if work.belief_projection is not None or solo_boost or comfort_step_down or adaptive_max_diff is not None:
+            try:
+                work.plan = work.planner.generate_plan(
+                    work.profile,
+                    belief_projection=work.belief_projection,
+                    solo_only_boost=solo_boost,
+                    comfort_step_down_penalty=comfort_step_down,
+                    max_difficulty=adaptive_max_diff,
+                )
+            except TypeError:
+                # Backward compatibility with legacy test monkeypatches of generate_plan(planner, profile)
+                work.plan = work.planner.generate_plan(work.profile)
+        else:
+            work.plan = work.planner.generate_plan(work.profile)
         from agent.energy.constraint_application import bind_application
         from agent.run_context import current_run
         application = getattr(work.plan, 'constraint_application', None)
@@ -170,6 +261,7 @@ class EnergyHandler:
                 work.profile_saved = remember_confirmed(self.services.profile_manager, work.invocation.user_id, work.profile, work.hints, source_text=work.invocation.message)
                 _check()
                 fresh = self.services.profile_manager.get_profile(work.invocation.user_id, refresh=True)
+                work.main_profile = fresh
                 record_commit(work.trace, updated_fields=list(work.hints), saved=work.profile_saved, revision=fresh.get('updated_at'))
                 if work.profile_saved:
                     self._require_write(work)
@@ -209,19 +301,74 @@ class EnergyHandler:
                 msg += '\n\n目前缺少用量或适用电价，以上不附个人节省数字。可回复「补充精算信息」，也可以先按建议行动。'
             work.trace.finish(work.energy_step, {'summary': '已有画像缺少生成方案的必要信息，将只询问缺失字段。'})
             work.trace.add('energy_planning', '确认缺失的家庭信息', {'summary': msg})
-            work.blocked_response = self.services.response_factory(message=msg, conversation_id=work.invocation.conversation_id, intent='energy_planning', timestamp=get_current_datetime(), suggestions=['家里3人，有冰箱和电热水器，不用燃气'], recommendations=[], rag_context='', personalization_info={'missing_fields': missing, 'should_intake': bool(work.options.auto_intake and missing), 'intake_queue': [f for f in work.optional_fields if f in ('family_size', 'appliances')]}, knowledge_refs=[], profile_updates={}, trace=work.trace.to_dict())
+            work.blocked_response = self.services.response_factory(message=msg, conversation_id=work.invocation.conversation_id, intent='energy_planning', timestamp=get_current_datetime(), suggestions=['家里3人，有冰箱和电热水器，不用燃气'], recommendations=[], rag_context='', personalization_info={'plan_stage': 'intake', 'missing_fields': missing, 'should_intake': bool(work.options.auto_intake and missing), 'intake_queue': [f for f in work.optional_fields if f in ('family_size', 'appliances')]}, knowledge_refs=[], profile_updates={}, trace=work.trace.to_dict())
             if work.constraint_application is not None:
                 work.blocked_response.personalization_info['constraint_application'] = deepcopy(work.constraint_application)
             return work
         work.historical_profile = any(('历史' in source for source in work.profile_sources.values()))
         work.historical_note = '包含历史资料，需核对是否仍符合当前情况。' if work.historical_profile else ''
-        work.trace.finish(work.energy_step, {'summary': f'筛选后保留 {len(work.plan.actions)} 项行动，按{work.focus}优先展示前三项；' + '数值来自规则与参数计算，模型在通过守卫的候选中比较取舍。' + work.historical_note, 'action_count': len(work.plan.actions), 'executor': 'EnergyPlanner.generate_plan', 'ranking_mode': os.getenv('JEV_ENERGY_RANKING_MODE', 'off')})
-        work.plan.status = 'draft'
+        _diff_labels = {1: '容易', 2: '适中', 3: '进阶'}
+        _preview_actions = []
+        for _act in (work.plan.actions or [])[:3]:
+            _is_quant = (getattr(_act, 'estimate_kind', 'qualitative') == 'quantified') or bool(getattr(_act, 'quantified_fields', None))
+            _preview_item = {
+                'id': str(getattr(_act, 'id', '') or ''),
+                'title': str(getattr(_act, 'title', '') or '')[:48],
+                'difficulty': _diff_labels.get(int(getattr(_act, 'difficulty', 1) or 1), '适中'),
+                'when_to_do': str(getattr(_act, 'when_to_do', '') or '')[:20],
+                'quantified': bool(_is_quant),
+            }
+            if _is_quant:
+                _cny = getattr(_act, 'estimated_saving_cny', None)
+                _co2 = getattr(_act, 'estimated_saving_co2_kg', None)
+                if isinstance(_cny, (int, float)) and _cny > 0:
+                    _preview_item['saving_cny'] = round(float(_cny), 1)
+                if isinstance(_co2, (int, float)) and _co2 > 0:
+                    _preview_item['saving_co2_kg'] = round(float(_co2), 1)
+            _preview_actions.append(_preview_item)
+        _card_preview = {
+            'kind': 'energy',
+            'plan_stage': 'confirmed' if (work.options.plan_stage in ('confirmed', 'post_action') or work.options.final_report) else 'draft',
+            'focus': str(work.focus or '综合'),
+            'action_count': len(work.plan.actions or []),
+            'actions': _preview_actions,
+        }
+        work.trace.finish(work.energy_step, {'summary': f'筛选后保留 {len(work.plan.actions)} 项行动，按{work.focus}优先展示前三项；' + '数值来自规则与参数计算，模型在通过守卫的候选中比较取舍。' + work.historical_note, 'action_count': len(work.plan.actions), 'executor': 'EnergyPlanner.generate_plan', 'ranking_mode': os.getenv('JEV_ENERGY_RANKING_MODE', 'off'), 'card_preview': _card_preview})
+        work.plan.status = 'active' if (work.options.plan_stage in ('confirmed', 'post_action') or work.options.final_report) else 'draft'
         work.saved = False
         return work
 
     def execute(self, work):
         if work.blocked_response is not None:
+            return work
+        if work.options.plan_stage == 'confirmed' and self.services.state_store is not None:
+            from agent.energy.household_store import matching_draft
+            match = matching_draft(work.invocation.user_id, work.draft_id, work.plan) if work.can_save else None
+            if match is not None:
+                work.expected_draft, order, created_at = match
+                actions = {a.id: a for a in work.plan.actions}
+                work.plan.actions = [actions[key] for key in order]
+                work.plan.id = work.draft_id
+                work.plan.created_at = created_at
+                work.plan.constraint_application['plan_id'] = work.draft_id
+                work.constraint_application['plan_id'] = work.draft_id
+                work.confirmation_status = 'verified'
+                note = '已核对本会话的原草稿、设备与行动依据，保留你看到的顺序。'
+                # Restore guard-checked LLM explanation cached for the matching draft (never writes state_store)
+                with _DRAFT_EXPLANATION_LOCK:
+                    saved_exp = _DRAFT_EXPLANATION_CACHE.get((work.invocation.user_id, work.draft_id))
+                if isinstance(saved_exp, dict):
+                    work.llm_explanation = str(saved_exp.get('explanation') or '')
+                    saved_meta = saved_exp.get('meta')
+                    work.llm_reasoner_meta = dict(saved_meta) if isinstance(saved_meta, dict) else {'llm_used': bool(work.llm_explanation), 'llm_real': bool(work.llm_explanation), 'mode': 'draft_check'}
+                else:
+                    work.llm_reasoner_meta = {'llm_used': False, 'llm_real': False, 'mode': 'draft_check'}
+            else:
+                work.confirmation_status = 'review_required'
+                work.plan.status = 'draft'
+                note = '原草稿未通过当前资料和任务核对，暂不确认。'
+                work.llm_reasoner_meta = {'llm_used': False, 'llm_real': False, 'mode': 'draft_check'}
+            work.trace.add('energy_planning', '核对原草稿与当前家庭条件', {'summary': note})
             return work
         if not work.plan.actions:
             work.llm_reasoner_meta = {'llm_used': False, 'llm_real': False, 'reason': 'no_new_applicable_actions'}
@@ -242,13 +389,32 @@ class EnergyHandler:
             _log.info('[handle_energy_planning] 无真实 LLM,跳过推理层')
         else:
             try:
+                from concurrent.futures import ThreadPoolExecutor
                 from agent.context_builder import ContextBuilder, ContextOptions
                 from agent.llm_reasoner import make_reasoner
+                from user_profile.wiki_context import prepare_wiki_context, wiki_prompt_message
                 action_ids = [a.id for a in work.plan.actions]
                 ctx_builder = ContextBuilder()
-                built_ctx = ctx_builder.build(work.invocation.user_id, action_ids=action_ids, options=ContextOptions(include_profile=True, include_knowledge=True, include_schema=True, profile_hop=1, knowledge_hop=1, max_chars=4000))
-                from user_profile.wiki_context import prepare_wiki_context, wiki_prompt_message
-                energy_wiki = prepare_wiki_context(work.invocation.user_id, work.invocation.message, self.services.profile_manager.get_profile(work.invocation.user_id, refresh=True))
+                _cached_main_profile = work.main_profile if isinstance(work.main_profile, dict) else (self.services.profile_manager.get_profile(work.invocation.user_id, refresh=True) or {})
+                try:
+                    with ThreadPoolExecutor(max_workers=2) as _pool:
+                        _f_ctx = _pool.submit(
+                            ctx_builder.build,
+                            work.invocation.user_id,
+                            action_ids=action_ids,
+                            options=ContextOptions(include_profile=True, include_knowledge=True, include_schema=False, compact_household=True, profile_hop=1, knowledge_hop=1, max_chars=4000),
+                        )
+                        _f_wiki = _pool.submit(
+                            prepare_wiki_context,
+                            work.invocation.user_id,
+                            work.invocation.message,
+                            _cached_main_profile,
+                        )
+                        built_ctx = _f_ctx.result()
+                        energy_wiki = _f_wiki.result()
+                except Exception:
+                    built_ctx = ctx_builder.build(work.invocation.user_id, action_ids=action_ids, options=ContextOptions(include_profile=True, include_knowledge=True, include_schema=False, compact_household=True, profile_hop=1, knowledge_hop=1, max_chars=4000))
+                    energy_wiki = prepare_wiki_context(work.invocation.user_id, work.invocation.message, _cached_main_profile)
                 wiki_message = wiki_prompt_message(energy_wiki)
                 llm_client = None
                 try:
@@ -264,8 +430,10 @@ class EnergyHandler:
                 else:
                     from agent.llm_reasoner import LLMClient as _ReasonerLLMClient
                     history = self.services.load_history(work.invocation.conversation_id)
-                    energy_pack = self.services.context_pack(work.invocation.user_id, work.invocation.conversation_id, work.invocation.message, self.services.profile_manager.get_profile(work.invocation.user_id, refresh=True), wiki=wiki_message, domain='energy', include_memories=False)
-                    call_options = explanation_call_options(llm_client)
+                    energy_pack = self.services.context_pack(work.invocation.user_id, work.invocation.conversation_id, work.invocation.message, _cached_main_profile, wiki=wiki_message, domain='energy', include_memories=True)
+                    call_options = dict(explanation_call_options(llm_client) or {})
+                    if not call_options.get('max_tokens') or int(call_options.get('max_tokens', 0)) > 480:
+                        call_options['max_tokens'] = 480
 
                     class _Adapter(_ReasonerLLMClient):
 
@@ -295,14 +463,28 @@ class EnergyHandler:
                                 raise
                     reasoner = make_reasoner(llm_client=_Adapter(llm_client))
                     plan_dict = work.plan.to_dict()
+                    behavior_ctx = ''
+                    try:
+                        from agent.behavior_closure import STAGE_SCAFFOLD_SPECS, detect_barrier_adaptation
+                        raw_prof = _cached_main_profile or {}
+                        b_stage = str((raw_prof.get('eco_profile') or {}).get('behavior_stage') or '准备').strip()
+                        spec = STAGE_SCAFFOLD_SPECS.get(b_stage) or STAGE_SCAFFOLD_SPECS.get('准备', {})
+                        b_parts = [f"当前行为阶段：{b_stage}（{spec.get('prompt_directive', '')}）"]
+                        b_adapt = detect_barrier_adaptation(work.invocation.message or '')
+                        if b_adapt is not None:
+                            b_parts.append(f"近期障碍信号：{b_adapt.barrier_label}（{b_adapt.empathy_response}）")
+                        behavior_ctx = '\n'.join(b_parts)
+                    except Exception:
+                        behavior_ctx = ''
                     llm_step = work.trace.start('llm', '比较家庭行动并选择优先顺序', {'summary': f'结合已保存画像、行动依据和最近 {len(history)} 条对话生成建议。' + work.historical_note})
-                    reason_result = reasoner.explain(profile_section=built_ctx.profile_section, knowledge_section=built_ctx.knowledge_section, schema_section=built_ctx.schema_section, plan_dict=plan_dict, user_message=work.invocation.message)
+                    reason_result = reasoner.explain(profile_section=built_ctx.profile_section, knowledge_section=built_ctx.knowledge_section, schema_section=built_ctx.schema_section, plan_dict=plan_dict, user_message=work.invocation.message, behavior_context=behavior_ctx)
                     if stop_errors:
                         raise stop_errors[0]
                     is_mock_response = not reason_result.raw_llm_response or work.model_response_info.get('mock', False)
                     if not reason_result.used_template_fallback and reason_result.explanation and (not is_mock_response):
                         from agent.energy.review import apply_review_order
-                        order_applied = apply_review_order(work.plan, getattr(reason_result, 'selected_action_ids', []))
+                        from agent.turn_runtime import domain_tool
+                        order_applied = domain_tool('energy.review', apply_review_order, work.plan, getattr(reason_result, 'selected_action_ids', []))
                         work.trace.finish(llm_step, {'summary': '模型已比较现有候选，优先行动通过ID与硬约束校验。' if order_applied else '模型说明已生成；未提供有效的优先行动ID，保留规则顺序。', 'selection_applied': order_applied})
                         work.llm_explanation = reason_result.explanation
                         work.llm_follow_up = []
@@ -337,7 +519,57 @@ class EnergyHandler:
         return DomainValidation('complete', 'guarded_household_actions')
 
     def revise(self, work, validation):
-        raise NotImplementedError('automatic household revision is not enabled')
+        """Bounded verification-driven repair (replaces NotImplementedError).
+
+        If hard filters leave zero new applicable actions solely because of an over-broad
+        legacy comfort exclusion, attempt a soft-weighted utility_v2 recovery without
+        violating explicit user exclusions, baseline habits, or equipment guards.
+        """
+        if 'no_new_applicable_actions' in (validation.problems or ()) and work.profile is not None:
+            recovered = work.planner.generate_plan(
+                work.profile,
+                belief_projection=work.belief_projection,
+                ranking_mode='utility_v2',
+            )
+            if not recovered.blocked and recovered.actions:
+                work.plan = recovered
+                work.candidate_actions = {action.id: deepcopy(action.to_dict()) for action in recovered.actions}
+                work.constraint_application = deepcopy(getattr(recovered, 'constraint_application', None))
+                work.trace.add('energy_planning', '触发受控重规划恢复可行候选', {
+                    'summary': f'软偏好重排后恢复 {len(recovered.actions)} 项可行候选，仍严守设备与明确排除约束。',
+                })
+                return work
+        return work
+
+    def _attach_behavior(self, work):
+        # The intervention must refer to the actual first action after review or draft validation.
+        try:
+            from agent.behavior_closure import select_behavior_scaffold
+            from user_profile.theory_profile import projection as _theory_proj
+            main_prof = work.main_profile if isinstance(work.main_profile, dict) else {}
+            stage = (main_prof.get('eco_profile') or {}).get('behavior_stage') or '意向'
+            perceived_control = None
+            tproj = _theory_proj(main_prof, behavior_key='home_reduce_electricity')
+            for target in tproj.get('targets') or []:
+                for facet in (target.get('facets') or {}).get('stage') or []:
+                    if facet.get('status') == 'self_report' and facet.get('value'):
+                        stage = facet['value']
+                for facet in (target.get('facets') or {}).get('perceived_control') or []:
+                    if facet.get('status') == 'self_report' and facet.get('value'):
+                        perceived_control = facet['value']
+            top_act = work.plan.actions[0] if work.plan.actions else None
+            work.behavior_scaffold = select_behavior_scaffold(
+                stage=stage,
+                perceived_control=perceived_control,
+                primary_action_id=top_act.id if top_act else '',
+                primary_action_title=top_act.title if top_act else '',
+                barriers=getattr(work.barrier_adaptation, 'active_barriers', None) or {},
+                behavior_key='home_reduce_electricity',
+                user_id=work.invocation.user_id,
+            )
+            work.plan.behavior_scaffold = deepcopy(work.behavior_scaffold)
+        except Exception as exc:
+            self.services.logger.debug('Behavior scaffold skipped: %s', exc)
 
     def finalize(self, work, validation):
         if work.blocked_response is not None:
@@ -346,40 +578,148 @@ class EnergyHandler:
         _log = self.services.logger
         _check = lambda *args: self._checkpoint(work)
         _check()
+        plan_stage = (
+            work.options.plan_stage
+            if work.options.plan_stage in ('draft', 'confirmed', 'post_action')
+            else ('confirmed' if work.options.final_report else 'draft')
+        )
+        if work.confirmation_status == 'review_required' or not work.plan.actions or not work.can_save:
+            plan_stage = 'draft'
+        if not work.plan.actions:
+            work.confirmation_status = 'empty'
+        if work.plan.actions:
+            self._attach_behavior(work)
+        plan_status = 'active' if plan_stage in ('confirmed', 'post_action') else 'draft'
+        work.plan.status = plan_status
         work.saved = False
         if work.can_save:
             self._require_write(work)
-            work.saved = save_plan_variant(work.invocation.user_id, work.plan, status='draft')
+            if work.expected_draft is not None:
+                from agent.energy.household_store import activate_draft
+                work.saved = activate_draft(work.invocation.user_id, work.plan, work.expected_draft)
+                if not work.saved:
+                    return self.services.response_factory(
+                        message='未能确认这份草稿，可能已被处理。请查看当前方案，或重新生成草稿后再确认。',
+                        conversation_id=work.invocation.conversation_id, timestamp=get_current_datetime(),
+                        intent='energy_planning', suggestions=['查看当前家庭节能方案'],
+                        personalization_info={'plan_commit': {'status': 'failed'}, 'confirmation_status': 'conflict'},
+                        trace=work.trace.to_dict())
+            else:
+                work.saved = save_plan_variant(work.invocation.user_id, work.plan, status=plan_status)
+        if not work.saved:
+            plan_stage = work.plan.status = 'draft'
+            work.confirmation_status = 'unavailable'
         _check()
         card = work.planner.generate_today_card(work.plan)
         card.actions = list(work.plan.actions[:3])
-        lines = chat_summary(work.profile, work.plan, historical=work.historical_profile, explanation=work.llm_explanation, saved=work.saved, profile_saved=work.profile_saved, has_new_hints=bool(work.hints))
+        if plan_stage == 'draft' and work.llm_explanation:
+            with _DRAFT_EXPLANATION_LOCK:
+                if len(_DRAFT_EXPLANATION_CACHE) >= _DRAFT_EXPLANATION_MAX:
+                    _DRAFT_EXPLANATION_CACHE.pop(next(iter(_DRAFT_EXPLANATION_CACHE)))
+                _DRAFT_EXPLANATION_CACHE[(work.invocation.user_id, work.plan.id)] = {
+                    'explanation': work.llm_explanation,
+                    'meta': dict(work.llm_reasoner_meta or {}),
+                }
+        b_stage_label = str((work.behavior_scaffold or {}).get('stage') or '')
+        lines = chat_summary(work.profile, work.plan, historical=work.historical_profile,
+                             explanation=work.llm_explanation, saved=work.saved,
+                             profile_saved=work.profile_saved, has_new_hints=bool(work.hints),
+                             draft=plan_stage == 'draft', stage=b_stage_label)
+        if work.confirmation_status == 'review_required':
+            lines.insert(0, '原草稿已变化或无法核验，暂未确认。请先核对这份新草稿。')
+        elif work.confirmation_status == 'verified':
+            lines.insert(0, '已确认原方案，保留了你看到的行动顺序。')
+        if work.turn_priority:
+            lines.insert(1, f'只在这份方案中按{work.focus}优先，下次仍按原来的偏好安排。')
+        if plan_stage in ('confirmed', 'post_action') and work.behavior_scaffold and work.behavior_scaffold.get('enabled') and work.behavior_scaffold.get('top_slot_suggestion'):
+            lines.append(work.behavior_scaffold['top_slot_suggestion'])
+        if work.belief_clarification:
+            lines.append(work.belief_clarification)
+        # Log Exposure & Choice Ledger for RQ2 transparency (never blocks response)
+        try:
+            from agent.decision.exposure_ledger import ExposureChoiceLedger
+            app_rec = work.constraint_application or {}
+            excluded_rows = [
+                d for d in (app_rec.get('decisions') or [])
+                if isinstance(d, dict) and d.get('outcome') != 'kept'
+            ]
+            scoring = work.plan.scoring_summary or {}
+            exp_rec = ExposureChoiceLedger().log_exposure(
+                user_id=work.invocation.user_id,
+                domain='energy',
+                strategy=work.belief_projection.strategy if work.belief_projection else 'scoped_belief',
+                ranking_mode=scoring.get('ranking_mode') or 'utility_v2',
+                priority=work.profile.priority or 'balanced',
+                weights=scoring.get('weights') or {},
+                full_candidates=app_rec.get('candidate_ids') or [a.id for a in work.plan.actions],
+                excluded=excluded_rows,
+                feasible=app_rec.get('kept_ids') or [a.id for a in work.plan.actions],
+                ranked=[a.id for a in work.plan.actions],
+                shown_top_k=[a.id for a in work.plan.actions[:3]],
+                recovered=(work.belief_projection.expired_or_lifted_constraints if work.belief_projection else []),
+                session_id=work.invocation.conversation_id,
+            )
+            work.exposure_decision_id = exp_rec.decision_id
+            work.plan.exposure_decision_id = exp_rec.decision_id
+            if plan_stage == 'confirmed' and work.saved:
+                ExposureChoiceLedger().record_choice(
+                    user_id=work.invocation.user_id,
+                    decision_id=exp_rec.decision_id,
+                    choice_status='chosen',
+                    selected_ids=[a.id for a in work.plan.actions[:3]],
+                )
+        except Exception as exc:
+            self.services.logger.debug('Exposure ledger write skipped: %s', exc)
         if work.constraint_application is not None:
             from agent.energy.constraint_application import exclusion_summary
             summary = exclusion_summary(work.constraint_application)
+            if summary and plan_stage == 'draft':
+                excluded = [d for d in work.constraint_application['decisions'] if d['outcome'] != 'kept']
+                summary = f'结合设备和家庭约束，另有 {len(excluded)} 项未纳入。'
             if summary:
                 lines.append(summary)
         if 'no_new_applicable_actions' in validation.problems:
             lines.append('当前没有通过设备、偏好和已完成筛选的新行动；已保留你的排除项，可核对设备资料或继续记录执行情况。')
-        if work.plan.actions and explanation_enabled() and (not work.llm_reasoner_meta.get('llm_used')):
+        if (work.plan.actions and explanation_enabled()
+                and (work.model_failure_info or not work.confirmation_status)
+                and not work.llm_reasoner_meta.get('llm_used')):
             if work.model_failure_info.get('content'):
                 reason = str(work.model_failure_info['content']).removeprefix('本轮未生成有效回答。')
                 lines.append('补充分析暂不可用：' + reason + ' 已保留规则方案与估算。')
             else:
                 lines.append('补充分析暂不可用，行动建议与估算仍可查看。')
-        if work.options.auto_intake and work.optional_fields:
-            lines.append('如需细化估算，可回复「补充精算信息」，也可以直接告诉我已知的账单或用量；这些是选填项。')
+        if plan_stage == 'draft' and work.options.auto_intake and work.optional_fields:
+            lines.append('想细化估算，可选填「补充精算信息」。')
         recs = [{'action': action.title, 'category': action.category, 'action_id': action.id, 'reason': action.description, 'carbon_saving': '未实测', 'difficulty': action.difficulty, 'source_ref': action.source_ref, 'estimate': action_estimate(action)} for action in work.plan.actions[:3]]
         plan_dict, card_dict = (work.plan.to_dict(), card.to_dict())
         report_started = perf_counter()
         html_report_path: Optional[str] = None
         html_report_url: Optional[str] = None
-        if work.can_save:
+        if work.saved and plan_stage == 'confirmed':
             try:
                 from agent.html_reporter import HTMLReporter
                 html_reporter = HTMLReporter()
-                html_content = html_reporter.render_energy_plan(user_id=work.invocation.user_id, profile=work.profile.to_dict(), profile_sources=work.profile_sources, plan=plan_dict, today_card=card_dict, llm_explanation=work.llm_explanation, llm_follow_up=work.llm_follow_up, llm_meta=work.llm_reasoner_meta, obsidian_writes=work.profile_mining_meta.get('obsidian_paths', []), anti_hallu_passed=all((action.source_ref for action in work.plan.actions)), profile_field_count=len(work.profile_sources))
+                html_content = html_reporter.render_energy_plan(
+                    user_id=work.invocation.user_id,
+                    profile=work.profile.to_dict(),
+                    profile_sources=work.profile_sources,
+                    plan=plan_dict,
+                    today_card=card_dict,
+                    llm_explanation=work.llm_explanation,
+                    llm_follow_up=work.llm_follow_up,
+                    llm_meta=work.llm_reasoner_meta,
+                    obsidian_writes=work.profile_mining_meta.get('obsidian_paths', []),
+                    anti_hallu_passed=all((action.source_ref for action in work.plan.actions)),
+                    profile_field_count=len(work.profile_sources),
+                    behavior_scaffold=work.behavior_scaffold,
+                    belief_projection=work.belief_projection.to_summary_dict() if work.belief_projection is not None else None,
+                )
                 _check()
+                from agent.sandbox_runtime import audit_html_artifact
+                html_audit = audit_html_artifact(html_content)
+                if not html_audit.passed:
+                    self.services.logger.warning('[handle_energy_planning] HTML 报告沙箱审计未通过: %s', html_audit.violations)
+                    raise ValueError('html_sandbox_audit_failed:' + ','.join(html_audit.violations))
                 from datetime import datetime as _dt
                 from pathlib import Path
                 from paths import REPORTS_DIR
@@ -410,16 +750,43 @@ class EnergyHandler:
                 raise
             except Exception as e:
                 _log.warning('[_handle_energy_planning] HTML 渲染失败(降级): %s', e)
+                lines.append('方案已确认，完整报告生成失败。可先按行动卡执行。')
+        elif work.saved and work.plan.actions and plan_stage == 'draft':
+            lines.append('合适就回复「确认方案」生成报告，也可以告诉我哪项做不到。')
         from agent.energy.presentation import energy_presentation
         energy_state = self.services.state_store.load(work.invocation.user_id, work.invocation.conversation_id) if self.services.state_store is not None else {}
-        energy_view = energy_presentation(work.plan, work.profile, task=(energy_state.get('task_envelopes') or {}).get('energy'))
+        energy_view = energy_presentation(
+            work.plan, work.profile,
+            task=(energy_state.get('task_envelopes') or {}).get('energy'),
+            plan_stage=plan_stage,
+            plan_id=work.plan.id,
+        )
+        stage_suggestions = (
+            ['确认方案并生成完整报告', '补充精算信息', '节能建议少折腾优先', '节能建议保持舒适优先']
+            if plan_stage == 'draft'
+            else ['记录今日执行打卡', '遇到执行障碍需要微调', '微调家庭参数']
+            if plan_stage == 'confirmed'
+            else ['继续记录打卡', '调整偏好权重', '查看当前家庭节能方案']
+        )
+        expose_closure = plan_stage in ('confirmed', 'post_action')
+        can_confirm = bool(work.saved and work.plan.actions and plan_stage == 'draft')
+        energy_view['energy']['can_confirm'] = can_confirm
+        energy_view['energy']['confirmation_status'] = work.confirmation_status
+        if plan_stage == 'draft' and not can_confirm:
+            stage_suggestions = ['核对家庭资料', '调整家庭节能偏好']
         return self.services.response_factory(
             message='\n'.join(lines), conversation_id=work.invocation.conversation_id,
             intent='energy_planning', timestamp=get_current_datetime(), tool_result=energy_view,
-            suggestions=['节能建议少折腾优先', '节能建议保持舒适优先'], recommendations=recs,
+            suggestions=stage_suggestions, recommendations=recs,
             rag_context='', personalization_info={
+                'plan_stage': plan_stage,
+                'confirmation_status': work.confirmation_status,
+                'plan_id': work.plan.id,
                 'energy_plan': plan_dict,
                 **({'constraint_application':deepcopy(work.constraint_application)} if work.constraint_application is not None else {}),
+                **({'behavior_scaffold': deepcopy(work.behavior_scaffold)} if (expose_closure and work.behavior_scaffold is not None) else {}),
+                **({'belief_projection': work.belief_projection.to_summary_dict()} if (expose_closure and work.belief_projection is not None) else {}),
+                **({'exposure_decision_id': work.exposure_decision_id} if (expose_closure and work.exposure_decision_id) else {}),
                 'plan_commit': {'status': 'saved' if work.saved else 'failed' if work.can_save else 'not_requested'},
                 'optional_intake_fields': work.optional_fields, 'today_card': card_dict,
                 'profile_sources': work.profile_sources, 'llm_reasoner': work.llm_reasoner_meta,

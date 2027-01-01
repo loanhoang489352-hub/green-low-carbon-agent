@@ -1,0 +1,32 @@
+{
+  "docx_sha256": "c62deea52e002b81183f8b9ea367e6bf3f09c9eff88ffddc5e44f62eaf1a4e42",
+  "pdf_sha256": "594ca540a6ebbcf420b6d65386074df08135ac42ae3ae76d3390f75fe1774a7a",
+  "baseline_20261213_unchanged": true,
+  "roadmap_sha256": "71b55843e26eb4e2da5ec38863c8e7f4887359a35c68a8aa631cfd5cc3237536",
+  "physical_pages": 123,
+  "body_offset": 8,
+  "body_chinese_chars": 66012,
+  "toc_total": 150,
+  "toc_missing": [],
+  "captions_total": 55,
+  "captions_not_unique": [],
+  "reference_count": 81,
+  "first_reference_order_ok": true,
+  "word_tables": 40,
+  "inline_shapes": 17,
+  "equations": 26,
+  "new_section_5_11_pdf_pages": [
+    95,
+    96,
+    97,
+    98
+  ],
+  "rendered_qa_pages": [
+    "D:\\green-agent\\docs\\research\\thesis-upgrade-20261217\\qa_pages\\page_003.png",
+    "D:\\green-agent\\docs\\research\\thesis-upgrade-20261217\\qa_pages\\page_004.png",
+    "D:\\green-agent\\docs\\research\\thesis-upgrade-20261217\\qa_pages\\page_095.png",
+    "D:\\green-agent\\docs\\research\\thesis-upgrade-20261217\\qa_pages\\page_096.png",
+    "D:\\green-agent\\docs\\research\\thesis-upgrade-20261217\\qa_pages\\page_097.png",
+    "D:\\green-agent\\docs\\research\\thesis-upgrade-20261217\\qa_pages\\page_098.png"
+  ]
+}

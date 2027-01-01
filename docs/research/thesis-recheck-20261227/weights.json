@@ -1,0 +1,26 @@
+{
+  "environment": {
+    "cost": 0.15,
+    "carbon": 0.55,
+    "comfort": 0.15,
+    "effort": 0.15
+  },
+  "money": {
+    "cost": 0.55,
+    "carbon": 0.15,
+    "comfort": 0.15,
+    "effort": 0.15
+  },
+  "comfort": {
+    "cost": 0.15,
+    "carbon": 0.1,
+    "comfort": 0.55,
+    "effort": 0.2
+  },
+  "easy": {
+    "cost": 0.15,
+    "carbon": 0.1,
+    "comfort": 0.2,
+    "effort": 0.55
+  }
+}

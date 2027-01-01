@@ -11,63 +11,107 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 
+from server.errors import APIError
+
+
+def command_kwargs(data):
+    from agent.commands import CommandInputError, fingerprint, validate_command_id
+
+    if data.get('command_id') is None:
+        return {}
+    try:
+        key = validate_command_id(data['command_id'])
+        value = {name: data.get(name) for name in (
+            'message', 'conversation_id', 'plan_action', 'location')}
+        value['start_new'] = bool(data.get('start_new'))
+        return {'command_id': key, 'command_fingerprint': fingerprint(value)}
+    except CommandInputError as error:
+        raise APIError('BAD_REQUEST', str(error)) from None
+
+def plan_action_kwargs(data):
+    action = data.get('plan_action')
+    if action is None:
+        return {}
+    if data.get("start_new"):
+        raise APIError("BAD_REQUEST", "方案操作必须使用原会话。")
+    if isinstance(action, dict) and action.get('type') == 'travel_roads_continue':
+        from agent.travel.road_continuation import CONTINUE_MESSAGE, normalize_action
+        try:
+            action = normalize_action(action)
+            if (not isinstance(data.get('conversation_id'), str) or not 1 <= len(data['conversation_id']) <= 128
+                    or data.get('message') != CONTINUE_MESSAGE or data.get('location') is not None
+                    or data.get('start_new')):
+                raise ValueError('invalid continuation context')
+        except (ValueError, TypeError, KeyError):
+            raise APIError('BAD_REQUEST', '补路参数无效，请使用当前行程引用及补路动作。') from None
+        return {'plan_action':action}
+    if isinstance(action, dict) and action.get('type') == 'energy_confirm':
+        if (not data.get('conversation_id')
+                or set(action) - {'type', 'plan_id'}
+                or ('plan_id' in action and (not isinstance(action['plan_id'], str) or not 1 <= len(action['plan_id']) <= 80))):
+            raise APIError('BAD_REQUEST', '节能方案确认参数无效。')
+        return {'plan_action': dict(action)}
+    if isinstance(action, dict) and action.get('type') in ('task_resume', 'task_dismiss'):
+        if (not data.get('conversation_id')
+                or set(action) - {'type', 'domain'}
+                or action.get('domain') not in ('energy', 'travel')):
+            raise APIError('BAD_REQUEST', '任务栈操作参数无效。')
+        return {'plan_action': dict(action)}
+    if isinstance(action, dict) and action.get('type') == 'travel_route_confirm':
+        if (not data.get('conversation_id')
+                or set(action) - {'type', 'mode', 'choice_id'}
+                or ('choice_id' in action and (not isinstance(action['choice_id'], str)
+                    or len(action['choice_id']) != 32 or not all(c in '0123456789abcdef' for c in action['choice_id'])))
+                or ('mode' in action and (not isinstance(action['mode'], str) or not 1 <= len(action['mode']) <= 40))):
+            raise APIError('BAD_REQUEST', '出行方案确认参数无效。')
+        return {'plan_action': dict(action)}
+    if isinstance(action, dict) and action.get('type') == 'travel_place_batch':
+        choices = action.get('choices')
+        if (not data.get('conversation_id')
+                or set(action) != {'type', 'task_id', 'task_version', 'choices'}
+                or type(action.get('task_version')) is not int or not 1 <= action['task_version'] <= 1000000
+                or not isinstance(action.get('task_id'), str) or not 1 <= len(action['task_id']) <= 80
+                or not isinstance(choices, list) or not 1 <= len(choices) <= 20
+                or any(
+                    not isinstance(ch, dict)
+                    or set(ch) != {'day', 'place_index', 'poi_id'}
+                    or type(ch.get('day')) is not int or not 1 <= ch['day'] <= 30
+                    or type(ch.get('place_index')) is not int or not 1 <= ch['place_index'] <= 30
+                    or not isinstance(ch.get('poi_id'), str) or not 1 <= len(ch['poi_id']) <= 80
+                    for ch in choices
+                )):
+            raise APIError('BAD_REQUEST', '批量选站参数无效，请使用当前方案中的一键采纳按钮。')
+        return {'plan_action': dict(action)}
+    place = isinstance(action, dict) and action.get('type') == 'travel_place'
+    hotel = isinstance(action, dict) and action.get('type') == 'travel_hotel'
+    if (not data.get('conversation_id') or not (place or hotel)
+            or set(action) != ({'type','task_id','task_version','day','place_index','poi_id'} if place
+                               else {'type','task_id','task_version','hotel_id'})
+            or any(type(action.get(k)) is not int or not 1 <= action[k] <= 1000000
+                   for k in (('task_version','day','place_index') if place else ('task_version',)))
+            or any(not isinstance(action.get(k), str) or not 1 <= len(action[k]) <= 80
+                   for k in (('task_id','poi_id') if place else ('task_id','hotel_id')))):
+        raise APIError('BAD_REQUEST','方案选择参数无效，请使用当前方案中的候选按钮。')
+    return {'plan_action':dict(action)}
+
+def request_location(handler, user_id, action_kwargs):
+    if (action_kwargs.get('plan_action') or {}).get('type') == 'travel_roads_continue':
+        return {}
+    try:
+        from utils.geolocate import best_location
+        return best_location(handler=handler, user_id=user_id).to_dict()
+    except Exception:
+        return {}
+
 def register_chat_routes(registry) -> None:
     """注册聊天相关路由"""
 
-    from server.errors import APIError
     from agent.trace import JobCancelled
     from agent.tool_runtime import RuntimeLimit
     from agent.llm_wait import public_wait_error
     from agent.conversation_store import ConversationOwnershipError
     from agent.routing.state_version import StateConflict, CONFLICT_MESSAGE
-    from agent.commands import (CommandConflict, CommandUnavailable, CommandInputError,
-                                validate_command_id, fingerprint)
-
-    def command_kwargs(data):
-        if data.get('command_id') is None:
-            return {}
-        try:
-            key = validate_command_id(data['command_id'])
-            value = {name: data.get(name) for name in (
-                'message', 'conversation_id', 'plan_action', 'location')}
-            value['start_new'] = bool(data.get('start_new'))
-            return {'command_id': key, 'command_fingerprint': fingerprint(value)}
-        except CommandInputError as error:
-            raise APIError('BAD_REQUEST', str(error)) from None
-
-    def plan_action_kwargs(data):
-        action = data.get('plan_action')
-        if action is None:
-            return {}
-        if isinstance(action, dict) and action.get('type') == 'travel_roads_continue':
-            from agent.travel.road_continuation import CONTINUE_MESSAGE, normalize_action
-            try:
-                action = normalize_action(action)
-                if (not isinstance(data.get('conversation_id'), str) or not 1 <= len(data['conversation_id']) <= 128
-                        or data.get('message') != CONTINUE_MESSAGE or data.get('location') is not None
-                        or data.get('start_new')):
-                    raise ValueError('invalid continuation context')
-            except (ValueError, TypeError, KeyError):
-                raise APIError('BAD_REQUEST', '补路参数无效，请使用当前行程引用及补路动作。') from None
-            return {'plan_action':action}
-        if (not data.get('conversation_id') or not isinstance(action, dict)
-                or action.get('type') != 'travel_place'
-                or set(action) != {'type','task_id','task_version','day','place_index','poi_id'}
-                or any(type(action.get(k)) is not int or not 1 <= action[k] <= 1000000
-                       for k in ('task_version','day','place_index'))
-                or any(not isinstance(action.get(k), str) or not 1 <= len(action[k]) <= 80
-                       for k in ('task_id','poi_id'))):
-            raise APIError('BAD_REQUEST','方案选择参数无效，请使用当前方案中的候选按钮。')
-        return {'plan_action':dict(action)}
-
-    def request_location(handler, user_id, action_kwargs):
-        if (action_kwargs.get('plan_action') or {}).get('type') == 'travel_roads_continue':
-            return {}
-        try:
-            from utils.geolocate import best_location
-            return best_location(handler=handler, user_id=user_id).to_dict()
-        except Exception:
-            return {}
+    from agent.commands import CommandConflict, CommandUnavailable, CommandInputError
 
     def _require_owner_conversation(handler, conv_id) -> None:
         """P0: 校验 conversation_id 属于当前登录用户(防水平越权)"""

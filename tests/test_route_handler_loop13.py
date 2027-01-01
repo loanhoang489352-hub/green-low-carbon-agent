@@ -83,6 +83,35 @@ def test_real_enhanced_same_run_five_phases_and_single_final_stm(routing, monkey
     assert cached.message == result.message and len(routing.calls) == 1
 
 
+def test_verified_route_streams_exact_final_answer_in_sections(routing):
+    pieces = []
+    result = routing.runtime.agent.chat_enhanced(
+        'synthetic-a', MESSAGE, start_new=True, on_delta=pieces.append)
+    assert result.intent == 'travel_planning'
+    assert result.personalization_info['domain_execution']['validation']['status'] == 'complete'
+    assert len(pieces) >= 2
+    assert ''.join(pieces) == result.message
+    assert len(routing.calls) == 1
+
+
+def test_real_route_run_persists_replayable_verified_deltas(routing, tmp_path):
+    from server.stream_runs import StreamRunStore, execute_run
+    path = tmp_path / 'stream_runs.db'
+    stream = StreamRunStore(db_path=path)
+    stream_id, created = stream.start_run('synthetic-a', 'synthetic-client-1',
+                                          {'message': MESSAGE, 'start_new': True})
+    assert created
+    execute_run(stream_id, 'synthetic-a', {'message': MESSAGE, 'start_new': True},
+                routing.runtime.agent, Event(), store=stream)
+    replay = StreamRunStore(db_path=path).events_since(stream_id, 0)
+    deltas = [row for row in replay if row['type'] == 'delta']
+    assert len(deltas) >= 2
+    assert ''.join(row['data']['text'] for row in deltas) == stream.get_run(stream_id)['result']['message']
+    assert any(row['type'] == 'status' and row['data'].get('step') == 'review' for row in replay)
+    assert replay[-1]['type'] == 'result'
+    assert [row['seq'] for row in replay] == sorted({row['seq'] for row in replay})
+
+
 def test_core_thin_and_legacy_chat_saves_one_turn(routing):
     root = Path(__file__).resolve().parents[1]
     tree = ast.parse((root/'src/agent/core.py').read_text(encoding='utf-8'))
@@ -149,6 +178,8 @@ def test_unresolved_endpoints_remain_partial_without_route_provider(routing, ori
         assert result.tool_result['provider_code'] == 'PRECISE_LOCATION_REQUIRED'
     else:
         assert context.budget.tool_calls == 0 and result.tool_result['missing_fields'] == missing
+        assert result.tool_result['origin'] == origin
+        assert result.tool_result['destination'] == destination
     assert result.tool_result['routes'] == []
     assert result.personalization_info['domain_execution']['validation']['status'] == expected_status
     assert result.personalization_info['domain_execution']['validation']['scope'] == ('queried_route_observations' if implicit_current else 'required_route_endpoints')
@@ -230,6 +261,39 @@ def test_invalid_observations_rejected_as_a_whole(routing, monkeypatch, corrupt)
     monkeypatch.setattr(h, 'execute', invalid)
     result = run_domain(h, invocation())
     assert result.tool_result['routes'] == [] and result.tool_result['provider_code'] == 'ROUTE_RESULT_INVALID'
+    assert result.personalization_info['domain_execution']['validation']['status'] == 'partial'
+
+
+def test_plan_repairs_lower_scored_recommendation_from_observed_candidates(routing, monkeypatch):
+    h = handler(routing); execute = h.execute
+    def wrong_choice(work):
+        work = execute(work)
+        ranked = sorted(work.data['routes'], key=lambda route: route['score'])
+        assert ranked[0]['score'] < ranked[-1]['score']
+        work.data['recommended'] = ranked[0]
+        return work
+    monkeypatch.setattr(h, 'execute', wrong_choice)
+    result = run_domain(h, invocation())
+    plan = result.personalization_info['travel_plan']
+    assert [step['status'] for step in plan['steps']] == ['complete'] * 5
+    assert plan['review']['revision'] == 'selected_highest_eligible_observed_route'
+    assert result.tool_result['recommended']['score'] == max(
+        route['score'] for route in result.tool_result['routes'])
+    assert len(routing.calls) == 1
+
+
+def test_plan_rejects_unscored_ineligible_recommendation(routing, monkeypatch):
+    h = handler(routing); execute = h.execute
+    def unfit(work):
+        work = execute(work)
+        for route in work.data['routes']:
+            route['score'] = None
+            route['recommendation_eligible'] = False
+        return work
+    monkeypatch.setattr(h, 'execute', unfit)
+    result = run_domain(h, invocation())
+    assert result.tool_result['routes'] == []
+    assert result.personalization_info['travel_plan']['steps'][3]['status'] == 'partial'
     assert result.personalization_info['domain_execution']['validation']['status'] == 'partial'
 
 

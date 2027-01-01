@@ -1,0 +1,41 @@
+{
+  "local": {
+    "errors": [],
+    "extra": 0,
+    "commit": 676,
+    "status": 200,
+    "dom": 1054,
+    "load": 1054,
+    "visible": 1075,
+    "edit": 1355,
+    "usable": true,
+    "hash_matches": true,
+    "paint": [
+      580
+    ]
+  },
+  "public": {
+    "errors": [],
+    "extra": 0,
+    "commit": 1923,
+    "status": 200,
+    "visible": 2610,
+    "dom": 3208,
+    "load": 3233,
+    "edit": 3491,
+    "usable": true,
+    "hash_matches": true,
+    "paint": [
+      2204,
+      3404
+    ]
+  },
+  "direct": {
+    "errors": [],
+    "extra": 0,
+    "commit": 3794,
+    "status": 200,
+    "visible": 5218,
+    "failure": "page.waitForFunction: Timeout 60000ms exceeded."
+  }
+}

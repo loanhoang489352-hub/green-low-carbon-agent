@@ -161,6 +161,18 @@ def resolve_profile(user_id, main_profile, stored=None):
     return HouseholdProfile.from_dict(raw), sources
 
 
+def refresh_household_snapshot(manager, user_id, *, expected_family_size=None):
+    """Refresh the derived household row after a canonical family correction."""
+    from .household_store import load_profile, save_profile
+
+    profile, _ = resolve_profile(
+        user_id, manager.get_profile(user_id, refresh=True), load_profile(user_id))
+    if (expected_family_size is not None
+            and profile.family_size != expected_family_size):
+        return False
+    return bool(save_profile(user_id, profile))
+
+
 def resolve_via_ontology(user_id, main_profile, stored=None):
     """P13 升级版 resolve:返回 (profile, sources, violations)
 

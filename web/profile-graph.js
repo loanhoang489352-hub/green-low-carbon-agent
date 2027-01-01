@@ -3,19 +3,39 @@
     'use strict';
     const types = {user:'我',interest:'兴趣',action:'行动',behavior_stage:'行为阶段',knowledge_level:'知识',preference:'偏好',
         rejected:'已拒绝',achievement:'成就',goal:'目标',carbon_footprint:'碳足迹',profile_fact:'个人资料',household_fact:'家庭资料',demographic_fact:'基础资料',document:'资料页面'};
-    const names = {low_carbon_travel:'低碳出行',energy_saving:'家庭节能',waste_classification:'垃圾分类',green_consumption:'绿色消费',
-        family_size:'家庭人数',monthly_electricity_bill:'月电费',city:'城市',appliances:'家电',priority:'行动优先目标',region:'地区',age_group:'年龄段',family:'家庭'};
+    const names = {
+        low_carbon_travel:'低碳出行',energy_saving:'家庭节能',waste_classification:'垃圾分类',green_consumption:'绿色消费',
+        water_conservation:'家庭节水',carbon_offset:'碳抵消与碳普惠',renewable_energy:'可再生能源',green_travel:'绿色出行',
+        family_size:'家庭人数',family_type:'家庭人数',monthly_electricity_bill:'月电费',city:'城市',appliances:'家电',
+        priority:'行动优先目标',region:'地区',age_group:'年龄段',family:'家庭',
+        ac_temp_setting:'空调温度设定',home_size_sqm:'住房面积(㎡)',shower_flow_lpm:'淋浴流量(L/分)',
+        shower_minutes:'淋浴时长(分)',showers_per_person_week:'每周淋浴频次',uses_gas:'使用燃气',
+        water_price_per_m3:'水价(元/吨)',behavior_stage:'行为阶段',content_depth:'内容深度',
+        primary_interests:'主要关注领域',response_length:'回复长度',commute_mode:'通勤方式',
+        beijing:'北京',shanghai:'上海',guangzhou:'广州',shenzhen:'深圳',nanjing:'南京',hangzhou:'杭州',chengdu:'成都',wuhan:'武汉',
+        money:'省钱优先',carbon:'减碳优先',eco:'减碳优先',comfort:'舒适优先',balanced:'均衡',
+        medium:'适中',short:'简短',long:'详细',mixed:'混合通勤',transit:'公共交通',subway:'地铁',bus:'公交',bike:'骑行',walk:'步行',drive:'自驾',
+        true:'是',false:'否'
+    };
     const relations = {has_interest:'关注',performs_action:'执行',has_goal:'目标',earned_achievement:'已获得',reduces_carbon:'减少碳排',
         has_fact:'已记录',has_profile_fact:'个人资料',has_household_fact:'家庭资料',has_demographic_fact:'基础资料',has_preference:'偏好',links_to:'连接资料'};
+    const relLabel = r => relations[String(r || '').trim().toLowerCase()] || r || '关联';
     const el = (tag, cls, text) => {const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
-    const val = value => value == null ? '未记录' : Array.isArray(value) ? value.map(val).join('、') : typeof value==='object' ? JSON.stringify(value) : names[value] || String(value);
-    const title = n => n.node_type==='user' ? '我' : n.properties?.title || n.properties?.name ||
-        (n.properties?.field ? (names[n.properties.field] || n.properties.label || n.properties.field) + '：' + val(n.properties.value) :
-        n.properties?.value != null ? val(n.properties.value) : names[String(n.node_id).replace(/^(interest|rejected)_/,'')] || types[n.node_type] || '已记录资料');
+    const val = value => value == null ? '未记录' : Array.isArray(value) ? value.map(val).join('、') : typeof value==='object' ? JSON.stringify(value) : (names[String(value)] || names[String(value).toLowerCase()] || String(value));
+    const title = n => n.node_type==='user' ? '我' : (n.properties?.field ? (names[n.properties.field] || n.properties.label || n.properties.field) + '：' + val(n.properties.value) :
+        n.properties?.title || n.properties?.name ||
+        (n.properties?.value != null ? val(n.properties.value) : names[String(n.node_id).replace(/^(interest|rejected)_/,'')] || types[n.node_type] || '已记录资料'));
     window.GreenProfileGraph = {
         render(graph, options={}) {
-            const nodes=(Array.isArray(graph?.nodes)?graph.nodes:[]).filter(n=>n && n.node_id), seen=new Set();
-            const unique=nodes.filter(n=>!seen.has(n.node_id)&&seen.add(n.node_id));
+            const nodes=(Array.isArray(graph?.nodes)?graph.nodes:[]).filter(n=>n && n.node_id), seen=new Set(), seenSemantic=new Set();
+            const unique=nodes.filter(n=>{
+                if(seen.has(n.node_id))return false;
+                const semKey = n.properties?.field ? `${n.node_type}:${n.properties.field}:${JSON.stringify(n.properties.value)}` : '';
+                if(semKey && seenSemantic.has(semKey))return false;
+                seen.add(n.node_id);
+                if(semKey)seenSemantic.add(semKey);
+                return true;
+            });
             const byId=new Map(unique.map(n=>[n.node_id,n]));
             const edges=(Array.isArray(graph?.edges)?graph.edges:[]).filter(e=>byId.has(e.source)&&byId.has(e.target));
             const wrap=el('div','profile-graph-view');
@@ -48,7 +68,7 @@
                 for(const e of edges){const a=positions.get(e.source),b=positions.get(e.target);if(!a||!b)continue;
                     const line=svgNode('path',{d:`M${a.x+108},${a.y+24} C${a.x+108},${a.y+62} ${b.x+108},${b.y-12} ${b.x+108},${b.y+24}`,
                         fill:'none',stroke:e.source===selected||e.target===selected?'#28765e':'#d4e2db','stroke-width':e.source===selected||e.target===selected?2:1});
-                    const t=svgNode('title',{});t.textContent=relations[e.relation_type]||e.relation_type||'关联';line.append(t);svg.append(line);}
+                    const t=svgNode('title',{});t.textContent=relLabel(e.relation_type);line.append(t);svg.append(line);}
                 for(const n of visible){const p=positions.get(n.node_id),g=svgNode('g',{transform:`translate(${p.x},${p.y})`});
                     const r=svgNode('rect',{width:216,height:48,rx:8,fill:n.node_id===selected?'#e6f3ec':'#fff',stroke:n.node_id===selected?'#28765e':'#ceddd4','stroke-width':n.node_id===selected?2:1});
                     g.append(r);const kind=svgNode('text',{x:12,y:16,'font-size':10,fill:'#60756c'});kind.textContent=types[n.node_type]||'资料';g.append(kind);
@@ -67,7 +87,7 @@
                 if(dl.children.length)detail.append(dl);
                 const adjacent=edges.filter(e=>e.source===selected||e.target===selected);
                 detail.append(el('h5',null,`关联资料（${adjacent.length}）`));
-                for(const e of adjacent){const other=byId.get(e.source===selected?e.target:e.source),b=el('button','graph-relation',(e.target===selected?'← ':'→ ')+(relations[e.relation_type]||e.relation_type||'关联')+'：'+title(other));
+                for(const e of adjacent){const other=byId.get(e.source===selected?e.target:e.source),b=el('button','graph-relation',(e.target===selected?'← ':'→ ')+relLabel(e.relation_type)+'：'+title(other));
                     b.type='button';b.addEventListener('click',()=>{filter.value='';selected=other.node_id;render();});detail.append(b);}
                 if(!adjacent.length)detail.append(el('p','wiki-status','尚未记录与其他节点的关系。'));
                 if(options.onOpen){const b=el('button','graph-open','打开这份资料');b.type='button';b.addEventListener('click',()=>options.onOpen(current.node_id));detail.append(b);}

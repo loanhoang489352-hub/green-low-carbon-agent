@@ -1,0 +1,56 @@
+{
+  "mobile": {
+    "errors": [],
+    "extra": 0,
+    "commit": 2013,
+    "status": 200,
+    "visible": 3182,
+    "dom": 3770,
+    "load": 3800,
+    "edit": 3859,
+    "usable": true,
+    "hash_matches": true,
+    "external": [],
+    "length": 843315,
+    "appAssets": 23,
+    "paint": [
+      2500,
+      3496
+    ]
+  },
+  "public": {
+    "errors": [],
+    "extra": 0,
+    "commit": 1972,
+    "status": 200,
+    "visible": 3230,
+    "dom": 3888,
+    "load": 3916,
+    "edit": 4738,
+    "usable": true,
+    "hash_matches": true,
+    "external": [],
+    "length": 843315,
+    "appAssets": 23,
+    "paint": [
+      2288,
+      3640
+    ]
+  },
+  "local": {
+    "errors": [],
+    "extra": 0,
+    "commit": 72,
+    "status": 200,
+    "dom": 731,
+    "load": 774,
+    "visible": 847,
+    "edit": 1049,
+    "usable": true,
+    "hash_matches": true,
+    "external": [],
+    "length": 843315,
+    "appAssets": 23,
+    "paint": []
+  }
+}

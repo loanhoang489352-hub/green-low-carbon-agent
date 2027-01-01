@@ -106,11 +106,16 @@ class ToolRegistry:
         if not tool:
             return False, f"工具 {name} 不存在"
 
-        if not tool.validate(**kwargs):
+        try:
+            accepted = tool.validate(**kwargs)
+        except Exception:
+            return False, "工具参数校验失败"
+        if not accepted:
             required = [p["name"] for p in tool.parameters if p.get("required", False)]
             missing = [p for p in required if p not in kwargs]
             if missing:
                 return False, f"缺少必需参数: {', '.join(missing)}"
+            return False, "工具参数未通过校验"
 
         return True, None
 

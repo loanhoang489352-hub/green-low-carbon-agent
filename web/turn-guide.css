@@ -1,0 +1,47 @@
+#turn-plan, #turn-review button, #turn-review select {
+    font: inherit; cursor:pointer; border:1px solid #c9ddd1; background:#f4f9f6;
+    color:#185640; border-radius:12px; min-height:42px; padding:0 14px;
+}
+#turn-plan {font-size:13px; flex:none; padding:0 10px; background:transparent; border-color:transparent}
+#turn-plan:hover, #turn-review button:hover {background:#e5f3ec}
+.input-wrapper:has(.stop-btn.visible) #turn-plan {display:none}
+body .input-wrapper .input-box {min-width:0}
+#turn-review {width:min(540px,94vw); max-height:90dvh; overflow:auto; box-sizing:border-box;
+    margin:auto; padding:24px; border:1px solid #c9ddd1; border-radius:22px; color:#15342b;
+    background:white; font-size:14px; line-height:1.55; box-shadow:0 18px 70px #102e2333}
+#turn-review::backdrop {background:#09291f66}
+#turn-review h2 {font-size:21px; margin:0}
+#turn-review p {font-size:13px; margin:6px 0; color:#485f57}
+#turn-review textarea {display:block; box-sizing:border-box; width:100%; font:inherit; resize:vertical;
+    border:1px solid #bdd5c9; border-radius:12px; padding:10px; margin-top:6px; color:inherit; background:#fcfefc}
+#turn-review label {display:block; margin-top:12px}
+#turn-review .plan-line {display:flex; align-items:center; gap:10px; justify-content:space-between}
+#turn-review .plan-check {display:flex; gap:8px; align-items:center; min-height:40px; margin:0}
+#turn-review input {width:18px; height:18px; accent-color:#0c5841}
+#turn-review #plan-send {background:#0a533e; color:white}
+#turn-review #plan-error {color:#9f361d}
+#turn-review textarea + * {margin-top:8px}
+#turn-review label + .plan-line {margin-top:10px}
+#turn-review footer {margin-top:14px}
+#turn-review :focus-visible, #turn-plan:focus-visible {outline:2px solid #087953; outline-offset:2px}
+.trace-children {margin-left:10px; padding-left:10px; border-left:2px solid #c4dfd2}
+.trace-row .trace-step > summary {flex-wrap:wrap}
+.trace-row .child-count, .trace-row .step-time {color:#446359; font-size:12px; overflow-wrap:anywhere}
+@media(max-width:550px) {
+    #turn-review {padding:16px}
+    #turn-review textarea {font-size:16px}
+    #turn-plan {padding:0 5px; min-width:48px}
+    .trace-children {margin-left:3px;padding-left:6px}
+}
+#turn-review [hidden] {display:none}
+#plan-library {margin:10px 0; border-block:1px solid #dce8e1; padding:3px 0}
+#plan-library summary {cursor:pointer; min-height:42px; line-height:42px; font-weight:600; color:#185640}
+#turn-review #plan-library button {padding:0 10px; max-width:100%; overflow-wrap:anywhere}
+#plan-versions {max-height:150px; overflow:auto}
+#plan-versions button {display:block; width:100%; text-align:left; margin-bottom:6px}
+#plan-comparison {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+#plan-comparison section {min-width:0; margin:10px 0}
+#plan-comparison p {padding:6px; white-space:pre-wrap; overflow-wrap:anywhere}
+#plan-comparison .plan-changed {background:#fff4d8; color:#65471c; border-radius:6px}
+#plan-library[open] {padding-bottom:10px}
+@media(max-width:450px){#plan-comparison {grid-template-columns:minmax(0,1fr); gap:0}}

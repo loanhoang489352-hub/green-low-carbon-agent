@@ -1,0 +1,27 @@
+{
+  "direct-default": {
+    "errors": [],
+    "extra": 1,
+    "commit": 4707,
+    "status": 200,
+    "visible": 5557,
+    "failed": "net::ERR_HTTP2_PING_FAILED",
+    "failure": "page.waitForFunction: Timeout 60000ms exceeded."
+  },
+  "direct": {
+    "errors": [],
+    "extra": 1,
+    "commit": 3316,
+    "status": 200,
+    "visible": 4781,
+    "dom": 9376,
+    "load": 9383,
+    "edit": 9418,
+    "usable": true,
+    "hash_matches": false,
+    "paint": [
+      4416,
+      4860
+    ]
+  }
+}

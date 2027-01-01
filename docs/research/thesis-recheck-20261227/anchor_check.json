@@ -1,0 +1,303 @@
+{
+  "counts": {
+    "complete_per_goal": 8640,
+    "orders": 34176,
+    "ternary_per_goal_including_complete": 155520
+  },
+  "example": {
+    "1": {
+      "anchors": [
+        [
+          0,
+          0
+        ],
+        [
+          9.95,
+          9.257
+        ],
+        [
+          29.84,
+          27.77
+        ]
+      ],
+      "case": "grid05",
+      "full": [
+        "fridge_temp_setting"
+      ],
+      "initial": [
+        "fridge_temp_setting"
+      ],
+      "known": [
+        "fridge_temp_setting"
+      ],
+      "middle": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter"
+      ],
+      "other": [
+        "washer_full_load"
+      ],
+      "priority": "comfort",
+      "unknown": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "water_bathing_shorter"
+      ]
+    },
+    "3": {
+      "anchors": [
+        [
+          49.74,
+          46.283
+        ],
+        [
+          49.74,
+          46.283
+        ],
+        [
+          156.3,
+          119.304
+        ]
+      ],
+      "case": "grid15",
+      "full": [
+        "unplug_standby",
+        "fridge_temp_setting",
+        "ac_clean_filter"
+      ],
+      "initial": [
+        "unplug_standby",
+        "fridge_temp_setting",
+        "ac_clean_filter"
+      ],
+      "known": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "unplug_standby"
+      ],
+      "middle": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "unplug_standby",
+        "washer_full_load",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "other": [
+        "unplug_standby",
+        "washer_full_load",
+        "fridge_temp_setting"
+      ],
+      "priority": "comfort",
+      "unknown": [
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ]
+    }
+  },
+  "samples": {
+    "all-1": {
+      "early_full": 2272056,
+      "early_representative": 1224792,
+      "endpoint_premature": 4392,
+      "exact_stop": 267024,
+      "full_count": 5187840,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 1585344,
+      "stable_full": 1615488,
+      "stable_representative": 579192,
+      "statuses": 587520,
+      "worst_rep": 8
+    },
+    "all-3": {
+      "early_full": 1233744,
+      "early_representative": 1177948,
+      "endpoint_premature": 288,
+      "exact_stop": 44784,
+      "full_count": 5187840,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 1585344,
+      "stable_full": 147552,
+      "stable_representative": 92188,
+      "statuses": 587520,
+      "worst_rep": 8
+    },
+    "core-1": {
+      "early_full": 1968696,
+      "early_representative": 921432,
+      "endpoint_premature": 4392,
+      "exact_stop": 182432,
+      "full_count": 4331136,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 1228224,
+      "stable_full": 1446304,
+      "stable_representative": 410008,
+      "statuses": 435840,
+      "worst_rep": 8
+    },
+    "core-1-m2": {
+      "early_full": 542144,
+      "early_representative": 371000,
+      "endpoint_premature": 944,
+      "exact_stop": 93824,
+      "full_count": 705408,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 432592,
+      "stable_full": 375296,
+      "stable_representative": 205000,
+      "statuses": 176352,
+      "worst_rep": 4
+    },
+    "core-1-m3": {
+      "early_full": 661464,
+      "early_representative": 318852,
+      "endpoint_premature": 1728,
+      "exact_stop": 59340,
+      "full_count": 1201920,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 426640,
+      "stable_full": 474720,
+      "stable_representative": 135260,
+      "statuses": 150240,
+      "worst_rep": 6
+    },
+    "core-1-m4": {
+      "early_full": 484928,
+      "early_representative": 167108,
+      "endpoint_premature": 1228,
+      "exact_stop": 23012,
+      "full_count": 1259520,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 254896,
+      "stable_full": 368192,
+      "stable_representative": 54368,
+      "statuses": 78720,
+      "worst_rep": 7
+    },
+    "core-1-m5": {
+      "early_full": 217808,
+      "early_representative": 53792,
+      "endpoint_premature": 420,
+      "exact_stop": 5472,
+      "full_count": 814080,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 93040,
+      "stable_full": 175104,
+      "stable_representative": 13388,
+      "statuses": 25440,
+      "worst_rep": 8
+    },
+    "core-1-m6": {
+      "early_full": 55976,
+      "early_representative": 9880,
+      "endpoint_premature": 68,
+      "exact_stop": 740,
+      "full_count": 301056,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 19296,
+      "stable_full": 47360,
+      "stable_representative": 1876,
+      "statuses": 4704,
+      "worst_rep": 7
+    },
+    "core-1-m7": {
+      "early_full": 6376,
+      "early_representative": 800,
+      "endpoint_premature": 4,
+      "exact_stop": 44,
+      "full_count": 49152,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 1760,
+      "stable_full": 5632,
+      "stable_representative": 116,
+      "statuses": 384,
+      "worst_rep": 7
+    },
+    "core-3": {
+      "early_full": 421584,
+      "early_representative": 365788,
+      "endpoint_premature": 288,
+      "exact_stop": 17880,
+      "full_count": 1289856,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 465680,
+      "stable_full": 93744,
+      "stable_representative": 38380,
+      "statuses": 181440,
+      "worst_rep": 7
+    },
+    "core-3-m2": {
+      "early_full": 221096,
+      "early_representative": 195564,
+      "endpoint_premature": 96,
+      "exact_stop": 13588,
+      "full_count": 387456,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 231376,
+      "stable_full": 54352,
+      "stable_representative": 28916,
+      "statuses": 96864,
+      "worst_rep": 4
+    },
+    "core-3-m3": {
+      "early_full": 146120,
+      "early_representative": 124328,
+      "endpoint_premature": 128,
+      "exact_stop": 3724,
+      "full_count": 493824,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 165632,
+      "stable_full": 29792,
+      "stable_representative": 8192,
+      "statuses": 61728,
+      "worst_rep": 5
+    },
+    "core-3-m4": {
+      "early_full": 48000,
+      "early_representative": 40504,
+      "endpoint_premature": 56,
+      "exact_stop": 536,
+      "full_count": 322560,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 59904,
+      "stable_full": 8576,
+      "stable_representative": 1200,
+      "statuses": 20160,
+      "worst_rep": 6
+    },
+    "core-3-m5": {
+      "early_full": 6368,
+      "early_representative": 5392,
+      "endpoint_premature": 8,
+      "exact_stop": 32,
+      "full_count": 86016,
+      "proposed_extra": 0,
+      "proposed_premature": 0,
+      "representative_count": 8768,
+      "stable_full": 1024,
+      "stable_representative": 72,
+      "statuses": 2688,
+      "worst_rep": 7
+    }
+  }
+}

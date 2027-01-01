@@ -66,6 +66,28 @@ class Embedder:
         return float(np.dot(vec1, vec2) / (np.linalg.norm(vec1) * np.linalg.norm(vec2)))
 
 
+def _cached_minilm(name, loader):
+    """Prefer a complete local snapshot of the default retrieval model."""
+    import os
+    default = "paraphrase-multilingual-MiniLM-L12-v2"
+    repo = "sentence-transformers/" + default
+    if (name not in (default, repo) or Path(name).exists() or
+            os.getenv("GREEN_AGENT_REFRESH_EMBEDDER") == "1"):
+        return None
+    try:
+        from huggingface_hub import snapshot_download
+        folder = Path(snapshot_download(repo_id=repo, local_files_only=True,
+                                        cache_dir=os.getenv("SENTENCE_TRANSFORMERS_HOME") or None))
+        required = ("modules.json", "config.json", "tokenizer.json",
+                    "model.safetensors", "1_Pooling/config.json")
+        if not all((folder / part).is_file() for part in required):
+            return None
+        return loader(str(folder), local_files_only=True)
+    except Exception as error:
+        _logger.info("Local embedding snapshot unavailable (%s)", type(error).__name__)
+        return None
+
+
 class SentenceTransformerEmbedder(Embedder):
     """使用 sentence-transformers 的嵌入器"""
 
@@ -86,8 +108,11 @@ class SentenceTransformerEmbedder(Embedder):
             from sentence_transformers import SentenceTransformer
 
             print(f"[嵌入器] 正在加载模型: {self.model_name}")
-            print("[嵌入器] 首次使用需要下载模型（约100MB），请耐心等待...")
-            self._model = SentenceTransformer(self.model_name)
+            self._model = _cached_minilm(self.model_name, SentenceTransformer)
+            if self._model is None:
+                self._model = SentenceTransformer(self.model_name)
+            else:
+                print("[嵌入器] 已复用本地模型快照")
             # P7.R1: 兼容新旧 sentence-transformers API (>=2.7 用 get_embedding_dimension)
             try:
                 new_dim = self._model.get_embedding_dimension()

@@ -86,8 +86,12 @@ class MCPClient:
         self._server_info: Optional[Dict[str, Any]] = None
         self._write_lock = threading.Lock()
         self._read_thread: Optional[threading.Thread] = None
+        self._stderr_thread: Optional[threading.Thread] = None
         self._stop_read = threading.Event()
         self._response_queue: "queue.Queue[Dict[str, Any]]" = queue.Queue()
+        self._pending: Dict[int, "queue.Queue[Dict[str, Any]]"] = {}
+        self._pending_lock = threading.Lock()
+        self._stderr_tail: List[str] = []
         self._connected_at: Optional[float] = None
         self._error: Optional[str] = None
 
@@ -131,7 +135,7 @@ class MCPClient:
                 bufsize=1,  # 行缓冲
                 **sandbox_popen_kwargs(env=env),
             )
-            # 2. 启动 read 后台线程(关键!否则响应回来没人接)
+            # 2. 启动 read 与 stderr 排空后台线程(防 stderr 64KB 管道死锁)
             self._stop_read.clear()
             self._read_thread = threading.Thread(
                 target=self._read_loop_sync,
@@ -139,6 +143,12 @@ class MCPClient:
                 daemon=True,
             )
             self._read_thread.start()
+            self._stderr_thread = threading.Thread(
+                target=self._stderr_loop_sync,
+                name=f"mcp-stderr-{self.config.name}",
+                daemon=True,
+            )
+            self._stderr_thread.start()
             time.sleep(0.1)  # 让 read 线程先进入循环
             # 3. 发送 initialize 请求
             result = self._request_sync(
@@ -266,25 +276,29 @@ class MCPClient:
         except Exception as e:
             return {"error": f"encode failed: {e}"}
 
+        waiter: "queue.Queue[Dict[str, Any]]" = queue.Queue(maxsize=1)
+        with self._pending_lock:
+            self._pending[request_id] = waiter
+
         with self._write_lock:
             try:
                 self._process.stdin.write(line)
                 self._process.stdin.flush()
             except Exception as e:
-                stderr_msg = ""
-                try:
-                    if self._process and self._process.stderr:
-                        stderr_msg = self._process.stderr.read(500) or ""
-                except Exception:
-                    pass
+                with self._pending_lock:
+                    self._pending.pop(request_id, None)
+                stderr_msg = " | ".join(self._stderr_tail[-5:])
                 return {"error": f"write failed: {e} | stderr: {stderr_msg[:200]}"}
 
-        # 等响应(从 _response_queue 阻塞取)
+        # 按 request_id 精确等待对应响应(防并发/迟到响应串台)
         try:
-            resp = self._response_queue.get(timeout=timeout)
+            resp = waiter.get(timeout=timeout)
             return resp
         except Exception:
             return {"error": f"timeout after {timeout}s"}
+        finally:
+            with self._pending_lock:
+                self._pending.pop(request_id, None)
 
     def _notify_sync(self, method: str, params: Dict[str, Any]) -> None:
         """发送 JSON-RPC 通知(无响应)"""
@@ -330,17 +344,44 @@ class MCPClient:
                     msg = json.loads(text)
                 except Exception:
                     continue
-                # 响应有 id:塞到队列(可能堆积,主线程会取)
+                # 响应按 request_id 精准投递(回退到兼容队列)
                 if "id" in msg:
-                    try:
-                        self._response_queue.put_nowait(msg)
-                    except Exception:
-                        pass
+                    rid = msg.get("id")
+                    waiter = None
+                    with self._pending_lock:
+                        waiter = self._pending.get(rid)
+                    if waiter is not None:
+                        try:
+                            waiter.put_nowait(msg)
+                        except Exception:
+                            pass
+                    else:
+                        try:
+                            self._response_queue.put_nowait(msg)
+                        except Exception:
+                            pass
                 # 通知:暂不处理
         except Exception as e:
             _logger.warning("[MCPClient] %s read_loop 退出: %s", self.config.name, e)
         finally:
             self._connected = False
+
+    def _stderr_loop_sync(self) -> None:
+        """持续排空子进程 stderr 到环形缓冲,防止 Windows/POSIX 管道满载死锁。"""
+        if not self._process or self._process.stderr is None:
+            return
+        try:
+            while not self._stop_read.is_set() and self._process and self._process.stderr:
+                line = self._process.stderr.readline()
+                if not line:
+                    break
+                text = line.decode("utf-8", errors="replace").strip() if isinstance(line, bytes) else line.strip()
+                if text:
+                    self._stderr_tail.append(text[:300])
+                    if len(self._stderr_tail) > 20:
+                        del self._stderr_tail[:-20]
+        except Exception:
+            pass
 
 
 def parse_command_string(cmd_str: str) -> List[str]:

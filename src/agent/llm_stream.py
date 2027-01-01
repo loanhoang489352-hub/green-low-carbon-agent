@@ -44,7 +44,7 @@ class BoundedSDKStream:
             remaining = min(self.timeout, self._open_deadline - time.monotonic())
             if remaining <= 0:
                 self.context.budget.stop_llm_wait('LLM_WAIT_TIMEOUT')
-            with llm_transport_attempt(remaining) as timeout:
+            with llm_transport_attempt(remaining, deadline=self._open_deadline, clock=time.monotonic) as timeout:
                 stream = self.create(timeout)
             self._check()
             iterator = iter(stream)

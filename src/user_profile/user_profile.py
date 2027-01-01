@@ -4,6 +4,7 @@
 支持完整的信息收集和动态更新
 """
 
+from user_profile.live_sync import queue_for
 from db.connection import get_connection  # P6.P.2: 用池替裸 connect
 from contextlib import closing
 from copy import deepcopy
@@ -89,7 +90,7 @@ class UserProfileManager:
         {
             "id": "energy_saving",
             "name": "节能减排",
-            "icon": "[TIP]",
+            "icon": "💡",
             "keywords": ["空调", "用电", "暖气", "节能"],
         },
         {
@@ -279,8 +280,15 @@ class UserProfileManager:
             """,
                 (user_id, json.dumps(profile, ensure_ascii=False), now, now),
             )
-
+            queue = queue_for(self.db_path)
+            if queue and cursor.rowcount:
+                queue.enqueue(conn, user_id)
             conn.commit()
+            if queue:
+                queue.wake.set()
+        except BaseException:
+            conn.rollback()
+            raise
         finally:
             pass  # conn 池 60s TTL 自动关
 
@@ -330,6 +338,10 @@ class UserProfileManager:
                 if row is not None and isinstance(row[2], int):
                     previous_count = previous_count if isinstance(previous_count, (int, float)) else 0
                     profile.setdefault("statistics", {})["total_conversations"] = max(int(previous_count), row[2])
+                queue = queue_for(self.db_path)
+                if queue:
+                    from user_profile.wiki_store import profile_revision
+                    previous = profile_revision(profile) if row else None
                 changed = mutator(profile)
                 if changed is False:
                     conn.rollback()
@@ -345,7 +357,12 @@ class UserProfileManager:
                 conn.execute("UPDATE user_profiles SET profile_data=?,updated_at=?,last_interaction=?,conversation_count=? WHERE user_id=?",
                              (json.dumps(profile, ensure_ascii=False, allow_nan=False), profile["updated_at"],
                               profile.get("last_interaction", row[1] if row else None), count, user_id))
+                project = queue and previous != profile_revision(profile)
+                if project:
+                    queue.enqueue(conn, user_id)
                 conn.commit()
+                if project:
+                    queue.wake.set()
             except BaseException:
                 conn.rollback()
                 raise
@@ -992,7 +1009,12 @@ class UserProfileManager:
 
         success = cursor.rowcount > 0
         try:
+            if queue_for(self.db_path):
+                cursor.execute("DELETE FROM profile_projection_queue WHERE owner=?", (user_id,))
             conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
         finally:
             pass  # conn 池 60s TTL 自动关
 

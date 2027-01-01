@@ -1,0 +1,23 @@
+{
+  "persistent": true,
+  "entries": 960,
+  "model": "SentenceTransformer",
+  "dimension": 384,
+  "init_s": 157.48,
+  "vector_hits": 5,
+  "vector_s": 0.46,
+  "cold": {
+    "hits": 5,
+    "mentions_ac": 4,
+    "max_chars": 447,
+    "seconds": 39.72,
+    "total_reranker_calls": 1
+  },
+  "warm": {
+    "hits": 5,
+    "mentions_ac": 4,
+    "max_chars": 447,
+    "seconds": 29.32,
+    "total_reranker_calls": 2
+  }
+}

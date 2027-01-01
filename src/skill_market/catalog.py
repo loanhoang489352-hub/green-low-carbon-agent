@@ -27,7 +27,7 @@ from .manifest import SkillManifest
 
 _log = logging.getLogger("skill_market")
 
-SCOPES = ("builtin", "local", "installed", "remote")
+SCOPES = ("builtin", "system", "local", "installed", "remote")
 _REMOTE_CACHE_FILE = SKILL_MARKET_CACHE / "catalog.json"
 _REMOTE_CACHE_TTL = 3600  # 1 小时
 
@@ -57,7 +57,7 @@ class SkillCatalog:
     # ---------- 各来源 ----------
 
     def builtin_entries(self) -> List[Dict[str, Any]]:
-        """进程内已注册的 Skill。"""
+        """进程内已注册的宿主内置 Skill(排除热加载的市场扩展包)。"""
         entries: List[Dict[str, Any]] = []
         try:
             from agent.skills import get_skill_executor
@@ -65,7 +65,16 @@ class SkillCatalog:
             executor = get_skill_executor()
         except Exception:
             return entries
+        market_loaded_skills: set[str] = set()
+        try:
+            from .loader import get_package_loader
+
+            market_loaded_skills = get_package_loader().loaded_skill_names()
+        except Exception:
+            market_loaded_skills = set()
         for name in executor.list_all():
+            if name in market_loaded_skills:
+                continue
             skill = executor.get(name)
             if skill is None:
                 continue
@@ -74,6 +83,8 @@ class SkillCatalog:
                 schema = skill.get_schema()
             except Exception:
                 schema = {}
+            tools = list(schema.get("tools", []) or [])
+            execution_mode = "executable" if tools else "readonly_guidance"
             entries.append(
                 {
                     "scope": "builtin",
@@ -83,10 +94,18 @@ class SkillCatalog:
                     "name_cn": getattr(skill, "name_cn", ""),
                     "category": schema.get("category", "general"),
                     "when_to_use": schema.get("when_to_use", ""),
-                    "tools": schema.get("tools", []),
+                    "tools": tools,
                     "source": "builtin",
+                    "gate": "approved",
+                    "execution_mode": execution_mode,
                     "installed": True,
                     "enabled": True,
+                    "effective_active": True,
+                    "context_eligible": True,
+                    "tool_callable": bool(tools),
+                    "admission_status": "approved",
+                    "error_reason": [],
+                    "action_target": {"type": "builtin", "scope": "builtin", "name": name, "mutable": False},
                     "installable": False,
                     "status": "active",
                 }
@@ -94,41 +113,144 @@ class SkillCatalog:
         return entries
 
     def local_entries(self) -> List[Dict[str, Any]]:
-        """仓库内的技能包目录(未安装也能直接看)。"""
+        """Only audited product packages; research skills stay in the repository."""
+        from .quality import assess_local_package
         entries: List[Dict[str, Any]] = []
-        for base in (PROJECT_ROOT / "skills", PROJECT_ROOT / ".agents" / "skills"):
+        for base in (PROJECT_ROOT / "skills",):
             if not base.is_dir():
                 continue
             for pkg in sorted(p for p in base.iterdir() if p.is_dir()):
+                if assess_local_package(pkg):
+                    continue
                 entry = self._entry_from_dir("local", pkg)
                 if entry:
                     entries.append(entry)
         return entries
 
+    def system_entries(self) -> List[Dict[str, Any]]:
+        """Pinned, read-only instruction skills, never executable plugins."""
+        from .quality import assess_local_package
+        root = PROJECT_ROOT / 'skills' / '.system'
+        entries = []
+        if root.is_dir():
+            for pkg in sorted(p for p in root.iterdir() if p.is_dir()):
+                if assess_local_package(pkg, system=True):
+                    continue
+                item = self._entry_from_dir('system', pkg)
+                if item:
+                    item.update(
+                        source=f"system:skills/.system/{pkg.name}",
+                        gate="approved",
+                        execution_mode="readonly_guidance",
+                        installed=True,
+                        enabled=True,
+                        effective_active=True,
+                        context_eligible=True,
+                        tool_callable=False,
+                        admission_status="approved",
+                        error_reason=[],
+                        action_target={"type": "system", "scope": "system", "name": item["name"], "mutable": False},
+                        installable=False,
+                        status="guidance",
+                    )
+                    entries.append(item)
+        return entries
+
     def installed_entries(self) -> List[Dict[str, Any]]:
-        """已安装的技能包。"""
+        """已安装的技能包(带真实运行时生效态)。"""
         entries: List[Dict[str, Any]] = []
+        loader = None
+        try:
+            from .loader import get_package_loader
+
+            loader = get_package_loader()
+        except Exception:
+            loader = None
         for record in store.list_installs():
+            name = record["name"]
             manifest = record.get("manifest") or {}
+            pkg_dir = Path(record.get("path") or "")
+            meta_raw = store.get_state(f"install_meta:{name}", "")
+            try:
+                meta = json.loads(meta_raw) if meta_raw else {}
+            except (TypeError, ValueError):
+                meta = {}
+            reg_state = loader.get_registration_state(name) if loader else None
+
+            entry_rel = str(manifest.get("entry") or "").strip()
+            has_entry = bool(entry_rel and pkg_dir.is_dir() and (pkg_dir / entry_rel).is_file())
+            has_scripts = pkg_dir.is_dir() and (pkg_dir / "scripts").is_dir() and any((pkg_dir / "scripts").iterdir())
+            requires_tools = list(manifest.get("requires_tools", []) or [])
+            execution_mode = meta.get("execution_mode") or (
+                "executable" if (has_entry or requires_tools or has_scripts) else "readonly_guidance"
+            )
+
+            status = str(record.get("status") or "installed")
+            enabled = bool(record.get("enabled", True))
+            meta_admission = str(meta.get("admission_status") or "")
+            error_reason = list(meta.get("error_reason") or [])
+
+            if status in ("admission_rejected", "error") or meta_admission in ("admission_rejected", "error"):
+                enabled = False
+                effective_active = False
+                context_eligible = False
+                tool_callable = False
+                admission_status = meta_admission or status
+            elif not enabled:
+                effective_active = False
+                context_eligible = False
+                tool_callable = False
+                admission_status = meta_admission or ("rolled_back" if status == "rolled_back" else "disabled")
+            else:
+                if reg_state is not None:
+                    effective_active = bool(reg_state.get("effective_active", False))
+                    context_eligible = bool(reg_state.get("skills"))
+                    tool_callable = bool(reg_state.get("tools")) or (effective_active and bool(requires_tools))
+                    if reg_state.get("registration_empty") and reg_state.get("reason") and not error_reason:
+                        error_reason = [str(reg_state["reason"])]
+                elif "effective_active" in meta:
+                    effective_active = bool(meta.get("effective_active"))
+                    context_eligible = effective_active
+                    tool_callable = effective_active and bool(requires_tools)
+                else:
+                    effective_active = True
+                    context_eligible = True
+                    tool_callable = bool(requires_tools)
+                admission_status = meta_admission or ("approved" if effective_active else "empty_registration")
+
             entries.append(
                 {
                     "scope": "installed",
-                    "name": record["name"],
+                    "name": name,
                     "version": record.get("version", "0.0.0"),
                     "description": manifest.get("description", ""),
                     "author": manifest.get("author", ""),
                     "license": manifest.get("license", ""),
                     "category": manifest.get("category", "general"),
                     "when_to_use": manifest.get("when_to_use", ""),
-                    "tools": manifest.get("requires_tools", []),
+                    "tools": requires_tools,
                     "tags": manifest.get("tags", []),
                     "permissions": manifest.get("permissions", []),
                     "source": record.get("source", ""),
                     "checksum": record.get("checksum", ""),
+                    "gate": "rejected" if admission_status == "admission_rejected" else "approved",
+                    "execution_mode": execution_mode,
                     "installed": True,
-                    "enabled": record.get("enabled", True),
+                    "enabled": enabled,
+                    "effective_active": effective_active,
+                    "context_eligible": context_eligible,
+                    "tool_callable": tool_callable,
+                    "admission_status": admission_status,
+                    "error_reason": error_reason,
+                    "action_target": {
+                        "type": "extension",
+                        "scope": "installed",
+                        "name": name,
+                        "source": record.get("source", ""),
+                        "mutable": True,
+                    },
                     "installable": False,
-                    "status": record.get("status", "installed"),
+                    "status": status,
                     "installed_at": record.get("installed_at", 0),
                 }
             )
@@ -136,10 +258,16 @@ class SkillCatalog:
 
     def remote_entries(self, refresh: bool = False) -> List[Dict[str, Any]]:
         """远程目录(带缓存,失败时降级为缓存内容)。"""
+        from .quality import reviewed_remote
         payload = self._load_remote(refresh=refresh)
+        review_path = PROJECT_ROOT / 'config' / 'skill_market_reviewed.json'
+        try:
+            approved = json.loads(review_path.read_text(encoding='utf-8')) if review_path.is_file() else {}
+        except (OSError, ValueError):
+            approved = {}
         entries: List[Dict[str, Any]] = []
         for item in payload.get("skills", []) or []:
-            if not isinstance(item, dict) or not item.get("name"):
+            if not reviewed_remote(item, approved):
                 continue
             entries.append(
                 {
@@ -154,8 +282,22 @@ class SkillCatalog:
                     "homepage": item.get("homepage", ""),
                     "source": item.get("source", ""),
                     "sha256": item.get("sha256", ""),
+                    "gate": "approved",
+                    "execution_mode": "executable",
                     "installed": False,
                     "enabled": False,
+                    "effective_active": False,
+                    "context_eligible": False,
+                    "tool_callable": False,
+                    "admission_status": "approved",
+                    "error_reason": [],
+                    "action_target": {
+                        "type": "extension",
+                        "scope": "remote",
+                        "name": item.get("name"),
+                        "source": item.get("source", ""),
+                        "mutable": True,
+                    },
                     "installable": True,
                     "status": "available",
                 }
@@ -170,31 +312,61 @@ class SkillCatalog:
         entries: List[Dict[str, Any]] = []
         if scope in ("all", "builtin"):
             entries.extend(self.builtin_entries())
+        if scope in ("all", "system"):
+            entries.extend(self.system_entries())
         if scope in ("all", "local"):
             entries.extend(self.local_entries())
         if scope in ("all", "installed"):
             entries.extend(self.installed_entries())
         if scope in ("all", "remote"):
             entries.extend(self.remote_entries(refresh=refresh))
-        # Runtime names differ from the shipped package names only for these
-        # verified first-party skills. Do not fuzzy-merge other packages.
-        aliases = {"low_carbon_travel": "low-carbon-travel",
-                   "profile_intake": "profile-intake", "profile_mining": "profile-mining",
-                   "energy_planning": "energy-planning", "policy_query": "policy-query",
-                   "profile_update": "profile-update"}
-        priority = {"installed": 0, "builtin": 1, "local": 2, "remote": 3}
-        groups = {}
+        # Do NOT collapse builtin/system with installed/local/remote extensions:
+        # same-name builtin (e.g. low_carbon_travel v2.0.0) and extension
+        # (e.g. low-carbon-travel v1.5.2) coexist as distinct entries.
+        priority = {"installed": 0, "local": 1, "remote": 2, "builtin": 0, "system": 0}
+        groups: Dict[tuple, List[Dict[str, Any]]] = {}
         for entry in entries:
             if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"].strip():
                 continue
             name = entry["name"].strip()
-            groups.setdefault(aliases.get(name, name), []).append(entry)
+            entry_scope = str(entry.get("scope") or "local")
+            bucket_kind = entry_scope if entry_scope in ("builtin", "system") else "extension"
+            groups.setdefault((bucket_kind, name), []).append(entry)
         result = []
-        for identity, variants in groups.items():
-            variants = sorted(variants, key=lambda e: (priority.get(e.get("scope"), 4),
-                              str(e.get("source", "")), str(e.get("version", ""))))
+        for (bucket_kind, identity), variants in groups.items():
+            variants = sorted(
+                variants,
+                key=lambda e: (
+                    priority.get(e.get("scope"), 4),
+                    str(e.get("source", "")),
+                    str(e.get("version", "")),
+                ),
+            )
             primary = dict(variants[0])
-            primary["entry_id"] = "skill-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+            primary_scope = str(primary.get("scope") or "local")
+            primary["entry_id"] = "skill-" + hashlib.sha256(f"{bucket_kind}:{identity}".encode("utf-8")).hexdigest()[:24]
+            primary.setdefault("gate", "approved")
+            if "execution_mode" not in primary:
+                if primary_scope == "system" or primary.get("status") in ("guidance", "documentation"):
+                    primary["execution_mode"] = "readonly_guidance"
+                else:
+                    primary["execution_mode"] = "executable" if (primary.get("installable") or primary.get("tools") or primary_scope in ("installed", "remote")) else "readonly_guidance"
+            primary.setdefault("enabled", primary_scope in ("builtin", "system"))
+            primary.setdefault("effective_active", bool(primary.get("enabled")) if primary_scope in ("builtin", "system", "installed") else False)
+            primary.setdefault("context_eligible", bool(primary.get("effective_active")))
+            primary.setdefault("tool_callable", bool(primary.get("effective_active") and primary.get("tools")))
+            primary.setdefault("admission_status", "approved")
+            primary.setdefault("error_reason", [])
+            primary.setdefault(
+                "action_target",
+                {
+                    "type": "builtin" if primary_scope == "builtin" else ("system" if primary_scope == "system" else "extension"),
+                    "scope": primary_scope,
+                    "name": identity,
+                    "source": primary.get("source", ""),
+                    "mutable": primary_scope not in ("builtin", "system"),
+                },
+            )
             primary["origins"] = []
             for variant in variants:
                 origin = {key: variant.get(key, "") for key in ("scope", "name", "version", "source")}
@@ -226,9 +398,15 @@ class SkillCatalog:
         except Exception:
             return None
         executable = (pkg_dir / manifest.entry).is_file() if manifest.entry else False
+        has_scripts = (pkg_dir / "scripts").is_dir() and any((pkg_dir / "scripts").iterdir())
+        execution_mode = "readonly_guidance" if scope == "system" else (
+            "executable" if (executable or manifest.requires_tools or has_scripts) else "readonly_guidance"
+        )
+        name = manifest.name or pkg_dir.name
+        source = f"local:{pkg_dir.as_posix()}"
         return {
             "scope": scope,
-            "name": manifest.name or pkg_dir.name,
+            "name": name,
             "version": manifest.version,
             "description": manifest.description,
             "author": manifest.author,
@@ -238,9 +416,23 @@ class SkillCatalog:
             "tools": manifest.requires_tools,
             "tags": manifest.tags,
             "permissions": manifest.permissions,
-            "source": f"local:{pkg_dir.as_posix()}",
+            "source": source,
+            "gate": "approved",
+            "execution_mode": execution_mode,
             "installed": False,
             "enabled": False,
+            "effective_active": False,
+            "context_eligible": False,
+            "tool_callable": False,
+            "admission_status": "approved",
+            "error_reason": [],
+            "action_target": {
+                "type": "system" if scope == "system" else "extension",
+                "scope": scope,
+                "name": name,
+                "source": source,
+                "mutable": executable and scope != "system",
+            },
             "installable": executable,
             "status": "available" if executable else "documentation",
         }

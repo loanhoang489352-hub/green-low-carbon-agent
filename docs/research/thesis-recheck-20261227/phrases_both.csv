@@ -1,0 +1,67 @@
+﻿dataset,text,expected,returned,correct,all_soft,standing_correct
+prior,咱们比较在意省水费,money,money,1,"[('standing', 'money')]",1
+prior,我们家想每个月少交些电费,money,money,1,"[('standing', 'money')]",1
+prior,每个月的电费能少花一点对我最重要,money,money,1,"[('standing', 'money')]",1
+prior,帮我把省钱排到第一位,money,money,1,"[('standing', 'money')]",1
+prior,我们更在乎的是舒服,comfort,comfort,1,"[('standing', 'comfort')]",1
+prior,家里孩子怕热，舒服一点排第一,comfort,comfort,1,"[('standing', 'comfort')]",1
+prior,我希望先保住舒适度,comfort,comfort,1,"[('standing', 'comfort')]",1
+prior,全家都把舒适放在首位,comfort,comfort,1,"[('standing', 'comfort')]",1
+prior,我比较看中方便,easy,easy,1,"[('standing', 'easy')]",1
+prior,越不折腾越好,easy,easy,1,"[('standing', 'easy')]",1
+prior,我最关心的是做起来省心,easy,easy,1,"[('standing', 'easy')]",1
+prior,我想先做操作最简单的那一种,easy,easy,1,"[('standing', 'easy')]",1
+prior,如果我想省钱呢？,none,none,1,[],1
+prior,朋友说他希望舒适优先,none,none,1,[],1
+prior,请解释一下省钱优先是什么意思？,none,none,1,"[('standing', 'money')]",0
+prior,“我更在意方便”,none,none,1,[],1
+prior,以前我更在意省钱,none,none,1,"[('standing', 'money')]",0
+prior,我不在意省钱,none,none,1,[],1
+diagnostic,省钱优先,money,money,1,"[('standing', 'money')]",1
+diagnostic,省钱第一,money,none,0,[],0
+diagnostic,我家最看重电费能降多少,money,none,0,[],0
+diagnostic,我更在意少交电费,money,none,0,"[('standing', 'money')]",1
+diagnostic,我希望水电账单越低越好,money,none,0,[],0
+diagnostic,对我而言，能省下多少钱排第一,money,none,0,[],0
+diagnostic,先按每个月能少花几块钱来排,money,none,0,[],0
+diagnostic,我最看重的是节省开支,money,none,0,[],0
+diagnostic,减碳优先,environment,none,0,"[('standing', 'environment')]",1
+diagnostic,低碳优先,environment,none,0,"[('standing', 'environment')]",1
+diagnostic,我们家更在意减少碳排放,environment,none,0,[],0
+diagnostic,我想把减排放在第一位,environment,none,0,[],0
+diagnostic,我最关心的是每年能减掉多少二氧化碳,environment,none,0,[],0
+diagnostic,请按能少排多少碳排序,environment,none,0,[],0
+diagnostic,我最在意环保,environment,environment,1,"[('standing', 'environment')]",1
+diagnostic,我选对气候影响最小的做法,environment,none,0,[],0
+diagnostic,舒适优先,comfort,comfort,1,"[('standing', 'comfort')]",1
+diagnostic,保持舒适优先,comfort,comfort,1,"[('standing', 'comfort')]",1
+diagnostic,我最在意的是舒适度,comfort,comfort,1,"[('standing', 'comfort')]",1
+diagnostic,我们家更看重体感,comfort,none,0,[],0
+diagnostic,我希望家里人住得舒服最重要,comfort,none,0,"[('standing', 'comfort')]",1
+diagnostic,先保证全家不会为了省电受热,comfort,none,0,[],0
+diagnostic,我更愿意维持舒服的室温,comfort,none,0,"[('standing', 'comfort')]",1
+diagnostic,对我来说，不能牺牲舒适性,comfort,none,0,[],0
+diagnostic,少折腾优先,easy,easy,1,"[('standing', 'easy')]",1
+diagnostic,方便优先,easy,easy,1,"[('standing', 'easy')]",1
+diagnostic,我最在意做起来省事,easy,easy,1,"[('standing', 'easy')]",1
+diagnostic,我们最看重操作简单,easy,none,0,"[('standing', 'easy')]",1
+diagnostic,我更希望不用每天操心,easy,none,0,[],0
+diagnostic,我希望把最容易坚持的办法排第一,easy,none,0,[],0
+diagnostic,请把最不费事的方案排前面,easy,none,0,[],0
+diagnostic,对我来说，越省心越好,easy,none,0,"[('standing', 'easy')]",1
+diagnostic,省钱优先是什么意思？,none,none,1,"[('standing', 'money')]",0
+diagnostic,我爸喜欢把减碳放第一,none,none,1,"[('standing', 'environment')]",0
+diagnostic,假设有人想先保舒适，会怎么选？,none,none,1,[],1
+diagnostic,别人推荐我选少折腾优先,none,none,1,"[('standing', 'easy')]",0
+diagnostic,我以前觉得省钱最重要,none,none,1,"[('standing', 'money')]",0
+diagnostic,去年我选过低碳优先,none,none,1,"[('standing', 'environment')]",0
+diagnostic,我没说过要舒适优先,none,none,1,"[('standing', 'comfort')]",0
+diagnostic,我不觉得省事是第一位,none,none,1,"[('standing', 'easy')]",0
+diagnostic,仅这一次按省钱来排,none,none,1,[],1
+diagnostic,这次先选减碳优先,none,none,1,"[('single_turn', 'environment')]",1
+diagnostic,今天优先考虑舒适,none,none,1,"[('date_bounded', 'comfort')]",1
+diagnostic,就这一轮我想省心点,none,none,1,"[('standing', 'easy')]",0
+diagnostic,我还没想好要省钱还是少折腾,none,none,1,[],1
+diagnostic,你会推荐我把减碳排第一吗？,none,none,1,[],1
+diagnostic,请比较舒适优先与省钱优先,none,none,1,[],1
+diagnostic,能举一个操作简单的例子吗？,none,none,1,[],1

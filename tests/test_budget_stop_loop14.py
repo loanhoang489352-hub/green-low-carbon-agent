@@ -38,6 +38,8 @@ def test_observed_cancel_is_not_reset_by_clearing_event():
 
 @pytest.mark.parametrize('kind,code', [('model','MODEL_CALL_BUDGET'),('tool','TOOL_CALL_BUDGET')])
 def test_real_itinerary_quota_stop_does_not_become_rule_fallback_or_saved_turn(runtime, monkeypatch, kind, code):
+    # Exercise the generation boundary instead of stopping at automatic intake.
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
     import agent.run_context as run_module
     captured = []
     def create(*args, **kwargs):
@@ -65,6 +67,8 @@ def test_last_allowed_call_can_complete_and_new_budget_has_no_inherited_stop():
 
 
 def test_model_internal_fallback_cannot_clear_stop_before_candidate_commit(runtime, monkeypatch):
+    # Exercise the generation boundary instead of stopping at automatic intake.
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
     import agent.run_context as run_module
     from agent.run_context import admit_model
     captured = []; chat = runtime.model.chat

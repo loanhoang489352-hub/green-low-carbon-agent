@@ -1,0 +1,280 @@
+{
+  "protocol": "Paired local synthetic replay. Network blocked, no live users. Frozen main version unchanged.",
+  "original": "20261226-111448-40054b",
+  "other": "20261226-163512-ac15f3",
+  "file_differences": [
+    "src/agent/decision/scorer.py",
+    "src/agent/energy/handler.py",
+    "src/agent/energy/jev_ranker.py"
+  ],
+  "checks": {
+    "action_basis.csv": {
+      "same_bytes": true,
+      "reference": "29fa4d2ee3ac0018f235601005142cf6b34ae7a6b67cf8885ab25794513dd476",
+      "repeat": "29fa4d2ee3ac0018f235601005142cf6b34ae7a6b67cf8885ab25794513dd476",
+      "rows": 576,
+      "replay_rows": 576,
+      "different": 0
+    },
+    "boundaries.json": {
+      "same_bytes": true,
+      "reference": "19648a0a86ebe36403b282ea78eeed7dedc72b8fc55d26d24217787ca2c28f87",
+      "repeat": "19648a0a86ebe36403b282ea78eeed7dedc72b8fc55d26d24217787ca2c28f87",
+      "equivalent": true
+    },
+    "chain.json": {
+      "same_bytes": true,
+      "reference": "ec0f7ca7ad4e326020e4df8447cc8f74ecb22fc6e8a9499b20be54b5e8ce66bf",
+      "repeat": "ec0f7ca7ad4e326020e4df8447cc8f74ecb22fc6e8a9499b20be54b5e8ce66bf",
+      "equivalent": true
+    },
+    "chain_events.csv": {
+      "same_bytes": true,
+      "reference": "af25ffc60f672f9ba3e50d802933f628005fb48b50a8aa0cad8f6c0ee326584e",
+      "repeat": "af25ffc60f672f9ba3e50d802933f628005fb48b50a8aa0cad8f6c0ee326584e",
+      "rows": 60,
+      "replay_rows": 60,
+      "different": 0
+    },
+    "chain_outcomes.csv": {
+      "same_bytes": true,
+      "reference": "d4c16f2b81297c464396c1ef601d8c071aa8e63b2f4190ba03cc6fb441c8e44a",
+      "repeat": "d4c16f2b81297c464396c1ef601d8c071aa8e63b2f4190ba03cc6fb441c8e44a",
+      "rows": 240,
+      "replay_rows": 240,
+      "different": 0
+    },
+    "coexist_rows.csv": {
+      "same_bytes": true,
+      "reference": "917c63db589f9924ce8895b54db0f1b3a3d36d9abf3d19087140219a08dcaca5",
+      "repeat": "917c63db589f9924ce8895b54db0f1b3a3d36d9abf3d19087140219a08dcaca5",
+      "rows": 192,
+      "replay_rows": 192,
+      "different": 0
+    },
+    "edits.json": {
+      "same_bytes": true,
+      "reference": "7e5c764935626a2cd5165fff40c84b04a812bc5ab03933e39f9734f42b9e2f33",
+      "repeat": "7e5c764935626a2cd5165fff40c84b04a812bc5ab03933e39f9734f42b9e2f33",
+      "equivalent": true
+    },
+    "edits_cases.csv": {
+      "same_bytes": true,
+      "reference": "d6812033033f5180dc7c3aeb9aa4f88cb8d4a57e6867526425e9b54c03c23c25",
+      "repeat": "d6812033033f5180dc7c3aeb9aa4f88cb8d4a57e6867526425e9b54c03c23c25",
+      "rows": 16,
+      "replay_rows": 16,
+      "different": 0
+    },
+    "grid.json": {
+      "same_bytes": true,
+      "reference": "527945f5e7b32f31dfbdfd5f6de2541a8436eba2095b32eca8d23d32106c7740",
+      "repeat": "527945f5e7b32f31dfbdfd5f6de2541a8436eba2095b32eca8d23d32106c7740",
+      "equivalent": true
+    },
+    "grid_delete.csv": {
+      "same_bytes": true,
+      "reference": "8b5f52db7be749ea9630be37b98720a9bfbd170615e4562c66d8f36cd499d02d",
+      "repeat": "8b5f52db7be749ea9630be37b98720a9bfbd170615e4562c66d8f36cd499d02d",
+      "rows": 2304,
+      "replay_rows": 2304,
+      "different": 0
+    },
+    "grid_examples.json": {
+      "same_bytes": true,
+      "reference": "a511d4a3b478dc2adb8e73db6a83d727e577321077b9fb0a4535b07fabd18fba",
+      "repeat": "a511d4a3b478dc2adb8e73db6a83d727e577321077b9fb0a4535b07fabd18fba",
+      "equivalent": true
+    },
+    "grid_metrics.csv": {
+      "same_bytes": true,
+      "reference": "51afc45388905defd900f41c10ec243e157a1ca1896829208aa10a6c7cbad745",
+      "repeat": "51afc45388905defd900f41c10ec243e157a1ca1896829208aa10a6c7cbad745",
+      "rows": 288,
+      "replay_rows": 288,
+      "different": 0
+    },
+    "grid_pool.csv": {
+      "same_bytes": true,
+      "reference": "7004a681db287ceefeaf9aed6bd69a086e9645eb34137bd4d2249c2f58dcf1a3",
+      "repeat": "7004a681db287ceefeaf9aed6bd69a086e9645eb34137bd4d2249c2f58dcf1a3",
+      "rows": 1152,
+      "replay_rows": 1152,
+      "different": 0
+    },
+    "grid_priors.csv": {
+      "same_bytes": true,
+      "reference": "e82a29648c664850c6aa86dfe7fcaf4f6fa9df0e6e5db40e34dc84596937dc35",
+      "repeat": "e82a29648c664850c6aa86dfe7fcaf4f6fa9df0e6e5db40e34dc84596937dc35",
+      "rows": 1536,
+      "replay_rows": 1536,
+      "different": 0
+    },
+    "path_check.csv": {
+      "same_bytes": true,
+      "reference": "e87c05422df054de153eb07247b626f50fea9da2aacc1815403e99d57ca33cce",
+      "repeat": "e87c05422df054de153eb07247b626f50fea9da2aacc1815403e99d57ca33cce",
+      "rows": 2304,
+      "replay_rows": 2304,
+      "different": 0
+    },
+    "phrases.csv": {
+      "same_bytes": true,
+      "reference": "ee43a695563b0cedd897fe68062c6e63d87299e40efc5a8651677a94816c8fce",
+      "repeat": "ee43a695563b0cedd897fe68062c6e63d87299e40efc5a8651677a94816c8fce",
+      "rows": 66,
+      "replay_rows": 66,
+      "different": 0
+    },
+    "phrases_both.csv": {
+      "same_bytes": true,
+      "reference": "c867d13b06d96f77a58f01d66f0d1c86214d8e96f8d6d78f31171f2c4077b502",
+      "repeat": "c867d13b06d96f77a58f01d66f0d1c86214d8e96f8d6d78f31171f2c4077b502",
+      "rows": 66,
+      "replay_rows": 66,
+      "different": 0
+    },
+    "priorities.csv": {
+      "same_bytes": true,
+      "reference": "578cf75497634a1f6acbcd1caf5ba227d6228ab4098770fc8bfd4df25ef90ed8",
+      "repeat": "578cf75497634a1f6acbcd1caf5ba227d6228ab4098770fc8bfd4df25ef90ed8",
+      "rows": 96,
+      "replay_rows": 96,
+      "different": 0
+    },
+    "scope.json": {
+      "same_bytes": true,
+      "reference": "68712b180f145ad49b6b1552e1dfe5d046f7e19700b1758076b418fd9f3bf974",
+      "repeat": "68712b180f145ad49b6b1552e1dfe5d046f7e19700b1758076b418fd9f3bf974",
+      "equivalent": true
+    },
+    "scope_rows.csv": {
+      "same_bytes": true,
+      "reference": "63e21a16f8f47eefd5791e050a56753a96e69700dc077e6fbe818ea284551d66",
+      "repeat": "63e21a16f8f47eefd5791e050a56753a96e69700dc077e6fbe818ea284551d66",
+      "rows": 48,
+      "replay_rows": 48,
+      "different": 0
+    },
+    "six.json": {
+      "same_bytes": true,
+      "reference": "db1a516d5f7be7e2272e76ec10b7529c7cd9a0a8d1e7e8b56c707e98628f6fd3",
+      "repeat": "db1a516d5f7be7e2272e76ec10b7529c7cd9a0a8d1e7e8b56c707e98628f6fd3",
+      "equivalent": true
+    },
+    "six_delete.csv": {
+      "same_bytes": true,
+      "reference": "25d269b7b91a2603f5b518706dd18666cb015484b49cdd4525257093f4c3e6b3",
+      "repeat": "25d269b7b91a2603f5b518706dd18666cb015484b49cdd4525257093f4c3e6b3",
+      "rows": 196,
+      "replay_rows": 196,
+      "different": 0
+    },
+    "six_examples.json": {
+      "same_bytes": true,
+      "reference": "5e2f602229f9a327ab83478ee1394ff8a3bb5e6e76c5b66e523e10dba5f30c90",
+      "repeat": "5e2f602229f9a327ab83478ee1394ff8a3bb5e6e76c5b66e523e10dba5f30c90",
+      "equivalent": true
+    },
+    "six_metrics.csv": {
+      "same_bytes": true,
+      "reference": "ba7a3933a2c2ad16c5be9cf01519801d29959bdf5a8c5b931a25e3a062489851",
+      "repeat": "ba7a3933a2c2ad16c5be9cf01519801d29959bdf5a8c5b931a25e3a062489851",
+      "rows": 18,
+      "replay_rows": 18,
+      "different": 0
+    },
+    "six_pool.csv": {
+      "same_bytes": true,
+      "reference": "ee5ec3d80bda874f32ff07e4ca6bc3c304d4ae9b9757e8bd308957aafb4c5587",
+      "repeat": "ee5ec3d80bda874f32ff07e4ca6bc3c304d4ae9b9757e8bd308957aafb4c5587",
+      "rows": 72,
+      "replay_rows": 72,
+      "different": 0
+    },
+    "six_priors.csv": {
+      "same_bytes": true,
+      "reference": "079886ac7c33a853424680d460b06cfcc6401d96aed732f1db0fe7ee6e00acbd",
+      "repeat": "079886ac7c33a853424680d460b06cfcc6401d96aed732f1db0fe7ee6e00acbd",
+      "rows": 96,
+      "replay_rows": 96,
+      "different": 0
+    },
+    "targeted.json": {
+      "same_bytes": true,
+      "reference": "2897b10079a819a89732cd57d0df8570cad7d91390226e730068bd3503446d9f",
+      "repeat": "2897b10079a819a89732cd57d0df8570cad7d91390226e730068bd3503446d9f",
+      "equivalent": true
+    },
+    "targeted2.csv": {
+      "same_bytes": true,
+      "reference": "29f92308a57417d3605a599fea26039f5c67319f8f07a4519aa30620bbb80c7c",
+      "repeat": "29f92308a57417d3605a599fea26039f5c67319f8f07a4519aa30620bbb80c7c",
+      "rows": 192,
+      "replay_rows": 192,
+      "different": 0
+    },
+    "targeted3.csv": {
+      "same_bytes": true,
+      "reference": "a980cb3d8fef17a647e1460df60d51169ff316a780a29386c490e3f1810c59a4",
+      "repeat": "a980cb3d8fef17a647e1460df60d51169ff316a780a29386c490e3f1810c59a4",
+      "rows": 2048,
+      "replay_rows": 2048,
+      "different": 0
+    },
+    "weights.json": {
+      "same_bytes": true,
+      "reference": "530953567d13241801c7350ec79739d801cc3b5afb1ffc081127c1b76244e775",
+      "repeat": "530953567d13241801c7350ec79739d801cc3b5afb1ffc081127c1b76244e775",
+      "equivalent": true
+    }
+  },
+  "scripts": {
+    "mechanisms": {
+      "sha": "8730f3630ceaa2a0b428ae7bdae3d5c3163c600f44c9bd7d8fab4ae4c912bec7",
+      "exit": 0
+    },
+    "ranking": {
+      "sha": "6cc88b0a2f950c13ed319bd84e5b254cc746a212aafcf984b085805c8d16fb60",
+      "exit": 0
+    },
+    "basis": {
+      "sha": "8a1d6605842bbbcfa8216aca17d10d4379cada89cae1ae05d09f9a39c1c7d010",
+      "exit": 0
+    },
+    "targeted": {
+      "sha": "5c24dce2e51f8ab6eb1503646c3581c832b381a59eb12806ed678e0f431b18fc",
+      "exit": 0
+    },
+    "edits": {
+      "sha": "58933359f627a277317c4975cb5b1a87333edd8b049aa777a6aecf4cfca2579a",
+      "exit": 0
+    },
+    "chain": {
+      "sha": "73708f04a8fe4c132f911ecb7ffdceda667abc4180e9baf9f686a9a488d423e4",
+      "exit": 0
+    },
+    "boundary": {
+      "sha": "27e62252e24b12d596110e0bc7ae72452c647ecaa9444672f2e02316d6719921",
+      "exit": 0
+    },
+    "phrases_more": {
+      "sha": "a6e7ac6202f2c69114bcaf9856a9d371c01a6f7f454e9ac9468b6057fcb833da",
+      "exit": 0
+    }
+  },
+  "files": {
+    "src/user_profile/belief_ledger.py": "df0e0c69299013185ab281a31f96bd3448fa543092d993eaade4d47bb09194c2",
+    "src/user_profile/belief_extractor.py": "b5054cdd5fab66a7cd3cd93572c43342a706acf1514fef528e291a7e8ced6d87",
+    "src/agent/decision/scorer.py": "67e307cbf9775d5d8bbbbd08efcdbd34bcd879301bd07cf8b788852e642ab3b8",
+    "src/agent/energy/planner.py": "12eb8ac48a29b8ff06b9cb98f18f1117482965a9127b77bd08365f2b1f0984ac",
+    "src/agent/energy/constraint_application.py": "7664d5eda3825cf5d863a41310dbee2777195dde71c9f64bf8ff394c6c7470ee",
+    "src/agent/energy/handler.py": "595d127188ccabaeb368325dda6d91a09ad758dffa301ff020e3f385c45ddc1c",
+    "src/agent/energy/estimation.py": "9f7dccf9c5590baa7fdd86dd6e3138f5a3add6e0f3074524b20164a41ba35496",
+    "src/agent/energy/jev_ranker.py": "684efe3f263233ce13af52bae7705016c55163ae9cba19878d77c24bf227811d",
+    "src/agent/energy/policies.py": "5be2beb4d870a459470d35d800d11f210ae200f3db9c3423cd86482fcfdf5d41",
+    "src/agent/energy/models.py": "bb26fd561bf06f8532d2552062ed1373040d60690ff1ed4f819c183bc83180c0",
+    "config/carbon_factors.json": "6395bebe3731a8f8e4d4cdbdbb2127cbcca424763791f76285c5f9bdc037cd64"
+  },
+  "nonidentical": []
+}

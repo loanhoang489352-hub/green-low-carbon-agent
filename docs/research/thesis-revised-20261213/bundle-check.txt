@@ -1,0 +1,12 @@
+archive 1 0 / 10
+archive 2 0 / 10
+archive 3 0 / 10
+archive 4 7 / 10
+generic slots 15 / 17
+first_slot 1 10 / 10
+first_slot 2 10 / 10
+first_slot 3 10 / 10
+first_slot 4 10 / 10
+generic slots 12 / 17
+
+通过。逐条件记录、日期误录、非对称损失、组件、权重与阶段顺序均与归档吻合。

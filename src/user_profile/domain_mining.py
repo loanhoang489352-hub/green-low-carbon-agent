@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import re
 
 from user_profile.conversation_facts import (
-    _CLAUSE_SPLIT, _HISTORICAL, _HYPOTHETICAL, _INTRO, _QUESTION, _QUOTED, _UNCERTAIN,
+    _CLAUSE_SPLIT, _HISTORICAL, _INTRO, _QUESTION, _QUOTED, _UNCERTAIN, current_self_report,
 )
 from user_profile.quantities import parse_monthly_bill, parse_water_price
 
@@ -49,17 +49,69 @@ def measurement_metadata(message: str, field: str) -> dict:
             **({'period': _PERIODS[field]} if field in _PERIODS else {})}
 
 
-def extract_household_patch(message: str) -> dict:
+def extract_household_patch(message: str, *, energy_context: bool = False) -> dict:
     """Safe, explicit household fields; bare slot values need a slot interpreter."""
     from user_profile.conversation_facts import parse_explicit_profile_updates
-    patch = deepcopy(parse_explicit_profile_updates(message)['home_energy_usage'])
+    patch = deepcopy(parse_explicit_profile_updates(message, energy_context=energy_context)['home_energy_usage'])
     patch.update({item['field']: deepcopy(item['value']) for item in extract_domain_facts(message)
                   if item['section'] == 'behavior_profile.home_energy_usage'})
     return patch
 
 
+_MODES = (("地铁", "subway"), ("公交", "bus"), ("骑车", "bike"), ("骑自行车", "bike"),
+          ("骑行", "bike"), ("步行", "walk"), ("走路", "walk"), ("开车", "drive"))
+_NEGATIVE_MODE = re.compile(r'(?:不再|不|没再|没有|没|未)(?:坐|乘坐|乘|搭乘|搭|骑|开|走|步行|骑行|用|再坐)')
+_TEMPORARY = re.compile(r'今天|昨天|明天|暂时|临时|这次|本次|这周|本周|这两天|这几天')
+_HOME = re.compile(r'^(?:我家|我们家|家里|家中)')
+
+
+def _self_clauses(message):
+    text = _QUOTED.sub(' ', current_self_report(message))
+    text = re.sub(r'(?:但(?:是)?|不过|可是|而是)(?=我|有|没|不|未|改)', '，', text)
+    household = commute = False
+    for raw in _CLAUSE_SPLIT.split(text):
+        clause = _INTRO.sub('', raw.strip()).strip()
+        if (not clause or _QUESTION.search(clause) or _HISTORICAL.search(clause)
+                or _TEMPORARY.search(clause) or _AMBIGUOUS.search(clause)
+                or re.search(r'朋友|同事|邻居|他家|她家|父母家|爸妈家|别人|他说|她说', clause)):
+            household = commute = False
+            continue
+        if _HOME.match(clause):
+            household, commute = True, False
+        elif clause.startswith('我'):
+            household = False
+            commute = bool(re.search(r'通勤|上班|上下班|地铁|公交|开车|骑车', clause))
+        elif household and re.match(r'^(?:有|已有|使用|不用|不使用|没|未装|房子|住房|面积|月电费|电费|水费|燃气费|煤气费|每月|月水费|月燃气费|空调|淋浴|洗澡|每次|花洒|每人|每周|水价|[\d一二三四五六七八九十两]+\s*[口个])', clause):
+            clause = '我家' + clause
+        elif commute and re.match(r'^(?:改为|改成|改坐|换成)', clause):
+            clause = '我现在' + clause
+        elif re.match(r'^(?:他|她|他们)', clause):
+            household = commute = False
+        if _PERSONAL.match(clause):
+            yield clause
+
+
+def current_exclusions(message: str) -> dict[str, set[str]]:
+    """Precise denials only remove corresponding prior observations."""
+    excluded = {}
+    for clause in _self_clauses(message):
+        denial = re.fullmatch(r'(?:我家|我们家|家里|家中)(?:现在|目前|已经)?'
+                              r'(?:没有|没装|没安装|未安装|没|已拆掉)(.+?)(?:了)?', clause)
+        if denial:
+            objects = re.split(r'和|、|及|与', denial[1])
+            values = {_APPLIANCES[x] for x in objects if x in _APPLIANCES}
+            if values:
+                excluded.setdefault('appliances', set()).update(values)
+        if (not _HOME.match(clause) and _NEGATIVE_MODE.search(clause)
+                and re.search(r'上班|通勤|上下班', clause)):
+            modes = {mode for term, mode in _MODES if term in clause}
+            if len(modes) == 1:
+                excluded.setdefault('commute_mode', set()).update(modes)
+    return excluded
+
+
 def extract_domain_facts(message: str) -> list[dict]:
-    if not isinstance(message, str) or not message.strip() or _HYPOTHETICAL.search(message):
+    if not isinstance(message, str) or not message.strip():
         return []
     found = []
     def add(path, field, value, clause):
@@ -68,23 +120,7 @@ def extract_domain_facts(message: str) -> list[dict]:
             return
         found.append({"section": path, "field": field, "value": value, "evidence": clause[:180],
                       "metadata": measurement_metadata(clause, field)})
-    household_context = False
-    for raw in _CLAUSE_SPLIT.split(_QUOTED.sub(" ", message)):
-        clause = _INTRO.sub("", raw.strip()).strip()
-        if re.search(r'朋友|同事|邻居|他家|她家|父母家|爸妈家', clause):
-            household_context = False
-            continue
-        if re.match(r"^(?:我家|我们家|家里|家中)", clause):
-            household_context = True
-        elif household_context and re.match(r"^(?:有|已有|使用|不用|不使用|房子|住房|面积|月电费|电费|水费|燃气费|煤气费|每月|月水费|月燃气费|空调|淋浴|洗澡|每次|花洒|每人|每周|水价|[\d一二三四五六七八九十两]+\s*[口个])", clause):
-            clause = "我家" + clause
-        elif re.match(r"^(?:他|她|他们|别人|朋友|同事)", clause):
-            household_context = False
-        if (not clause or _QUESTION.search(clause) or _HISTORICAL.search(clause)
-                or _AMBIGUOUS.search(clause) or not _PERSONAL.match(clause)):
-            if _HISTORICAL.search(clause) or _AMBIGUOUS.search(clause) or _QUESTION.search(clause):
-                household_context = False
-            continue
+    for clause in _self_clauses(message):
         # Exclusions are explicit preferences, rather than negative ownership.
         if re.match(r"^我(?:现在|目前)?(?:不想|不要|不愿|不喜欢)", clause):
             for interest, terms in INTEREST_TERMS.items():
@@ -108,11 +144,10 @@ def extract_domain_facts(message: str) -> list[dict]:
             if interests:
                 add("eco_profile", "primary_interests", interests, clause)
                 add("preference_learning", "confirmed_interests", interests, clause)
-        modes = (("地铁", "subway"), ("公交", "bus"), ("骑车", "bike"), ("骑自行车", "bike"),
-                 ("骑行", "bike"), ("步行", "walk"), ("走路", "walk"), ("开车", "drive"))
         if (re.match(r"^我(?:平时|每天|通常|一般|现在|目前|习惯|一直|主要|经常|上班|通勤|坐|乘|骑|开|步行|走路|日常出行)", clause)
+                and not re.search(r'不|没|未', clause)
                 and re.search(r"通勤|上班|上下班|日常出行|平时出行", clause)):
-            selected = {mode for term, mode in modes if term in clause}
+            selected = {mode for term, mode in _MODES if term in clause}
             if len(selected) == 1:
                 add("behavior_profile.travel_habits", "commute_mode", selected.pop(), clause)
             distance = re.search(r"(?:单程|通勤距离)" + _QUANTITY_PREFIX + r"(\d+(?:\.\d+)?)\s*(?:公里|千米|km)", clause)
@@ -132,9 +167,11 @@ def extract_domain_facts(message: str) -> list[dict]:
                 add("preferences", "response_length", "long", clause)
         if re.match(r"^(?:我家|我们家|家里|家中|我的房子)", clause):
             area = re.search(r"(?:房子|住房|面积)" + _QUANTITY_PREFIX + r"(\d+(?:\.\d+)?)\s*(?:平米|平方米|㎡|平)", clause)
+            if not area and re.search(r"^(?:我家|我们家|家里|家中)(?:现在|目前)?(?:换了|换成|搬进|住进|住在|买了|有|是)", clause):
+                area = re.search(r"(?:换了|换成|搬进|住进|住在|买了|有|是)(?:一套|一间|个)?\s*(\d+(?:\.\d+)?)\s*(?:平米|平方米|㎡|平)(?:的)?(?:房子|住房|住宅|家)", clause)
             if area and 5 <= float(area[1]) <= 1000:
                 add("behavior_profile.home_energy_usage", "home_size_sqm", float(area[1]), clause)
-            if re.search(r"(?:有|已有|使用|安装了|装了)", clause):
+            if re.search(r"(?:有|已有|使用|安装了|装了)", clause) and not re.search(r'没|未|不再', clause):
                 appliances = []
                 for term, key in _APPLIANCES.items():
                     if term in clause and not (term == "热水器" and re.search(r"电热水器|燃气热水器", clause)):
@@ -180,11 +217,28 @@ def extract_domain_facts(message: str) -> list[dict]:
     return result
 
 
-def merge_domain_facts(profile: dict, facts: list[dict], source="chat_explicit") -> tuple[dict, list[str]]:
+def merge_domain_facts(profile: dict, facts: list[dict], source="chat_explicit", *,
+                       exclusions=None, source_digest=None) -> tuple[dict, list[str]]:
     """Return a whole modified profile plus paths; caller performs one write."""
     updated = deepcopy(profile)
     changed = []
     now = datetime.now(timezone.utc).isoformat()
+    for field, values in (exclusions or {}).items():
+        section = 'travel_habits' if field == 'commute_mode' else 'home_energy_usage'
+        target = (updated.get('behavior_profile') or {}).get(section) or {}
+        previous = target.get(field)
+        evidence = target.get('_evidence') or {}
+        if isinstance(previous, list) and values.intersection(previous):
+            remaining = [item for item in previous if item not in values]
+            target[field] = remaining
+            evidence[field] = {**(evidence.get(field) or {}), 'value': deepcopy(remaining),
+                               'confirmed_at': now}
+        elif isinstance(previous, str) and previous in values:
+            target.pop(field, None)
+            evidence.pop(field, None)
+        else:
+            continue
+        changed.append('behavior_profile.' + section + '.' + field)
     for fact in facts:
         target = updated
         for part in fact["section"].split("."):
@@ -194,6 +248,9 @@ def merge_domain_facts(profile: dict, facts: list[dict], source="chat_explicit")
             existing_values = list(target.get(field) or []) if source != "user_form" else []
             value = list(dict.fromkeys(existing_values + value))[:30]
         old_evidence = (target.get("_evidence") or {}).get(field) or {}
+        if (source == 'chat_explicit' and old_evidence.get('source') == 'user_form'
+                and old_evidence.get('value') == target.get(field) == value):
+            continue
         metadata = fact.get('metadata') or {}
         status = metadata.get('status', 'confirmed')
         if (target.get(field) == value and old_evidence.get("value") == value and old_evidence.get("source") == source
@@ -201,11 +258,22 @@ def merge_domain_facts(profile: dict, facts: list[dict], source="chat_explicit")
                 and old_evidence.get('period') == metadata.get('period')):
             continue
         target[field] = value
+        provenance = {}
+        if source_digest:
+            if isinstance(value, list):
+                # Never claim previously confirmed form/list entries as new chat facts.
+                origins = old_evidence.get('chat_additions') or {}
+                provenance['chat_additions'] = {
+                    str(item): origins.get(str(item)) if item in existing_values else source_digest
+                    for item in value if item not in existing_values or origins.get(str(item))}
+            else:
+                provenance['source_digest'] = source_digest
         target.setdefault("_evidence", {})[field] = {
             "source": source, "status": status, "estimated": bool(metadata.get('estimated')),
             **({'period': metadata['period']} if metadata.get('period') else {}), "confidence": 1.0,
             "value": deepcopy(value), "confirmed_at": now,
             "evidence": fact.get("evidence", "")[:180],
+            **provenance,
         }
         changed.append(fact["section"] + "." + field)
     return updated, changed

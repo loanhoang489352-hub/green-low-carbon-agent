@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [master, main]
 
+# Fail the step when pytest fails, even when its output is piped through tee.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     runs-on: ubuntu-latest

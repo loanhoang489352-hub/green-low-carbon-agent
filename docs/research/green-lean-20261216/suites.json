@@ -1,0 +1,81 @@
+[
+  {
+    "suite": "part0",
+    "passed": 52,
+    "failed": 0,
+    "skipped": 0,
+    "blocked": 0,
+    "receipt": "7eac2ca046f9d5c1bc1c4284508a71e342ac39654f3914ea48130af230efbdcb",
+    "modules": [
+      "test_energy_preference_20261216"
+    ]
+  },
+  {
+    "suite": "part1",
+    "passed": 145,
+    "failed": 0,
+    "skipped": 0,
+    "blocked": 0,
+    "receipt": "dd68b532c1d69523273f47bfb23a46652e7706fe88e9d97a3cdf8ec52f08f5cd",
+    "modules": [
+      "test_context_builder",
+      "test_energy_context_20261216",
+      "test_energy_fast_response",
+      "test_energy_personalization",
+      "test_energy_planner",
+      "test_llm_reasoner",
+      "test_profile_evidence_logic_20261023"
+    ]
+  },
+  {
+    "suite": "part2",
+    "passed": 51,
+    "failed": 0,
+    "skipped": 0,
+    "blocked": 0,
+    "receipt": "48008839ca54e6b0f09a3b7a052c83bb190c43f7ae5fa36a379fedce4ba54cc5",
+    "modules": [
+      "test_energy_handler_loop12",
+      "test_household_constraints_loop30"
+    ]
+  },
+  {
+    "suite": "part3",
+    "passed": 232,
+    "failed": 0,
+    "skipped": 3,
+    "blocked": 0,
+    "receipt": "324a05cb927f51c01e8920a760f0545c0d94ef0291cdcc7bbc765dd1205fa5d9",
+    "modules": [
+      "test_chat_context_trace",
+      "test_context_pack_logic_20261023",
+      "test_energy_llm_budget",
+      "test_energy_no_hallucination",
+      "test_energy_weekly",
+      "test_profile_context_facts_20261022",
+      "test_understanding"
+    ]
+  },
+  {
+    "suite": "tools-pinned",
+    "passed": 187,
+    "failed": 0,
+    "skipped": 0,
+    "blocked": 0,
+    "receipt": "20873355a7aab18bbede2958ff549d54da86124631d6d06d563f61d1363c88e5",
+    "modules": [
+      "test_agent_experience_20261130",
+      "test_lean_release_20261216",
+      "test_logic_integration_20261023",
+      "test_p6s17_react_agent",
+      "test_public_app_restart",
+      "test_public_server_control",
+      "test_public_state_budget_integration_loop79",
+      "test_react_visible_steps_20261211",
+      "test_reflector",
+      "test_run_context_20261101",
+      "test_tool_observation_20261216",
+      "test_tool_runtime_logic_20261023"
+    ]
+  }
+]

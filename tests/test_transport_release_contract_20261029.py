@@ -1,7 +1,7 @@
 """Explicit contracts for the two existing reference versions, never mixed.
 
 The candidate freezes the deployed 2018 reference; another workspace change
-contains a 2024 lifecycle reference. This suite validates the selected version
+contains the revised CCG 2022 lifecycle reference. This suite validates the selected version
 without pretending that its factors are interchangeable.
 """
 import pytest
@@ -14,8 +14,8 @@ def contract():
     registry = factor_registry()
     national = (registry.get('transport_passenger') or {}).get('national_reference')
     if national:
-        assert national['version']=='2024-appendix-f'
-        return .015, .04314, '2024-appendix-f', False
+        assert national['version']=='ccg2022-f1-r2'
+        return .015, .04314, 'ccg2022-f1-r2', False
     assert registry['transport_reference']['version']=='2018-pdd-2020-11-30'
     return .054, .0286, '2018-pdd-2020-11-30', True
 

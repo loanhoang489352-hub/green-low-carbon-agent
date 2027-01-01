@@ -1,0 +1,3988 @@
+{
+  "synthetic_only": true,
+  "python": "3.14.3",
+  "source_sha256": {
+    "agent/core.py": "5202205b1cf11c9f74ef8d59b429885b20fc1d46df5572e3aa107b7602484b99",
+    "user_profile/user_profile.py": "d07820dbc9a5dc70a13cb6c9791f7b7c568c315a7094e6a3b9bed7817d9d50f5",
+    "user_profile/dynamic_updater.py": "b14b8256f5cfeb8d072d85fd50405ffe51cedc8b274643f9ef2129f20cb54049",
+    "user_profile/inferred_updates.py": "3e753f7812f7c401e022c6705c5fc35be8fd9ded0886b43a4dd12a69a483ed6a",
+    "user_profile/learning_store.py": "e479686f6fb89113efa1535eb1b5f39eadeeff88421fa345a15d49e044ae77e4",
+    "user_profile/personalized_recommender.py": "9533a6d204440dcbff53ed10d54d2b89892613cb81e213f3f36d1e9161732f22",
+    "user_profile/feedback_preferences.py": "e0eec58a9b03bf42ac0b35781822564198a72af9d25e0f7e65e65687d746a264"
+  },
+  "topics": {
+    "出行": [
+      "公交地铁",
+      "low_carbon_travel"
+    ],
+    "家居": [
+      "节能省电",
+      "energy_saving"
+    ],
+    "消费": [
+      "网购包装",
+      "green_consumption"
+    ],
+    "饮食": [
+      "饮食素食",
+      "diet_eco"
+    ],
+    "垃圾分类": [
+      "垃圾回收",
+      "waste_classification"
+    ]
+  },
+  "metrics": {
+    "frozen_vs_blank": {
+      "first_changed": 16,
+      "list_changed": 16
+    },
+    "one_vs_frozen": {
+      "first_changed": 10,
+      "list_changed": 10
+    },
+    "three_vs_frozen": {
+      "first_changed": 10,
+      "list_changed": 10
+    },
+    "three_vs_blank": {
+      "first_changed": 12,
+      "list_changed": 12
+    },
+    "three_vs_one": {
+      "first_changed": 0,
+      "list_changed": 0
+    },
+    "confirm_vs_three": {
+      "first_changed": 10,
+      "list_changed": 10
+    },
+    "reject_vs_confirm": {
+      "first_changed": 20,
+      "list_changed": 20
+    },
+    "blank_Y_first": 4,
+    "blank_Y_present": 4,
+    "frozen_Y_first": 0,
+    "frozen_Y_present": 1,
+    "one_Y_first": 10,
+    "one_Y_present": 10,
+    "three_Y_first": 10,
+    "three_Y_present": 10,
+    "confirm_Y_first": 20,
+    "confirm_Y_present": 20,
+    "reject_Y_first": 0,
+    "reject_Y_present": 0,
+    "Y_score_higher_after_three": 20,
+    "distinct_stage_lists": 3,
+    "distinct_stage_heads": 3,
+    "reverse_changes_one": 0,
+    "reverse_changes_three": 0
+  },
+  "cases": [
+    {
+      "X": "出行",
+      "Y": "家居",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "energy_saving": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "energy_saving": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "energy_saving": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [
+          "energy_saving"
+        ],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "出行",
+      "Y": "消费",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "green_consumption": 0.3,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "green_consumption": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "green_consumption": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "green_consumption": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [
+          "green_consumption"
+        ],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "出行",
+      "Y": "饮食",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "low_carbon_travel": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "diet_eco": 0.72,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "diet_eco": 0.72,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "diet_eco": 0.72,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [
+          "diet_eco"
+        ],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "出行",
+      "Y": "垃圾分类",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "low_carbon_travel": 0.3,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "waste_classification": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "waste_classification": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "waste_classification": 0.9,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "low_carbon_travel"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [
+          "waste_classification"
+        ],
+        "confidence": {
+          "low_carbon_travel": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "家居",
+      "Y": "出行",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [
+          "low_carbon_travel"
+        ],
+        "confidence": {
+          "energy_saving": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "家居",
+      "Y": "消费",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "green_consumption": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "green_consumption": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "green_consumption": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [
+          "green_consumption"
+        ],
+        "confidence": {
+          "energy_saving": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "家居",
+      "Y": "饮食",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "diet_eco": 0.72,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "diet_eco": 0.72,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "diet_eco": 0.72,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [
+          "diet_eco"
+        ],
+        "confidence": {
+          "energy_saving": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "家居",
+      "Y": "垃圾分类",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "waste_classification": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "waste_classification": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [],
+        "confidence": {
+          "energy_saving": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度"
+        ],
+        "categories": [
+          "垃圾分类",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "waste_classification": 0.9,
+          "energy_saving": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "energy_saving"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [
+          "waste_classification"
+        ],
+        "confidence": {
+          "energy_saving": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "消费",
+      "Y": "出行",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "green_consumption": 0.3,
+          "low_carbon_travel": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [
+          "low_carbon_travel"
+        ],
+        "confidence": {
+          "green_consumption": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "消费",
+      "Y": "家居",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "energy_saving": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "energy_saving": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "energy_saving": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [
+          "energy_saving"
+        ],
+        "confidence": {
+          "green_consumption": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "消费",
+      "Y": "饮食",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "green_consumption": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "diet_eco": 0.72,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "diet_eco": 0.72,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "diet_eco": 0.72,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [
+          "diet_eco"
+        ],
+        "confidence": {
+          "green_consumption": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "消费",
+      "Y": "垃圾分类",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "green_consumption": 0.3,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "waste_classification": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "waste_classification": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [],
+        "confidence": {
+          "green_consumption": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用"
+        ],
+        "categories": [
+          "垃圾分类",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "waste_classification": 0.9,
+          "green_consumption": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "green_consumption"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [
+          "waste_classification"
+        ],
+        "confidence": {
+          "green_consumption": 0.6,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "饮食",
+      "Y": "出行",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "low_carbon_travel": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [
+          "low_carbon_travel"
+        ],
+        "confidence": {
+          "diet_eco": 0.48,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "饮食",
+      "Y": "家居",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "energy_saving": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "energy_saving": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "energy_saving": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [
+          "energy_saving"
+        ],
+        "confidence": {
+          "diet_eco": 0.48,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "饮食",
+      "Y": "消费",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "green_consumption": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "green_consumption": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "green_consumption": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "green_consumption": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [
+          "green_consumption"
+        ],
+        "confidence": {
+          "diet_eco": 0.48,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "饮食",
+      "Y": "垃圾分类",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "waste_classification": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "waste_classification": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco",
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "waste_classification": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [],
+        "confidence": {
+          "diet_eco": 0.48,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食"
+        ],
+        "categories": [
+          "垃圾分类",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "waste_classification": 0.9,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "diet_eco"
+        ],
+        "confirmed": [
+          "waste_classification"
+        ],
+        "rejected": [
+          "waste_classification"
+        ],
+        "confidence": {
+          "diet_eco": 0.48,
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "垃圾分类",
+      "Y": "出行",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "low_carbon_travel": 0.3,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "low_carbon_travel"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "low_carbon_travel": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "low_carbon_travel"
+        ],
+        "rejected": [
+          "low_carbon_travel"
+        ],
+        "confidence": {
+          "waste_classification": 0.6,
+          "low_carbon_travel": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度"
+        ],
+        "categories": [
+          "垃圾分类",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "垃圾分类",
+      "Y": "家居",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "energy_saving": 0.3,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "energy_saving": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "energy_saving"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "energy_saving": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "离开房间时随手关灯",
+          "空调温度夏天调高1度，冬天调低1度",
+          "拔掉不用的电器插头"
+        ],
+        "categories": [
+          "家居",
+          "家居",
+          "家居"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "energy_saving": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "energy_saving"
+        ],
+        "rejected": [
+          "energy_saving"
+        ],
+        "confidence": {
+          "waste_classification": 0.6,
+          "energy_saving": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "垃圾分类",
+      "Y": "消费",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "green_consumption": 0.3,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "green_consumption": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "green_consumption"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "green_consumption": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "购物时自带环保袋",
+          "减少一次性塑料制品使用",
+          "购买本地食材，减少食品运输碳排放"
+        ],
+        "categories": [
+          "消费",
+          "消费",
+          "消费"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "green_consumption": 0.9,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "green_consumption"
+        ],
+        "rejected": [
+          "green_consumption"
+        ],
+        "confidence": {
+          "waste_classification": 0.6,
+          "green_consumption": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      }
+    },
+    {
+      "X": "垃圾分类",
+      "Y": "饮食",
+      "blank": {
+        "scores": {},
+        "stage": "意向",
+        "inferred": [],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {},
+        "actions": [
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行",
+          "搭载同事或朋友拼车出行"
+        ],
+        "categories": [
+          "出行",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "frozen": {
+        "scores": {
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      },
+      "one": {
+        "scores": {
+          "waste_classification": 0.3,
+          "diet_eco": 0.24
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "three": {
+        "scores": {
+          "diet_eco": 0.72,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification",
+          "diet_eco"
+        ],
+        "confirmed": [],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "confirm": {
+        "scores": {
+          "diet_eco": 0.72,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [],
+        "confidence": {
+          "waste_classification": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "减少食物浪费，光盘行动",
+          "每周尝试一天素食",
+          "减少外卖订餐"
+        ],
+        "categories": [
+          "饮食",
+          "饮食",
+          "饮食"
+        ],
+        "difficulty": [
+          "easy",
+          "easy",
+          "easy"
+        ]
+      },
+      "reject": {
+        "scores": {
+          "diet_eco": 0.72,
+          "waste_classification": 0.3
+        },
+        "stage": "意向",
+        "inferred": [
+          "waste_classification"
+        ],
+        "confirmed": [
+          "diet_eco"
+        ],
+        "rejected": [
+          "diet_eco"
+        ],
+        "confidence": {
+          "waste_classification": 0.6,
+          "diet_eco": 0.48
+        },
+        "actions": [
+          "将可回收物送去回收点",
+          "短距离出行选择步行或骑行",
+          "每周选择一天公共交通出行"
+        ],
+        "categories": [
+          "垃圾分类",
+          "出行",
+          "出行"
+        ],
+        "difficulty": [
+          "medium",
+          "easy",
+          "easy"
+        ]
+      }
+    }
+  ],
+  "stages": [
+    {
+      "scores": {
+        "energy_saving": 0.3
+      },
+      "stage": "无意向",
+      "inferred": [
+        "energy_saving"
+      ],
+      "confirmed": [],
+      "rejected": [],
+      "confidence": {
+        "energy_saving": 0.6
+      },
+      "actions": [
+        "离开房间时随手关灯",
+        "空调温度夏天调高1度，冬天调低1度",
+        "拔掉不用的电器插头"
+      ],
+      "categories": [
+        "家居",
+        "家居",
+        "家居"
+      ],
+      "difficulty": [
+        "easy",
+        "easy",
+        "easy"
+      ]
+    },
+    {
+      "scores": {
+        "energy_saving": 0.3
+      },
+      "stage": "意向",
+      "inferred": [
+        "energy_saving"
+      ],
+      "confirmed": [],
+      "rejected": [],
+      "confidence": {
+        "energy_saving": 0.6
+      },
+      "actions": [
+        "离开房间时随手关灯",
+        "空调温度夏天调高1度，冬天调低1度",
+        "拔掉不用的电器插头"
+      ],
+      "categories": [
+        "家居",
+        "家居",
+        "家居"
+      ],
+      "difficulty": [
+        "easy",
+        "easy",
+        "easy"
+      ]
+    },
+    {
+      "scores": {
+        "energy_saving": 0.3
+      },
+      "stage": "准备",
+      "inferred": [
+        "energy_saving"
+      ],
+      "confirmed": [],
+      "rejected": [],
+      "confidence": {
+        "energy_saving": 0.6
+      },
+      "actions": [
+        "离开房间时随手关灯",
+        "空调温度夏天调高1度，冬天调低1度",
+        "拔掉不用的电器插头"
+      ],
+      "categories": [
+        "家居",
+        "家居",
+        "家居"
+      ],
+      "difficulty": [
+        "easy",
+        "easy",
+        "easy"
+      ]
+    },
+    {
+      "scores": {
+        "energy_saving": 0.3
+      },
+      "stage": "行动",
+      "inferred": [
+        "energy_saving"
+      ],
+      "confirmed": [],
+      "rejected": [],
+      "confidence": {
+        "energy_saving": 0.6
+      },
+      "actions": [
+        "使用智能插座或定时器控制电器",
+        "优化通勤路线，减少开车频率",
+        "选择当季本地蔬菜"
+      ],
+      "categories": [
+        "家居",
+        "出行",
+        "饮食"
+      ],
+      "difficulty": [
+        "medium",
+        "medium",
+        "medium"
+      ]
+    },
+    {
+      "scores": {
+        "energy_saving": 0.3
+      },
+      "stage": "维持",
+      "inferred": [
+        "energy_saving"
+      ],
+      "confirmed": [],
+      "rejected": [],
+      "confidence": {
+        "energy_saving": 0.6
+      },
+      "actions": [
+        "计算并追踪个人碳足迹",
+        "参与社区环保活动"
+      ],
+      "categories": [
+        "饮食",
+        "垃圾分类"
+      ],
+      "difficulty": [
+        "hard",
+        "hard"
+      ]
+    }
+  ]
+}

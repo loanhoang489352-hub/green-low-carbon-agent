@@ -108,7 +108,8 @@ class LLMWork:
         return self.future.result()
 
 
-_runtime = BoundedLLMRuntime()
+import os as _os
+_runtime = BoundedLLMRuntime(max_workers=max(4, min(int(_os.environ.get("LLM_MAX_WORKERS", "8") or 8), 32)))
 
 
 def get_llm_runtime():
@@ -126,7 +127,7 @@ def sync_llm_operation(call, seconds):
             remaining = min(timeout, deadline - time.monotonic())
             if remaining <= 0:
                 context.budget.stop_llm_wait('LLM_WAIT_TIMEOUT')
-        with llm_transport_attempt(remaining) as native_timeout:
+        with llm_transport_attempt(remaining, deadline=deadline, clock=time.monotonic) as native_timeout:
             return call(native_timeout)
     if context is None:
         return invoke()

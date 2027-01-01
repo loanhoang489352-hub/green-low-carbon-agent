@@ -1,0 +1,54 @@
+[
+  [
+    "http://127.0.0.1:8001",
+    390,
+    {
+      "input": true,
+      "stop": true,
+      "list": true,
+      "client": true,
+      "plan": true,
+      "overflow": true,
+      "cancel": true
+    }
+  ],
+  [
+    "http://127.0.0.1:8001",
+    1280,
+    {
+      "input": true,
+      "stop": true,
+      "list": true,
+      "client": true,
+      "plan": true,
+      "overflow": true,
+      "cancel": true
+    }
+  ],
+  [
+    "https://greenagent.top",
+    390,
+    {
+      "input": true,
+      "stop": true,
+      "list": true,
+      "client": true,
+      "plan": true,
+      "overflow": true,
+      "cancel": true
+    }
+  ],
+  [
+    "https://greenagent.top",
+    1280,
+    {
+      "input": true,
+      "stop": true,
+      "list": true,
+      "client": true,
+      "plan": true,
+      "overflow": true,
+      "cancel": true
+    }
+  ]
+]

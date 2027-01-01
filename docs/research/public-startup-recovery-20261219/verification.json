@@ -1,0 +1,100 @@
+{
+  "checks": {
+    "http://127.0.0.1:8001/api/ready": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/memory-continuity.js?v=20261219.2": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/stream-client.js?v=20261219.2": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/codex-ui.css?v=20261219.2": {
+      "status": 200,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/overview": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/export-obsidian": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/conversations": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/pin": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/forget": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/correct": {
+      "status": 401,
+      "ok": true
+    },
+    "http://127.0.0.1:8001/api/memory/remember": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/ready": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/memory-continuity.js?v=20261219.2": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/stream-client.js?v=20261219.2": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/codex-ui.css?v=20261219.2": {
+      "status": 200,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/overview": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/export-obsidian": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/conversations": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/pin": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/forget": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/correct": {
+      "status": 401,
+      "ok": true
+    },
+    "https://greenagent.top/api/memory/remember": {
+      "status": 401,
+      "ok": true
+    }
+  },
+  "all_ok": true,
+  "restarts": {
+    "server": 0,
+    "tunnel": 0
+  },
+  "run_id": "e50b1f73b5c44ec0970e9ca8d508f395",
+  "local_ready": true,
+  "status": "running"
+}

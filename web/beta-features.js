@@ -245,12 +245,19 @@
         byId('intake-next').disabled = true;
         byId('intake-skip').disabled = true;
         try {
-            await requestJson('/api/onboarding/submit', { method: 'POST', body: JSON.stringify({ version: 2,
-                answers: intake.answers, skipped_fields: intake.questions.map(item => item.field).filter(field => !(field in intake.answers)) }) });
-            byId('profile-intake-dialog').remove();
+            const token = sessionId, dialog = byId('profile-intake-dialog');
+            const body = JSON.stringify({version:2, answers:intake.answers,
+                skipped_fields:intake.questions.map(item => item.field).filter(field => !(field in intake.answers))});
+            const submit = () => requestJson('/api/onboarding/submit', {method:'POST', body});
+            if (window.UtilityMixer?.enqueue) await window.UtilityMixer.enqueue(token, submit);
+            else await submit();
+            if (sessionId !== token || dialog !== byId('profile-intake-dialog')) return;
+            window.UtilityMixer?.notifyChange?.();
+            dialog?.remove();
             await loadProfile();
             notify('设置已保存。以后也可以在对话中补充或更正。', 'success');
         } catch (error) {
+            if (!byId('intake-error')) return;
             byId('intake-error').textContent = error.message;
             byId('intake-next').disabled = false; byId('intake-skip').disabled = false;
         }
@@ -281,6 +288,7 @@
                 ac:'空调',fridge:'冰箱',washer:'洗衣机',electric_water_heater:'电热水器',gas_water_heater:'燃气热水器',
                 water_heater:'热水器',dishwasher:'洗碗机',led_lights:'LED灯',easy:'方便省心',money:'省钱',eco:'尽量减碳',comfort:'舒适',
                 low_carbon_travel:'低碳出行',energy_saving:'家庭节能',diet_eco:'低碳饮食',green_consumption:'绿色消费',waste_classification:'垃圾分类',
+                water_conservation:'家庭节水',carbon_offset:'碳抵消与碳普惠',renewable_energy:'可再生能源',green_travel:'绿色出行',energy_efficiency:'高效节能',
                 vegetarian:'素食',secondhand:'优先二手',short:'简短直接',medium:'重点加步骤',long:'详细解释'};
             let html = '<h2>我的生活资料</h2><p>按领域查看已保存的信息。推测与明确事实分开显示，你可以随时补充或更正。</p><div class="profile-domain-tabs" role="tablist" aria-label="资料领域"></div><div class="beta-domain-grid">';
             const domainKeys=Object.keys(domains), initial=domains.home_energy?'home_energy':domainKeys[0];
@@ -336,7 +344,11 @@
                 event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
                 buttons[next].click();buttons[next].focus();});
             // Keep the current commit/revision and complete household fields
-            // rendered by the base view. Domain overview augments that view.
+            // rendered by the base view. Domain overview augments that view and deduplicates the redundant 12-field household block.
+            target.querySelectorAll('.profile-card').forEach(card => {
+                const h3 = card.querySelector('h3');
+                if (h3 && h3.textContent.includes('家庭节能画像')) card.hidden = true;
+            });
             target.prepend(panel);
         } catch (_) { /* Existing profile view remains usable if domain metadata is unavailable. */ }
         return base;
@@ -345,33 +357,71 @@
     window.loadPolicies = async function () {
         const container = byId('policy-container');
         container.innerHTML = '<p>正在读取绿色低碳动态…</p>';
+        const fmtChecked = raw => {
+            if (!raw) return '';
+            const s = String(raw).trim();
+            const d = new Date(s);
+            if (!Number.isNaN(d.getTime())) {
+                const pad = n => String(n).padStart(2, '0');
+                return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            }
+            return s.slice(0, 16).replace('T', ' ');
+        };
         try {
             const [latest, freshness] = await Promise.all([
                 requestJson('/api/policy/latest?limit=50'), requestJson('/api/policy/freshness').catch(() => ({}))
             ]);
             const policies = Array.isArray(latest) ? latest : latest.policies || [];
-            function render(type = 'all') {
-                const checked = freshness.last_success || freshness.last_success_at || freshness.last_checked_at;
+            let curType = 'all', curQuery = '', curLimit = 12;
+            function render() {
+                const checked = fmtChecked(freshness.last_success || freshness.last_success_at || freshness.last_checked_at);
                 const error = freshness.last_error;
+                const q = curQuery.trim().toLowerCase();
+                const visible = policies.filter(p => {
+                    const typeOk = curType === 'all' || (p.content_type || p.article_type || p.kind || 'policy') === curType;
+                    if (!typeOk) return false;
+                    if (!q) return true;
+                    return `${p.title || ''} ${p.summary || ''} ${p.source || ''}`.toLowerCase().includes(q);
+                });
+                const shown = visible.slice(0, curLimit);
                 container.innerHTML = `<div class="beta-policy-intro"><h2>绿色低碳动态</h2>
-                    <p>每日检查各来源是否有新内容，常识类低频检查，每周校验全量知识。${checked ? '最近成功检查：' + esc(checked) : '尚无成功联网检查记录'}${error ? '；部分来源最近检查失败，内容可能有延迟。' : ''}</p>
-                    <p>这里的「检查」只说明我们同步过该来源，不代表内容是新的——请以卡片上的「发布」日期为准。历史发布的内容不代表已失效。</p>
-                    <select class="beta-policy-filter" id="policy-type-filter" aria-label="动态类型"><option value="all">全部动态</option><option value="policy">政策法规</option><option value="news">低碳新闻</option></select></div>`;
-                byId('policy-type-filter').value = type;
-                byId('policy-type-filter').onchange = event => render(event.target.value);
-                const visible = policies.filter(p => type === 'all' || (p.content_type || p.article_type || p.kind || 'policy') === type);
-                if (!visible.length) container.insertAdjacentHTML('beforeend', '<p>当前没有已保存的此类动态。成功检查后会更新。</p>');
-                for (const p of visible) {
+                    <p>每日同步权威环保与能源动态，请以卡片上的发布日期为准。${checked ? '最近检查：' + esc(checked) : '尚无成功联网检查记录'}${error ? '；部分来源近期检查受限。' : ''}</p>
+                    <div class="policy-toolbar">
+                        <input type="search" id="policy-search-input" class="policy-search" placeholder="搜索政策标题、关键词或来源…" aria-label="搜索绿色低碳动态" value="${esc(curQuery)}" />
+                        <select class="beta-policy-filter" id="policy-type-filter" aria-label="动态类型"><option value="all">全部动态（${policies.length}）</option><option value="policy">政策法规</option><option value="news">低碳新闻</option></select>
+                    </div></div>`;
+                const filterEl = byId('policy-type-filter');
+                if (filterEl) {
+                    filterEl.value = curType;
+                    filterEl.onchange = event => { curType = event.target.value; curLimit = 12; render(); };
+                }
+                const searchEl = byId('policy-search-input');
+                if (searchEl) {
+                    searchEl.oninput = event => { curQuery = event.target.value; curLimit = 12; render(); const el = byId('policy-search-input'); if (el) { el.focus(); el.setSelectionRange(curQuery.length, curQuery.length); } };
+                }
+                if (!shown.length) container.insertAdjacentHTML('beforeend', '<p class="market-empty">没有匹配的绿色低碳动态。</p>');
+                for (const p of shown) {
                     const source = safeSource(p.source_url || p.url);
                     const published = p.publish_date || null;
                     const historical = published && Number.isFinite(Date.parse(published)) && Date.now() - Date.parse(published) > 180 * 86400000;
+                    const askPrompt = `请结合我家情况，帮我解读这条绿色低碳政策/动态：《${p.title || ''}》`;
                     container.insertAdjacentHTML('beforeend', `<article class="policy-card"><h3>${esc(p.title)}</h3>
-                        <div class="policy-meta"><span class="beta-date">${p.date_verified ? '发布' : '存档日期（待核验）'}：${esc(published || '来源未注明')}</span><span>${esc(p.source || '来源待核验')}</span>
+                        <div class="policy-meta"><span class="beta-date">${p.date_verified ? '发布' : '存档日期'}：${esc(published || '来源未注明')}</span><span>${esc(p.source || '来源待核验')}</span>
                         ${historical ? '<span class="beta-historical">历史发布</span>' : ''}</div>
-                        <p class="policy-summary">${esc(p.summary || '请查看原文。')}</p>
-                        ${p.fetched_at || p.updated_at ? '<p class="beta-input-note">同步于：' + esc(p.fetched_at || p.updated_at) + '（本条内容的发布时间见上方「发布」）</p>' : ''}
-                        ${source ? '<a class="beta-policy-source" target="_blank" rel="noopener noreferrer" href="' + esc(source) + '">查看来源原文</a>' : ''}</article>`);
+                        <p class="policy-summary policy-summary-clamp">${esc(p.summary || '请查看原文。')}</p>
+                        <div class="policy-card-actions">
+                            <button type="button" class="policy-ask-btn" data-ask-policy="${esc(askPrompt)}">▶ 问智能体解读</button>
+                            ${source ? '<a class="beta-policy-source" target="_blank" rel="noopener noreferrer" href="' + esc(source) + '">查看来源原文 ↗</a>' : ''}
+                        </div></article>`);
                 }
+                if (visible.length > shown.length) {
+                    container.insertAdjacentHTML('beforeend', `<div class="policy-load-more-wrap"><button type="button" class="policy-load-more" id="policy-load-more">加载更多动态（还剩 ${visible.length - shown.length} 条）</button></div>`);
+                    const moreBtn = byId('policy-load-more');
+                    if (moreBtn) moreBtn.onclick = () => { curLimit += 12; render(); };
+                }
+                container.querySelectorAll('[data-ask-policy]').forEach(btn => {
+                    btn.onclick = () => window.launchSkillPack?.(btn.getAttribute('data-ask-policy') || '');
+                });
             }
             render();
         } catch (error) { container.innerHTML = `<p>${esc(error.message)}</p>`; }

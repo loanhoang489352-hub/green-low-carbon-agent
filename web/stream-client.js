@@ -120,21 +120,22 @@
     const Store = {
         read() {
             try {
-                const raw = global.localStorage.getItem(DEFAULTS.storageKey);
+                const raw = global.sessionStorage.getItem(DEFAULTS.storageKey);
                 if (!raw || raw.length > 4096) return null;
                 const parsed = JSON.parse(raw);
-                if (!parsed || parsed.schema_version !== 1 || !parsed.stream_id) return null;
+                if (!parsed || parsed.schema_version !== 1 || (!parsed.stream_id && !(parsed.stop_requested && parsed.client_run_id))) return null;
                 return parsed;
             } catch (_) { return null; }
         },
         write(payload) {
             try {
-                global.localStorage.setItem(DEFAULTS.storageKey, JSON.stringify(
+                global.sessionStorage.setItem(DEFAULTS.storageKey, JSON.stringify(
                     Object.assign({ schema_version: 1 }, payload)));
             } catch (_) { /* 隐私模式/配额满:忽略,不影响本轮 */ }
         },
         clear() {
-            try { global.localStorage.removeItem(DEFAULTS.storageKey); } catch (_) {}
+            try { global.sessionStorage.removeItem(DEFAULTS.storageKey);
+                global.localStorage.removeItem(DEFAULTS.storageKey); } catch (_) {}
         }
     };
 
@@ -147,6 +148,8 @@
             this.conversationId = opts.conversationId || null;
             this.location = opts.location || null;
             this.planAction = opts.planAction || null;
+            this.commandId = opts.commandId || null;
+            this.ownerId = opts.ownerId || null;
             this.startNew = !!opts.startNew;
             this.clientRunId = opts.clientRunId || newClientRunId();
             this.headers = opts.headers || {};
@@ -154,6 +157,10 @@
             this.onTrace = opts.onTrace || function () {};
             this.onStatus = opts.onStatus || function () {};
             this.onReconnect = opts.onReconnect || function () {};
+            this.onItem = opts.onItem || function () {};
+            this.onPlan = opts.onPlan || function () {};
+            this.onApproval = opts.onApproval || function () {};
+            this.onArtifact = opts.onArtifact || function () {};
             this.signal = opts.signal || null;
             this.resumeStreamId = opts.resumeStreamId || null;
             this.mode = opts.mode || DEFAULTS.mode;
@@ -169,6 +176,7 @@
             this.retries = 0;
             this.terminal = false;
             this._stopped = false;
+            this._canContinue = null;
         }
 
         /* --- 启动(幂等) --- */
@@ -176,14 +184,20 @@
             if (this.streamId) {
                 // 续传:直接进入事件读取
                 const snapshot = await this._json(`/api/runs/${encodeURIComponent(this.streamId)}`);
-                if (snapshot && snapshot.status && snapshot.status !== 'running') {
+                if (snapshot && snapshot.status) {
                     this.status = snapshot.status;
                     this.phase = snapshot.phase || '';
                     this.partialText = snapshot.partial_text || '';
                     this.result = snapshot.result || null;
                     this.error = snapshot.error || null;
                     this.lastSeq = snapshot.cursor || 0;
-                    if (this.status === 'done') { this.terminal = true; return; }
+                    this._readContinuationFlag(snapshot);
+                    if (['done','failed','cancelled','interrupted'].includes(this.status)) {
+                        this.terminal = true;
+                        return;
+                    }
+                    if (this.partialText) this.onDelta(this.partialText);
+                    if (this.status === 'queued') this.onStatus({ status: 'queued', phase: '排队等待处理' });
                 }
                 return;
             }
@@ -194,19 +208,40 @@
                 start_new: this.startNew
             };
             if (this.location) body.location = this.location;
+            if (this.commandId) body.command_id = this.commandId;
             if (this.planAction) body.plan_action = this.planAction;
-            const payload = await this._json('/api/runs', {
+            const request = {
                 method: 'POST',
                 headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers),
                 body: JSON.stringify(body)
-            });
+            };
+            // Reuse the exact request and idempotency key only on explicit
+            // temporary refusal. Never guess whether a network error committed.
+            let payload;
+            for (let attempt = 0; ; attempt++) {
+                if (this._stopped || this.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+                try {
+                    payload = await this._createRun(request);
+                    break;
+                } catch (error) {
+                    if (attempt >= 2 || error.httpStatus !== 503 || error.code !== 'DEPENDENCY_DOWN'
+                            || !error.retryAfterSeconds || this._stopped || this.signal?.aborted) throw error;
+                    this.onStatus({status: 'busy', phase: '服务繁忙，稍后自动重试（' + (attempt + 1) + '/2）'});
+                    await sleep(error.retryAfterSeconds * 1000 + Math.floor(Math.random() * 400), this.signal);
+                }
+            }
             if (!payload || !payload.stream_id) {
                 const error = new Error('未能开始本轮处理,请重试。');
                 error.retryable = true;
                 throw error;
             }
             this.streamId = payload.stream_id;
+            if (this._stopped || this.signal?.aborted) {
+                void this._sendCancel();
+                throw new DOMException('Aborted', 'AbortError');
+            }
             this.status = payload.status || 'running';
+            if (this.status === 'queued') this.onStatus({ status: 'queued', phase: '排队等待处理' });
             this._persist();
         }
 
@@ -214,8 +249,8 @@
         async _consume() {
             while (!this.terminal && !this._stopped) {
                 try {
-                    const url = `/api/runs/${encodeURIComponent(this.streamId)}/events?after=${this.lastSeq}`;
                     const wantsSSE = this.mode !== 'poll';
+                    const url = `/api/runs/${encodeURIComponent(this.streamId)}/events?after=${this.lastSeq}` + (wantsSSE ? '' : '&wait=15');
                     const response = await global.fetch(url, {
                         method: 'GET',
                         headers: Object.assign({
@@ -237,18 +272,34 @@
                     }
                     const contentType = response.headers.get('Content-Type') || '';
                     if (contentType.indexOf('text/event-stream') >= 0) {
-                        await this._readSSE(response);
+                        try { await this._readSSE(response); }
+                        catch (error) {
+                            if (!response.body.locked) void response.body.cancel().catch(() => {});
+                            throw error;
+                        }
                     } else {
                         await this._readJSON(response);
                     }
                     if (this.terminal) return;
                     if (this.mode === 'poll') {
-                        // 轮询形态:按固定间隔取增量(同一套 seq 语义,断线同样能续)
-                        await sleep(this.pollIntervalMs, this.signal);
+                        // 自适应轮询间隔:活跃文本流出期 280ms 紧跟,工具等待期 480ms,排队期 900ms
+                        const nextDelay = this._nextPollDelay();
+                        await sleep(nextDelay, this.signal);
                     }
                 } catch (error) {
                     if (error && error.name === 'AbortError') throw error;
                     if (error && error.notFound) throw error;
+                    if (error?.sequenceGap) {
+                        // A completed stream may have pruned its earliest events.
+                        const snap = await this._json('/api/runs/' + encodeURIComponent(this.streamId))
+                            .catch(() => null);
+                        if (snap && snap.stream_id === this.streamId && snap.status === 'done' && snap.result) {
+                            this.result = snap.result;
+                            this.status = 'done';
+                            this.terminal = true;
+                            return;
+                        }
+                    }
                     this.retries += 1;
                     if (this.retries > DEFAULTS.maxRetries) throw error;
                     const delay = backoffDelay(this.retries, this.baseDelayMs || DEFAULTS.baseDelayMs,
@@ -261,6 +312,14 @@
 
         async _readSSE(response) {
             const reader = response.body.getReader();
+            try {
+                await this._readFrames(reader);
+            } finally {
+                reader.releaseLock?.();
+            }
+        }
+
+        async _readFrames(reader) {
             const decoder = new TextDecoder();
             let buffer = '';
             while (true) {
@@ -288,19 +347,50 @@
             this._applySnapshot(payload);
         }
 
+        _nextPollDelay() {
+            const cap = this.pollIntervalMs || DEFAULTS.pollIntervalMs;
+            if (this.mode === 'poll') {
+                return this._lastPollHadDelta ? Math.min(cap, 60) : Math.min(cap, 120);
+            }
+            if (this.status === 'queued') return Math.max(cap, 900);
+            if (this._lastPollHadDelta) return Math.min(cap, 280);
+            return Math.min(cap, 480);
+        }
+
+        _readContinuationFlag(snapshot) {
+            // A failed child can inherit an earlier answer even if it emitted no tokens.
+            if (typeof snapshot.can_continue === 'boolean' &&
+                    ['done', 'failed', 'interrupted', 'cancelled'].includes(snapshot.status)) {
+                this._canContinue = snapshot.can_continue;
+            }
+        }
+
+        _mayContinue() {
+            return !this.planAction && (this._canContinue ?? !!this.partialText);
+        }
+
         _applySnapshot(payload) {
             if (!payload) return;
+            this._readContinuationFlag(payload);
             const events = Array.isArray(payload.events) ? payload.events : [];
+            let sawDelta = false;
             for (const event of events) {
+                if (event && event.type === 'delta') sawDelta = true;
                 this._handle({ id: event.seq, event: event.type, data: JSON.stringify(event.data || {}) });
             }
-            this.status = payload.status || this.status;
+            this._lastPollHadDelta = sawDelta;
+            // A terminal snapshot may still have pages of undelivered deltas.
+            // An event delivered after a running snapshot already owns the final status.
+            if (!this.terminal) this.status = payload.status || this.status;
             this.phase = payload.phase || this.phase;
-            if (typeof payload.cursor === 'number') this.lastSeq = Math.max(this.lastSeq, payload.cursor);
+            if (!this.terminal && payload.cursor > this.lastSeq) {
+                throw Object.assign(new Error('事件不连续，正在重新接收。'), {sequenceGap:true});
+            }
+            if (payload.has_more === true || this.terminal) return;
             if (this.status === 'done' && payload.result) {
                 this.result = payload.result;
                 this.terminal = true;
-            } else if (this.status === 'failed') {
+            } else if (this.status === 'failed' || this.status === 'interrupted') {
                 this.error = payload.error || { message: '本轮回答未能完成。' };
                 this.terminal = true;
             } else if (this.status === 'cancelled') {
@@ -311,9 +401,13 @@
 
         _handle(item) {
             // 去重:seq 单调,<= lastSeq 一律丢弃(续传不重复)
-            const seq = item.id ? parseInt(item.id, 10) : null;
+            if (this.terminal || this._stopped) return;
+            const seq = item.id ? Number(item.id) : null;
             if (seq !== null && !isNaN(seq)) {
                 if (seq <= this.lastSeq) return;
+                if (seq !== this.lastSeq + 1) {
+                    throw Object.assign(new Error('事件不连续，正在重新接收。'), {sequenceGap:true});
+                }
                 this.lastSeq = seq;
             }
             let data = {};
@@ -347,6 +441,18 @@
                 case 'end':
                     this.terminal = true;
                     break;
+                case 'item':
+                    this.onItem(data);
+                    break;
+                case 'plan':
+                    this.onPlan(data);
+                    break;
+                case 'approval':
+                    this.onApproval(data);
+                    break;
+                case 'artifact':
+                    this.onArtifact(data);
+                    break;
                 default:
                     break;
             }
@@ -359,12 +465,17 @@
             if (!this.terminal) {
                 await this._consume();
             }
+            return this._complete();
+        }
+
+        _complete() {
+            if (this.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
             this._persist();
             if (this.error) {
                 const error = new Error(this.error.message || '本轮回答未能完成。');
                 error.code = this.error.code;
                 error.streamId = this.streamId;
-                error.canContinue = !!this.partialText;
+                error.canContinue = this._mayContinue();
                 error.partialText = this.partialText;
                 throw error;
             }
@@ -374,52 +485,141 @@
             }
             const error = new Error('本轮连接已结束但未取得完整结果。');
             error.streamId = this.streamId;
-            error.canContinue = !!this.partialText;
+            error.canContinue = this._mayContinue();
             error.partialText = this.partialText;
             throw error;
         }
 
         async cancel() {
-            if (!this.streamId) return;
-            try {
-                await global.fetch(`/api/runs/${encodeURIComponent(this.streamId)}/cancel`, {
-                    method: 'POST',
-                    headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers),
-                    body: JSON.stringify({})
+            if (!this._stopped) {
+                this._stopped = true;
+                if (this.ownerId) Store.write({
+                    stream_id: this.streamId, client_run_id: this.clientRunId,
+                    owner_id: this.ownerId, conversation_id: this.conversationId,
+                    stop_requested: true, saved_at: Date.now()
                 });
-            } catch (_) {}
+            }
+            return this._sendCancel();
+        }
+
+        async _sendCancel() {
+            const id = this.streamId;
+            if (!id || this._cancelSent === id) return;
+            this._cancelSent = id;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            try {
+                await global.fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, {
+                    method: 'POST', signal: controller.signal,
+                    headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers),
+                    body: '{}'
+                });
+            } catch (_) { /* Only a snapshot can confirm the outcome. */ }
+            finally { clearTimeout(timer); }
         }
 
         async continueRun() {
-            if (!this.streamId) throw new Error('没有可续写的本轮记录。');
-            const payload = await this._json(
-                `/api/runs/${encodeURIComponent(this.streamId)}/continue`, {
-                    method: 'POST',
-                    headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers),
-                    body: JSON.stringify({})
-                });
-            if (!payload || !payload.stream_id) throw new Error('续写请求未被接受。');
+            const parent = this.streamId;
+            if (!parent) throw new Error('没有可续写的本轮记录。');
+            this.clientRunId = 'continue:' + parent;
+            this.streamId = null;
+            const payload = await this._createRun({
+                method: 'POST',
+                headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers),
+                body: '{}'
+            }, `/api/runs/${encodeURIComponent(parent)}/continue`);
+            if (!payload?.stream_id) throw new Error('续写请求未被接受。');
             this.streamId = payload.stream_id;
+            if (this._stopped || this.signal?.aborted) {
+                void this._sendCancel();
+                throw new DOMException('Aborted', 'AbortError');
+            }
             this.lastSeq = 0;
             this.terminal = false;
             this.error = null;
+            this.result = null;
+            this.partialText = '';
+            this._canContinue = null;
             this._persist();
             await this._consume();
-            return this.result;
+            return this._complete();
+        }
+        // Query a bounded snapshot independently of the local receive abort.
+        async waitForTerminal({ timeoutMs = 5000, intervalMs = 500, maxAttempts = 10 } = {}) {
+            if (!this.streamId && !this._stopped) return null;
+            const deadline = Date.now() + timeoutMs;
+            for (let i = 0; i < maxAttempts && Date.now() < deadline; i++) {
+                const controller = new AbortController();
+                let timer;
+                try {
+                    const timeout = new Promise(resolve => {
+                        // Leave time to use a late create response even if lookup stalls.
+                        const remaining = Math.max(0, deadline - Date.now());
+                        timer = setTimeout(() => resolve(null), this.streamId ? remaining : Math.min(1000, remaining));
+                    });
+                    const snapshot = await Promise.race([this._stopSnapshot(controller.signal), timeout]);
+                    if (Date.now() <= deadline && snapshot && snapshot.stream_id === this.streamId &&
+                            ['cancelled', 'done', 'completed', 'failed', 'interrupted'].includes(snapshot.status)) {
+                        return snapshot;
+                    }
+                } catch (_) { /* Lost response or creation still pending. */ }
+                finally { clearTimeout(timer); controller.abort(); }
+                const remaining = deadline - Date.now();
+                if (i + 1 < maxAttempts && remaining > 0) await sleep(Math.min(intervalMs, remaining));
+            }
+            return null;
+        }
+
+        async _stopSnapshot(signal) {
+            if (!this.streamId) {
+                const found = await this._json('/api/runs/lookup', {
+                    method: 'POST', signal,
+                    headers: Object.assign({ 'Content-Type': 'application/json' }, this.headers),
+                    body: JSON.stringify({ client_run_id: this.clientRunId })
+                });
+                if (signal.aborted || !found?.stream_id) return null;
+                this.streamId ||= found.stream_id;
+            }
+            if (this._stopped) void this._sendCancel();
+            return this._json(`/api/runs/${encodeURIComponent(this.streamId)}`, { signal });
         }
 
         _persist() {
-            if (this.terminal) { Store.clear(); return; }
+            if (this._stopped || this.signal?.aborted) return;
+            if (this.terminal && (this.result || !this._mayContinue())) { Store.clear(); return; }
             Store.write({
                 stream_id: this.streamId,
                 client_run_id: this.clientRunId,
                 last_seq: this.lastSeq,
-                message: this.message,
+                owner_id: this.ownerId,
                 conversation_id: this.conversationId,
                 saved_at: Date.now()
             });
         }
-
+        async _createRun(request, url = '/api/runs') {
+            // Keep the create response available for best-effort cancellation after a local stop.
+            const creation = this._json(url, Object.assign({}, request, { signal: null }));
+            if (!this.signal) return creation;
+            let onAbort;
+            const stopped = new Promise((_, reject) => {
+                onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+                if (this.signal.aborted) onAbort();
+                else this.signal.addEventListener('abort', onAbort, { once: true });
+            });
+            try { return await Promise.race([creation, stopped]); }
+            catch (error) {
+                if (this.signal.aborted) {
+                    creation.then(payload => {
+                        if (payload && payload.stream_id) {
+                            this.streamId = payload.stream_id;
+                            return this._sendCancel();
+                        }
+                    }).catch(() => {});
+                }
+                throw error;
+            }
+            finally { this.signal.removeEventListener('abort', onAbort); }
+        }
         async _json(url, init) {
             const response = await global.fetch(url, Object.assign({
                 headers: Object.assign({}, this.headers),
@@ -434,6 +634,8 @@
                 error.code = info.code;
                 error.reasonCode = info.reasonCode;
                 error.httpStatus = info.httpStatus;
+                const retryAfter = response.headers?.get?.('Retry-After');
+                if (/^[1-8]$/.test(retryAfter)) error.retryAfterSeconds = Number(retryAfter);
                 throw error;
             }
             return response.json();

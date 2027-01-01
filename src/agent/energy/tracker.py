@@ -410,6 +410,66 @@ class ActionTracker:
                 break
         return streak
 
+    def list_completion_records(self, user_id: str, *, window_days: int = 28) -> List[Dict]:
+        """User-confirmed check-ins (date + level) inside a rolling window, oldest first."""
+        start = date.today() - timedelta(days=max(1, int(window_days)) - 1)
+        conn = self._conn()
+        try:
+            rows = conn.execute(
+                "SELECT action_date, completion_level FROM energy_completions "
+                "WHERE user_id = ? AND action_date >= ? ORDER BY action_date ASC",
+                (user_id, start.isoformat()),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [{"action_date": r[0], "completion_level": r[1]} for r in rows]
+
+    def get_elastic_adherence(self, user_id: str, *, window_days: int = 7) -> Dict:
+        """Non-punitive weekly adherence & lapse-recovery summary.
+
+        Unlike strict daily streaks that hard-reset to 0 after one missed day,
+        this computes active days over a rolling window and separates lapses from
+        no-opportunity days so users receive constructive recovery support.
+        """
+        today = date.today()
+        start = today - timedelta(days=max(1, int(window_days)) - 1)
+        conn = self._conn()
+        try:
+            rows = conn.execute(
+                "SELECT action_date, completion_level FROM energy_completions "
+                "WHERE user_id = ? AND action_date >= ? ORDER BY action_date ASC",
+                (user_id, start.isoformat()),
+            ).fetchall()
+        finally:
+            conn.close()
+        full_days = {r[0] for r in rows if r[1] == "full"}
+        partial_days = {r[0] for r in rows if r[1] == "partial"} - full_days
+        active_days = len(full_days | partial_days)
+        missed_days = {r[0] for r in rows if r[1] == "none"} - (full_days | partial_days)
+        no_opp_days = {r[0] for r in rows if r[1] == "no_opportunity"}
+        eligible_days = active_days + len(missed_days)
+        rate = round(active_days / eligible_days, 4) if eligible_days > 0 else None
+        status = (
+            "steady" if active_days >= 3 else
+            "recovering" if active_days >= 1 else
+            "lapsed" if missed_days else "starting"
+        )
+        return {
+            "window_days": int(window_days),
+            "active_days": active_days,
+            "full_days": len(full_days),
+            "partial_days": len(partial_days),
+            "missed_days": len(missed_days),
+            "no_opportunity_days": len(no_opp_days),
+            "eligible_adherence_rate": rate,
+            "status": status,
+            "recovery_hint": (
+                "单日未完成不会清零过往积累，本轮优先保住最顺手的1件微行动即可。"
+                if status in ("recovering", "lapsed") else
+                "保持当前舒适节奏，无需刻意追求满勤。"
+            ),
+        }
+
     def get_today_completions(self, user_id: str) -> List[Dict]:
         """今日的所有完成度记录"""
         today = date.today().isoformat()

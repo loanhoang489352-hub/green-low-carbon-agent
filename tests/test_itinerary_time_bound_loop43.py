@@ -10,6 +10,26 @@ import pytest
 from tests.test_agent_stage_tasks_loop11 import runtime, task
 
 
+# This suite measures time bounds, not the preceding intake or place consent.
+# Name the two stops returned by ControlledModel so no consent is inferred.
+DAY_REQUEST = '杭州一日游，必须去西湖博物馆和断桥'
+
+
+@pytest.fixture(autouse=True)
+def direct_itinerary(monkeypatch):
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
+    # A typed name alone is not consent. Supply the two explicit constraints
+    # only after exact resolution in this time-specific synthetic fixture.
+    from agent.travel import journey
+    resolve = journey._resolve
+    def named_constraint(name, *args, **kwargs):
+        point, status = resolve(name, *args, **kwargs)
+        if point and point.get('name') == name and name in ('西湖博物馆', '断桥'):
+            point.update(provenance='user_constraint')
+        return point, status
+    monkeypatch.setattr(journey, '_resolve', named_constraint)
+
+
 def long_day(runtime, monkeypatch):
     from agent.travel import journey
     original = runtime.model.chat
@@ -28,15 +48,17 @@ def long_day(runtime, monkeypatch):
 
 def test_fully_covered_but_over_24h_default_proposal_is_partial(runtime, monkeypatch):
     long_day(runtime, monkeypatch)
-    result = runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='a'*32)
+    result = runtime.agent.chat_enhanced('synthetic-a',DAY_REQUEST,start_new=True,command_id='a'*32)
     assert result.tool_result['itinerary']['coverage']['partial'] is False
     assert result.personalization_info['domain_execution']['validation']['status'] == 'partial'
     assert result.personalization_info['run']['status'] == 'partial'
     assert '超过24小时' in result.message
+    assert result.personalization_info['travel_stage'] != 'confirmed'
+    assert not result.personalization_info.get('html_report_url')
 
 
 def test_missing_stay_durations_are_explicitly_unknown_to_user(runtime):
-    result = runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True)
+    result = runtime.agent.chat_enhanced('synthetic-a',DAY_REQUEST,start_new=True)
     assert '全天时间尚未核实' in result.message
 
 
@@ -215,13 +237,13 @@ def test_same_work_is_revalidated_after_proposal_revision(specimen):
 def test_partial_time_record_is_saved_and_replayed_without_calls(runtime,monkeypatch):
     from agent.commands import read_command_status
     long_day(runtime,monkeypatch)
-    first=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='a'*32)
+    first=runtime.agent.chat_enhanced('synthetic-a',DAY_REQUEST,start_new=True,command_id='a'*32)
     info=first.personalization_info['time_execution'];before=len(runtime.model.calls),len(runtime.provider.requests)
     assert info['status']=='exceeds_day' and info['days'][0]['known_lower_bound_minutes']==1500
     assert task(runtime,first.conversation_id)['version']==info['task_version']
     recovered=read_command_status('synthetic-a','a'*32)
     assert recovered['status']=='partial' and recovered['result']['personalization']['time_execution']==info
-    repeated=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='a'*32)
+    repeated=runtime.agent.chat_enhanced('synthetic-a',DAY_REQUEST,start_new=True,command_id='a'*32)
     assert repeated.personalization_info['time_execution']==info and repeated.message==first.message
     assert (len(runtime.model.calls),len(runtime.provider.requests))==before
     assert runtime.agent.short_term_memory.get_conversation_history(first.conversation_id)[-1]['content']==first.message
@@ -234,7 +256,7 @@ def test_partial_time_record_passes_each_original_transport(runtime,monkeypatch,
     monkeypatch.setattr(jobs_module,'get_chat_job_store',lambda:jobs)
     long_day(runtime,monkeypatch)
     try:
-        output,host=new_turn_call(runtime,path,{'message':'杭州一日游','start_new':True,'command_id':'b'*32},monkeypatch)
+        output,host=new_turn_call(runtime,path,{'message':DAY_REQUEST,'start_new':True,'command_id':'b'*32},monkeypatch)
         if path.endswith('enhanced'):value=output[-1]
         elif path.endswith('stream-trace'):
             stream=host.wfile.getvalue().decode('utf-8');assert 'event: error' not in stream
@@ -260,7 +282,7 @@ def test_automatic_unmatched_revision_recomputes_and_removes_old_time_warning(ru
         stops.append({'name':'合成待删除景点','stay_minutes':500})
         result.content=json.dumps(value,ensure_ascii=False);return result
     monkeypatch.setattr(runtime.model,'chat',model)
-    result=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True)
+    result=runtime.agent.chat_enhanced('synthetic-a',DAY_REQUEST,start_new=True)
     assert result.personalization_info['domain_execution']['revision']['status']=='applied'
     assert result.personalization_info['time_execution']['status']=='not_excluded'
     assert result.personalization_info['time_execution']['days'][0]['known_lower_bound_minutes']==1000

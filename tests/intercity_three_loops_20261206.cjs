@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const api=require('../skills/low-carbon-travel/assets/report.js');
+const route={type:'地铁',duration_min:25,line:'示例线'};
+const data={request_kind:'itinerary',itinerary:{days:[{day:1,city:'南京',places:[{id:'a',name:'甲园'},{id:'b',name:'乙馆'}],legs:[{origin:'a',destination:'b',routes:[route],recommended:route}]}]}};
+let html=api.build(data).html;
+assert.match(html,/南京 · 低碳行程计划/);assert.doesNotMatch(html,/目的地待补充/);
+assert.match(html,/甲园 → 乙馆/);assert.match(html,/参考用时/);
+data.itinerary.days.push({day:2,city:'苏州'});assert.match(api.build(data).html,/南京 → 苏州/);
+assert.match(api.build({request_kind:'itinerary',itinerary:{days:[]}}).html,/目的地待补充/);
+data.itinerary.days[0].legs[0].recommended={type:'不存在'};
+assert.match(api.build(data).html,/没有可唯一匹配/);
+console.log('intercity title and actionable advice: passed');

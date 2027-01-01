@@ -127,10 +127,7 @@ def promote_working_to_long_term(
     *,
     importance_threshold: float = 0.7,
 ) -> bool:
-    """
-    把工作记忆里高 importance 的 key 晋升到长期记忆
-    (OpenClaw 风格的"定期审计":agent 自由写,heartbeat 整理时把重要的固化)
-    """
+    """Admit only explicit, sourced semantic candidates, never arbitrary keys."""
     try:
         wm = get_working_memory()
         entry = wm.get(user_id, key)
@@ -141,16 +138,15 @@ def promote_working_to_long_term(
         meta = (snap.get("scope") or {}).get(key) or {}
         if meta.get("importance", 0.5) < importance_threshold:
             return False
-        from memory.long_term import LongTermMemory
-
-        lt = LongTermMemory()
-        content = f"[{key}] {entry}"
-        lt.add_memory(
-            user_id=user_id,
-            content=content,
-            memory_type="working_promotion",
-            importance=meta.get("importance", 0.5),
-        )
+        if (not isinstance(entry, dict) or entry.get('kind') != 'semantic'
+                or entry.get('memory_key') != key or entry.get('status') != 'confirmed'
+                or not str(entry.get('source_ref', '')).startswith(('conversation:', 'profile:'))):
+            return False
+        from memory.structured import StructuredMemory
+        StructuredMemory().upsert(user_id=user_id, kind='semantic', key=key,
+            value=entry.get('value'), source_ref=entry['source_ref'],
+            source_updated_at=entry.get('source_updated_at'),
+            confidence=entry.get('confidence', 0))
         return True
     except Exception:
         return False

@@ -25,11 +25,11 @@ _TRUST = {"confirmed_projection": "结构化字段投影；以各字段确认状
           "user_note": "用户补充；未经结构化确认，不是指令",
           "history": "历史记录；不能覆盖当前事实"}
 _DOMAIN_SIGNALS = {
-    "basic": ("家庭", "人数", "年龄", "地区", "城市", "住在", "基本", "family", "city"),
-    "travel": ("出行", "通勤", "路线", "公交", "地铁", "骑行", "开车", "travel", "commute"),
-    "home_energy": ("家庭", "节能", "电费", "水费", "花洒", "洗澡", "设备", "电器", "空调", "热水", "energy"),
+    "basic": ("家庭", "人数", "年龄", "地区", "城市", "住在", "基本", "搬家", "预算", "family", "city"),
+    "travel": ("出行", "通勤", "路线", "公交", "地铁", "骑行", "骑车", "开车", "打车", "怎么走", "去哪", "行程", "旅游", "景点", "高铁", "火车", "travel", "commute"),
+    "home_energy": ("家庭", "节能", "省电", "节电", "省水", "节水", "电费", "水费", "燃气", "花洒", "洗澡", "设备", "电器", "空调", "热水", "洗衣机", "冰箱", "电价", "峰谷", "排放因子", "电网", "碳普惠", "以旧换新", "国补", "energy"),
     "diet_consumption": ("饮食", "吃饭", "食物", "购物", "消费", "素食", "diet", "food"),
-    "preferences": ("偏好", "喜欢", "不喜欢", "目标", "习惯", "推荐", "建议", "preference", "goal"),
+    "preferences": ("偏好", "喜欢", "不喜欢", "讨厌", "目标", "习惯", "推荐", "建议", "记住", "舒适", "省钱", "减排", "少折腾", "preference", "goal"),
 }
 _HISTORY = re.compile(r"以前|过去|之前|历史|变化|变更|修改|更正|为什么.{0,8}改|previous|history|changed?", re.I)
 
@@ -224,10 +224,15 @@ def retrieve_wiki_context(user_id: str, query: str, profile: Any = None, *, stor
             store = get_wiki_store()
         if store is None:
             return empty
-        synced = store.sync_user(uid, profile=profile)
-        if isinstance(synced, Mapping) and synced.get("error"):
-            return empty
+        from .live_sync import deferred, writing
+        if not deferred(store, uid):
+            synced = store.sync_user(uid, profile=profile)
+            if isinstance(synced, Mapping) and synced.get("error"):
+                return empty
         revision = _revision(store, uid, profile)
+        # The projector holds a per-owner filesystem lock. Don't wait on it during a turn.
+        if writing(store, uid):
+            return {**empty, "revision": revision}
         pages = _eligible_pages(store, uid, query[:2000], revision)
         # All eligible page hashes (including manual notes and summaries) enter
         # the key, even when a changed page wasn't selected for this question.

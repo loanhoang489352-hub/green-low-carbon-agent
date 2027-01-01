@@ -266,7 +266,7 @@ def test_real_city_entry_cancel_during_blocked_place_lookup_stops_waiter(runtime
         finally:ended.set()
     monkeypatch.setattr(journey,'urlopen',open)
     def run():
-        try:runtime.agent.chat_enhanced('synthetic-a','杭州一日游',command_id='c'*32)
+        try:runtime.agent.chat_enhanced('synthetic-a','明天从杭州东站出发去杭州旅游1天，当天往返',command_id='c'*32)
         except BaseException as error:errors.append(error)
         finally:finished.set()
     worker=Thread(target=run,daemon=True);worker.start()

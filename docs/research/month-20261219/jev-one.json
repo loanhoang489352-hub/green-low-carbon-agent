@@ -1,0 +1,12 @@
+{
+  "requests": 1,
+  "model": "typesafe/jev-1.13",
+  "status": 403,
+  "mime": "application/json",
+  "message": "This model is not available in your region.",
+  "metadata_fields": [
+    "routing_funnel",
+    "failed_routing_step"
+  ],
+  "elapsed": 2.084
+}

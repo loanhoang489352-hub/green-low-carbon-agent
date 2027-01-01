@@ -1,0 +1,35 @@
+{
+  "disjoint": {
+    "n": 24,
+    "err_prior": 6,
+    "err_latest": 3,
+    "err_wrong_id": 12,
+    "err_actual": 0
+  },
+  "overlap": {
+    "n": 24,
+    "err_prior": 8,
+    "err_latest": 2,
+    "err_wrong_id": 8,
+    "err_actual": 0
+  },
+  "total": {
+    "n": 48,
+    "err_prior": 14,
+    "err_latest": 5,
+    "err_wrong_id": 20,
+    "err_actual": 0
+  },
+  "post": [
+    "001",
+    "001"
+  ],
+  "facts_only": [
+    "101",
+    "101"
+  ],
+  "remove_at_day_2": [
+    "100",
+    "100"
+  ]
+}

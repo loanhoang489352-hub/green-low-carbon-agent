@@ -245,18 +245,22 @@ def _point(poi, requested, city):
             return None
     except (ValueError, TypeError):
         return None
-    return {'id': identity, 'name': candidate, 'lng': lng, 'lat': lat,
+    parent = poi.get('parent')
+    family = {'parent_id': parent} if isinstance(parent, str) and re.fullmatch(r'[A-Za-z0-9_-]{2,80}', parent) and parent != 'null' else {}
+    return {**family, 'id': identity, 'name': candidate, 'lng': lng, 'lat': lat,
             'city': str(poi['cityname']), 'adcode': str(poi.get('adcode') or ''),
             'coordinate_system': 'gcj02', 'status': 'verified', 'source': PLACE_SOURCE,
             'verified_at': datetime.now(timezone.utc).isoformat(), 'provenance': 'assistant_proposal',
             'address': str(poi.get('address') or '')[:120]}
 
 
-def _resolve(name, city, key, budget, *, allow_proposal=False, alternatives=None):
+def _resolve(name, city, key, budget, *, allow_proposal=False, alternatives=None, pool=None):
     payload = budget.request('/v3/place/text', {'key': key, 'keywords': name, 'city': city,
         'citylimit': 'true', 'offset': 10, 'page': 1, 'extensions': 'all'})
     if payload.get('status') != '1':
         return None, budget.reason or 'provider_unavailable'
+    if pool is not None and isinstance(payload.get('pois'), list):
+        pool.extend(payload['pois'][:10])
     candidates, branches = {}, {}
     for poi in payload.get('pois', []) if isinstance(payload.get('pois'), list) else []:
         point = _point(poi, name, city)
@@ -347,6 +351,9 @@ def _valid_route(route):
 def _route(origin, destination, city, budget, *, mode='all'):
     mode = normalize_mode(mode)
     tool = _ResolvedRouteTool(origin, destination, city, budget)
+    if getattr(budget, 'prioritize_connections', False):
+        from .trip_carbon import local_tool
+        tool = local_tool(origin, destination, city, budget, mode)
     output = tool.execute(origin=origin['name'], destination=destination['name'], city=city,
                           user_id='', location={}, mode=mode, include_access_combinations=False)
     if budget.cancel_event is not None and budget.cancel_event.is_set():
@@ -357,6 +364,10 @@ def _route(origin, destination, city, budget, *, mode='all'):
     # Do not expose driving as the default city-tour suggestion. It remains a
     # transparent baseline when supplied, with its historical factor evidence.
     lower_impact = [route for route in routes if route.get('type') in {'步行', '公交', '地铁', '公交+地铁', '骑行'}]
+    short_walk = [route for route in lower_impact if route.get('type') == '步行'
+                  and float(route['distance_km']) <= 0.5]
+    if short_walk:
+        lower_impact = [route for route in lower_impact if route.get('type') != '骑行']
     recommendation = min(lower_impact, key=lambda route: (
         route.get('type') == '骑行' and float(route['distance_km']) > 8,
         float(route['duration_min']))) if lower_impact else None
@@ -371,28 +382,161 @@ def _route(origin, destination, city, budget, *, mode='all'):
 
 
 _HOTEL_NAME = re.compile(r"酒店|宾馆|旅馆|民宿|客栈|度假村|公寓")
-_HOTEL_TYPE = re.compile(r"宾馆酒店|商务住宅|住宿服务|酒店")
+_HOTEL_TYPE = re.compile(r"宾馆酒店|住宿服务|酒店")
 
 
-def lookup_hotels(city, key, budget, *, limit=3):
+def _hotel_anchor(days, city):
+    """Use only the final confirmed public place on arrival day as a center."""
+    for day in days or []:
+        if not isinstance(day, dict) or day.get('day') != 1 or _city(day.get('city')) != _city(city):
+            continue
+        for point in reversed(day.get('places') or []):
+            if not isinstance(point, dict) or point.get('selection_status') != 'user_confirmed':
+                continue
+            if (point.get('status') != 'verified' or point.get('coordinate_system') != 'gcj02'
+                    or not _matches_city({'adcode': point.get('adcode'),
+                                           'cityname': point.get('city')}, city)):
+                continue
+            lng, lat = point.get('lng'), point.get('lat')
+            if (type(lng) in (int, float) and type(lat) in (int, float)
+                    and math.isfinite(lng) and math.isfinite(lat)
+                    and -180 <= lng <= 180 and -90 <= lat <= 90):
+                return {'lng': lng, 'lat': lat, 'name': str(point.get('name') or '')[:60]}
+        break
+    return None
+
+
+def _site_keys(point, city):
+    """Identity only for discovery. Never use these keys to geocode or authorize."""
+    name = re.sub(r'\s+', '', str(point.get('name') or ''))
+    # Preserve the parent attraction before _name can strip a scenic-area prefix.
+    name = re.split(r'(?<=景区)[-－—·]|(?<=公园)[-－—·]|(?<=博物馆)[-－—·]|(?<=风景名胜区)[-－—·]', name)[0]
+    name = re.sub(r'[（(].*?[）)]$', '', name)
+    name = re.sub(r'(?<=馆)[东西南北新老总本]馆$|(?:[-－—·]?[东西南北正]大?门|主入口)$', '', name)
+    stem = _match_key(name, city) or name
+    values = {('name', stem)}
+    for key in ('id', 'parent_id'):
+        if point.get(key):
+            values.add(('id', point[key]))
+    if all(type(point.get(k)) in (int, float) for k in ('lng','lat')):
+        values.add(('location', float(point['lng']), float(point['lat'])))
+    return {hashlib.sha256(json.dumps([_city(city), *v],ensure_ascii=False).encode()).hexdigest() for v in values}
+
+
+def _offer_local_alternatives(days, pending, model, key, budget, *, history=None, pool=()):
+    day = next(d for d in days if d['day'] == pending['day'])
+    index = pending['place_index']
+    name = day['requested_places'][index-1]
+    entry = next((p for p in day['places'] + day['unresolved_places'] if p.get('place_index') == index), None)
+    if not entry or not day['city']:
+        return
+    if name in (model.get('user_constraint_text') or ''):
+        entry['candidate_scope'] = 'address_check'
+        return
+    city = day['city']
+    slot = f"{day['day']}.{index}"
+    history = history if history is not None else {}
+    blocked = {k for other, keys in history.items() if other != slot for k in keys}
+    reserved = set()
+    for other in days:
+        if _city(other.get('city')) != _city(city):
+            continue
+        for point in other['places']:
+            if point is entry:
+                continue
+            target = blocked if point.get('selection_status') == 'user_confirmed' or point.get('provenance') == 'user_constraint' else reserved
+            target.update(_site_keys(point, city))
+        for n in other['requested_places']:
+            reserved.update(_site_keys({'name':n}, city))
+    existing = []
+    seen = set()
+    def include(point, supplemental=False):
+        keys = _site_keys(point, city)
+        if keys & (blocked | seen) or (supplemental and keys & reserved):
+            return
+        seen.update(keys)
+        existing.append(point)
+    for point in entry.get('candidate_alternatives') or ([deepcopy(entry)] if entry.get('id') else []):
+        if len(existing) < 8:
+            include(point)
+    entry['candidate_scope'] = 'distinct_sites'
+    entry['candidate_alternatives'] = existing
+    history[slot] = sorted(seen)
+    if len(existing) >= 8 or not key or getattr(budget, 'reason', ''):
+        return
+    anchor = next((p for p in day['places'] if p.get('place_index') == index-1
+                   and p.get('selection_status') == 'user_confirmed'), None)
+    from .styles import STYLES
+    style = model.get('trip_style')
+    params = {'key': key, 'types': '110000', 'offset': 10, 'page': 1, 'extensions': 'base'}
+    if style in ('nature', 'culture'):
+        params.update(types='110000|140100|140400', keywords=STYLES[style][1])
+    try:
+        if anchor:
+            params.update(location=f"{anchor['lng']:.6f},{anchor['lat']:.6f}", radius=3000, sortrule='distance')
+            data = budget.request('/v3/place/around', params)
+        else:
+            params.update(city=day['city'], citylimit='true', keywords=params.get('keywords', '公园|博物馆|风景名胜'))
+            data = budget.request('/v3/place/text', params)
+    except (JobCancelled, *RUN_STOP_ERRORS):
+        raise
+    except Exception:
+        data = {}
+    pois = data.get('pois') if isinstance(data, dict) and data.get('status') == '1' else []
+    for poi in [*(pois if isinstance(pois,list) else []), *pool]:
+        if not isinstance(poi, dict) or not str(poi.get('typecode','')).startswith(('11', '1401', '1404')):
+            continue
+        point = _point(poi, str(poi.get('name') or ''), city)
+        if not point:
+            continue
+        if anchor and _straight_line_m(anchor['lng'], anchor['lat'], point['lng'], point['lat']) > 3000:
+            continue
+        include(point, supplemental=True)
+        if len(existing) >= 8:
+            break
+    history[slot] = sorted(seen)
+
+
+def _straight_line_m(a_lng, a_lat, b_lng, b_lat):
+    left, right = math.radians(a_lat), math.radians(b_lat)
+    delta_lat, delta_lng = right - left, math.radians(b_lng - a_lng)
+    hav = math.sin(delta_lat / 2) ** 2 + math.cos(left) * math.cos(right) * math.sin(delta_lng / 2) ** 2
+    return 2 * 6371000 * math.asin(min(1.0, math.sqrt(hav)))
+
+
+def lookup_hotels(city, key, budget, *, limit=3, anchor=None):
     """按目的地城市检索住宿候选。
 
     只取提供商给出的名称与地址,不推断价格、房态、开放时间或星级。
     """
     if not city or not key:
         return []
+    nearby = isinstance(anchor, dict) and all(type(anchor.get(k)) in (int, float)
+        and math.isfinite(anchor[k]) for k in ('lng', 'lat'))
+    if nearby:
+        nearby = -180 <= anchor['lng'] <= 180 and -90 <= anchor['lat'] <= 90
     try:
-        payload = budget.request('/v3/place/text', {'key': key, 'keywords': '酒店',
-            'city': city, 'citylimit': 'true', 'offset': 10, 'page': 1, 'extensions': 'all'})
+        if nearby:
+            payload = budget.request('/v3/place/around', {'key': key, 'keywords': '酒店',
+                'location': f"{anchor['lng']:.6f},{anchor['lat']:.6f}", 'radius': 5000,
+                'sortrule': 'distance', 'offset': 10, 'page': 1, 'extensions': 'all'})
+        else:
+            payload = budget.request('/v3/place/text', {'key': key, 'keywords': '酒店',
+                'city': city, 'citylimit': 'true', 'offset': 10, 'page': 1, 'extensions': 'all'})
     except _StopBatch:
         return []
+    except (JobCancelled, *RUN_STOP_ERRORS):
+        raise
     except Exception:
         return []
     if not isinstance(payload, dict) or payload.get('status') != '1':
         return []
-    hotels = []
+    hotels, seen = [], set()
     for poi in payload.get('pois') or []:
         if not isinstance(poi, dict) or not _matches_city(poi, city):
+            continue
+        identity = str(poi.get('id') or '')
+        if not identity or len(identity) > 80 or identity in seen:
             continue
         name = str(poi.get('name') or '')
         if not name or not (_HOTEL_NAME.search(name) or _HOTEL_TYPE.search(str(poi.get('type') or ''))):
@@ -401,19 +545,28 @@ def lookup_hotels(city, key, budget, *, limit=3):
             lng, lat = [float(value) for value in str(poi.get('location', '')).split(',')]
         except (TypeError, ValueError):
             continue
-        if not (math.isfinite(lng) and math.isfinite(lat)):
+        if not (math.isfinite(lng) and math.isfinite(lat) and -180 <= lng <= 180 and -90 <= lat <= 90):
             continue
-        hotels.append({'id': str(poi.get('id') or '')[:80], 'name': name[:60],
+        distance_m = _straight_line_m(anchor['lng'], anchor['lat'], lng, lat) if nearby else None
+        if distance_m is not None and distance_m > 5000:
+            continue
+        seen.add(identity)
+        hotel = {'id': identity, 'name': name[:60],
                        'address': str(poi.get('address') or '')[:120],
                        'lng': lng, 'lat': lat, 'city': str(poi.get('cityname') or ''),
                        'adcode': str(poi.get('adcode') or ''),
                        'coordinate_system': 'gcj02', 'status': 'verified',
                        'source': PLACE_SOURCE,
                        'verified_at': datetime.now(timezone.utc).isoformat(),
-                       'provenance': 'provider_lookup'})
-        if len(hotels) >= limit:
-            break
-    return hotels
+                       'provenance': 'provider_lookup',
+                       'search_scope': 'confirmed_stop_nearby' if nearby else 'city'}
+        if nearby:
+            hotel.update(straight_line_km=round(distance_m / 1000, 2),
+                         search_radius_m=5000, anchor_name=anchor.get('name') or '')
+        hotels.append(hotel)
+    if nearby:
+        hotels.sort(key=lambda hotel: (hotel['straight_line_km'], hotel['name'], hotel['id']))
+    return hotels[:max(0, min(int(limit), 10))]
 
 
 def day_signature(city, names, preferences, confirmed):
@@ -422,7 +575,58 @@ def day_signature(city, names, preferences, confirmed):
         ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
 
 
-def build_journey(model, text, *, cancel_event=None, previous=None, on_observation=None, on_evidence=None):
+def _pending_points(model, previous, same_task, old, city, names, confirmed, now):
+    """Reuse unique provider matches only across one owned, sequential stop choice.
+
+    The newly selected stop changes that day's signature. Check the old signature
+    against the *pre-choice* confirmed set. Never reuse a branch choice, a
+    recommendation around the old anchor, a failed search, or a road.
+    """
+    if (not same_task or not old or previous.get('choice_stage') != 'stop'
+            or model.get('choice_first') is not True or model.get('_selected_stop') is not True
+            or previous['task_version'] + 1 != model['task_version']
+            or old.get('requested_places') != names or old.get('city') != city):
+        return {}
+    from .selection import first_pending_stop
+    pending = first_pending_stop(previous)
+    if not pending:
+        return {}
+    selection = ((model.get('confirmed_places') or {}).get(str(pending['day'])) or {}).get(str(pending['place_index']))
+    if not selection or selection.get('selection_status') != 'user_confirmed':
+        return {}
+    baseline = dict(confirmed)
+    if old.get('day') == pending['day']:
+        baseline.pop(str(pending['place_index']), None)
+    if old.get('signature') != day_signature(city, names, model.get('route_preferences'), baseline):
+        return {}
+    reusable = {}
+    for point in old.get('places') or []:
+        index = point.get('place_index')
+        if (type(index) is not int or not 1 <= index <= len(names)
+                or str(index) in confirmed or point.get('candidate_alternatives')
+                or point.get('selection_status') not in (None, 'normalized_name')
+                or point.get('source') != PLACE_SOURCE or point.get('status') != 'verified'
+                or point.get('provenance') != 'assistant_proposal'
+                or point.get('coordinate_system') != 'gcj02'
+                or not _matches_city({'cityname': point.get('city'), 'adcode': point.get('adcode')}, city)
+                or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', str(point.get('id') or ''))
+                or point.get('requested_name') != names[index-1] or not _safe_name(point.get('name'))
+                or _match_key(point['name'], city) != _match_key(names[index-1], city)
+                or any(type(point.get(field)) not in (int, float) or not math.isfinite(point[field])
+                       or abs(point[field]) > bound for field, bound in [('lng', 180), ('lat', 85)])):
+            continue
+        try:
+            stamp = datetime.fromisoformat(point['verified_at'].replace('Z', '+00:00'))
+            if not stamp.tzinfo or not 0 <= now - stamp.timestamp() <= REUSE_SECONDS:
+                continue
+        except (KeyError, ValueError, TypeError, AttributeError, OverflowError, OSError):
+            continue
+        reusable[index] = deepcopy(point)
+    return reusable
+
+
+def build_journey(model, text, *, cancel_event=None, previous=None, on_observation=None,
+                  on_evidence=None, defer_confirmed_hotel=False, shared_budget=None):
     """Build at most eight public POIs and four adjacent legs within 45 seconds.
 
     The caller supplies a copied itinerary with task_id/task_version from the
@@ -431,7 +635,7 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
     """
     model = deepcopy(model or {})
     selected_mode = normalize_mode((model.get('route_preferences') or {}).get('mode', 'all'))
-    budget = _Budget(cancel_event)
+    budget = shared_budget or _Budget(cancel_event)
     try:
         budget.check()
     except _StopBatch:
@@ -456,7 +660,8 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
                      and type(model.get('task_version')) is int
                      and type(previous.get('task_version')) is int
                      and previous['task_version'] <= model['task_version'])
-    places_used = legs_used = reused = 0
+    pool = []
+    places_used = legs_used = reused = reused_points = 0
     from .proposal import execution_days, ProposalError
     invalid_proposal = bool(model.get('proposal_error'))
     try:
@@ -484,8 +689,8 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
             all_names = _candidate_names(section)
         else:
             all_names = [stop['name'] for stop in structured_days.get(day_number, {}).get('stops', [])]
-            if not all_names:
-                unplanned_days += 1
+        if not all_names:
+            unplanned_days += 1
         names = all_names[:MAX_PLACES_PER_DAY]
         if len(all_names) > len(names):
             limited = True
@@ -505,7 +710,8 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
                 and all(leg.get('status') == 'verified' for leg in (old or {}).get('legs', []))))
         reusable_modes = all(routes_match_mode(leg.get('routes'), selected_mode)
                              for leg in (old or {}).get('legs', []) if leg.get('status') == 'verified')
-        if (same_task and old and old.get('signature') == signature and old.get('city') == city
+        # Deferred days have points but no roads. Reconstruct them on final confirmation.
+        if (same_task and old and not previous.get('choice_stage') and old.get('signature') == signature and old.get('city') == city
                 and 0 <= old_age <= REUSE_SECONDS and reusable_evidence and reusable_modes):
             copied = deepcopy(old)
             if len(copied.get('places', [])) + places_used <= MAX_PLACES and len(copied.get('legs', [])) + legs_used <= MAX_LEGS:
@@ -519,6 +725,9 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
                'places': [], 'legs': [], 'unresolved_places': [],
                'requested_places': names,
                'unloaded_place_count': len(all_names) - len(names)}
+        reuse = (_pending_points(model, previous, same_task, old, city, all_names,
+                                 confirmed, day['observed_at'])
+                 if 0 <= old_age <= REUSE_SECONDS and not invalid_proposal else {})
         result['days'].append(day)
         requested_places += len(all_names); requested_legs += max(0, len(all_names)-1)
         # Keep positional slots: an unresolved middle POI must never create a
@@ -526,9 +735,10 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
         day['_ordered'] = []
         for place_index, name in enumerate(names, 1):
             alternatives = []
+            reused_point = False
             if places_used >= MAX_PLACES or budget.reason:
                 limited = True; day['_ordered'].append(None)
-                day['unresolved_places'].append({'name': name, 'status': 'not_loaded'})
+                day['unresolved_places'].append({'name': name, 'status': 'not_loaded', 'place_index': place_index})
                 continue
             places_used += 1
             if not city or not key:
@@ -540,8 +750,16 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
                             and _matches_city({'adcode':chosen.get('adcode'), 'cityname':city}, city)):
                         point, status = deepcopy(chosen), 'verified'
                         point.update(selection_status='user_confirmed', provenance='user_confirmation')
+                    elif place_index in reuse:
+                        point, status = reuse[place_index], 'verified'
+                        # Keep the conservative age of the oldest observation for selection guards.
+                        day['observed_at'] = min(float(old['observed_at']),
+                            datetime.fromisoformat(point['verified_at'].replace('Z', '+00:00')).timestamp(),
+                            day['observed_at'])
+                        reused_point = True
+                        reused_points += 1
                     else:
-                        point, status = _resolve(name, city, key, budget, alternatives=alternatives,
+                        point, status = _resolve(name, city, key, budget, alternatives=alternatives, pool=pool,
                             allow_proposal=(model.get('allow_proposed_candidates') is True
                                             and name not in str(model.get('user_constraint_text') or '')))
                 except _StopBatch:
@@ -555,12 +773,12 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
             day['_ordered'].append(point)
             if point:
                 point.update(place_index=place_index, requested_name=name)
-                if point.get('selection_status') == 'normalized_name':
-                    observe(day_number, place_index, 'normalized_name', 1)
                 day['places'].append(point); verified_places += 1
             else:
                 day['unresolved_places'].append({'name': name, 'status': status,
                     'place_index': place_index, 'candidate_alternatives': alternatives})
+            if reused_point:
+                continue
             if on_evidence and (not point or point.get('selection_status') != 'user_confirmed'):
                 on_evidence({'kind': 'point' if point else 'place_status', 'day': day_number,
                              'position': place_index, 'signature': signature,
@@ -568,15 +786,57 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
                                 {'status': status, 'candidate_count': len(alternatives)})})
             observe(day_number, place_index, point.get('selection_status', 'verified') if point else status, len(alternatives))
     # Resolve every permitted point before spending remaining capacity on roads.
-    if str(model.get('accommodation_request') or '') == 'recommend' and model.get('base_city'):
-        hotels = lookup_hotels(model['base_city'], key, budget)
-        if hotels:
-            result['hotels'] = hotels
-            if 'hotel' in result['missing_fields']:
-                result['missing_fields'].remove('hotel')
+    from .selection import first_pending_stop
+    choosing = model.get('choice_first') is True
+    if choosing:
+        from .styles import STYLES, annotate
+        selected_count = sum(1 for item in result['days'] for point in item['places']
+                             if point.get('selection_status') == 'user_confirmed'
+                             or point.get('provenance') == 'user_constraint')
+        result['choice_progress'] = {'confirmed': selected_count, 'total': requested_places,
+                                     'remaining': max(0, requested_places - selected_count)}
+        if model.get('trip_style') in STYLES:
+            result['style_name'] = STYLES[model['trip_style']][0]
+        if model.get('nightly_limit'):
+            result['nightly_limit'] = model['nightly_limit']
+        if count == 1 or model.get('accommodation_request') not in ('recommend', '推荐'):
+            result['missing_fields'].remove('hotel')
+        pending = first_pending_stop(result)
+        if pending:
+            result['choice_stage'] = 'stop'
+            history = deepcopy(previous.get('_shown_sites') or {}) if same_task else {}
+            _offer_local_alternatives(result['days'], pending, model, key, budget, history=history, pool=pool)
+            result['_shown_sites'] = history
+            active = next(d for d in result['days'] if d['day'] == pending['day'])
+            anchor = next((p for p in active['places'] if p.get('place_index') == pending['place_index']-1
+                           and p.get('selection_status') == 'user_confirmed'), None)
+            for entry in active['places'] + active['unresolved_places']:
+                if entry.get('place_index') == pending['place_index']:
+                    annotate(entry, anchor, model, _straight_line_m)
+        elif unplanned_days or not requested_places:
+            result['choice_stage'] = 'missing'
+        elif count > 1 and model.get('accommodation_request') in ('recommend','推荐') and not (
+                model.get('selected_hotel') or {}).get('id'):
+            result['choice_stage'] = 'hotel'
+    if places_used and (not choosing or count > 1) and result.get('choice_stage') not in ('stop', 'missing') and str(model.get('accommodation_request') or '') in ('recommend', '推荐') and model.get('base_city'):
+        anchor = _hotel_anchor(result['days'], model['base_city'])
+        if (choosing or defer_confirmed_hotel) and (model.get('selected_hotel') or {}).get('id'):
+            result['hotels'] = [deepcopy(model['selected_hotel'])]
+            result['missing_fields'].remove('hotel')
+        elif defer_confirmed_hotel and first_pending_stop(result):
+            # Resolve the public anchor before spending a separate provider call.
+            pass
+        elif defer_confirmed_hotel and anchor is not None:
+            result['hotel_search_deferred'] = True
+        else:
+            hotels = lookup_hotels(model['base_city'], key, budget, anchor=anchor)
+            if hotels:
+                result['hotels'] = hotels
+                if 'hotel' in result['missing_fields']:
+                    result['missing_fields'].remove('hotel')
     for day in result['days']:
         ordered = day.pop('_ordered', None)
-        if ordered is None:
+        if ordered is None or result.get('choice_stage'):
             continue
         for place_index, (origin, destination) in enumerate(zip(ordered, ordered[1:]), 1):
             if not origin or not destination:
@@ -613,10 +873,11 @@ def build_journey(model, text, *, cancel_event=None, previous=None, on_observati
         result['missing_fields'].append('verified_places')
     if any(not day['city'] for day in result['days']):
         result['missing_fields'].append('destination_city')
-    partial = (verified_places < requested_places or verified_legs < requested_legs or limited
+    partial = (bool(result.get('choice_stage')) or verified_places < requested_places or verified_legs < requested_legs or limited
                or bool(budget.reason) or bool(unplanned_days) or invalid_proposal)
     result['coverage'] = {'places_requested': requested_places, 'places_verified': verified_places,
         'legs_requested': requested_legs, 'legs_verified': verified_legs, 'reused_days': reused,
+        'reused_pending_places': reused_points,
         'http_calls': budget.calls, 'budget_limited': limited or bool(budget.reason),
         'budget_reason': budget.reason, 'partial': partial,
         'unplanned_days': unplanned_days,

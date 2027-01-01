@@ -101,20 +101,40 @@ class KnowledgeRetrievalTool(BaseTool):
 
             formatted = []
             for r in results:
+                snippet = (
+                    r.get_evidence_window(query, max_length=560)
+                    if hasattr(r, "get_evidence_window")
+                    else (r.content[:560] if len(r.content) > 560 else r.content)
+                )
                 formatted.append(
                     {
                         "title": r.metadata.get("title", "") if r.metadata else "",
                         "source": r.metadata.get("source", "") if r.metadata else "",
                         "source_url": r.metadata.get("source_url", "") if r.metadata else "",
                         "evidence_status": r.metadata.get("evidence_status", "unverified") if r.metadata else "unverified",
-                        "content": r.content[:300] if len(r.content) > 300 else r.content,
+                        "storage_class": r.metadata.get("storage_class", "vector_text") if r.metadata else "vector_text",
+                        "content": snippet,
                         "score": r.score if hasattr(r, "score") else 0,
                     }
                 )
 
+            ontology_paths = []
+            try:
+                from knowledge.enterprise_ontology import query_ontology_reasoning
+
+                ont = query_ontology_reasoning(query, limit=4)
+                ontology_paths = ont.get("paths") or []
+            except Exception:
+                ontology_paths = []
+
             return ToolResult(
                 success=True,
-                data={"query": query, "results": formatted, "count": len(formatted)},
+                data={
+                    "query": query,
+                    "results": formatted,
+                    "count": len(formatted),
+                    "ontology_reasoning_paths": ontology_paths,
+                },
                 execution_time=time.time() - start,
             )
         except Exception as e:
@@ -558,7 +578,7 @@ class TravelPlanningTool(BaseTool):
                 data={**result, "code": "MODE_ROUTE_UNAVAILABLE"},
                 execution_time=time.time() - start)
 
-        # 多因素评分: 碳排 + 费用 + 时长 + 天气
+        # 多因素评分: 碳排 + 费用 + 时长 + 天气 (支持用户信念权重 + 个人步行/作用域约束)
         weights = kwargs.get("weights") or {
             "carbon": 0.4,
             "cost": 0.2,
@@ -566,6 +586,21 @@ class TravelPlanningTool(BaseTool):
             "weather": 0.2,
         }
         apply_eligibility(result['routes'], travel_scope, mode)
+        # Apply optional personal walking limit & scoped exclusions from ScopedBeliefStore
+        excluded_modes = set(kwargs.get("excluded_modes") or ())
+        max_walk_km = kwargs.get("max_walk_km")
+        if excluded_modes or max_walk_km is not None:
+            from agent.decision.scorer import _TRAVEL_TYPE_TO_TARGET, _extract_walk_km
+            for route in result['routes']:
+                tgt = _TRAVEL_TYPE_TO_TARGET.get(str(route.get('type') or ''), '')
+                if tgt and tgt in excluded_modes:
+                    route['recommendation_eligible'] = False
+                    route['exclusion_reason'] = f'scoped_constraint:{tgt}'
+                elif max_walk_km is not None:
+                    wkm = _extract_walk_km(route)
+                    if wkm is not None and wkm > float(max_walk_km):
+                        route['recommendation_eligible'] = False
+                        route['exclusion_reason'] = f'exceeds_max_walk_km({wkm:.2f}>{float(max_walk_km):.2f})'
         # Verified derived options remain preview-only while availability and
         # station interchange time are unobserved; never score them as originals.
         originals = [r for r in result['routes'] if not r.get('composition')]
@@ -638,9 +673,19 @@ class TravelPlanningTool(BaseTool):
             origin_is_self = origin.strip().lower() in ("当前位置", "当前地点", "这里", "这儿", "出发地", "出发", "current location", "here")
             if origin_is_self and u_lng and u_lat:
                 origin_place = {"location": f"{u_lng},{u_lat}", "city": user_loc.get("city") or geocode_city}
+                dest_place = lookup(destination)
             else:
-                origin_place = lookup(origin)
-            dest_place = lookup(destination)
+                try:
+                    import contextvars
+                    from concurrent.futures import ThreadPoolExecutor
+                    with ThreadPoolExecutor(max_workers=2) as _geo_pool:
+                        _fo = _geo_pool.submit(contextvars.copy_context().run, lookup, origin)
+                        _fd = _geo_pool.submit(contextvars.copy_context().run, lookup, destination)
+                        origin_place = _fo.result()
+                        dest_place = _fd.result()
+                except Exception:
+                    origin_place = lookup(origin)
+                    dest_place = lookup(destination)
             destination_explicit = explicit_city(destination, dest_place)
             if not origin_is_self:
                 # A named remote destination does not imply departure there.
@@ -828,7 +873,7 @@ class TravelPlanningTool(BaseTool):
                             "distance_km": distance,
                             "route_distance_raw_km": activity_distance,
                             "journey_legs": describe_transit(segments),
-                            **assess_route_carbon("公交+地铁", activity_distance, origin_city,
+                            **assess_route_carbon("公共交通（含铁路）" if includes_railway else "公交+地铁", activity_distance, origin_city,
                                                   transit_carbon_segments(t.get("segments"))),
                             "cost_yuan": cost_yuan if math.isfinite(cost_yuan) and cost_yuan > 0 else None,
                             "polyline": polyline,    # Bug1 fix: 嵌套层提取
@@ -1130,6 +1175,14 @@ class TravelPlanningTool(BaseTool):
         """Use the resolved origin coordinate, avoiding a second ambiguous city lookup."""
         if not coord:
             return self._fetch_weather(city)
+        _w_cache = getattr(self, "_weather_ttl_cache", None)
+        if _w_cache is None:
+            _w_cache = {}
+            self._weather_ttl_cache = _w_cache
+        _w_key = (round(float(coord["lat"]), 2), round(float(coord["lng"]), 2))
+        _w_hit = _w_cache.get(_w_key)
+        if _w_hit and (time.time() - _w_hit[0]) <= 600.0:
+            return dict(_w_hit[1], city=city, coordinate=coord)
         try:
             import urllib.request
             url = ("https://api.open-meteo.com/v1/forecast?latitude=" +
@@ -1141,10 +1194,14 @@ class TravelPlanningTool(BaseTool):
             cw = data.get("current_weather") or {}
             from utils.web_search import WebSearcher
             code = cw.get("weathercode", 0)
-            return {"city": city, "temp_c": cw.get("temperature"),
-                    "wind_kmh": cw.get("windspeed"), "weathercode": code,
-                    "description": WebSearcher._WEATHER_CODE_CN.get(code, f"代码{code}"),
-                    "source": "Open-Meteo current weather", "coordinate": coord}
+            _w_val = {"city": city, "temp_c": cw.get("temperature"),
+                      "wind_kmh": cw.get("windspeed"), "weathercode": code,
+                      "description": WebSearcher._WEATHER_CODE_CN.get(code, f"代码{code}"),
+                      "source": "Open-Meteo current weather", "coordinate": coord}
+            if len(_w_cache) >= 128:
+                _w_cache.pop(next(iter(_w_cache)))
+            _w_cache[_w_key] = (time.time(), _w_val)
+            return _w_val
         except RUN_STOP_ERRORS:
             raise
         except Exception:

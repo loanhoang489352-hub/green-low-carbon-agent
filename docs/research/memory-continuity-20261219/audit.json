@@ -1,0 +1,93 @@
+{
+  "window": [
+    "2026-12-12T10:46:00+08:00",
+    "2026-12-19T10:46:00+08:00"
+  ],
+  "stream": {
+    "requests": 252,
+    "statuses": {
+      "done": 252
+    },
+    "distinct_bound_conversations": 54,
+    "account_keys": 26,
+    "observations": {
+      "with_trace": 252,
+      "with_result": 252,
+      "history_observed": 252,
+      "non_empty": 198,
+      "history_folded": 112,
+      "folded_to_one_or_less": 9,
+      "wiki_read": 103,
+      "wiki_nonempty": 65,
+      "graph_read": 39,
+      "graph_nonempty": 36,
+      "rag_read": 7,
+      "rag_nonempty": 7,
+      "graph_last48_nonempty": 6,
+      "memory_query": 2,
+      "memory_nonempty": 2
+    }
+  },
+  "paths": {
+    "multi_result_chats": 33,
+    "travel_planning_with_followup": 29,
+    "with_switch": 2,
+    "energy_planning_with_followup": 4,
+    "energy_planning_then_clarify": 1
+  },
+  "agent_runs": {
+    "total": 302,
+    "distinct_bound_conversations": 61,
+    "statuses": {
+      "waiting_user": 107,
+      "partial": 112,
+      "done": 83
+    }
+  },
+  "archive": {
+    "active_conversations": 61,
+    "observations": {
+      "retained_messages": 604,
+      "with_multiple_user_turns": 40,
+      "at_or_above_hot_cache_size": 0,
+      "with_presentation": 50
+    },
+    "all_distinct_keys": 61,
+    "stream_with_archive": 54
+  },
+  "offline_compaction_replay": {
+    "20261218-175102-15c58c": {
+      "followups": 241,
+      "prior_user_turns": 1046,
+      "user_roles_kept": 546,
+      "over_budget": 0,
+      "total_estimated_tokens": 124504,
+      "two_or_more_prior": 201,
+      "two_or_more_reduced_to_at_most_one": 31,
+      "all_last_up_to_six_user_texts_verbatim": 107,
+      "all_last_up_to_three_user_texts_verbatim": 210
+    },
+    "20261219-033404-e78311": {
+      "followups": 241,
+      "prior_user_turns": 1046,
+      "user_roles_kept": 926,
+      "over_budget": 0,
+      "total_estimated_tokens": 195683,
+      "two_or_more_prior": 201,
+      "two_or_more_reduced_to_at_most_one": 0,
+      "all_last_up_to_six_user_texts_verbatim": 241,
+      "all_last_up_to_three_user_texts_verbatim": 241
+    }
+  },
+  "memories": {
+    "legacy": 8133,
+    "structured_active": 53
+  },
+  "wiki": {
+    "pages": 559,
+    "synthesis_status": {
+      "success": 54,
+      "unavailable": 32
+    }
+  }
+}

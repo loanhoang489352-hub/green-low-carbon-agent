@@ -13,8 +13,12 @@ from tests.test_chat_polling import routes,Handler,call,finished
 from tests.test_transport_cancellation_loop46 import StreamHandler
 
 @pytest.fixture(autouse=True)
-def source_scope():
+def source_scope(monkeypatch):
     import agent.domain_execution,agent.travel.route_handler
+    # 默认校验本仓库源码树；发布核验时用 LOOP51_EXPECTED_ROOT 指向被核验的源码根。
+    # 测试自身也会读取该变量（子进程冷读），缺失时在本次测试内补上，不污染进程环境。
+    if not os.environ.get('LOOP51_EXPECTED_ROOT'):
+        monkeypatch.setenv('LOOP51_EXPECTED_ROOT',str(Path(__file__).resolve().parents[1]))
     root=Path(os.environ['LOOP51_EXPECTED_ROOT'])
     assert Path(agent.domain_execution.__file__).resolve()==root/'src/agent/domain_execution.py'
     assert Path(agent.travel.route_handler.__file__).resolve()==root/'src/agent/travel/route_handler.py'
@@ -203,7 +207,7 @@ def test_navigation_question_has_the_same_saved_business_state_in_all_transports
     finally:store.shutdown(wait=True)
 
 def test_persistent_turn_cancellation_at_wait_marker_prevents_the_question_commit(nav,monkeypatch):
-    import agent.domain_execution as domain
+    import agent.turn_runtime as domain
     from agent.trace import JobCancelled
     from agent.commands import CommandLedger
     event=Event();original=domain.mark_waiting_for_user

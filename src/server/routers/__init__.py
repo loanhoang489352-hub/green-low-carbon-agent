@@ -47,12 +47,18 @@ def register_all_routes(registry) -> None:
     register_notes_routes(registry)
     from .behavior import register_behavior_routes
     register_behavior_routes(registry)
+    from .utility_prefs import register_utility_prefs_routes
+    register_utility_prefs_routes(registry)
     register_onboarding_routes(registry)
     from .wiki import register_wiki_routes
     register_wiki_routes(registry)
+    from .memory import register_memory_routes
+    register_memory_routes(registry)
     register_profile_routes(registry)
     register_policy_routes(registry)
     register_settings_routes(registry)
+    from .companion import register_companion_routes
+    register_companion_routes(registry)
     register_report_routes(registry)
     register_admin_routes(registry)
     register_skill_market_routes(registry)

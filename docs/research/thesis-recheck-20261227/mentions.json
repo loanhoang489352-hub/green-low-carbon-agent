@@ -1,0 +1,394 @@
+{
+  "CN": {
+    "frontiers": {
+      "X": {
+        "start": 170,
+        "segments": [
+          [
+            "1/4",
+            4
+          ],
+          [
+            "1/10",
+            20
+          ],
+          [
+            "1/19",
+            19
+          ],
+          [
+            "1/22",
+            22
+          ],
+          [
+            "0",
+            19
+          ]
+        ]
+      },
+      "Z": {
+        "start": 172,
+        "segments": [
+          [
+            "1/4",
+            4
+          ],
+          [
+            "1/5",
+            5
+          ],
+          [
+            "1/7",
+            7
+          ],
+          [
+            "1/14",
+            14
+          ],
+          [
+            "0",
+            54
+          ]
+        ]
+      }
+    },
+    "results": {
+      "HCS": {
+        "multiple": 84,
+        "extra": 33,
+        "first": 162,
+        "uniform": "4679/28",
+        "confirm": 175,
+        "ceilings": {
+          "X": {
+            "expected": "3296/19",
+            "gap": "29/19",
+            "minimum_to_match": 65
+          },
+          "Z": {
+            "expected": "176",
+            "gap": "-1",
+            "minimum_to_match": 16
+          }
+        }
+      },
+      "HSC": {
+        "multiple": 84,
+        "extra": 28,
+        "first": 167,
+        "uniform": "508/3",
+        "confirm": 174,
+        "ceilings": {
+          "X": {
+            "expected": "3291/19",
+            "gap": "15/19",
+            "minimum_to_match": 43
+          },
+          "Z": {
+            "expected": "1231/7",
+            "gap": "-13/7",
+            "minimum_to_match": 9
+          }
+        }
+      },
+      "CHS": {
+        "multiple": 84,
+        "extra": 33,
+        "first": 162,
+        "uniform": "4679/28",
+        "confirm": 175,
+        "ceilings": {
+          "X": {
+            "expected": "3296/19",
+            "gap": "29/19",
+            "minimum_to_match": 65
+          },
+          "Z": {
+            "expected": "176",
+            "gap": "-1",
+            "minimum_to_match": 16
+          }
+        }
+      },
+      "CSH": {
+        "multiple": 84,
+        "extra": 31,
+        "first": 164,
+        "uniform": "14117/84",
+        "confirm": 175,
+        "ceilings": {
+          "X": {
+            "expected": "3294/19",
+            "gap": "31/19",
+            "minimum_to_match": 65
+          },
+          "Z": {
+            "expected": "176",
+            "gap": "-1",
+            "minimum_to_match": 16
+          }
+        }
+      },
+      "SHC": {
+        "multiple": 84,
+        "extra": 25,
+        "first": 170,
+        "uniform": "3595/21",
+        "confirm": 174,
+        "ceilings": {
+          "X": {
+            "expected": "3288/19",
+            "gap": "18/19",
+            "minimum_to_match": 43
+          },
+          "Z": {
+            "expected": "2459/14",
+            "gap": "-23/14",
+            "minimum_to_match": 9
+          }
+        }
+      },
+      "SCH": {
+        "multiple": 84,
+        "extra": 26,
+        "first": 169,
+        "uniform": "1196/7",
+        "confirm": 175,
+        "ceilings": {
+          "X": {
+            "expected": "3289/19",
+            "gap": "36/19",
+            "minimum_to_match": 65
+          },
+          "Z": {
+            "expected": "1230/7",
+            "gap": "-5/7",
+            "minimum_to_match": 16
+          }
+        }
+      }
+    }
+  },
+  "DE": {
+    "frontiers": {
+      "X": {
+        "start": 416,
+        "segments": [
+          [
+            "6/29",
+            29
+          ],
+          [
+            "2/17",
+            17
+          ],
+          [
+            "1/9",
+            27
+          ],
+          [
+            "9/101",
+            101
+          ],
+          [
+            "3/44",
+            44
+          ],
+          [
+            "2/35",
+            105
+          ],
+          [
+            "1/24",
+            24
+          ],
+          [
+            "0",
+            5
+          ]
+        ]
+      },
+      "Z": {
+        "start": 424,
+        "segments": [
+          [
+            "1/2",
+            2
+          ],
+          [
+            "1/4",
+            4
+          ],
+          [
+            "3/13",
+            13
+          ],
+          [
+            "1/5",
+            5
+          ],
+          [
+            "3/20",
+            20
+          ],
+          [
+            "1/7",
+            7
+          ],
+          [
+            "1/8",
+            16
+          ],
+          [
+            "1/10",
+            10
+          ],
+          [
+            "2/23",
+            46
+          ],
+          [
+            "1/15",
+            15
+          ],
+          [
+            "1/17",
+            34
+          ],
+          [
+            "1/18",
+            18
+          ],
+          [
+            "1/20",
+            20
+          ],
+          [
+            "2/45",
+            45
+          ],
+          [
+            "0",
+            97
+          ]
+        ]
+      }
+    },
+    "results": {
+      "HCS": {
+        "multiple": 352,
+        "extra": 235,
+        "first": 379,
+        "uniform": "73989/176",
+        "confirm": 441,
+        "ceilings": {
+          "X": {
+            "expected": "15399/35",
+            "gap": "36/35",
+            "minimum_to_match": 253
+          },
+          "Z": {
+            "expected": "4024/9",
+            "gap": "-55/9",
+            "minimum_to_match": 123
+          }
+        }
+      },
+      "HSC": {
+        "multiple": 352,
+        "extra": 231,
+        "first": 383,
+        "uniform": "13579/32",
+        "confirm": 446,
+        "ceilings": {
+          "X": {
+            "expected": "15391/35",
+            "gap": "219/35",
+            "minimum_to_match": 347
+          },
+          "Z": {
+            "expected": "6704/15",
+            "gap": "-14/15",
+            "minimum_to_match": 210
+          }
+        }
+      },
+      "CHS": {
+        "multiple": 352,
+        "extra": 232,
+        "first": 382,
+        "uniform": "18519/44",
+        "confirm": 441,
+        "ceilings": {
+          "X": {
+            "expected": "2199/5",
+            "gap": "6/5",
+            "minimum_to_match": 253
+          },
+          "Z": {
+            "expected": "20114/45",
+            "gap": "-269/45",
+            "minimum_to_match": 123
+          }
+        }
+      },
+      "CSH": {
+        "multiple": 352,
+        "extra": 210,
+        "first": 404,
+        "uniform": "37757/88",
+        "confirm": 446,
+        "ceilings": {
+          "X": {
+            "expected": "4823/11",
+            "gap": "83/11",
+            "minimum_to_match": 347
+          },
+          "Z": {
+            "expected": "446",
+            "gap": "0",
+            "minimum_to_match": 210
+          }
+        }
+      },
+      "SHC": {
+        "multiple": 352,
+        "extra": 204,
+        "first": 410,
+        "uniform": "9479/22",
+        "confirm": 446,
+        "ceilings": {
+          "X": {
+            "expected": "9637/22",
+            "gap": "175/22",
+            "minimum_to_match": 347
+          },
+          "Z": {
+            "expected": "4457/10",
+            "gap": "3/10",
+            "minimum_to_match": 210
+          }
+        }
+      },
+      "SCH": {
+        "multiple": 352,
+        "extra": 200,
+        "first": 414,
+        "uniform": "4754/11",
+        "confirm": 446,
+        "ceilings": {
+          "X": {
+            "expected": "9631/22",
+            "gap": "181/22",
+            "minimum_to_match": 347
+          },
+          "Z": {
+            "expected": "891/2",
+            "gap": "1/2",
+            "minimum_to_match": 210
+          }
+        }
+      }
+    }
+  }
+}

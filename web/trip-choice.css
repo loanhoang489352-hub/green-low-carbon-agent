@@ -1,0 +1,36 @@
+/* Keep confirmations usable in narrow chat bubbles. */
+.itinerary-card.trip-choice { max-width: 44rem; padding: clamp(12px,2vw,20px); }
+.trip-choice .itinerary-candidates,.trip-choice .itinerary-hotel-form { display:grid; gap:10px; min-width:0; }
+.trip-choice .itinerary-candidate,.trip-choice .itinerary-hotel-choice {
+ display:grid; gap:4px; padding:14px; background:#fff; border:1px solid #bdd8cb;
+ color:#164536; border-radius:12px; line-height:1.55; cursor:pointer; font:inherit; text-align:left;
+ min-width:0; overflow-wrap:anywhere;
+}
+.trip-choice .itinerary-hotel-choice { grid-template-columns:auto minmax(0,1fr); align-items:center; }
+.trip-choice .itinerary-candidate span,.trip-choice p {font-size:14px; color:#48665a; margin:0}
+.trip-choice .itinerary-candidate small {color:#11694e; font-size:13px}
+.trip-choice .itinerary-candidate:hover,.trip-choice .itinerary-hotel-choice:has(:checked){background:#edf9f1;border-color:#176451}
+.trip-choice button:focus-visible,.trip-choice label:focus-within {outline:3px solid #16785c;outline-offset:2px}
+.trip-choice .itinerary-edit-stop,.trip-choice button[type=submit] {font:inherit; min-height:44px; padding:8px 14px; color:#fff; background:#176451; border:0; border-radius:10px; cursor:pointer}
+.trip-choice .itinerary-edit-stop {background:transparent; color:#176451; border:1px solid #8fbda8; justify-self:start}
+.trip-themes {display:grid;gap:12px;color:#163e34;font:inherit}
+.trip-themes h3,.trip-themes p {margin:0}
+.trip-themes p,.trip-themes small,.night-rate output {font-size:13px;line-height:1.5;color:#50695e}
+.trip-themes>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,182px),1fr));gap:10px}
+.trip-themes>div label {display:grid;grid-template-columns:auto 1fr;gap:7px;align-content:start;align-items:center;cursor:pointer;padding:12px;border:1px solid #ccdcd3;border-radius:14px}
+.trip-themes>div label:has(:checked) {border-color:#146f54;background:#effaf4;box-shadow:inset 0 0 0 1px #146f54}
+.trip-themes>div label:hover {border-color:#146f54}
+.trip-themes>div label:focus-within,.trip-themes button:focus-visible {outline:2px solid #11694e;outline-offset:2px}
+.trip-themes input[type=radio] {accent-color:#146f54;width:17px;height:17px;margin:0}
+.trip-themes span,.trip-themes small,.trip-themes em {grid-column:1/-1}
+.trip-themes em {color:#106044;font-weight:600;font-style:normal;font-size:12px}
+.trip-themes strong {font-size:15px}
+.trip-themes span {font-size:14px;line-height:1.5}
+.trip-themes footer,.trip-themes>label,.night-rate {display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;font-size:14px}
+.trip-themes button,.trip-themes input[type=number],.night-rate input {min-height:44px;background:white;color:#125741;border-radius:10px;border:1px solid #9cbeb0;padding:8px 12px;font:inherit}
+.trip-themes input[type=number],.night-rate input {width:112px}
+.trip-themes button {cursor:pointer}
+.trip-themes button[type=submit] {background:#14654d;color:white;border-color:#14654d}
+.trip-choice [hidden] {display:none!important}
+.trip-choice .itinerary-hotel-form input[type=checkbox] {accent-color:#14654d}
+@media(max-width:560px){.trip-themes>div label{gap:4px 8px;padding:10px}.trip-themes>div{grid-template-columns:1fr}.trip-themes button{padding-inline:10px}}

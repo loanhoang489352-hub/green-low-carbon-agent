@@ -6,12 +6,12 @@ const source=html.slice(html.indexOf('        let _isSending = false;'),html.ind
 const reset=html.slice(html.indexOf('        function resetIdentityViews()'),html.indexOf('        function stableMessageId('));
 const elements=new Map(),calls=[];let next=0,authClears=0;
 function element(){return {hidden:false,disabled:false,textContent:'',value:'',style:{},classList:{add(){},remove(){}},replaceChildren(){}};}
-const document={getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);},querySelectorAll(){return [];}};
+const document={getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);},querySelector(){return null;},querySelectorAll(){return [];}};
 const storage={value:null,setItem(k,v){this.value=v},getItem(){return this.value},removeItem(){this.value=null}};
 const context={console,AbortController,DOMException,setTimeout,clearTimeout,document,
   window:{ChatCommands:{...api,create(){return api.create({storage,crypto:{getRandomValues(v){v.fill(++next);return v;}}})}}},
   clearAuthSession(){authClears++;},getAuthHeaders(){return {Authorization:'Bearer synthetic-token'};},
-  renderGuestStatus(){},renderAuthRecovery(){},showFeedbackToast(){},openConversation:async()=>true,
+  _resetCompanyPanel(){},persistConversationId(){},renderGuestStatus(){},renderAuthRecovery(){},showFeedbackToast(){},openConversation:async()=>true,
   getChatTransport:async()=>{},sendMessage(){assert.fail('cancellation replayed business');},
   setSendButtonLoading(){},setStopButtonVisible(){},removeTypingIndicator(){},hideHistoryPanel(){},
   hideOnboardingModal(){},renderProfileGuestGate(){},updateStats(){}};

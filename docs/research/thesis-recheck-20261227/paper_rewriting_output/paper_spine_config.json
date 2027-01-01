@@ -1,0 +1,36 @@
+{
+  "workflow": "rewrite_existing",
+  "scene": "report_review",
+  "tier": "pro",
+  "output_language": "zh",
+  "target_name": "北京交通大学信息管理方向中文硕士学位论文匿名审读",
+  "materials_dir": "docs/research/thesis-recheck-20261227",
+  "draft_path": "output/thesis-upgrade-20261217/论文修订稿.docx",
+  "user_motivation": "在原开题题名下辨析初稿，借鉴本地智能体论文的论证与对照，明确创新和实际意义。以80分为内部目标。",
+  "official_urls": [
+    "https://www.bjtu.edu.cn/docs/2024-06/1433677f4e6f4663893e73c2f8da0cb5.pdf#page=168",
+    "https://sem.bjtu.edu.cn/show-301-23397.html",
+    "https://sem.bjtu.edu.cn/show-419-23643.html?language=cn"
+  ],
+  "special_requirements": [
+    "保护身份、原始稿件和现有修改",
+    "把问题、方法、内部与外部证据、反例和有效范围逐一对应",
+    "分别标明观察选择、构造判断、原型、研究参考程序和未实施的研究",
+    "中文正文配英文摘要，使用原生 Word 公式、表格和目录及同版导出 PDF",
+    "只读核验项目材料，研究测试隔离，不接入生产端"
+  ],
+  "word_output": "docx",
+  "translation_package": "none",
+  "reference_mode": "local_first",
+  "reference_paths": [
+    "论文参考集合",
+    "docs/research/thesis-comparison-20261213",
+    "docs/research/thesis-upgrade-20261217"
+  ],
+  "citation_target_count": 70,
+  "source": "retrospective_record_from_user_request_and_frozen_research_plan",
+  "pdf_policy": "always",
+  "word_policy": "always",
+  "author_confirmation": "pending independent review, school requirements and declaration",
+  "draft_integrity": "sources.json"
+}

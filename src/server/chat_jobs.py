@@ -163,6 +163,40 @@ class ChatJobStore:
         with self._lock:
             return user_id in self._accounts
 
+    def reserve_stream_turn(self, user_id: str):
+        """Reserve one bounded account slot before a durable run gets HTTP 202."""
+        reservation = secrets.token_urlsafe(12)
+        with self._lock:
+            self._check_account(user_id)
+            if len(self._accounts) >= self.max_running + self.max_queued:
+                raise APIError("RATE_LIMITED", "当前处理人数较多，请稍后发送。", retry_after=2)
+            self._accounts[user_id] = reservation
+
+        def release():
+            with self._lock:
+                if self._accounts.get(user_id) == reservation:
+                    self._accounts.pop(user_id, None)
+
+        return release
+
+    @contextmanager
+    def stream_execution_slot(self, cancel_event):
+        acquired = False
+        try:
+            while not acquired:
+                if cancel_event.is_set() or self._closed:
+                    raise ChatJobCancelled()
+                acquired = self._slots.acquire(timeout=0.1)
+            if cancel_event.is_set():
+                raise ChatJobCancelled()
+            yield
+        finally:
+            if acquired:
+                self._slots.release()
+
+    def submit_stream(self, work):
+        self._executor.submit(work)
+
     def _admission_cancel_requested(self, user_id, job_id):
         try:
             with self._lock:
@@ -440,7 +474,7 @@ def _durable_receipts():
 
 _store = ChatJobStore(
     max_running=_limit_from_env("CHAT_MAX_WORKERS", 8, minimum=1, maximum=64),
-    max_queued=_limit_from_env("CHAT_MAX_QUEUED", 16),
+    max_queued=_limit_from_env("CHAT_MAX_QUEUED", 192, minimum=0, maximum=1000),
     receipt_store=_durable_receipts,
 )
 

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+const html = fs.readFileSync(process.argv[2] || path.join(__dirname, '../web/index.html'), 'utf8');
 for (const match of html.matchAll(/^[ \t]*<script\b[^>]*>([\s\S]*?)<\/script>/gmi)) new vm.Script(match[1]);
 const code = ['knowledgeStatsView', 'loadKnowledgeStats'].map(name => html.match(
     new RegExp(`^        (?:async )?function ${name}\\([^]*?^        }`, 'm'))[0]).join('\n');
@@ -11,6 +11,7 @@ function setup() {
     const timeouts = new Map(), intervals = new Map(), calls = [];
     let next = 1, clock = 0;
     const ctx = vm.createContext({knowledgeStatsInFlight: false, knowledgeStatsRetryTimer: null,
+        AbortController,
         performance: {now: () => clock}, console: {error() {}},
         document: {getElementById: id => id === 'doc-count' ? el : subtitle},
         setTimeout: (fn, delay) => {const id = next++; timeouts.set(id, {fn, delay}); return id;},
@@ -61,6 +62,35 @@ function setup() {
         assert.equal(retry.delay, 2000);
         s.ctx.fetch = goodFetch; await retry.fn();
         assert.equal(s.el.textContent, '763'); assert.equal(s.timeouts.size, 0); checks++;
+    }
+    {
+        const s = setup();
+        s.ctx.fetch = (_url, options) => new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        });
+        const pending = s.ctx.loadKnowledgeStats();
+        const deadline = [...s.timeouts.values()].find(x => x.delay === 12000);
+        assert(deadline, 'knowledge stats must have a twelve-second deadline');
+        deadline.fn(); await pending;
+        assert.equal(s.el.textContent, '?');
+        assert.ok(s.subtitle.textContent.includes('知识统计请求超时'));
+        assert.equal(s.intervals.size, 0);
+        assert.equal([...s.timeouts.values()].filter(x => x.delay === 2000).length, 1);
+        checks++;
+    }
+    {
+        const s = setup();
+        s.ctx.fetch = async (_url, options) => ({ok: true, status: 200,
+            json: () => new Promise((_resolve, reject) =>
+                options.signal.addEventListener('abort', () => reject(new Error('body incomplete'))))});
+        const pending = s.ctx.loadKnowledgeStats();
+        await new Promise(resolve => setImmediate(resolve));
+        [...s.timeouts.values()].find(x => x.delay === 12000).fn();
+        await pending;
+        assert.equal(s.el.textContent, '?');
+        assert.ok(s.subtitle.textContent.includes('知识统计请求超时'));
+        assert.equal(s.intervals.size, 0);
+        checks++;
     }
     {
         const s = setup();

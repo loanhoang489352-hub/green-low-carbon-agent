@@ -5,8 +5,9 @@
 P5-G: 加 embedding BLOB 列,search_memories 走向量 + LIKE 兜底
 """
 
+import hashlib
 import json
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional, Tuple, Sequence
 from pathlib import Path
 from datetime import datetime, timedelta
 import sys
@@ -106,6 +107,21 @@ class LongTermMemory:
             )
         """)
 
+        # 遗留长期记忆 Tombstone 隔离表 (防止删除后回流复活)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS legacy_tombstones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                tombstone_key TEXT NOT NULL,
+                content_digest TEXT,
+                keyword TEXT,
+                tombstone_version INTEGER NOT NULL DEFAULT 1,
+                deletion_epoch INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                UNIQUE(user_id, tombstone_key)
+            )
+        """)
+
         # 创建索引
         cursor.execute("""
             CREATE INDEX IF NOT EXISTS idx_memories_user_id
@@ -115,6 +131,11 @@ class LongTermMemory:
         cursor.execute("""
             CREATE INDEX IF NOT EXISTS idx_preferences_user_id
             ON user_preferences(user_id)
+        """)
+
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_legacy_tombstones_user_id
+            ON legacy_tombstones(user_id)
         """)
 
         # P5-G: 旧表(没 embedding 列)自动 ALTER 加上
@@ -127,8 +148,208 @@ class LongTermMemory:
             except Exception as e:
                 _logger.warning("[LTM] ALTER TABLE embedding 失败: %s", e)
 
+        # 旧 legacy_tombstones 自动补 deletion_epoch 列
+        cursor.execute("PRAGMA table_info(legacy_tombstones)")
+        tombstone_cols = {row[1] for row in cursor.fetchall()}
+        if "deletion_epoch" not in tombstone_cols:
+            try:
+                cursor.execute("ALTER TABLE legacy_tombstones ADD COLUMN deletion_epoch INTEGER NOT NULL DEFAULT 1")
+            except Exception as e:
+                _logger.warning("[LTM] ALTER TABLE deletion_epoch 失败: %s", e)
+
         conn.commit()
         self._release(conn)
+
+    @staticmethod
+    def _content_digest(content: str) -> str:
+        return hashlib.sha256(str(content or "").strip().encode("utf-8")).hexdigest()
+
+    def current_deletion_epoch(self, user_id: str) -> int:
+        if not user_id:
+            return 0
+        conn = self._get_conn()
+        cursor = conn.cursor()
+        row = cursor.execute(
+            "SELECT COALESCE(MAX(deletion_epoch), 0) FROM legacy_tombstones WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        self._release(conn)
+        return int(row[0] or 0) if row else 0
+
+    def is_tombstoned(
+        self,
+        user_id: str,
+        content: str,
+        *,
+        snapshot_ts: Optional[int | float] = None,
+    ) -> bool:
+        """Check whether content or a stale backfill snapshot is blocked by a legacy tombstone."""
+        if not user_id:
+            return False
+        text = str(content or "")
+        text_lower = text.lower()
+        digest = self._content_digest(text)
+        conn = self._get_conn()
+        cursor = conn.cursor()
+        rows = cursor.execute(
+            "SELECT content_digest, keyword, deletion_epoch FROM legacy_tombstones WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        self._release(conn)
+        for t_digest, t_keyword, t_epoch in rows:
+            if t_digest and t_digest == digest:
+                return True
+            if t_keyword and t_keyword.lower() in text_lower:
+                return True
+            if snapshot_ts is not None and t_epoch is not None and snapshot_ts <= t_epoch:
+                return True
+        return False
+
+    def purge_matching(
+        self,
+        user_id: str,
+        *,
+        keywords: Optional[Sequence[str]] = None,
+        content_digests: Optional[Sequence[str]] = None,
+        tombstone_key: Optional[str] = None,
+        tombstone_version: int = 1,
+        deletion_epoch: Optional[int] = None,
+    ) -> Dict[str, int]:
+        """Delete matching legacy memories/preferences for user_id only and persist tombstones."""
+        if not user_id:
+            return {
+                "deleted_memories": 0,
+                "deleted_preferences": 0,
+                "tombstones_added": 0,
+                "residue_count": 0,
+                "deletion_epoch": 0,
+            }
+
+        kw_list = list(dict.fromkeys(str(k).strip() for k in (keywords or ()) if str(k).strip()))
+        kw_lowers = [k.lower() for k in kw_list]
+        digest_list = list(dict.fromkeys(str(d).strip() for d in (content_digests or ()) if str(d).strip()))
+        digest_set = set(digest_list)
+
+        conn = self._get_conn()
+        cursor = conn.cursor()
+        now = datetime.now().isoformat()
+
+        prev_row = cursor.execute(
+            "SELECT COALESCE(MAX(deletion_epoch), 0) FROM legacy_tombstones WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        prev_epoch = int(prev_row[0] or 0) if prev_row else 0
+        if deletion_epoch is not None and int(deletion_epoch) > prev_epoch:
+            next_epoch = int(deletion_epoch)
+        else:
+            next_epoch = prev_epoch + 1
+
+        # 1. Match & delete user_memories ONLY for user_id
+        mem_rows = cursor.execute(
+            "SELECT id, content FROM user_memories WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        matched_mem_ids: List[int] = []
+        matched_digests: List[str] = []
+        for mem_id, content in mem_rows:
+            c_text = str(content or "")
+            c_lower = c_text.lower()
+            c_digest = self._content_digest(c_text)
+            if (c_digest in digest_set) or any(k in c_lower for k in kw_lowers):
+                matched_mem_ids.append(mem_id)
+                matched_digests.append(c_digest)
+
+        deleted_memories = 0
+        if matched_mem_ids:
+            placeholders = ",".join("?" for _ in matched_mem_ids)
+            cursor.execute(
+                f"DELETE FROM user_memories WHERE user_id = ? AND id IN ({placeholders})",
+                (user_id, *matched_mem_ids),
+            )
+            deleted_memories = cursor.rowcount
+
+        # 2. Match & delete user_preferences ONLY for user_id
+        pref_rows = cursor.execute(
+            "SELECT id, preference_type, value FROM user_preferences WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        matched_pref_ids: List[int] = []
+        for pref_id, pref_type, pref_val in pref_rows:
+            p_text = f"{pref_type or ''} {pref_val or ''}"
+            p_lower = p_text.lower()
+            v_digest = self._content_digest(str(pref_val or ""))
+            if (v_digest in digest_set) or any(k in p_lower for k in kw_lowers):
+                matched_pref_ids.append(pref_id)
+
+        deleted_preferences = 0
+        if matched_pref_ids:
+            placeholders = ",".join("?" for _ in matched_pref_ids)
+            cursor.execute(
+                f"DELETE FROM user_preferences WHERE user_id = ? AND id IN ({placeholders})",
+                (user_id, *matched_pref_ids),
+            )
+            deleted_preferences = cursor.rowcount
+
+        # 3. Persist tombstones
+        tombstone_entries: List[Tuple[str, Optional[str], Optional[str]]] = []
+        prefix = f"{tombstone_key}:" if tombstone_key else ""
+        for kw in kw_list:
+            k_hash = hashlib.sha256(kw.encode("utf-8")).hexdigest()[:16]
+            tombstone_entries.append((f"{prefix}kw:{k_hash}", None, kw))
+        all_digests = list(dict.fromkeys([*digest_list, *matched_digests]))
+        for dg in all_digests:
+            tombstone_entries.append((f"{prefix}dg:{dg[:16]}", dg, None))
+        if tombstone_key and not tombstone_entries:
+            tombstone_entries.append((tombstone_key, None, None))
+
+        tombstones_added = 0
+        for t_key, t_digest, t_kw in tombstone_entries:
+            cursor.execute(
+                """
+                INSERT INTO legacy_tombstones
+                (user_id, tombstone_key, content_digest, keyword, tombstone_version, deletion_epoch, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, tombstone_key)
+                DO UPDATE SET
+                    content_digest = COALESCE(excluded.content_digest, legacy_tombstones.content_digest),
+                    keyword = COALESCE(excluded.keyword, legacy_tombstones.keyword),
+                    tombstone_version = MAX(legacy_tombstones.tombstone_version, excluded.tombstone_version),
+                    deletion_epoch = MAX(legacy_tombstones.deletion_epoch, excluded.deletion_epoch),
+                    created_at = excluded.created_at
+                """,
+                (user_id, t_key, t_digest, t_kw, int(tombstone_version), next_epoch, now),
+            )
+            tombstones_added += 1
+
+        # 4. Verify zero residue for user_id
+        rem_mems = cursor.execute(
+            "SELECT content FROM user_memories WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        rem_prefs = cursor.execute(
+            "SELECT preference_type, value FROM user_preferences WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+        conn.commit()
+        self._release(conn)
+
+        residue_count = 0
+        for (content,) in rem_mems:
+            c_text = str(content or "")
+            if (self._content_digest(c_text) in digest_set) or any(k in c_text.lower() for k in kw_lowers):
+                residue_count += 1
+        for pref_type, pref_val in rem_prefs:
+            p_text = f"{pref_type or ''} {pref_val or ''}"
+            if (self._content_digest(str(pref_val or "")) in digest_set) or any(k in p_text.lower() for k in kw_lowers):
+                residue_count += 1
+
+        return {
+            "deleted_memories": deleted_memories,
+            "deleted_preferences": deleted_preferences,
+            "tombstones_added": tombstones_added,
+            "residue_count": residue_count,
+            "deletion_epoch": next_epoch,
+        }
 
     def add_memory(
         self,
@@ -137,6 +358,8 @@ class LongTermMemory:
         memory_type: str = "general",
         importance: float = 0.5,
         tags: List[str] = None,
+        *,
+        snapshot_ts: Optional[int | float] = None,
     ) -> int:
         """
         添加记忆
@@ -147,10 +370,14 @@ class LongTermMemory:
             memory_type: 记忆类型 (action_report, interest, feedback, general)
             importance: 重要性 (0-1)
             tags: 标签
+            snapshot_ts: 可选的回放/回填时间戳(<= deletion_epoch 时拒绝写入)
 
         Returns:
-            记忆ID
+            记忆ID (若命中 tombstone 或过期回放则返回 -1)
         """
+        if self.is_tombstoned(user_id, content, snapshot_ts=snapshot_ts):
+            return -1
+
         conn = self._get_conn()
         cursor = conn.cursor()
 
@@ -228,9 +455,8 @@ class LongTermMemory:
                 FROM user_memories
                 WHERE user_id = ? AND memory_type = ?
                 ORDER BY created_at DESC
-                LIMIT ?
             """,
-                (user_id, memory_type, limit),
+                (user_id, memory_type),
             )
         else:
             cursor.execute(
@@ -239,9 +465,8 @@ class LongTermMemory:
                 FROM user_memories
                 WHERE user_id = ?
                 ORDER BY created_at DESC
-                LIMIT ?
             """,
-                (user_id, limit),
+                (user_id,),
             )
 
         rows = cursor.fetchall()
@@ -249,6 +474,8 @@ class LongTermMemory:
 
         memories = []
         for row in rows:
+            if self.is_tombstoned(user_id, row[2]):
+                continue
             memories.append(
                 {
                     "id": row[0],
@@ -260,6 +487,8 @@ class LongTermMemory:
                     # 不暴露 embedding 字节(只用于内部)
                 }
             )
+            if len(memories) >= limit:
+                break
 
         # P4-B.3: 访问热度更新(防止热度永不变,decay 与 search 失真)
         if memories:
@@ -267,10 +496,16 @@ class LongTermMemory:
 
         return memories
 
+    def get_user_memories(
+        self, user_id: str, memory_type: str = None, limit: int = 100
+    ) -> List[Dict]:
+        """获取用户未被 tombstone 屏蔽的记忆列表"""
+        return self.get_recent_memories(user_id, memory_type=memory_type, limit=limit)
+
     def search_memories(self, user_id: str, query: str, limit: int = 5) -> List[Dict]:
         """P5-G: 向量检索 + LIKE 兜底
 
-        1) 加载该用户全部 memories(有/无 embedding 都加载)
+        1) 加载该用户全部 memories(有/无 embedding 都加载)，过滤 tombstoned 行
         2) 编码 query(embedder 可用时)
         3) 计算 cosine 相似度 → 取 top-20
         4) LIKE 过滤 query 关键词(对全部 memories)
@@ -293,9 +528,11 @@ class LongTermMemory:
         if not rows:
             return []
 
-        # 1) 解析(embedding 反序列化为 numpy 数组)
+        # 1) 解析(embedding 反序列化为 numpy 数组)，过滤 tombstoned 行
         parsed = []
         for r in rows:
+            if self.is_tombstoned(user_id, r[2]):
+                continue
             emb_bytes = r[6]
             emb = None
             if emb_bytes:
@@ -318,6 +555,9 @@ class LongTermMemory:
                     "_embedding": emb,
                 }
             )
+
+        if not parsed:
+            return []
 
         # 2) 向量召回(embedder 不可用 → try/except 跳过)
         vector_scored: List[Tuple[float, Dict]] = []

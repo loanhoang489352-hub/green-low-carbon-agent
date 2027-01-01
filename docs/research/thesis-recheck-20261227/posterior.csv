@@ -1,0 +1,16 @@
+﻿input,records,success,failure,mean,band,cap
+empty,0,0,0,0.5,steady,2
+pending,1,0,0,0.5,steady,2
+stage,1,0,0,0.5,steady,2
+three_yes,3,3,0,0.7143,stretch,3
+three_no,3,0,3,0.2857,step_down,1
+balanced,6,3,3,0.5,steady,2
+duplicate,3,1,0,0.6,steady,2
+conflict,2,0,0,0.5,steady,2
+replace,2,0,1,0.4,steady,2
+other,1,0,0,0.5,steady,2
+window,1,0,0,0.5,steady,2
+verified,1,0,0,0.5,steady,2
+one_day,1,1,0,0.6,steady,2
+no_chance,0,0,0,0.5,steady,2
+other_action,1,1,0,0.6,steady,2

@@ -1,0 +1,42 @@
+{
+  "1": {
+    "loss": {
+      "5": {
+        "early": 3,
+        "late": 1,
+        "total": 4
+      },
+      "10": {
+        "early": 1,
+        "late": 3,
+        "total": 4
+      }
+    },
+    "perfect_information_value": {
+      "1": 0.0,
+      "3": 0.25,
+      "7": 0.5,
+      "14": 0.25
+    }
+  },
+  "2": {
+    "loss": {
+      "5": {
+        "early": 3,
+        "late": 1,
+        "total": 7
+      },
+      "10": {
+        "early": 1,
+        "late": 3,
+        "total": 5
+      }
+    },
+    "perfect_information_value": {
+      "1": 0.0,
+      "3": 0.25,
+      "7": 0.5,
+      "14": 0.5
+    }
+  }
+}

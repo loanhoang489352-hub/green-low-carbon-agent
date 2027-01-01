@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import re
 import sqlite3
 import threading
 from copy import deepcopy
@@ -102,6 +104,24 @@ class ShortTermMemory:
                 last_activity TEXT,
                 created_at TEXT
             );
+            CREATE TABLE IF NOT EXISTS agent_command_outbox (
+                event_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                command_id TEXT NOT NULL,
+                claim_token TEXT NOT NULL,
+                request_hash TEXT NOT NULL,
+                owner_epoch TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                conversation_id TEXT NOT NULL,
+                result_hash TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','delivered','blocked')),
+                blocked_code TEXT,
+                created_at TEXT NOT NULL,
+                delivered_at TEXT,
+                UNIQUE(user_id, command_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_agent_command_outbox_pending
+                ON agent_command_outbox(user_id, status, created_at, event_id);
         """)
         conn.commit()
         self._release(conn)
@@ -153,6 +173,44 @@ class ShortTermMemory:
         the append and the ownership/count checks. ``messages=None`` is metadata
         only; supplied messages are new additions, never a replacement window.
         """
+        outbox_events = []
+        for item in messages or []:
+            item_metadata = item.get('metadata') or {}
+            if not isinstance(item_metadata, dict):
+                return False
+            event = item_metadata.pop('command_outbox', None)
+            if event is None:
+                continue
+            required = {'schema_version', 'event_id', 'user_id', 'command_id', 'claim_token',
+                        'request_hash', 'owner_epoch', 'run_id', 'conversation_id', 'result_hash'}
+            if not isinstance(event, dict) or set(event) != required or type(event.get('schema_version')) is not int or event['schema_version'] != 1:
+                return False
+            if item.get('role') != 'assistant' or any(not isinstance(event.get(key), str) or not event[key] for key in required - {'schema_version'}):
+                return False
+            for key in ('event_id', 'request_hash', 'result_hash'):
+                if re.fullmatch(r'[a-f0-9]{64}', event[key]) is None:
+                    return False
+            if event['conversation_id'] != cid or (metadata or {}).get('user_id') not in (None, '', event['user_id']):
+                return False
+            identity = {key: event[key] for key in sorted(required - {'schema_version', 'event_id'})}
+            expected_id = hashlib.sha256(json.dumps(identity, ensure_ascii=False, sort_keys=True,
+                                                   separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
+            marker = item_metadata.get('command_marker')
+            artifact = item_metadata.get('command_result')
+            expected_marker = {key: event[key] for key in ('command_id', 'claim_token', 'run_id')}
+            if (expected_id != event['event_id'] or marker != expected_marker
+                    or not isinstance(artifact, dict) or artifact.get('schema_version') != 1
+                    or artifact.get('command_id') != event['command_id']
+                    or artifact.get('claim_token') != event['claim_token']
+                    or artifact.get('run_id') != event['run_id']
+                    or artifact.get('payload_sha256') != event['result_hash']
+                    or not isinstance(artifact.get('payload'), dict)
+                    or artifact['payload'].get('conversation_id') != cid
+                    or artifact['payload'].get('message') != item.get('content')):
+                return False
+            outbox_events.append(tuple(event[key] for key in (
+                'event_id', 'user_id', 'command_id', 'claim_token', 'request_hash',
+                'owner_epoch', 'run_id', 'conversation_id', 'result_hash')))
         conn = None
         try:
             conn = self._get_conn()
@@ -192,6 +250,18 @@ class ShortTermMemory:
                     "(conversation_id, user_id, message_count, last_activity, created_at) VALUES (?, ?, ?, ?, ?)",
                     (cid, md.get("user_id"), md.get("message_count", 0), md.get("last_activity"), md.get("created_at")),
                 )
+                for event in outbox_events:
+                    existing = conn.execute(
+                        'SELECT event_id,user_id,command_id,claim_token,request_hash,owner_epoch,run_id,conversation_id,result_hash '
+                        'FROM agent_command_outbox WHERE event_id=?', (event[0],)).fetchone()
+                    if existing is not None:
+                        if tuple(existing) != event:
+                            raise ValueError('command outbox identity conflict')
+                        continue
+                    conn.execute(
+                        'INSERT INTO agent_command_outbox(event_id,user_id,command_id,claim_token,request_hash,owner_epoch,run_id,conversation_id,result_hash,created_at) '
+                        'VALUES(?,?,?,?,?,?,?,?,?,?)',
+                        (*event, now))
             self._cache[cid] = hot
             self.metadata[cid] = md
             self.working_memory[cid] = working
@@ -208,6 +278,11 @@ class ShortTermMemory:
         try:
             conn = self._get_conn()
             with conn:
+                conn.execute('BEGIN IMMEDIATE')
+                conn.execute("UPDATE agent_command_outbox SET status='blocked',blocked_code='ARCHIVE_DELETED' WHERE conversation_id=? AND status='pending'",
+                             (cid,))
+                conn.execute("DELETE FROM agent_command_outbox WHERE conversation_id=? AND status='delivered'",
+                             (cid,))
                 conn.execute("DELETE FROM conversations WHERE conversation_id = ?", (cid,))
                 conn.execute("DELETE FROM conversation_meta WHERE conversation_id = ?", (cid,))
             return True
@@ -260,6 +335,63 @@ class ShortTermMemory:
             except (TypeError, ValueError, RecursionError):
                 return False
             return self._persist_both(conversation_id, messages=additions, metadata=md)
+
+    def list_pending_command_outbox(self, user_id, *, limit=4):
+        if not isinstance(user_id, str) or not user_id or type(limit) is not int or not 1 <= limit <= 16:
+            raise ValueError('invalid outbox query')
+        conn = None
+        try:
+            conn = self._get_conn()
+            conn.row_factory = sqlite3.Row
+            return [dict(row) for row in conn.execute(
+                "SELECT event_id,user_id,command_id,claim_token,request_hash,owner_epoch,run_id,conversation_id,result_hash,status "
+                "FROM agent_command_outbox WHERE user_id=? AND status='pending' ORDER BY created_at,event_id LIMIT ?",
+                (user_id, limit)).fetchall()]
+        except Exception as error:
+            _logger.warning('[STM] 命令回执队列读取失败: %s', type(error).__name__)
+            raise RuntimeError('Command outbox unavailable') from None
+        finally:
+            if conn is not None:
+                self._release(conn)
+
+    def mark_command_outbox(self, event, *, status, code=None):
+        if status not in ('delivered', 'blocked') or not isinstance(event, dict):
+            return False
+        expected = tuple(event.get(key) for key in (
+            'event_id', 'user_id', 'command_id', 'claim_token', 'request_hash',
+            'owner_epoch', 'run_id', 'conversation_id', 'result_hash'))
+        if any(not isinstance(value, str) or not value for value in expected):
+            return False
+        conn = None
+        try:
+            conn = self._get_conn()
+            with conn:
+                conn.execute('BEGIN IMMEDIATE')
+                row = conn.execute(
+                    'SELECT event_id,user_id,command_id,claim_token,request_hash,owner_epoch,run_id,conversation_id,result_hash,status '
+                    'FROM agent_command_outbox WHERE event_id=? AND user_id=? AND command_id=?',
+                    (event['event_id'], event['user_id'], event['command_id'])).fetchone()
+                if row is None or tuple(row[:9]) != expected:
+                    return False
+                if row['status'] == status:
+                    return True
+                if row['status'] != 'pending':
+                    return False
+                if status == 'delivered':
+                    conn.execute('UPDATE agent_command_outbox SET status=?,delivered_at=CURRENT_TIMESTAMP,blocked_code=NULL WHERE event_id=? AND status=?',
+                                 (status, event['event_id'], 'pending'))
+                else:
+                    if not isinstance(code, str) or not re.fullmatch(r'[A-Z_]{1,40}', code):
+                        return False
+                    conn.execute('UPDATE agent_command_outbox SET status=?,blocked_code=? WHERE event_id=? AND status=?',
+                                 (status, code, event['event_id'], 'pending'))
+            return True
+        except Exception as error:
+            _logger.warning('[STM] 命令回执状态保存失败: %s', type(error).__name__)
+            return False
+        finally:
+            if conn is not None:
+                self._release(conn)
 
     def attach_command_result(self, conversation_id, user_id, value) -> bool:
         """Attach once to an owned archived assistant; never append another turn."""
@@ -485,6 +617,8 @@ class ShortTermMemory:
             self._cache.pop(conversation_id, None)
             self.metadata.pop(conversation_id, None)
             self.working_memory.pop(conversation_id, None)
+            from memory.session_state import SessionStateStore
+            SessionStateStore(self.db_path).forget_conversation(conversation_id)
             return True
 
     def cleanup_expired(self) -> int:
@@ -510,6 +644,10 @@ class ShortTermMemory:
                         except (ValueError, TypeError):
                             continue  # Unknown/ambiguous time is never evidence of expiry.
                         if expired:
+                            conn.execute("UPDATE agent_command_outbox SET status='blocked',blocked_code='ARCHIVE_EXPIRED' WHERE conversation_id=? AND status='pending'",
+                                         (conv_id,))
+                            conn.execute("DELETE FROM agent_command_outbox WHERE conversation_id=? AND status='delivered'",
+                                         (conv_id,))
                             conn.execute('DELETE FROM conversations WHERE conversation_id=?', (conv_id,))
                             conn.execute('DELETE FROM conversation_meta WHERE conversation_id=?', (conv_id,))
                             expired_ids.append(conv_id)
@@ -523,6 +661,8 @@ class ShortTermMemory:
                 self._cache.pop(conv_id, None)
                 self.metadata.pop(conv_id, None)
                 self.working_memory.pop(conv_id, None)
+            from memory.session_state import SessionStateStore
+            SessionStateStore(self.db_path).cleanup_expired()
             return len(expired_ids)
 
     def get_stats(self) -> Dict[str, Any]:

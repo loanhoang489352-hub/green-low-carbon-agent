@@ -92,6 +92,79 @@ def load_profile(user_id: str) -> Optional[HouseholdProfile]:
 # ========== Plan 持久化 ==========
 
 
+def matching_draft(user_id: str, plan_id: str, current: EnergyPlan):
+    """Return the original row and its order only after fresh rules reproduce the proposal."""
+    from .constraint_application import optional_application
+    from .personalization import FIELDS
+
+    if not plan_id or current.blocked or not current.actions or current.user_id != user_id:
+        return None
+    try:
+        row = _get_conn().execute(
+            "SELECT plan_json FROM household_plans WHERE user_id=? AND plan_id=? AND status='draft'",
+            (user_id, plan_id),
+        ).fetchone()
+        if not row:
+            return None
+        payload = row['plan_json']
+        old = json.loads(payload)
+        if (old['id'] != plan_id or old['user_id'] != user_id or old['status'] != 'draft'
+                or old.get('blocked') or old['profile_snapshot']['user_id'] != user_id):
+            return None
+        before = optional_application(old.get('constraint_application'))
+        now = optional_application(current.constraint_application)
+        if (not before or not now or before['plan_id'] != plan_id or not now['task_id']
+                or before['task_id'] != now['task_id'] or before['task_version'] > now['task_version']
+                or any(before[k] != now[k] for k in ('rule_set', 'candidate_ids', 'inputs', 'decisions'))):
+            return None
+        profile = current.profile_snapshot.to_dict()
+        for key in FIELDS:
+            a, b = old['profile_snapshot'][key], profile[key]
+            if key in ('already_doing', 'excluded_actions', 'appliances'):
+                a, b = sorted(a), sorted(b)
+            if a != b:
+                return None
+        # Keep only the prior ordering. No descriptions, amounts or instructions
+        # from storage are copied into the new answer.
+        expected = {a.id: a.to_dict() for a in current.actions}
+        order = [a['id'] for a in old['actions']]
+        if len(order) != len(expected) or set(order) != set(expected):
+            return None
+        for item in old['actions']:
+            if any(item.get(k) != v for k, v in expected[item['id']].items()
+                   if k != 'personalization_rank'):
+                return None
+        if (old.get('scoring_summary') or {}).get('weights') != (current.scoring_summary or {}).get('weights'):
+            return None
+        return payload, order, old['created_at']
+    except (ValueError, TypeError, KeyError, AttributeError, sqlite3.Error):
+        return None
+
+
+def activate_draft(user_id: str, plan: EnergyPlan, expected_json: str) -> bool:
+    """Atomically consume a draft, leaving the incumbent untouched on conflict."""
+    if not expected_json or plan.user_id != user_id or plan.blocked or not plan.actions or plan.status != 'active':
+        return False
+    try:
+        payload = json.dumps(plan.to_dict(), ensure_ascii=False)
+        with _get_conn() as conn:
+            result = conn.execute(
+                """UPDATE household_plans SET plan_json=?, status='active'
+                   WHERE user_id=? AND plan_id=? AND status='draft' AND plan_json=?""",
+                (payload, user_id, plan.id, expected_json),
+            )
+            if result.rowcount != 1:
+                return False
+            conn.execute(
+                "UPDATE household_plans SET status='completed' WHERE user_id=? AND status='active' AND plan_id<>?",
+                (user_id, plan.id),
+            )
+        return True
+    except (ValueError, TypeError, sqlite3.Error):
+        logger.warning("Household draft activation could not be committed")
+        return False
+
+
 def save_plan_variant(
     user_id: str,
     plan: EnergyPlan,

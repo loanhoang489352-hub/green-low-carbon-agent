@@ -29,7 +29,7 @@ import pytest
 # ========== 1. scheduler cron 注册 ==========
 
 def test_scheduler_registers_all_cron_jobs():
-    """scheduler 启动后注册全部 10 个 cron job(含 P5-F 后的 ocr/wiki/weekly 增量 + 失败点挖掘)"""
+    """scheduler 启动后注册知识、画像、失败挖掘和 Agent 管家任务。"""
     from scheduler import start_scheduler, stop_scheduler, reset_scheduler
     reset_scheduler()
     sched = start_scheduler()
@@ -45,7 +45,10 @@ def test_scheduler_registers_all_cron_jobs():
         assert "profile_wiki_maintenance" in job_ids, "缺 profile_wiki_maintenance"
         assert "weekly_kb_refresh" in job_ids, "缺 weekly_kb_refresh"
         assert "mine_failures" in job_ids, "缺 mine_failures (失败点挖掘)"
-        assert len(job_ids) == 10, f"应有 10 个 job,实际 {len(job_ids)}: {job_ids}"
+        assert "agent_caretaker" in job_ids, "缺 agent_caretaker (结构化问题巡检)"
+        assert "knowledge_obsidian_sync" in job_ids
+        assert "knowledge_neo4j_projection" in job_ids
+        assert len(job_ids) == 13, f"应有 13 个 job,实际 {len(job_ids)}: {job_ids}"
     finally:
         stop_scheduler(wait=False)
 

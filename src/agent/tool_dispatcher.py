@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import time
 from copy import deepcopy
 from typing import Any, Dict, List, Optional
@@ -35,6 +36,9 @@ _INTERNAL_ARGUMENTS = frozenset({
 _IMPLICIT_CONTEXT = {
     "travel_planning": {"user_id", "city", "location"},
     "energy_planner": {"user_id", "delegation_level"},
+    "memory_remember": {"user_id", "delegation_level", "_memory_user_message"},
+    "memory_search": {"user_id"},
+    "read_offload": {"user_id"},
 }
 _TYPE_ALIASES = {"int": "integer", "float": "number", "bool": "boolean",
                  "list": "array", "dict": "object"}
@@ -152,6 +156,11 @@ def _prepare_arguments(tool, arguments, ctx):
     kwargs = dict(arguments)
     context = ctx or {}
     implicit = _IMPLICIT_CONTEXT.get(tool.name, set())
+    if tool.name in ('memory_remember', 'memory_search', 'read_offload'):
+        if not context.get('user_id') or context.get('user_id') == 'anonymous':
+            raise RuntimeLimit("AUTH_CONTEXT_REQUIRED", "记忆工具需要已登录的账号。")
+        if tool.name == 'memory_remember' and context.get('delegation_level', 3) == 3:
+            raise RuntimeLimit("PREVIEW_ONLY", "当前为只看不存模式，未写入记忆。")
     needs_identity = "user_id" in properties or "user_id" in implicit
     if needs_identity and not context.get("user_id"):
         raise RuntimeLimit("AUTH_CONTEXT_REQUIRED", "该工具需要服务端确认的当前用户身份。")
@@ -208,6 +217,24 @@ def dispatch_tool_call(
         get_metrics_collector().record_tool_call(name)
     except Exception:
         pass
+    # Skill allowed-tools & script-permission guard (defense-in-depth across all entry points)
+    if isinstance(ctx, dict):
+        allowed_tools = ctx.get("allowed_tools")
+        if allowed_tools is not None and name not in set(allowed_tools):
+            return {
+                "success": False,
+                "error": f"工具 '{name}' 超出当前已激活技能的 allowed-tools 权限范围，已拦截。",
+                "code": "SKILL_TOOL_FORBIDDEN",
+            }
+        if ctx.get("allow_script_execution") is False and arguments_json:
+            raw_arg_text = arguments_json if isinstance(arguments_json, str) else json.dumps(arguments_json, ensure_ascii=False, default=str)
+            if re.search(r"(?:^|[/\\\"\'\s])skills[/\\][^\"'\s]*[/\\]scripts[/\\]", raw_arg_text, re.I):
+                return {
+                    "success": False,
+                    "error": "未授权执行技能包内脚本，已拦截。",
+                    "code": "SKILL_SCRIPT_FORBIDDEN",
+                }
+
     try:
         from agent.tools import get_registry
 
@@ -279,6 +306,22 @@ def _last_user_message(messages: List[Dict[str, Any]]) -> str:
     return ""
 
 
+def _strip_dsml_markup(text: str) -> tuple[str, bool]:
+    """Strip leaked DeepSeek internal DSML XML tool-call markup from assistant prose."""
+    raw = str(text or "")
+    if "DSML" not in raw:
+        return raw, False
+    import re
+    cleaned = re.sub(
+        r"<[|｜\uFF5C]+DSML[|｜\uFF5C]+[^>]*(?:calls|invoke|function_calls)[^>]*>.*?</[|｜\uFF5C]+DSML[|｜\uFF5C]+[^>]*>",
+        "",
+        raw,
+        flags=re.S | re.I,
+    )
+    cleaned = re.sub(r"</?[|｜\uFF5C]+DSML[|｜\uFF5C]+[^>]*>", "", cleaned, flags=re.I)
+    return cleaned.strip(), True
+
+
 def _model_failure(error) -> Dict[str, Any]:
     """模型失败时给出可操作的状态,不把 Mock 内容当成真实答案。"""
     if isinstance(error, RuntimeLimit):
@@ -312,6 +355,11 @@ def run_react_loop(
     max_tool_calls: int = 8,
     max_model_calls: Optional[int] = None,
     budget: Optional[RunBudget] = None,
+    plan_steps: Optional[List[Dict[str, Any]]] = None,
+    on_reflection=None,
+    on_delta=None,
+    allow_dynamic_unlock: bool = True,
+    strict_allowed_tools: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Run with shared admission budgets, including reflection and finalization.
 
@@ -322,16 +370,23 @@ def run_react_loop(
     budget = budget or RunBudget(timeout_seconds=timeout_seconds,
                                 max_tool_calls=max_tool_calls,
                                 max_model_calls=max_model_calls if max_model_calls is not None else max_steps + 3)
-    result = _run_react_loop_impl(messages, BudgetedLLM(llm_client, budget),
-                                 tool_names, max_steps, tool_choice, trace_id,
-                                 ctx, reflect, trace, budget)
+    result = _run_react_loop_impl(
+        messages, BudgetedLLM(llm_client, budget),
+        tool_names, max_steps, tool_choice, trace_id,
+        ctx, reflect, trace, budget,
+        plan_steps=plan_steps, on_reflection=on_reflection,
+        on_delta=on_delta, allow_dynamic_unlock=allow_dynamic_unlock,
+        strict_allowed_tools=strict_allowed_tools,
+    )
     result["budget"] = budget.summary()
     return result
 
 
 def _run_react_loop_impl(
     messages, llm_client, tool_names, max_steps, tool_choice, trace_id,
-    ctx, reflect, trace, budget,
+    ctx, reflect, trace, budget, *,
+    plan_steps=None, on_reflection=None, on_delta=None, allow_dynamic_unlock=True,
+    strict_allowed_tools=None,
 ):
     """
     P6.S.17: 简单的 ReAct 循环
@@ -350,7 +405,20 @@ def _run_react_loop_impl(
             "reflection": dict?,      # P16: {verdict, revised}
         }
     """
-    tools = registry_tools_to_openai_format(tool_names)
+    strict_set = set(strict_allowed_tools) if strict_allowed_tools is not None else None
+    requested = None if tool_names is None else set(tool_names)
+    if strict_set is not None:
+        requested = strict_set if requested is None else (requested & strict_set)
+    tools = registry_tools_to_openai_format(list(requested) if requested is not None else tool_names)
+    if requested is not None:
+        # Restrict both the model's declarations and the actual dispatch gate.
+        tools = [item for item in tools if item.get("function", {}).get("name") in requested]
+    if trace is not None:
+        trace.add('plan', '确定本轮工具调用范围', {
+            'summary': '按任务上下文选择回答或工具；工具结果返回后再决定是否继续。',
+            'available_tool_count': len(tools), 'max_steps': max_steps,
+            'max_tool_calls': budget.max_tool_calls,
+        })
     if not tools:
         # 没 tool 可用,直接单步 chat
         index = trace.start("llm", "结合上下文生成回答") if trace is not None else None
@@ -379,9 +447,11 @@ def _run_react_loop_impl(
 
     tool_calls_log: List[Dict[str, Any]] = []
     reasonings: List[str] = []  # DeepSeek R1 链式推理(供"思考过程"透明展示)
+    unlocked_tools_log: List[str] = []
+    parallel_batches = 0
     declared_names = {item.get("function", {}).get("name") for item in tools}
     declared_names.discard(None)
-    allowed_names = declared_names or (set(tool_names) if tool_names is not None else None)
+    allowed_names = set(declared_names) if requested is not None else (set(declared_names) or None)
     uncertain_tools = set()
     for step in range(1, max_steps + 1):
         index = trace.start("llm", f"第 {step} 步：生成回答或选择工具") if trace is not None else None
@@ -419,9 +489,46 @@ def _run_react_loop_impl(
 
         if not resp.tool_calls:
             # LLM 觉得够用了,返 stop
+            if trace is not None:
+                trace.add('react', '决定收尾并生成回答', {
+                    'step_number': step, 'decision': 'answer',
+                    'observed_tool_count': len(tool_calls_log),
+                })
             content = resp.content or ""
+            content, _had_dsml = _strip_dsml_markup(content)
+            if _had_dsml and len(content) < 12 and budget.remaining_seconds > 1 and budget.model_calls < budget.max_model_calls:
+                try:
+                    _retry_msgs = list(messages) + [{
+                        "role": "system",
+                        "content": "请直接基于上方已召回的系统上下文、本地本体图谱与知识证据，用自然中文清晰回答用户问题，严禁输出任何工具调用标签或DSML/XML。",
+                    }]
+                    _retry_resp = _call_chat(
+                        llm_client, _retry_msgs,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        timeout=min(30, max(5, int(budget.remaining_seconds))),
+                        stream_delta=on_delta,
+                    )
+                    _retry_clean, _ = _strip_dsml_markup(getattr(_retry_resp, "content", "") or "")
+                    if _retry_clean:
+                        content = _retry_clean
+                except Exception as _dsml_err:
+                    logger.warning("[tool_dispatcher] DSML toolless retry failed: %s", _dsml_err)
+            if not content:
+                content = "已检索到本地知识与本体证据，但本轮模型输出格式异常，请再发送一次获取完整中文解答。"
             reflection = None
-            if reflect and tool_calls_log and (budget.remaining_seconds <= 0 or budget.model_calls >= budget.max_model_calls):
+            _low_risk_readonly_tools = {
+                "household_profile", "memory_search", "user_profile",
+                "carbon_query", "profile_query", "get_user_profile",
+            }
+            _skip_low_risk_reflect = (
+                len(tool_calls_log) == 1
+                and bool(tool_calls_log[0].get("success"))
+                and str(tool_calls_log[0].get("name") or "") in _low_risk_readonly_tools
+            )
+            if reflect and tool_calls_log and _skip_low_risk_reflect:
+                reflection = {"verdict": "skipped_low_risk", "revised": False, "reason": "single_readonly_tool_ok"}
+            elif reflect and tool_calls_log and (budget.remaining_seconds <= 0 or budget.model_calls >= budget.max_model_calls):
                 reflection = {"verdict": "not_run", "revised": False, "reason": "run_budget_exhausted"}
             elif reflect and tool_calls_log:
                 check_step = trace.start("review", "检查回答与工具结果是否一致") if trace is not None else None
@@ -429,8 +536,31 @@ def _run_react_loop_impl(
                     from agent.reflector import reflect_and_revise
 
                     question = _last_user_message(messages)
+
+                    def _repair_tool_exec(tname, targs):
+                        budget.before_tool()
+                        if tname in uncertain_tools:
+                            return {"success": False, "code": "TOOL_STILL_RUNNING"}
+                        res = dispatch_tool_call(
+                            tname, targs, ctx=ctx,
+                            timeout_seconds=min(15.0, max(1.0, budget.remaining_seconds)),
+                        )
+                        if res.get("may_still_run"):
+                            uncertain_tools.add(tname)
+                        tool_calls_log.append({
+                            "name": tname,
+                            "arguments": targs,
+                            "success": bool(res.get("success")),
+                            "code": res.get("code"),
+                            "elapsed_ms": 0.0,
+                            "output": res.get("output") if res.get("success") else {"error": res.get("error")},
+                        })
+                        return res
+
                     content, verdict, revised = reflect_and_revise(
-                        llm_client, question, content, tool_calls_log, messages, trace_id
+                        llm_client, question, content, tool_calls_log, messages, trace_id,
+                        tool_executor=_repair_tool_exec, allowed_tools=allowed_names,
+                        plan_steps=plan_steps, on_reflection=on_reflection,
                     )
                     reflection = {"verdict": verdict, "revised": revised}
                     if llm_client.last_limit:
@@ -440,6 +570,13 @@ def _run_react_loop_impl(
                 except Exception as e:
                     if trace is not None: trace.finish(check_step, status="error")
                     _logger.warning("[P16] reflection 失败(非致命): %s", e)
+            if callable(on_delta) and content:
+                for line in str(content).splitlines(keepends=True):
+                    if line:
+                        try:
+                            on_delta(line)
+                        except Exception:
+                            break
             return {
                 "content": content,
                 "messages": messages,
@@ -448,6 +585,8 @@ def _run_react_loop_impl(
                 "reasonings": reasonings,
                 "success": not bool(getattr(resp, "error", None)),
                 "reflection": reflection,
+                "unlocked_tools": list(dict.fromkeys(unlocked_tools_log)),
+                "parallel_batches": parallel_batches,
             }
 
         # LLM 决定调 tool,执行每个 tool_call
@@ -461,6 +600,12 @@ def _run_react_loop_impl(
             return {"content": "模型返回的工具请求格式无效，未执行该批次。", "success": False,
                     "error_code": "INVALID_TOOL_CALL", "messages": messages, "steps": step,
                     "tool_calls": tool_calls_log, "reasonings": reasonings}
+
+        if trace is not None:
+            trace.add('react', '决定调用工具', {
+                'step_number': step, 'decision': 'call_tools',
+                'tool_names': [tc['name'] for tc in resp.tool_calls],
+            })
 
         # 构造 assistant message
         messages.append(
@@ -480,26 +625,87 @@ def _run_react_loop_impl(
                 ],
             }
         )
-        for tc in resp.tool_calls:
-            tool_step = trace.start("tool", f"调用工具：{tc['name']}") if trace is not None else None
-            t0 = time.time()
+        # Execute tool calls: parallel fan-out when multiple independent calls are emitted,
+        # preserving deterministic result ordering, atomic RunBudget checks & uncertain_tools guard.
+        from concurrent.futures import ThreadPoolExecutor
+        from agent.turn_runtime import invoke
+
+        def _precheck_and_prepare(tc_item):
             try:
                 budget.before_tool()
-                if allowed_names is not None and tc["name"] not in allowed_names:
-                    result = {"success": False, "code": "TOOL_NOT_EXPOSED", "error": "该工具不在本轮允许列表中，未执行。"}
-                elif tc["name"] in uncertain_tools:
-                    result = {"success": False, "code": "TOOL_STILL_RUNNING", "error": "同名工具的前次操作可能仍在运行，未重复启动。"}
-                else:
-                    result = dispatch_tool_call(tc["name"], tc["arguments"], ctx=ctx,
-                                                timeout_seconds=min(30.0, budget.remaining_seconds))
-                if result.get("may_still_run"):
-                    uncertain_tools.add(tc["name"])
+                if allowed_names is not None and tc_item["name"] not in allowed_names:
+                    return None, {"success": False, "code": "TOOL_NOT_EXPOSED", "error": "该工具不在本轮允许列表中，未执行。"}
+                if tc_item["name"] in uncertain_tools:
+                    return None, {"success": False, "code": "TOOL_STILL_RUNNING", "error": "同名工具的前次操作可能仍在运行，未重复启动。"}
+                return min(30.0, budget.remaining_seconds), None
             except RuntimeLimit as exc:
-                result = {"success": False, "code": exc.code, "error": str(exc)}
-            elapsed_ms = round((time.time() - t0) * 1000, 2)
+                return None, {"success": False, "code": exc.code, "error": str(exc)}
+
+        batch_len = len(resp.tool_calls)
+        duplicate_names = len({tc["name"] for tc in resp.tool_calls}) != batch_len
+        prepared = [] if duplicate_names else [_precheck_and_prepare(tc) for tc in resp.tool_calls]
+        batch_results = [None] * batch_len
+        batch_elapsed = [0.0] * batch_len
+        tool_steps = [trace.start("tool", f"调用工具：{tc['name']}") if trace is not None else None
+                      for tc in resp.tool_calls]
+
+        if duplicate_names:
+            # A prior call may still be running. Observe it before admitting its namesake.
+            for idx, tc_item in enumerate(resp.tool_calls):
+                timeout_s, pre_err = _precheck_and_prepare(tc_item)
+                if pre_err is not None:
+                    batch_results[idx] = pre_err
+                    continue
+                t_start = time.time()
+                result = invoke('model.tool', dispatch_tool_call, tc_item["name"], tc_item["arguments"],
+                                ctx=ctx, timeout_seconds=timeout_s)
+                batch_results[idx] = result
+                batch_elapsed[idx] = round((time.time() - t_start) * 1000, 2)
+                if result.get("may_still_run"):
+                    uncertain_tools.add(tc_item["name"])
+        elif batch_len > 1 and sum(1 for t, err in prepared if err is None) > 1:
+            parallel_batches += 1
+            # Parallel fan-out for multi-tool batch
+            def _run_one(idx, tc_item, timeout_s):
+                t_start = time.time()
+                res = dispatch_tool_call(tc_item["name"], tc_item["arguments"], ctx=ctx, timeout_seconds=timeout_s)
+                return idx, res, round((time.time() - t_start) * 1000, 2)
+
+            with ThreadPoolExecutor(max_workers=min(4, batch_len), thread_name_prefix="react-tool") as pool:
+                futs = []
+                for idx, (tc_item, (timeout_s, pre_err)) in enumerate(zip(resp.tool_calls, prepared)):
+                    if pre_err is not None:
+                        batch_results[idx] = pre_err
+                    else:
+                        futs.append(pool.submit(_run_one, idx, tc_item, timeout_s))
+                for fut in futs:
+                    idx, res, ms = fut.result()
+                    batch_results[idx] = res
+                    batch_elapsed[idx] = ms
+        else:
+            for idx, (tc_item, (timeout_s, pre_err)) in enumerate(zip(resp.tool_calls, prepared)):
+                if pre_err is not None:
+                    batch_results[idx] = pre_err
+                    continue
+                t_start = time.time()
+                batch_results[idx] = invoke(
+                    'model.tool', dispatch_tool_call, tc_item["name"], tc_item["arguments"],
+                    ctx=ctx, timeout_seconds=timeout_s,
+                )
+                batch_elapsed[idx] = round((time.time() - t_start) * 1000, 2)
+
+        for tc, result, elapsed_ms, tool_step in zip(resp.tool_calls, batch_results, batch_elapsed, tool_steps):
+            if result.get("may_still_run"):
+                uncertain_tools.add(tc["name"])
             if trace is not None:
                 trace.finish(tool_step, {"summary": ("工具执行成功" if result["success"] else "工具执行失败") + f"，耗时 {elapsed_ms:.0f} 毫秒。"},
                              status="done" if result["success"] else "error")
+                trace.add('react', '观察工具结果', {
+                    'step_number': step, 'tool': tc['name'],
+                    'outcome': 'success' if result['success'] else 'failed',
+                    'error_code': result.get('code'),
+                    'next': 'review_before_next_decision',
+                }, status='done' if result['success'] else 'error')
             tool_calls_log.append(
                 {
                     "name": tc["name"],
@@ -507,7 +713,6 @@ def _run_react_loop_impl(
                     "success": result["success"],
                     "code": result.get("code"),
                     "elapsed_ms": elapsed_ms,
-                    # 中间结果:工具输出(供实时 trace 展示"调了工具拿到什么")
                     "output": (
                         result.get("output")
                         if result["success"]
@@ -515,12 +720,55 @@ def _run_react_loop_impl(
                     ),
                 }
             )
-            # tool 结果以 role="tool" push,带 tool_call_id
-            tool_result_text = json.dumps(
-                result.get("output") if result["success"] else {"error": result.get("error")},
-                ensure_ascii=False,
-                default=str,
-            )[:4000]  # 防超长
+            output = tool_calls_log[-1]["output"]
+            # Mid-loop dynamic tool unlock when discover_tools returns newly discovered capabilities
+            if allow_dynamic_unlock and strict_set is None and tc["name"] == "discover_tools" and result["success"] and isinstance(output, dict):
+                discovered = [str(n) for n in (output.get("unlocked_tools") or []) if isinstance(n, str)]
+                newly_unlocked = [n for n in discovered if n not in declared_names]
+                if newly_unlocked:
+                    extra_schemas = registry_tools_to_openai_format(newly_unlocked)
+                    for schema in extra_schemas:
+                        fn_name = (schema.get("function") or {}).get("name")
+                        if fn_name and fn_name not in declared_names:
+                            tools.append(schema)
+                            declared_names.add(fn_name)
+                            if allowed_names is not None:
+                                allowed_names.add(fn_name)
+                            unlocked_tools_log.append(fn_name)
+                    if trace is not None and unlocked_tools_log:
+                        trace.add("plan", "动态解锁扩展工具", {
+                            "summary": "中途动态解锁：" + "、".join(newly_unlocked[:6]),
+                            "unlocked_tools": newly_unlocked,
+                        })
+            if not result["success"] and isinstance(output, dict):
+                output = {
+                    **output,
+                    "recovery_hint": (
+                        "该工具本次未成功返回有效数据。请勿编造数字：可尝试改用其他工具（如 live_search、"
+                        "mcp_green_domain_server_ontology_reasoner、sandbox_python_calc 或调用 discover_tools 解锁所需工具），"
+                        "若确实无数据则如实告知用户。"
+                    ),
+                }
+            if tc["name"] == "travel_planning" and result["success"]:
+                from agent.travel.observation import route_observation
+                tool_result_text = route_observation(output)
+            else:
+                raw_tool_json = json.dumps(output, ensure_ascii=False, default=str)
+                if (len(raw_tool_json) > 3000 and tc["name"] != "read_offload"
+                        and (ctx or {}).get("user_id") not in (None, "", "anonymous")):
+                    try:
+                        from memory.offload_store import get_offload_store
+
+                        tool_result_text, _ = get_offload_store().maybe_offload(
+                            user_id=str((ctx or {}).get("user_id") or "anonymous"),
+                            label=f"tool:{tc['name']}",
+                            payload=raw_tool_json,
+                            threshold_chars=3000,
+                        )
+                    except Exception:
+                        tool_result_text = raw_tool_json[:4000]
+                else:
+                    tool_result_text = raw_tool_json
             messages.append(
                 {
                     "role": "tool",
@@ -537,6 +785,11 @@ def _run_react_loop_impl(
             )
 
     # max_steps 用完,强制收尾
+    if trace is not None:
+        trace.add('react', '达到步骤上限，整理已有结果', {
+            'decision': 'finalize', 'max_steps': max_steps,
+            'observed_tool_count': len(tool_calls_log),
+        }, status='partial')
     _logger.warning("[P6.S.17.ReAct] 达 max_steps=%d, 强制收尾", max_steps)
     final_step = trace.start("llm", "根据已有工具结果整理最终回答") if trace is not None else None
     try:
@@ -548,14 +801,30 @@ def _run_react_loop_impl(
             return {**failure, 'messages': messages, 'steps': max_steps,
                     'tool_calls': tool_calls_log, 'reasonings': reasonings}
         if trace is not None: trace.finish(final_step)
+        final_content = resp.content or ""
+        if reflect and tool_calls_log:
+            try:
+                from agent.reflector import reflect_and_revise
+                user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+                final_content = reflect_and_revise(
+                    llm_client=llm_client,
+                    user_message=user_msg,
+                    draft_answer=final_content,
+                    tool_calls=tool_calls_log,
+                    trace=trace,
+                )
+            except Exception as _ref_err:
+                _logger.debug("[ReAct] max_steps reflection skipped: %s", _ref_err)
         _raz = getattr(resp, "reasoning", "") or ""
         return {
-            "content": resp.content or "",
+            "content": final_content,
             "messages": messages,
             "steps": max_steps,
             "tool_calls": tool_calls_log,
             "reasonings": reasonings + ([_raz] if _raz else []),
             "success": not bool(getattr(resp, "error", None)),
+            "unlocked_tools": list(dict.fromkeys(unlocked_tools_log)),
+            "parallel_batches": parallel_batches,
         }
     except Exception as e:
         failure = _model_failure(e)

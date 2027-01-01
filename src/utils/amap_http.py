@@ -1,5 +1,6 @@
 """Optional per-socket AMap egress; verified TLS, no global network changes."""
 from contextlib import contextmanager
+import ctypes
 import http.client
 import ipaddress
 import os
@@ -17,6 +18,39 @@ _HOST = 'restapi.amap.com'
 _DNS = '223.5.5.5'
 _CACHE = {}
 _LOCK = threading.Lock()
+
+
+def _native_index_for_alias(alias):
+    """Resolve the current Windows interface index using IP Helper."""
+    api = ctypes.WinDLL('Iphlpapi.dll')
+    luid = ctypes.c_uint64()
+    index = ctypes.c_uint32()
+    alias_to_luid = api.ConvertInterfaceAliasToLuid
+    alias_to_luid.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_uint64)]
+    alias_to_luid.restype = ctypes.c_ulong
+    luid_to_index = api.ConvertInterfaceLuidToIndex
+    luid_to_index.argtypes = [ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint32)]
+    luid_to_index.restype = ctypes.c_ulong
+    if alias_to_luid(alias, ctypes.byref(luid)) or luid_to_index(ctypes.byref(luid), ctypes.byref(index)):
+        raise OSError('AMap interface alias unavailable')
+    return index.value
+
+
+def _interface_index(configured, alias):
+    """Use a named Windows adapter or the legacy explicit numeric index."""
+    if not alias:
+        if not configured.isdecimal() or not 0 < int(configured) < 2**32:
+            raise OSError('Invalid AMap interface configuration')
+        return int(configured)
+    if os.name != 'nt' or len(alias) > 128 or any(ord(char) < 32 for char in alias):
+        raise OSError('Invalid AMap interface alias')
+    try:
+        index = _native_index_for_alias(alias)
+    except (OSError, AttributeError) as exc:
+        raise OSError('AMap interface alias lookup failed') from exc
+    if type(index) is not int or not 0 < index < 2**32:
+        raise OSError('AMap interface alias unavailable')
+    return index
 
 
 def _name(packet, offset):
@@ -148,18 +182,17 @@ def urlopen(request, timeout=8, **kwargs):
     raw = request.full_url if isinstance(request, urllib.request.Request) else str(request)
     parsed = urllib.parse.urlsplit(raw)
     configured = os.environ.get('AMAP_INTERFACE_INDEX', '').strip()
-    if not configured or parsed.hostname != _HOST:
+    alias = os.environ.get('AMAP_INTERFACE_ALIAS', '').strip()
+    if (not configured and not alias) or parsed.hostname != _HOST:
         with urllib.request.urlopen(request, timeout=timeout, **kwargs) as response:
             yield response
         return
     if (parsed.scheme != 'https' or parsed.port not in (None, 443) or parsed.username
             or parsed.password or parsed.fragment or '\r' in raw or '\n' in raw):
         raise OSError('Invalid AMap transport URL')
-    if not configured.isdecimal() or not 0 < int(configured) < 2**32:
-        raise OSError('Invalid AMap interface configuration')
     if isinstance(request, urllib.request.Request) and request.get_method() != 'GET':
         raise OSError('AMap transport supports GET only')
-    index = int(configured)
+    index = _interface_index(configured, alias)
     budget = max(.2, min(float(timeout), 12.0))
     deadline = time.monotonic() + budget
     addresses = _resolve(index, budget)

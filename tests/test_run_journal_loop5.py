@@ -162,7 +162,9 @@ def test_real_enhanced_travel_persists_run_and_task_commit_receipts(itinerary_ch
     result = agent.chat_enhanced('synthetic-a', '杭州两日游', start_new=True)
     metadata = result.personalization_info['run']
     record = RunJournal(agent._dialogue_store).get('synthetic-a', result.conversation_id, metadata['run_id'])
-    assert metadata['persistence'] == 'sqlite_journal' and record['status'] == 'done'
+    assert metadata['persistence'] == 'sqlite_journal'
+    assert record['status'] == metadata['status'] == 'waiting_user'
+    assert result.personalization_info['runtime']['decision'] == 'ask_user'
     assert record['state_commits'] and all(row['guarded'] for row in record['state_commits'])
     assert any(step['category'] == 'llm' and step['status'] == 'done' for step in record['steps'])
 

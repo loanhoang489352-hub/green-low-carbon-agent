@@ -35,9 +35,6 @@ def _find_plugins_dir() -> Optional[Path]:
     cand = project_root / "plugins"
     if cand.is_dir():
         return cand
-    cand2 = Path("plugins")
-    if cand2.is_dir():
-        return cand2
     return None
 
 
@@ -69,7 +66,8 @@ class PluginAPI:
             tags=tags or [],
             version=version,
         )
-        self.tool_registry.register(instance, meta, overwrite=True)
+        if not self.tool_registry.register(instance, meta, overwrite=False):
+            raise ValueError("插件工具名与已有工具冲突")
         log.info("[plugins] 注册工具: %s (category=%s)", instance.name, category)
 
     # ---- 技能 ----
@@ -84,9 +82,11 @@ class PluginAPI:
         log.info("[plugins] 注册技能: %s", getattr(skill, "name", skill.__class__.__name__))
 
     # ---- 路由 ----
-    def add_route(self, method: str, path: str, handler, auth_required: bool = False, description: str = ""):
+    def add_route(self, method: str, path: str, handler, auth_required: bool = True, description: str = ""):
         if self.router_registry is None:
             raise RuntimeError("router_registry 未提供")
+        if auth_required is not True:
+            raise ValueError("插件路由必须鉴权")
         self.router_registry.add_route(
             method, path, handler, auth_required=auth_required, description=description
         )
@@ -111,6 +111,8 @@ def load_plugins(api: PluginAPI) -> Dict[str, Any]:
             continue
         mod_name = f.stem
         try:
+            if f.is_symlink() or not f.is_file() or not f.resolve().is_relative_to(plugins_dir.resolve()):
+                raise ValueError("插件路径不在受信目录")
             spec = importlib.util.spec_from_file_location(f"agent_plugin_{mod_name}", f)
             if spec is None or spec.loader is None:
                 raise ValueError("spec_from_file_location 失败")
@@ -136,8 +138,9 @@ def load_plugins(api: PluginAPI) -> Dict[str, Any]:
             result["loaded"].append(mod_name)
             log.info("[plugins] 已加载插件: %s", mod_name)
         except Exception as e:
-            result["errors"].append(f"{mod_name}: {e}")
-            log.warning("[plugins] 加载插件 %s 失败: %s", mod_name, e)
+            # Plugin code may put secrets in an exception message.
+            result["errors"].append(f"{mod_name}: {type(e).__name__}")
+            log.warning("[plugins] 加载插件 %s 失败: %s", mod_name, type(e).__name__)
 
     return result
 

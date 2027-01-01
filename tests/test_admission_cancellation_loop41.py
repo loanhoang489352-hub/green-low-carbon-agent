@@ -373,7 +373,7 @@ def test_native_admission_recovery_contract(scenario):
 
 def test_published_startup_regression_stays_fixed_in_cumulative_html():
     root=Path(__file__).resolve().parents[1]
-    for name,count in [('connection_startup_ui_20261104.cjs',8),('connection_status_ui_20261104.cjs',18)]:
+    for name,count in [('connection_startup_ui_20261104.cjs',8),('connection_status_ui_20261104.cjs',19)]:
         result=subprocess.run(['node',str(root/'tests'/name),str(root/'web/index.html')],capture_output=True,text=True,timeout=15)
         assert result.returncode==0,result.stdout+result.stderr
         value=json.loads(result.stdout)

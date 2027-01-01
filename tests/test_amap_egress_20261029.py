@@ -1,6 +1,7 @@
 """Per-socket egress retains TLS/host boundaries and never changes global DNS."""
 from contextlib import contextmanager
 from types import SimpleNamespace
+import os
 import socket
 import struct
 import urllib.request
@@ -89,6 +90,41 @@ def test_dns_cache_skips_network_and_is_interface_specific(monkeypatch):
     monkeypatch.setattr(transport,'_CACHE',{17:(transport.time.monotonic()+10,('59.82.132.217',))})
     monkeypatch.setattr(transport.socket,'socket',lambda *a:pytest.fail('cache hit must not use network'))
     assert transport._resolve(17,1)==('59.82.132.217',)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Named IPv4 interface lookup uses Windows PowerShell')
+def test_named_interface_recovers_from_stale_numeric_index(monkeypatch):
+    monkeypatch.setenv('AMAP_INTERFACE_ALIAS', 'WLAN')
+    monkeypatch.setenv('AMAP_INTERFACE_INDEX', '17')
+    calls = []
+    def lookup(alias):
+        calls.append(alias)
+        return 18 if len(calls) == 1 else 19
+    monkeypatch.setattr(transport, '_native_index_for_alias', lookup)
+    assert transport._interface_index('17', 'WLAN') == 18
+    assert transport._interface_index('17', 'WLAN') == 19
+    assert calls == ['WLAN', 'WLAN'], 'A changed index must be observed on the next request'
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Named IPv4 interface lookup uses Windows PowerShell')
+@pytest.mark.parametrize('response', [0, 2**32, 'invalid', OSError('unknown alias')])
+def test_named_interface_lookup_fails_closed(monkeypatch, response):
+    def lookup(alias):
+        if isinstance(response, Exception):
+            raise response
+        return response
+    monkeypatch.setattr(transport, '_native_index_for_alias', lookup)
+    with pytest.raises(OSError):
+        transport._interface_index('17', 'WLAN')
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows IP Helper is required')
+def test_named_interface_native_api_matches_current_system_index():
+    try:
+        index = transport._interface_index('', 'WLAN')
+    except OSError:
+        pytest.skip('This Windows runner has no WLAN alias')
+    assert index in {number for number, _ in socket.if_nameindex()}
 
 
 def test_response_read_has_a_size_limit():

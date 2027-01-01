@@ -323,14 +323,18 @@ class ProfileMiningSkill(Skill):
                 from user_profile.user_profile import UserProfileManager
                 from user_profile.conversation_facts import apply_explicit_profile_updates, parse_explicit_profile_updates
                 manager = context.metadata.get("profile_manager") or UserProfileManager()
-                receipt = apply_explicit_profile_updates(manager, user_id, message)
+                previous_assistant = context.metadata.get('previous_assistant_message')
+                receipt = apply_explicit_profile_updates(
+                    manager, user_id, message,
+                    previous_assistant_message=previous_assistant)
                 changed = receipt.get("updated_fields") or []
                 result.updated_fields = list(changed)
                 result.memory_snapshot = receipt.get("memory_snapshot") or {}
                 result.written_to_graph = len(changed)
                 result.reasoning = f"候选线索 {len(result.extracted)} 项 / 明确事实实际保存 {len(changed)} 项"
                 if changed:
-                    updates = parse_explicit_profile_updates(message)
+                    updates = parse_explicit_profile_updates(
+                        message, previous_assistant_message=previous_assistant)
                     values = {**updates.get("basic_info", {}), **updates.get("home_energy_usage", {})}
                     confirmed_facts = [ExtractedFact(field=name, value=values[name],
                                        ontology_type=FIELD_TO_ONTOLOGY_TYPE.get(name, "Demographic"),

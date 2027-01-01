@@ -57,11 +57,12 @@ def test_journal_accepts_waiting_terminal_without_leaving_unfinished_work(tmp_pa
     assert journal.list_unfinished('synthetic-a','chat-a')==[]
 
 
-def test_waiting_replay_is_exact_and_does_not_execute_or_rollback_newer_task(runtime):
+@pytest.mark.parametrize('next_text, expected_status', [('你好', 'done'), ('杭州一日游', 'waiting_user')])
+def test_waiting_replay_is_exact_and_does_not_execute_or_rollback_newer_task(runtime, next_text, expected_status):
     first=question(runtime);agent=runtime.agent
     assert first.trace[-1]['status']=='waiting_user'
-    next_result=agent.chat_enhanced('synthetic-a','杭州一日游',conversation_id=first.conversation_id,command_id='b'*32)
-    assert next_result.personalization_info['run']['status']=='done'
+    next_result=agent.chat_enhanced('synthetic-a',next_text,conversation_id=first.conversation_id,command_id='b'*32)
+    assert next_result.personalization_info['run']['status']==expected_status
     assert next_result.personalization_info['run']['run_id']!=first.personalization_info['run']['run_id']
     before=agent._dialogue_store.load('synthetic-a',first.conversation_id)
     counts=(len(runtime.model.calls),len(runtime.provider.requests))

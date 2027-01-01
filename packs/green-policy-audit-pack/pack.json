@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "green-policy-audit-pack",
+  "name_cn": "双碳政策与碳普惠权威核查包",
+  "version": "1.0.0",
+  "domain": "policy",
+  "description": "结合三路召回 RRF、Neo4j 企业级本体多跳推理、权威分级溯源与核算边界拒答守卫的政策与碳核算核查能力包。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["排放因子", "碳足迹", "政策", "国补", "以旧换新", "碳普惠", "新国标", "V2G"],
+  "skills": [
+    {"id": "policy_query_rewriter", "name_cn": "口语归一化与多子查询改写", "role": "critical", "version": "1.0.0"},
+    {"id": "policy_3way_rrf_retriever", "name_cn": "向量+倒排BM25+改写三路RRF召回", "role": "critical", "version": "1.0.0"},
+    {"id": "policy_neo4j_ontology_reasoner", "name_cn": "Neo4j企业级本体多跳推理", "role": "critical", "mandatory": true, "version": "2.0.0"},
+    {"id": "policy_boundary_evidence_gate", "name_cn": "口径边界核验与反混淆拒答门禁", "role": "critical", "mandatory": true, "version": "1.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "PolicyAuditPipeline",
+    "max_repair_passes": 1,
+    "nodes": [
+      {"id": "policy_query_rewriter", "label": "1.问题改写与实体识别", "role": "critical", "stage": "intake"},
+      {"id": "policy_3way_rrf_retriever", "label": "2a.三路RRF文档召回", "role": "critical", "stage": "acquire"},
+      {"id": "policy_neo4j_ontology_reasoner", "label": "2b.Neo4j本体多跳推理", "role": "critical", "stage": "acquire", "locked": true},
+      {"id": "policy_boundary_evidence_gate", "label": "3.口径边界与来源核验", "role": "critical", "stage": "audit", "locked": true}
+    ],
+    "edges": [
+      {"from": "policy_query_rewriter", "to": "policy_3way_rrf_retriever"},
+      {"from": "policy_query_rewriter", "to": "policy_neo4j_ontology_reasoner"},
+      {"from": "policy_3way_rrf_retriever", "to": "policy_boundary_evidence_gate"},
+      {"from": "policy_neo4j_ontology_reasoner", "to": "policy_boundary_evidence_gate"}
+    ],
+    "gates": [
+      {"id": "P1_provenance_tier", "label": "A/B级权威文件溯源标注"},
+      {"id": "P2_boundary_abstention", "label": "跨口径混算与无依据换算自动拒答"}
+    ],
+    "locked_gates": ["policy_neo4j_ontology_reasoner", "policy_boundary_evidence_gate", "P2_boundary_abstention"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": [
+      "curated_v2/electricity_emission_factors_2023_2024.md",
+      "curated_v2/trade_in_subsidies_2025_2026.md",
+      "curated_v2/carbon_inclusive_platforms_china.md"
+    ],
+    "neo4j_ontology_domains": ["policy", "energy", "travel", "behavior"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [
+    {"server": "green_domain_server", "tools": ["tariff_calculator", "subsidy_matcher", "carbon_inclusive_estimator", "ontology_reasoner"], "fallback": "local_deterministic"}
+  ],
+  "report_capability": {
+    "enabled": false,
+    "sandbox_audited": true,
+    "template": "none",
+    "interactive_widgets": ["evidence_provenance_cards"]
+  },
+  "theory_highlights": [
+    "普通文本向量库 + 推理规则 Neo4j 企业级本体分类存储",
+    "三路召回 RRF + 560字查询中心证据窗",
+    "检索层 + 生成层双层离线量化评测"
+  ],
+  "permissions": []
+}

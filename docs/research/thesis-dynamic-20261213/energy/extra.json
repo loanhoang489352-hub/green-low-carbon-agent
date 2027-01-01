@@ -1,0 +1,1166 @@
+[
+  {
+    "old": "comfort",
+    "expected": "money",
+    "expression": "节能建议省钱优先",
+    "mode": "shortcut",
+    "first": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "comfort",
+    "expected": "money",
+    "expression": "我更在意省钱",
+    "mode": "plain",
+    "first": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "comfort",
+    "expected": "money",
+    "expression": "咱就想月底少交点电费",
+    "mode": "colloquial",
+    "first": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "easy",
+    "expected": "money",
+    "expression": "节能建议省钱优先",
+    "mode": "shortcut",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "easy",
+    "expected": "money",
+    "expression": "我更在意省钱",
+    "mode": "plain",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "easy",
+    "expected": "money",
+    "expression": "咱就想月底少交点电费",
+    "mode": "colloquial",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "money",
+    "expected": "comfort",
+    "expression": "节能建议保持舒适优先",
+    "mode": "shortcut",
+    "first": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "money",
+    "expected": "comfort",
+    "expression": "我更在意舒适",
+    "mode": "plain",
+    "first": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "money",
+    "expected": "comfort",
+    "expression": "家里人怕热，舒服点最要紧",
+    "mode": "colloquial",
+    "first": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "easy",
+    "expected": "comfort",
+    "expression": "节能建议保持舒适优先",
+    "mode": "shortcut",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "easy",
+    "expected": "comfort",
+    "expression": "我更在意舒适",
+    "mode": "plain",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "easy",
+    "expected": "comfort",
+    "expression": "家里人怕热，舒服点最要紧",
+    "mode": "colloquial",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "money",
+    "expected": "easy",
+    "expression": "节能建议少折腾优先",
+    "mode": "shortcut",
+    "first": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "money",
+    "expected": "easy",
+    "expression": "我更在意方便",
+    "mode": "plain",
+    "first": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "money",
+    "expected": "easy",
+    "expression": "越不费事越好，太麻烦我坚持不了",
+    "mode": "colloquial",
+    "first": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "money",
+      "all": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load",
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "water_bathing_shorter",
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "comfort",
+    "expected": "easy",
+    "expression": "节能建议少折腾优先",
+    "mode": "shortcut",
+    "first": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "comfort",
+    "expected": "easy",
+    "expression": "我更在意方便",
+    "mode": "plain",
+    "first": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "comfort",
+    "expected": "easy",
+    "expression": "越不费事越好，太麻烦我坚持不了",
+    "mode": "colloquial",
+    "first": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "now": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "later": {
+      "priority": "comfort",
+      "all": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_heater_off_peak"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "washer_full_load"
+      ]
+    },
+    "matches": false
+  },
+  {
+    "old": "easy",
+    "expected": "easy",
+    "expression": "如果我想省钱呢？",
+    "mode": "control",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "easy",
+    "expected": "easy",
+    "expression": "朋友说他希望舒适优先",
+    "mode": "control",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": true
+  },
+  {
+    "old": "easy",
+    "expected": "easy",
+    "expression": "请解释一下省钱优先是什么意思？",
+    "mode": "control",
+    "first": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "now": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "later": {
+      "priority": "easy",
+      "all": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting",
+        "washer_full_load",
+        "water_bathing_shorter",
+        "water_heater_off_peak",
+        "water_heater_temp_down"
+      ],
+      "first3": [
+        "ac_clean_filter",
+        "ac_temp_up_1c",
+        "fridge_temp_setting"
+      ]
+    },
+    "matches": true
+  }
+]

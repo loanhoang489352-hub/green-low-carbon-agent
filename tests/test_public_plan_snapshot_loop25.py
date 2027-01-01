@@ -22,7 +22,37 @@ def read(runtime,result):
         result.personalization_info['run']['run_id'])
 
 
-def test_real_final_public_snapshot_is_bound_to_final_cas_receipt(runtime):
+@pytest.fixture
+def post_intake_points(monkeypatch):
+    """Test the final snapshot layer after the preceding consent phase.
+
+    These fixtures exercise acquisition attribution for two fixed synthetic
+    constraints. Never promote an alias, ambiguous branch, or unknown stop.
+    The real sequential consent path is covered in test_experience1222.
+    """
+    from agent.travel import journey
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
+    original = journey._resolve
+
+    def constrained(name, *args, **kwargs):
+        point, status = original(name, *args, **kwargs)
+        if point and name in ('西湖博物馆', '断桥') and point.get('name') == name:
+            point.update(provenance='user_constraint')
+        return point, status
+
+    monkeypatch.setattr(journey, '_resolve', constrained)
+
+
+@pytest.mark.parametrize('auto', ['true', 'false'])
+def test_no_final_snapshot_while_awaiting_date_or_stop(runtime, monkeypatch, auto):
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', auto)
+    result = runtime.agent.chat_enhanced('synthetic-a', '杭州一日游', start_new=True, command_id='e'*32)
+    assert result.personalization_info['runtime']['next_input'] == ('trip_date' if auto == 'true' else 'confirm_stop')
+    assert result.personalization_info['run']['status'] == 'waiting_user'
+    assert read(runtime, result) is None
+
+
+def test_real_final_public_snapshot_is_bound_to_final_cas_receipt(runtime, post_intake_points):
     result=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='e'*32)
     value=read(runtime,result)
     assert value['stage']=='state_committed' and value['response_delivery']=='unknown'
@@ -36,7 +66,7 @@ def test_real_final_public_snapshot_is_bound_to_final_cas_receipt(runtime):
     assert len(value['payload']['acquisitions_for_task_version'])==3
 
 
-def test_older_final_snapshot_survives_later_plan_edit(runtime):
+def test_older_final_snapshot_survives_later_plan_edit(runtime, post_intake_points):
     first=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='e'*32)
     old=read(runtime,first)
     second=runtime.agent.chat_enhanced('synthetic-a','第1天改去西湖博物馆和断桥',conversation_id=first.conversation_id,command_id='f'*32)
@@ -252,7 +282,7 @@ def test_snapshot_receipt_and_frozen_acquisitions_are_validated(snapshot_case,da
     with pytest.raises(RunJournalUnavailable):case.read()
 
 
-def test_response_save_failure_does_not_become_snapshot_delivery_confirmation(runtime,monkeypatch):
+def test_response_save_failure_does_not_become_snapshot_delivery_confirmation(runtime,monkeypatch, post_intake_points):
     monkeypatch.setattr(runtime.agent,'_save_conversation',lambda *a,**kw:False)
     result=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True)
     value=read(runtime,result)
@@ -260,7 +290,7 @@ def test_response_save_failure_does_not_become_snapshot_delivery_confirmation(ru
     assert result.personalization_info['conversation_commit']['saved'] is False
 
 
-def test_command_response_save_failure_preserves_original_unavailable_contract(runtime,monkeypatch):
+def test_command_response_save_failure_preserves_original_unavailable_contract(runtime,monkeypatch, post_intake_points):
     from agent.commands import CommandUnavailable
     from agent.run_context import current_run
     from agent.run_journal import RunJournal
@@ -281,7 +311,7 @@ def test_deeply_nested_corrupt_snapshot_has_fixed_error(snapshot_case):
     with pytest.raises(RunJournalUnavailable):case.read()
 
 
-def test_confirmed_public_point_has_no_fabricated_new_acquisition(runtime,monkeypatch):
+def test_confirmed_public_point_has_no_fabricated_new_acquisition(runtime,monkeypatch, post_intake_points):
     from agent.travel import journey
     from tests.test_itinerary_map_entry_20261029 import JsonBody
     original=runtime.provider.open
@@ -310,7 +340,7 @@ def test_confirmed_public_point_has_no_fabricated_new_acquisition(runtime,monkey
     assert read(runtime,second)==value
 
 
-def test_revised_final_positions_link_to_original_acquisition_positions(runtime,monkeypatch):
+def test_revised_final_positions_link_to_original_acquisition_positions(runtime,monkeypatch, post_intake_points):
     from tests.test_itinerary_revision_loop20 import candidates,MISSING
     candidates(runtime,monkeypatch,['西湖博物馆',MISSING,'断桥'])
     result=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='e'*32)
@@ -323,7 +353,7 @@ def test_revised_final_positions_link_to_original_acquisition_positions(runtime,
     assert payload['availability']=='partial_public_coverage' and MISSING not in json.dumps(snapshot,ensure_ascii=False)
 
 
-def test_navigation_without_new_finalization_does_not_create_another_snapshot(runtime):
+def test_navigation_without_new_finalization_does_not_create_another_snapshot(runtime, post_intake_points):
     from agent.run_journal import RunJournal
     first=runtime.agent.chat_enhanced('synthetic-a','杭州一日游',start_new=True,command_id='e'*32)
     before=read(runtime,first);counts=len(runtime.provider.requests),len(runtime.model.calls)
@@ -332,7 +362,7 @@ def test_navigation_without_new_finalization_does_not_create_another_snapshot(ru
     assert counts==(len(runtime.provider.requests),len(runtime.model.calls))
 
 
-def test_cancel_after_final_state_commit_preserves_snapshot_without_claiming_delivery(runtime,monkeypatch):
+def test_cancel_after_final_state_commit_preserves_snapshot_without_claiming_delivery(runtime,monkeypatch, post_intake_points):
     from agent.run_context import current_run
     from agent.run_journal import RunJournal
     from agent.trace import JobCancelled

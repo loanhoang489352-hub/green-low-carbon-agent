@@ -1,0 +1,26 @@
+{
+  "schema_version": "thesis-ch5-eval-v1",
+  "evidence_tier": "OFFLINE_SIM",
+  "generated_at": "2026-12-27T02:36:19.141938+00:00",
+  "total_trajectories": 40,
+  "elapsed_ms": 3105.44,
+  "rq1_scoped_belief": {
+    "full_pass": 15,
+    "no_scope_baseline_pass": 0,
+    "total": 15
+  },
+  "rq2_utility_and_online_rsi": {
+    "utility_v2_rsi_pass": 15,
+    "no_rsi_ablation_shift": 10,
+    "neutral_prior_pass": 5,
+    "trust_region_ok": 10,
+    "total": 15
+  },
+  "rq3_behavior_and_reflexion": {
+    "upstream_diff_gate_pass": 5,
+    "ungated_baseline_easy_top1": 0,
+    "replay_gate_and_decay_pass": 5,
+    "total": 10
+  },
+  "scientific_honesty_note": "All 40 trajectories above are deterministic OFFLINE_SIM ablations measuring technical constraint fidelity, trust-region stability, and gating mechanics. They do NOT represent natural-human behavior change or measured real-world carbon reduction."
+}

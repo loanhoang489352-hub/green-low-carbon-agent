@@ -1,0 +1,35 @@
+{
+  "release_id": "20261219-043353-fce408",
+  "manifest_sha256": "c498d29ff2844703bbe1eac996d9f60c597a9d5b955e60bbb148e7c4011c3d1a",
+  "files_verified": 664,
+  "passed": true,
+  "criterion": "all startup tests pass, no new regressions versus baseline",
+  "unchanged_baseline_failures": [
+    "tests/test_p6l_web_i18n.py::test_i18n_js_has_float_switcher",
+    "tests/test_travel_report_assets_20261115.py::test_page_loads_and_invokes_shared_renderer_for_live_and_history_messages"
+  ],
+  "pytest_passed": 74,
+  "browser": {
+    "pass": true,
+    "checks": [
+      {
+        "width": 1440,
+        "milliseconds": 527
+      },
+      {
+        "width": 1280,
+        "milliseconds": 614
+      },
+      {
+        "width": 390,
+        "milliseconds": 648
+      },
+      {
+        "width": 360,
+        "milliseconds": 571
+      }
+    ],
+    "sha256": "6d2845e208f4ccd401deb8cec2b3c3049d14ebcbe3fb2f5dfb43754f2418801f"
+  },
+  "additional_ui_suites": 3
+}

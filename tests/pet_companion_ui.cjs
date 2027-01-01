@@ -41,6 +41,10 @@ const {chromium} = require('playwright');
         }
         await page.goto(url+'/?pet=drag-zoom',{waitUntil:'domcontentloaded',timeout:60000});
         await page.waitForFunction(()=>window.greenPet);
+        assert(await page.locator('#eco-companion').evaluate(el=>el.classList.contains('is-compact')),
+            'First desktop visit should dock the companion compactly');
+        await page.locator('#eco-companion-toggle').click();
+        await page.waitForFunction(()=>!document.querySelector('#eco-companion').classList.contains('is-compact'));
         const initial = await bounds();
         await drag(-180,-180);
         const moved = await bounds();

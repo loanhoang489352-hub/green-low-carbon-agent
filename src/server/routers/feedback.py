@@ -22,7 +22,7 @@ def register_feedback_routes(registry) -> None:
         feedback_type = data.get("type")
         if feedback_type not in ("like", "dislike", "comment", "remove_like", "remove_dislike"):
             raise APIError("BAD_REQUEST", "反馈类型无效")
-        for field, maximum in (("reason", 1000), ("comment", 4000), ("conversation_id", 160)):
+        for field, maximum in (("reason", 1000), ("comment", 4000), ("conversation_id", 160), ("run_id", 32)):
             value = data.get(field)
             if value is not None and (not isinstance(value, str) or len(value) > maximum):
                 raise APIError("BAD_REQUEST", f"{field} 格式无效或过长")
@@ -37,6 +37,7 @@ def register_feedback_routes(registry) -> None:
             feedback_type=feedback_type,
             reason=data.get("reason"),
             comment=data.get("comment"),
+            run_id=data.get("run_id"),
         )
         if result.get("success"):
             handler.send_json({"status": "success", "action": result.get("action"),

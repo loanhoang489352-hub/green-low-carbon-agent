@@ -1,0 +1,21 @@
+{
+  "public": {
+    "errors": [],
+    "extra": 0,
+    "commit": 1689,
+    "status": 200,
+    "visible": 2534,
+    "dom": 2834,
+    "load": 2839,
+    "edit": 2879,
+    "usable": true,
+    "hash_matches": true,
+    "external": [],
+    "length": 837290,
+    "appAssets": 23,
+    "paint": [
+      2308,
+      2852
+    ]
+  }
+}

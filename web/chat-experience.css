@@ -34,6 +34,19 @@ body .chat-tools { background: #fafcfb; padding: 12px 26px; border-bottom: 1px s
 body .tool-btn { background: #fff; border-color: var(--line); font-weight: 500; }
 .session-note { color: var(--muted); font-size: 12px; }
 body .chat-container { background: #fafcfb; padding: 24px 34px; overscroll-behavior: contain; }
+body .main-content, body #chat-tab { min-height: 0; overflow: hidden; }
+body .chat-container { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+body .input-area { flex: 0 0 auto; }
+.travel-inline-card { width: min(680px, 100%); margin: 12px 0 24px 44px; padding: 18px; border: 1px solid #c4d9cb; border-radius: 18px; background: #fff; box-shadow: 0 8px 28px #19372e0d; box-sizing: border-box; }
+.travel-inline-card .travel-intake-form { width: 100%; max-width: none; margin: 0; padding: 0; box-shadow: none; border: 0; background: transparent; }
+.travel-inline-card:focus-within { border-color: #238963; }
+.itinerary-hotel-form { margin: 16px 0; padding: 16px; border: 1px solid #c4d9cb; border-radius: 14px; background: #f7fbf8; }
+.itinerary-hotel-form h4 { margin: 0 0 6px; font-size: 16px; }
+.itinerary-hotel-form p { margin: 0 0 12px; color: #557166; font-size: 13px; }
+.itinerary-hotel-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px; margin: 6px 0; border: 1px solid #dce9e1; border-radius: 10px; background: #fff; cursor: pointer; }
+.itinerary-hotel-choice input { margin-top: 4px; accent-color: #08765b; }
+.itinerary-hotel-form button { min-height: 44px; padding: 9px 15px; margin-top: 10px; border: 0; border-radius: 10px; color: white; background: #08765b; cursor: pointer; }
+.itinerary-hotel-form button:disabled { opacity: .55; cursor: wait; }
 body .message { gap: 12px; margin-bottom: 24px; animation: none; opacity: 1; }
 body .message-content { min-width: 0; max-width: min(860px, 90%); overflow-wrap: anywhere; }
 body .message.assistant .message-content { background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 0 16px 16px 16px; box-shadow: 0 2px 8px #19372e04; padding: 20px 24px; font-size: 15px; line-height: 1.8; }
@@ -162,6 +175,7 @@ body .feedback-btn:disabled { opacity: .5; cursor: wait; }
   .session-note { display: none; }
   body .main-content { height: auto; }
   body .chat-container { padding: 16px 12px; scrollbar-gutter: stable; }
+  .travel-inline-card { width: 100%; margin: 8px 0 18px; padding: 14px; }
   body .message { gap: 0; margin-bottom: 20px; }
   body .message-avatar { display: none; }
   body .message-content { max-width: 100%; }

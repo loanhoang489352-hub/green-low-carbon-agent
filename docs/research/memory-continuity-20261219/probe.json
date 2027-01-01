@@ -1,0 +1,7 @@
+{
+  "vault_present": true,
+  "managed_vault_entries": 148,
+  "matching_sha256": 148,
+  "ontology_backend": "neo4j_live",
+  "sourced_paths": 5
+}

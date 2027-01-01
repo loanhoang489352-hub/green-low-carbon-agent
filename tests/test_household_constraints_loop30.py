@@ -20,6 +20,8 @@ def isolated_query_cache(tmp_path,monkeypatch):
     from agent.cache import query_cache
     monkeypatch.setattr(query_cache,'_cache_instance',None)
     monkeypatch.setattr(query_cache,'DATA_DIR',tmp_path)
+    # Loop30 pins the legacy existing_household_rules_v1 (rule_v1) ablation arm contract.
+    monkeypatch.setenv('GREEN_AGENT_RANKING_MODE','rule_v1')
 
 
 def test_planner_records_actual_comfort_exclusions(runtime):

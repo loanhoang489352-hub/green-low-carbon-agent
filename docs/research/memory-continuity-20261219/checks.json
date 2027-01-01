@@ -1,0 +1,86 @@
+{
+  "release_id": "20261219-033404-e78311",
+  "manifest_sha256": "9c8630f94d27b44514353e062175b4ab6a1a7ec8cf2689cc7a8968a51537c3d0",
+  "files_verified": 663,
+  "passed": true,
+  "results": {
+    "venv": {
+      "passed": 63,
+      "files": [
+        "tests/test_memory_delivery_20261219.py",
+        "tests/test_codex_memory_task_stack_20261219.py",
+        "tests/test_memory_session_link_20261219.py",
+        "tests/test_memory_task_resume_20261219.py",
+        "tests/test_rag_evidence_contract.py",
+        "tests/test_wiki_retrieval.py",
+        "tests/test_wiki_retrieval_store_integration.py"
+      ],
+      "log_sha256": "346fc0c4bb7642d134b0c1a69897f545a6df6f15429e94f593831fde82906bf5"
+    },
+    "final526": {
+      "passed": 526,
+      "files": [
+        "tests/test_chat_context_trace.py",
+        "tests/test_context_compactor.py",
+        "tests/test_dialogue_history_preservation.py",
+        "tests/test_central_loop_20261213.py",
+        "tests/test_conv_history_cancel_stream.py",
+        "tests/test_profile_context_core_20261022.py",
+        "tests/test_energy_handler_loop12.py",
+        "tests/test_codex_memory_task_stack_20261219.py",
+        "tests/test_codex_cognitive_engine_20261218.py",
+        "tests/test_travel_context_targeted_20261103.py",
+        "tests/test_memory_session_link_20261219.py",
+        "tests/test_memory_task_resume_20261219.py",
+        "tests/test_command_receipts_loop8.py",
+        "tests/test_command_recovery_loop9.py",
+        "tests/test_context_pack_logic_20261023.py",
+        "tests/test_energy_intake_persistence.py",
+        "tests/test_energy_intake.py",
+        "tests/test_knowledge_ontology.py",
+        "tests/test_profile_wiki.py",
+        "tests/test_session_state_20261212.py",
+        "tests/test_stream_runs.py",
+        "tests/test_structured_memory_and_obsidian_sync_20261211.py",
+        "tests/test_tool_permission.py",
+        "tests/test_travel_energy_staged_lifecycle_20261218.py",
+        "tests/test_travel_report_followup_20261208.py",
+        "tests/test_history_readonly_loop10.py",
+        "tests/test_history_retention_loop53.py",
+        "tests/test_context_builder.py",
+        "tests/test_memory_delivery_20261219.py"
+      ],
+      "log_sha256": "107a8254741563b795288783afa52c138c055330e782d54edeb20e362a3e3909"
+    },
+    "knowledge": {
+      "passed": 143,
+      "files": [
+        "tests/test_p4h_working_memory.py",
+        "tests/test_rag_evidence_contract.py",
+        "tests/test_wiki_retrieval_store_integration.py",
+        "tests/test_wiki_retrieval.py",
+        "tests/test_obsidian_writer.py",
+        "tests/test_ontology.py",
+        "tests/test_wiki_api.py",
+        "tests/test_wiki_edits.py"
+      ],
+      "log_sha256": "7bcb3b5c44e0652d9079f9f6233c528da8b9d211ef38515429681d6c950c51d8"
+    },
+    "memory_continuity_ui_20261219": {
+      "passed": true,
+      "log_sha256": "5cca59d788e0ac17636cb60b4f466493d102bacf6ae6f51217149078176191c8"
+    },
+    "staged_ux_studio_ui_20261218": {
+      "passed": true,
+      "log_sha256": "87a866496bd308a2bc07135a932815121925308a093c28e81a8fd9615fc739d7"
+    },
+    "codex_stream_ui_20261217": {
+      "passed": true,
+      "log_sha256": "2d7e2705fe0692c099f7818d954de17474a1eb4430c80d84ceb6ce12390803c7"
+    },
+    "chat_mixer_theory_ui_20261218": {
+      "passed": true,
+      "log_sha256": "b8cf7647ef533f62501570d8080d59e1e914d16719eab1a8de940b81c7bf052a"
+    }
+  }
+}

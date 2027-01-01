@@ -12,7 +12,9 @@
 
 import sys
 import json
-from urllib.parse import quote
+from datetime import date
+import math
+from urllib.parse import quote, urlencode
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
@@ -159,10 +161,16 @@ class WebSearcher:
         99: "强雷暴伴冰雹",
     }
 
-    def fetch_weather_from_api(self, city: str = "北京") -> str:
+    def fetch_weather_from_api(self, city: str = "北京", *, forecast_date: str = "") -> str:
         """调用 Open-Meteo 免费 API 获取实时天气(无需 key,全球覆盖)
         注:已从和风天气(403)切换到 Open-Meteo
         """
+        if forecast_date:
+            try:
+                if date.fromisoformat(forecast_date).isoformat() != forecast_date:
+                    raise ValueError
+            except (ValueError, TypeError):
+                return "获取天气信息失败: 日期须为有效的 YYYY-MM-DD"
         # 1. geocode: 中文城市名 → 经纬度
         geo_url = (
             f"https://geocoding-api.open-meteo.com/v1/search?name={quote(city)}&count=1&language=zh"
@@ -179,10 +187,13 @@ class WebSearcher:
         except (URLError, HTTPError, TimeoutError) as e:
             return f"获取天气信息失败: geocode {type(e).__name__}: {e}"
 
+        if forecast_date:
+            return self._fetch_daily_forecast(city, lat, lon, forecast_date)
+
         # 2. 实时天气 + 湿度(湿度在 hourly 里)
         weather_url = (
             f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-            f"&current_weather=true&hourly=relative_humidity_2m&forecast_days=1"
+            f"&current_weather=true&hourly=relative_humidity_2m&forecast_days=1&timezone=auto"
         )
         try:
             req = Request(weather_url, headers=self.session_headers)
@@ -218,8 +229,35 @@ class WebSearcher:
             f"- 风速:{cw.get('windspeed', '?')} km/h\n"
             f"- 风向:{wind_dir}\n"
             f"- 湿度:{humidity}%\n"
+            f"- 时区:{data.get('timezone') or '上游未标明'}\n"
             f"- 数据源:Open-Meteo(免费)"
         )
+
+    def _fetch_daily_forecast(self, city, latitude, longitude, forecast_date):
+        fields = ('weather_code', 'temperature_2m_min', 'temperature_2m_max',
+                  'precipitation_probability_max')
+        query = urlencode({'latitude': latitude, 'longitude': longitude, 'timezone': 'auto',
+                           'start_date': forecast_date, 'end_date': forecast_date,
+                           'daily': ','.join(fields)})
+        request = Request('https://api.open-meteo.com/v1/forecast?' + query,
+                          headers=self.session_headers)
+        no_data = '获取天气信息失败: 指定日期无可用预报'
+        try:
+            with urlopen(request, timeout=10) as response:
+                data = json.loads(response.read().decode('utf-8'))
+            daily = data['daily']
+            index = daily['time'].index(forecast_date)
+            code, low, high, rain = (daily[field][index] for field in fields)
+        except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            return no_data
+        if (type(code) is not int or any(type(value) not in (int, float) or not math.isfinite(value)
+                                        for value in (low, high, rain))
+                or low > high or not 0 <= rain <= 100):
+            return no_data
+        description = self._WEATHER_CODE_CN.get(code, f'天气代码 {code}')
+        return (f'**{city}天气预报（{forecast_date}，当地日期）**\n\n'
+                f'- 天气：{description}\n- 气温：{low}–{high}°C\n'
+                f'- 当日最高降水概率：{rain}%\n- 数据源：Open-Meteo')
 
     @staticmethod
     def _wind_direction_cn(deg: float) -> str:

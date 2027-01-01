@@ -63,3 +63,26 @@ def test_loopback_http_responds_while_warmup_is_blocked():
         assert warming.is_alive()
     finally:
         release.set();warming.join(1);server.shutdown();server.server_close();serving.join(1)
+
+@pytest.mark.parametrize('mode', ['local', 'no_key', 'remote', 'unavailable', 'disabled'])
+def test_graph_warmup_stays_local_and_optional(monkeypatch, caplog, mode):
+    calls = []
+    monkeypatch.setenv('NEO4J_USER', 'synthetic')
+    monkeypatch.setenv('NEO4J_PASSWORD', '' if mode == 'no_key' else 'synthetic')
+    monkeypatch.setenv('NEO4J_HTTP_URL', 'https://example.test' if mode == 'remote' else 'http://localhost:7474')
+    def lookup(query, limit):
+        calls.append((query, limit))
+        if mode == 'unavailable':
+            raise RuntimeError('private-graph-details')
+        return {}
+    monkeypatch.setattr('knowledge.neo4j_projection.retrieve_graph_knowledge', lookup)
+    worker = start_warmup(lambda: calls.append('ready'), enabled=mode != 'disabled')
+    if worker:
+        worker.join(2)
+        assert not worker.is_alive()
+    expected = [] if mode == 'disabled' else ['ready']
+    if mode in ('local', 'unavailable'):
+        expected.append(('公交 地铁 步行 高铁 骑行', 2))
+    assert calls == expected
+    assert 'private-graph-details' not in caplog.text
+

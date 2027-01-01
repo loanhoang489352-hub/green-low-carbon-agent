@@ -1,0 +1,10 @@
+{
+  "direct": {
+    "errors": [],
+    "extra": 0,
+    "commit": 1979,
+    "status": 200,
+    "visible": 3876,
+    "failure": "page.waitForFunction: Timeout 60000ms exceeded."
+  }
+}

@@ -4,22 +4,22 @@
       "name": "IPCC-AR6减缓气候变化摘要",
       "url": "https://www.ipcc.ch/report/ar6/wg3/chapter/summary-for-policymakers/",
       "type": "basic",
-      "last_check": "2026-11-15T02:00:00.126730",
-      "last_hash": "md5:004ba658ce12b54593e4d863faf168c4",
+      "last_check": "2026-12-28T02:00:00.077540",
+      "last_hash": null,
       "last_update_time": null,
       "check_interval_hours": 720,
-      "last_success": "2026-10-15T02:00:00.218662",
+      "last_success": null,
       "last_error": "无法获取页面"
     },
     {
       "name": "Carbon Monitor-全球碳排放数据",
       "url": "https://carbonmonitor.org/",
       "type": "data",
-      "last_check": "2026-11-15T02:00:00.126730",
-      "last_hash": "md5:417c3f07890ee3c158a6b1f3bc99fdc1",
+      "last_check": "2026-12-31T02:00:00.054972",
+      "last_hash": "md5:f3b2484bdce1df50c42b07ff9a91eaaf",
       "last_update_time": null,
       "check_interval_hours": 168,
-      "last_success": "2026-11-15T02:00:00.126730",
+      "last_success": "2026-12-31T02:00:00.054972",
       "last_error": null
     }
   ]

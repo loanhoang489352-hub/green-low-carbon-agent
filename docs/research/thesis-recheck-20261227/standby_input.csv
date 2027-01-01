@@ -1,0 +1,81 @@
+﻿lex,intent,step,message,habits,excluded,rank,place,control,query,value
+1,1,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,1,write,我平时就会关闭待机电源。,unplug_standby,,water_bathing_shorter washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,0,3,0,
+1,1,later,请给我一份家庭节能方案。,unplug_standby,,water_bathing_shorter washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,0,3,0,
+1,2,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,2,write,我偶尔会关闭待机电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,2,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,3,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,3,write,我打算近期开始关闭待机电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,3,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,4,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,4,write,我目前没有打算关闭待机电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,4,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,5,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,5,write,以后都不要推荐关闭待机电源。,,unplug_standby,water_bathing_shorter washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,0,3,0,
+1,5,later,请给我一份家庭节能方案。,,unplug_standby,water_bathing_shorter washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,0,3,0,
+1,5,restore,恢复推荐关闭待机电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,5,after,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,6,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+1,6,write,这次别推荐关闭待机电源。,,unplug_standby,water_bathing_shorter washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,0,3,0,
+1,6,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,1,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,1,write,我平时就会关掉闲置电器的电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,1,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,2,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,2,write,我偶尔会关掉闲置电器的电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,2,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,3,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,3,write,我打算近期开始关掉闲置电器的电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,3,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,4,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,4,write,我目前没有打算关掉闲置电器的电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,4,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,5,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,5,write,以后都不要推荐关掉闲置电器的电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,5,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,5,restore,恢复推荐关掉闲置电器的电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,5,after,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,6,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,6,write,这次别推荐关掉闲置电器的电源。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+2,6,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,1,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,1,write,我平时就会把电器关机而不让它待机。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,1,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,2,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,2,write,我偶尔会把电器关机而不让它待机。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,2,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,3,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,3,write,我打算近期开始把电器关机而不让它待机。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,3,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,4,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,4,write,我目前没有打算把电器关机而不让它待机。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,4,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,5,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,5,write,以后都不要推荐把电器关机而不让它待机。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,5,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,5,restore,恢复推荐把电器关机而不让它待机。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,5,after,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,6,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,6,write,这次别推荐把电器关机而不让它待机。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+3,6,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,1,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,1,write,我平时就会调高空调温度。,ac_temp_up_1c,,water_bathing_shorter unplug_standby washer_full_load fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,0,0,83.333
+4,1,later,请给我一份家庭节能方案。,ac_temp_up_1c,,water_bathing_shorter unplug_standby washer_full_load fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,0,0,83.333
+4,2,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,2,write,我偶尔会调高空调温度。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,2,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,3,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,3,write,我打算近期开始调高空调温度。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,3,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,4,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,4,write,我目前没有打算调高空调温度。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,4,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,5,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,5,write,以后都不要推荐调高空调温度。,,ac_temp_up_1c,water_bathing_shorter unplug_standby washer_full_load fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,0,0,83.333
+4,5,later,请给我一份家庭节能方案。,,ac_temp_up_1c,water_bathing_shorter unplug_standby washer_full_load fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,0,0,83.333
+4,5,restore,恢复推荐调高空调温度。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,5,after,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,6,pre,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333
+4,6,write,这次别推荐调高空调温度。,,ac_temp_up_1c,water_bathing_shorter unplug_standby washer_full_load fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,0,0,83.333
+4,6,later,请给我一份家庭节能方案。,,,water_bathing_shorter unplug_standby washer_full_load ac_temp_up_1c fridge_temp_setting water_heater_off_peak ac_clean_filter water_heater_temp_down,2,4,0,83.333

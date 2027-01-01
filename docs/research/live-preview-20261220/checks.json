@@ -1,0 +1,84 @@
+{
+  "unique_cases": 159,
+  "repeated": 0,
+  "passed": true,
+  "release_id": "20261220-025156-269d90",
+  "manifest_sha256": "0ed83574afa2fd35645092084b0379d6034fdd3f41df7ef52386c2b1e5d5ed92",
+  "file_count": 664,
+  "overlay": [
+    "src/agent/travel/route_handler.py",
+    "src/agent/travel/skills/catalog.py",
+    "src/agent/energy/planner.py",
+    "src/agent/energy/handler.py",
+    "src/user_profile/utility_prefs.py",
+    "src/user_profile/belief_ledger.py",
+    "web/index.html",
+    "web/utility-mixer.js",
+    "web/theory-showcase.js",
+    "src/user_profile/belief_extractor.py",
+    "web/codex-ui.css",
+    "src/agent/travel/harness.py",
+    "src/agent/travel/presentation.py"
+  ],
+  "unchanged": 651,
+  "groups": {
+    "live": "tests/test_live_preview_20261220.py tests/test_sandbox.py tests/test_chat_mixer_ladder_20261218.py tests/test_travel_energy_staged_lifecycle_20261218.py tests/test_route_confirm_20261220.py tests/test_month_energy_20261219.py tests/test_month_travel_20261219.py tests/test_startup_assets_20261219.py",
+    "more": "tests/test_energy_personalization.py tests/test_household_constraints_loop30.py tests/test_chat_context_trace.py tests/test_route_jev_restore_20261104.py tests/test_memory_task_resume_20261219.py tests/test_month_integration_20261219.py",
+    "energy": "tests/test_live_energy_weights_20261220.py tests/test_energy_fast_response.py"
+  },
+  "passed_cases": {
+    "live": 56,
+    "more": 92,
+    "energy": 11
+  },
+  "browser": {
+    "pass": true,
+    "checks": [
+      {
+        "width": 1440,
+        "milliseconds": 709
+      },
+      {
+        "width": 1280,
+        "milliseconds": 688
+      },
+      {
+        "width": 390,
+        "milliseconds": 556
+      },
+      {
+        "width": 360,
+        "milliseconds": 565
+      }
+    ],
+    "sha256": "73c1e75d1664647039df394d455d7280d46ee573720557a17a1e7d30727a9a8b"
+  },
+  "playwright_exit_codes": {
+    "staged_ux_studio_ui_20261218": 0,
+    "public_startup_20261219": 0,
+    "month_ui_20261219": 0,
+    "chat_mixer_theory_ui_20261218": 0
+  },
+  "test_sha256": {
+    "tests/test_live_preview_20261220.py": "9da8a4b33d31977c20477e05c765a77bc60754025e7f67c4f9686a3aa98578e9",
+    "tests/test_sandbox.py": "8511fb9050735b4409515d8b6bfe7632a385e1966986c764df146246c1442146",
+    "tests/test_chat_mixer_ladder_20261218.py": "a0a87c6f8a903205d8024d84f98ac066365fa150abafc263e5fec65d6a1dc1cb",
+    "tests/test_travel_energy_staged_lifecycle_20261218.py": "43a4cc704291ad121f4538da865128ec74e693f28e7a3637aaa9ebf8871177ba",
+    "tests/test_route_confirm_20261220.py": "657c5bf640eded17c523955eac11b38ee9d0326b3ca88b7d689749c90aa90235",
+    "tests/test_month_energy_20261219.py": "95a9f325da406e969d3340ff8880e5a5f3fc0e43d0a3c99aed70c4546040e3b3",
+    "tests/test_month_travel_20261219.py": "c53f3ae00ec7bb0323462c2e14baaf89455355afdede4f5253a5addc35d53a91",
+    "tests/test_startup_assets_20261219.py": "37f7917bbd8fbb494672b4682bc1906d32f55afe51708a87fc0aed760f5ef96e",
+    "tests/test_energy_personalization.py": "54fcb2b15f996f7e2d747e1ab8cc728135812e861c78085b76db5828b50a5b3f",
+    "tests/test_household_constraints_loop30.py": "d3e14eccceacf9db079518447d24a5dad189424b23e110756907634a1591732b",
+    "tests/test_chat_context_trace.py": "724417112ba8d9dabfce24d3f80b5c08250a349025310ff325b9be0526be36f8",
+    "tests/test_route_jev_restore_20261104.py": "8688ed14436cd98afa27e5303defe2de776c709c1146b8519734ad41f9fd27a8",
+    "tests/test_memory_task_resume_20261219.py": "bb1a3b275d0de880cf4ed95c65bf3e0a0b730c6ecc7fcfd510dae6220c9f59df",
+    "tests/test_month_integration_20261219.py": "68b8224819d83aae02a207b3d72d32bfadc2451301edd6750f85b8ae3f76bdda",
+    "tests/test_live_energy_weights_20261220.py": "fa3c4edf3cf18be33a8d0242fc3ae70928b7f9797fde7ecd31413ba3df5ec84f",
+    "tests/test_energy_fast_response.py": "1cecea43a98b97eb974a527f3bb4a2ab77d8aea45d4aa8efbeee8d996901a652",
+    "tests/staged_ux_studio_ui_20261218.cjs": "24cfeed8877f24a8cfd9c250965627c70663a09d12f2137f9574457546d31b36",
+    "tests/public_startup_20261219.cjs": "c4f0472c0bedb8aae649051eaa441c432e6edeca2ad6ab36ac07e352d215896a",
+    "tests/month_ui_20261219.cjs": "764cae6965ef5b661f5caa1dd0637e6837460867c437bc493e0fd10f04f1b8df",
+    "tests/chat_mixer_theory_ui_20261218.cjs": "0d5c0b63009871a6c8d7b8f1f645a21ded3797592571c4d5da8e3e8c239afbbb"
+  }
+}

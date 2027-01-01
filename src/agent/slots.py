@@ -24,6 +24,29 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 
+# 「这句是不是在向我要信息」和「这句是不是我问题的答案」是两件事。
+# 出行侧早就有一份问句探测器,但只用在路由前置,**写槽位时没用**:
+# 「南京明天天气怎么样」里的「明天」被当成出发日期写进了已确认槽位,
+# 「我从哪走比较好呢」被当成出发地写进了任务信封。
+# 出行/节能各抄了一份正则,这里收敛成唯一一份,两边共用。
+QUESTION_CUES = re.compile(
+    r"[？?]|吗|是否|是不是|有没有|能不能|为什么|为何|怎么|如何|多少|"
+    r"什么意思|解释|没听懂|第\s*(?:\d+|[一二三四五六七八九十]+)\s*[条项步点个]|"
+    # 「我从哪走比较好呢」「住哪儿」这类反问:「哪」后面不是「都」时算提问
+    # (「住哪个都行」是回答,不算提问)。
+    r"哪(?!.{0,3}都)|呢[。！!\s]*$"
+)
+
+
+def is_question(text: str) -> bool:
+    """用户这句话是不是在提问(而不是回答我刚问的那一项)。
+
+    提问**永远不落槽位**:答案会被当成已确认事实写进任务信封,之后
+    每一轮方案都建立在错误前提上,用户还看不出来。
+    """
+    return bool(QUESTION_CUES.search(str(text or "")))
+
+
 @dataclass(frozen=True)
 class SlotSpec:
     """一个可被提问/被填写的槽位。
@@ -140,6 +163,9 @@ def parse_slots(text: str, specs: Iterable[SlotSpec], *, current: Optional[str] 
     candidates: dict[str, list[Any]] = {}
 
     for clause in [c.strip() for c in re.split(r"[，,；;。\n]", text) if c.strip()]:
+        if is_question(clause):
+            # 这一句是提问,不是答案:里面的日期/地点不能落槽位。
+            continue
         for spec in specs:
             if spec.cue is None or not spec.cue.search(clause):
                 continue
@@ -155,7 +181,7 @@ def parse_slots(text: str, specs: Iterable[SlotSpec], *, current: Optional[str] 
                 continue
             candidates.setdefault(spec.field, []).append(value)
 
-    if not candidates and current:
+    if not candidates and current and not is_question(text):
         for spec in specs:
             if spec.field != current or spec.parse is None:
                 continue

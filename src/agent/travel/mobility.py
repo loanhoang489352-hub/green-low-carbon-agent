@@ -96,6 +96,8 @@ def describe_transit(segments):
                            'arrival_stop':arrival.get('name') if isinstance(arrival,dict) else None,
                            'origin_coord':departure.get('location') if isinstance(departure,dict) else None,
                            'destination_coord':arrival.get('location') if isinstance(arrival,dict) else None,
+                           **({'arrival_adcode':str(arrival['adcode'])} if key == 'railway'
+                              and isinstance(arrival, dict) and arrival.get('adcode') else {}),
                            'distance_km':distance/1000 if distance is not None else None,
                            'duration_min':duration/60 if duration is not None else None,
                            'geometry_segments':[polyline] if isinstance(polyline,str) and polyline else [],

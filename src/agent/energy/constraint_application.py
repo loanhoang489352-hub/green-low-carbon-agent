@@ -8,7 +8,9 @@ from .policies import APPLIANCE_SAVINGS
 
 SCOPE = 'household_candidate_constraints_only'
 RULE_SET = 'existing_household_rules_v1'
-_PRIORITIES = {'easy', 'money', 'comfort', 'environment', 'eco', 'other', 'unknown'}
+RULE_SET_V2 = 'scoped_utility_rules_v2'
+_VALID_RULE_SETS = {RULE_SET, RULE_SET_V2}
+_PRIORITIES = {'easy', 'money', 'comfort', 'environment', 'eco', 'balanced', 'other', 'unknown'}
 _COMFORT = {'ac_temp_up_1c', 'water_heater_temp_down', 'electric_heater_temp', 'water_bathing_shorter'}
 _GUARDS = {'GUARD_NO_APPLIANCES', 'GUARD_UNKNOWN_CITY', 'GUARD_ZERO_USAGE', 'GUARD_EXTREME_VALUES',
            'GUARD_MISSING_INFO'}
@@ -37,7 +39,7 @@ def _known_ids(values):
                               if isinstance(value, str) and value in APPLIANCE_SAVINGS))
 
 
-def _decide(candidate_ids, inputs):
+def _decide(candidate_ids, inputs, *, comfort_hard_exclude: bool = True):
     decisions, applicable = [], []
     for action in candidate_ids:
         done = action in inputs['already_doing']
@@ -64,15 +66,19 @@ def _decide(candidate_ids, inputs):
     # Preserve the original cap-before-comfort order: no backfill after comfort.
     for row in applicable[12:]:
         row.update(outcome='not_considered', reason='candidate_limit_before_comfort')
-    if inputs['priority'] == 'comfort':
+    if comfort_hard_exclude and inputs['priority'] == 'comfort':
         for row in applicable[:12]:
             if row['action_id'] in _COMFORT:
                 row.update(outcome='excluded', reason='comfort_priority')
     return [row['action_id'] for row in decisions if row['outcome'] == 'kept'], decisions
 
 
-def evaluate_candidates(ids, profile):
-    """Apply exactly the existing filters, with one outcome per known candidate."""
+def evaluate_candidates(ids, profile, *, comfort_hard_exclude: bool = True):
+    """Apply household filters, with explicit separation of hard constraints vs soft comfort ranking.
+
+    When comfort_hard_exclude=False (D2 utility_v2 mode), 'comfort' priority does NOT hard-delete
+    actions; only explicit excluded_actions / already_doing / objective equipment constraints exclude.
+    """
     candidates = _known_ids(ids)
     already_doing = _known_ids(_get(profile, 'already_doing'))
     excluded_actions = _known_ids(_get(profile, 'excluded_actions'))
@@ -87,8 +93,9 @@ def evaluate_candidates(ids, profile):
         'ac_temp_at_least_26': None if temperature is None else float(temperature) >= 26,
         'explicit_electric_water_heater': any(appliance in ('电热水器', 'electric_water_heater')
                                             for appliance in _get(profile, 'appliances', []))}
-    kept, decisions = _decide(candidates, inputs)
-    application = {'schema_version': 1, 'scope': SCOPE, 'rule_set': RULE_SET,
+    kept, decisions = _decide(candidates, inputs, comfort_hard_exclude=comfort_hard_exclude)
+    rule_set = RULE_SET if comfort_hard_exclude else RULE_SET_V2
+    application = {'schema_version': 1, 'scope': SCOPE, 'rule_set': rule_set,
         'stage': 'rules_evaluated', 'plan_id': None, 'run_id': None, 'task_id': None,
         'task_version': None, 'provenance': None, 'candidate_ids': candidates,
         'kept_ids': kept, 'inputs': inputs, 'decisions': decisions, 'guard_code': None}
@@ -145,7 +152,7 @@ def normalize_application(value):
     """Validate a bounded application record without laundering unknown fields."""
     if (not isinstance(value, dict) or set(value) != _FIELDS
             or type(value['schema_version']) is not int or value['schema_version'] != 1
-            or value['scope'] != SCOPE or value['rule_set'] != RULE_SET
+            or value['scope'] != SCOPE or value['rule_set'] not in _VALID_RULE_SETS
             or value['stage'] not in {'rules_evaluated', 'not_evaluated'}):
         raise ValueError('invalid household application schema')
     for key in ('plan_id', 'run_id', 'task_id'):
@@ -180,7 +187,9 @@ def normalize_application(value):
                     or type(row['matched_already_doing']) is not bool
                     or type(row['matched_excluded_actions']) is not bool for row in decisions)):
             raise ValueError('invalid household application outcomes')
-        expected_kept, expected = _decide(candidates, inputs)
+        expected_kept, expected = _decide(
+            candidates, inputs, comfort_hard_exclude=(value['rule_set'] == RULE_SET)
+        )
         if kept != expected_kept or decisions != expected:
             raise ValueError('household application rules mismatch')
     return deepcopy(value)

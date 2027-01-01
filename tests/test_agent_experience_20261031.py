@@ -83,7 +83,8 @@ def test_transit_preserves_walk_and_separate_ride_geometry(monkeypatch):
     assert snapshot['tool_result']['routes'][0]['geometry_segments'] == [walk, ride]
 
 
-def test_whole_city_change_reaches_tools_wiki_and_live_trace(itinerary_chat, monkeypatch):
+def test_whole_city_change_waits_for_required_intake_before_new_report(itinerary_chat, monkeypatch):
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'true')
     agent, provider, contexts, _ = itinerary_chat
     from user_profile import wiki_context
     wiki = {'enabled': True, 'revision': 'fixture-r1', 'sources': [{'page_id': 'travel', 'title': '出行偏好', 'kind': 'user_note'}],
@@ -100,10 +101,9 @@ def test_whole_city_change_reaches_tools_wiki_and_live_trace(itinerary_chat, mon
     events = []
     result = agent.chat_enhanced('synthetic-a', '我不打算去杭州了打算去苏州', first.conversation_id,
         trace=Trace(on_step=lambda entry: events.append(deepcopy(entry))))
-    assert {d['city'] for d in result.tool_result['itinerary']['days']} == {'苏州'}
-    place_queries = [query for path, query in provider.requests if path.endswith('place/text')]
-    assert place_queries and all(query['city'] == '苏州' for query in place_queries)
-    assert contexts[-1].wiki_context['fingerprint'] == 'synthetic-fingerprint'
-    spans = [e for e in events if e.get('step') in ('llm', 'tool') and e.get('timing_kind') == 'span']
-    assert any(e['label'] == '生成符合任务约束的日程候选' and e['status'] == 'running' for e in spans)
-    assert any(e['label'] == '核验公共地点并比较分段交通' and e['status'] == 'done' for e in spans)
+    state = agent._dialogue_store.load('synthetic-a', first.conversation_id)
+    assert state['task_envelopes']['travel']['request_state']['city'] == '苏州'
+    assert result.tool_result is None
+    assert '哪天出发' in result.message
+    assert not provider.requests, 'Missing intake must not generate a premature itinerary'
+    assert any(e.get('step') == 'plan' and e.get('status') == 'waiting_user' for e in events)

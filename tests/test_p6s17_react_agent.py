@@ -7,43 +7,22 @@ P6.S.17 设计:
 - registry_tools_to_openai_format:把 ToolRegistry 转 OpenAI tool schema
 - dispatch_tool_call:执行单个 tool_call
 - run_react_loop:3 步 ReAct 循环
-- /api/agent/react 端点供测试
+- 增强聊天统一执行，旧入口保持关闭
 
 验证:
 1. LLMResponse tool_calls 字段
 2. _parse_openai_tool_calls 解析 mock OpenAI 响应
 3. registry_tools_to_openai_format 正确生成 schema
 4. dispatch_tool_call 错误处理(not found)
-5. /api/agent/react 端点可调
+5. 增强聊天经服务路由执行真实工具
 6. 端到端 ReAct 循环(LLM 真选 tool + 返回真实响应)
 """
 import sys
-import os
-import json
-import urllib.request
-import urllib.error
+import pytest
 
-sys.path.insert(0, str(__file__).replace("\\", "/").replace("tests/test_p6s17_react_agent.py", "src"))
-
-
-def _http_post(url, data, headers=None, timeout=60):
-    headers = headers or {}
-    headers.setdefault("Content-Type", "application/json")
-    req = urllib.request.Request(
-        url, data=json.dumps(data).encode(), headers=headers, method="POST",
-    )
-    try:
-        resp = urllib.request.urlopen(req, timeout=timeout)
-        return resp.status, json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8", errors="ignore"))
-
-
-def test_server_running():
-    code, _ = _http_post("http://localhost:8000/api/health", {}, timeout=5) if False else (
-        __import__("urllib.request").request.urlopen("http://localhost:8000/api/health", timeout=5).status, {}
-    )
-    return code == 200
+from server.errors import APIError
+from tests.test_chat_polling import routes, Handler, call
+from tests.test_route_handler_loop13 import routing, runtime, MESSAGE
 
 
 # ============ 单元测试 ============
@@ -184,65 +163,31 @@ def test_run_react_loop_stops_on_stop_reason():
     print("✅ test_run_react_loop_stops_on_stop_reason PASSED")
 
 
-# ============ HTTP 端到端(需 server 跑着) ============
-
-def test_agent_react_endpoint_runs():
-    """P6.S.17: /api/agent/react 端点跑通(可能 mock)"""
-    if not test_server_running():
-        print("⏭ SKIPPED: server not running")
-        return
-    code, body = _http_post(
-        "http://localhost:8000/api/agent/react",
-        {"message": "你好", "max_steps": 1},
-        timeout=60,
-    )
-    assert code == 200, f"应 200, 实际 {code}: {body}"
-    assert "content" in body
-    assert "success" in body
-    print(f"  steps={body.get('steps')}, tool_calls={len(body.get('tool_calls', []))}")
-    print("✅ test_agent_react_endpoint_runs PASSED")
+# Use the supported command route with an isolated account and provider.
+def test_standalone_execution_stays_closed(routes):
+    registry, _, _ = routes
+    with pytest.raises(APIError) as exc:
+        call(registry, Handler(user='synthetic-a'), 'POST', '/api/agent/react', {'message':'你好'})
+    assert exc.value.status == 503
+    assert exc.value.extra['reason_code'] == 'EXECUTION_PROTOCOL_NOT_READY'
 
 
-def test_agent_react_endpoint_calls_real_tool():
-    """P6.S.17: 端到端: 出行问题触发 travel_planning tool 调用"""
-    if not test_server_running():
-        print("⏭ SKIPPED: server not running")
-        return
-    code, body = _http_post(
-        "http://localhost:8000/api/agent/react",
-        {
-            "message": "从北京西单到国贸",
-            "tool_names": ["travel_planning"],
-            "max_steps": 2,
-        },
-        timeout=60,
-    )
-    assert code == 200, f"应 200, 实际 {code}: {body}"
-    assert body.get("success"), f"应成功: {body}"
-    # 应至少调 1 次 tool
-    tool_calls = body.get("tool_calls", [])
-    if tool_calls:
-        # 真实 LLM 选了 tool
-        names = [tc["name"] for tc in tool_calls]
-        assert "travel_planning" in names or "weather_query" in names, \
-            f"应选 travel/weather tool, 实际 {names}"
-        # 响应应含具体数据(8km, 30 分钟等)
-        content = body.get("content", "")
-        assert "km" in content or "分钟" in content, f"响应应含具体数据: {content[:200]}"
-        print(f"  LLM 选 tool: {names}")
-    else:
-        # Mock LLM 直接给答案(也可接受)
-        print("  LLM 跳过 tool,直接给答案(MCP mock)")
-    print("✅ test_agent_react_endpoint_calls_real_tool PASSED")
+def test_enhanced_entry_returns_runtime(routes, routing):
+    registry, _, _ = routes
+    status, body = call(registry, Handler(user='synthetic-a', agent=routing.runtime.agent),
+                        'POST', '/api/chat/enhanced', {'message':'你好', 'start_new':True, 'command_id':'a'*32})
+    assert status == 200 and body['message']
+    assert body['personalization']['runtime']['steps']
 
 
-if __name__ == "__main__":
-    test_llm_response_has_tool_calls_field()
-    test_parse_openai_tool_calls()
-    test_registry_tools_to_openai_format()
-    test_dispatch_tool_call_error_handling()
-    test_run_react_loop_fallback_when_no_tools()
-    test_run_react_loop_stops_on_stop_reason()
-    test_agent_react_endpoint_runs()
-    test_agent_react_endpoint_calls_real_tool()
-    print("\n🎉 All P6.S.17 tests PASSED")
+def test_enhanced_entry_calls_real_route_tool(routes, routing):
+    registry, _, _ = routes
+    status, body = call(registry, Handler(user='synthetic-a', agent=routing.runtime.agent),
+                        'POST', '/api/chat/enhanced', {'message':MESSAGE, 'start_new':True, 'command_id':'b'*32})
+    assert status == 200 and len(routing.calls) == 1 and body['tool_result']['routes']
+    steps = [item['action'] for item in body['personalization']['runtime']['steps']]
+    assert steps.index('domain.execute') < steps.index('domain.validate') < steps.index('domain.finalize')
+
+
+if __name__ == '__main__':
+    sys.exit(pytest.main([__file__]))

@@ -276,3 +276,64 @@ def read_snapshot_in_transaction(conn, run_id, run_status):
         raise ValueError('public snapshot acquisition mismatch')
     return {key:row[key] for key in ('snapshot_id','run_id','task_id','task_version','state_revision','payload_sha256')} | {
         'stage':'state_committed','response_delivery':'unknown','run_status':run_status,'payload':payload}
+
+
+def archived_day_map(path, user_id, conversation_id, metadata):
+    """Recover only verified public days from a bound oversized itinerary.
+
+    This never reads private command results, arbitrary task data or live
+    location, and cannot supply a full plan, recompute a choice or issue a call.
+    """
+    from agent.run_journal import RunJournalUnavailable
+    from .public_plan_reference import optional_reference, reference_from_snapshot
+    from .presentation import presentation_snapshot
+
+    if not isinstance(metadata, dict) or not path or not user_id or not conversation_id:
+        return None
+    ref = optional_reference(metadata.get('public_plan_ref'))
+    view = metadata.get('presentation')
+    info = metadata.get('personalization')
+    if (not ref or not isinstance(view, dict) or type(view.get('schema_version')) is not int
+            or view['schema_version'] != 1 or view.get('presentation_status') != 'omitted_size_limit'
+            or not isinstance(view.get('tool_result'), dict)
+            or view['tool_result'].get('request_kind') != 'itinerary'
+            or not isinstance(info, dict) or info.get('travel_stage') != 'confirmed'):
+        return None
+    try:
+        record = read_snapshot(path, user_id, conversation_id, ref['run_id'])
+        if (not record or record['run_status'] != 'done' or reference_from_snapshot(record) != ref
+                or record['payload']['availability'] != 'complete_public_coverage'):
+            return None
+        data = record['payload']
+        days = []
+        for day in data['days']:
+            places = [dict(item['point'], place_index=item['position'], provenance='user_confirmation')
+                      for item in sorted(day['places'], key=lambda p: p['position'])]
+            if (not places or any(p['selection_status'] != 'user_confirmed' or p['place_index'] != n
+                                  for n, p in enumerate(places, 1))):
+                return None
+            legs = []
+            for n, leg in enumerate(sorted(day['legs'], key=lambda x: x['position']), 1):
+                if (leg['position'] != n or leg['status'] != 'verified'
+                        or not leg.get('routes') or not all(r.get('polyline') for r in leg['routes'])):
+                    return None
+                legs.append({'origin': leg['origin_id'], 'destination': leg['destination_id'],
+                             'routes': leg['routes'], 'status': leg['status'], 'source': leg['source']})
+            if len(legs) != len(places) - 1:
+                return None
+            days.append({'day': day['day'], 'city': places[0]['city'], 'places': places,
+                         'requested_places': [p['name'] for p in places], 'legs': legs,
+                         'unresolved_places': [], 'observed_at': day['day_observed_at']})
+        coverage = {k: data['coverage'][k] for k in ('places_requested', 'places_verified',
+                                                     'legs_requested', 'legs_verified')}
+        count = coverage['places_verified']
+        itinerary = {'schema_version': 1, 'history_scope': 'public_days', 'days': days,
+                     'task_id': ref['task_id'], 'task_version': ref['task_version'],
+                     'choice_progress': {'total': count, 'confirmed': count, 'remaining': 0},
+                     'coverage': dict(coverage, partial=False, status='verified')}
+        # Reapply the display whitelist and the existing independent byte limit.
+        snapshot = presentation_snapshot({'intent': 'travel_planning', 'tool_result': {
+            'request_kind': 'itinerary', 'travel_stage': 'confirmed', 'itinerary': itinerary}})
+        return snapshot if snapshot and not snapshot.get('presentation_status') else None
+    except (RunJournalUnavailable, KeyError, TypeError, ValueError, OSError, AttributeError, RecursionError):
+        return None

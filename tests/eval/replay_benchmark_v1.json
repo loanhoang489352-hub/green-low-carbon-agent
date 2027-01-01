@@ -1,0 +1,281 @@
+{
+  "version": "v1",
+  "count": 40,
+  "cases": [
+    {
+      "id": "RQ1-SCOPE-01",
+      "rq": "RQ1",
+      "scenario": "single_turn_overrides_standing",
+      "standing_priority": "easy",
+      "turn_priority": "money"
+    },
+    {
+      "id": "RQ1-SCOPE-02",
+      "rq": "RQ1",
+      "scenario": "single_turn_overrides_standing",
+      "standing_priority": "balanced",
+      "turn_priority": "environment"
+    },
+    {
+      "id": "RQ1-SCOPE-03",
+      "rq": "RQ1",
+      "scenario": "single_turn_overrides_standing",
+      "standing_priority": "comfort",
+      "turn_priority": "money"
+    },
+    {
+      "id": "RQ1-SCOPE-04",
+      "rq": "RQ1",
+      "scenario": "single_turn_overrides_standing",
+      "standing_priority": "environment",
+      "turn_priority": "easy"
+    },
+    {
+      "id": "RQ1-SCOPE-05",
+      "rq": "RQ1",
+      "scenario": "single_turn_overrides_standing",
+      "standing_priority": "easy",
+      "turn_priority": "comfort"
+    },
+    {
+      "id": "RQ1-TTL-01",
+      "rq": "RQ1",
+      "scenario": "date_bounded_barrier_expiry_recovery",
+      "target": "ac_temp_up_1c",
+      "days_offset": 8
+    },
+    {
+      "id": "RQ1-TTL-02",
+      "rq": "RQ1",
+      "scenario": "date_bounded_barrier_expiry_recovery",
+      "target": "water_bathing_shorter",
+      "days_offset": 9
+    },
+    {
+      "id": "RQ1-TTL-03",
+      "rq": "RQ1",
+      "scenario": "date_bounded_barrier_expiry_recovery",
+      "target": "unplug_standby",
+      "days_offset": 10
+    },
+    {
+      "id": "RQ1-TTL-04",
+      "rq": "RQ1",
+      "scenario": "date_bounded_barrier_expiry_recovery",
+      "target": "washer_full_load",
+      "days_offset": 11
+    },
+    {
+      "id": "RQ1-TTL-05",
+      "rq": "RQ1",
+      "scenario": "date_bounded_barrier_expiry_recovery",
+      "target": "ac_clean_filter",
+      "days_offset": 12
+    },
+    {
+      "id": "RQ1-UNKN-01",
+      "rq": "RQ1",
+      "scenario": "unknown_reason_never_promoted_to_standing",
+      "target": "ac_temp_up_1c"
+    },
+    {
+      "id": "RQ1-UNKN-02",
+      "rq": "RQ1",
+      "scenario": "unknown_reason_never_promoted_to_standing",
+      "target": "fridge_temp_setting"
+    },
+    {
+      "id": "RQ1-UNKN-03",
+      "rq": "RQ1",
+      "scenario": "unknown_reason_never_promoted_to_standing",
+      "target": "led_replace_incandescent"
+    },
+    {
+      "id": "RQ1-UNKN-04",
+      "rq": "RQ1",
+      "scenario": "unknown_reason_never_promoted_to_standing",
+      "target": "water_heater_off_peak"
+    },
+    {
+      "id": "RQ1-UNKN-05",
+      "rq": "RQ1",
+      "scenario": "unknown_reason_never_promoted_to_standing",
+      "target": "unplug_standby"
+    },
+    {
+      "id": "RQ2-CARBON-01",
+      "rq": "RQ2",
+      "scenario": "missing_carbon_neutral_prior_prevents_inflation",
+      "verified_carbon": 0.15,
+      "duration_min": 25
+    },
+    {
+      "id": "RQ2-CARBON-02",
+      "rq": "RQ2",
+      "scenario": "missing_carbon_neutral_prior_prevents_inflation",
+      "verified_carbon": 0.25,
+      "duration_min": 30
+    },
+    {
+      "id": "RQ2-CARBON-03",
+      "rq": "RQ2",
+      "scenario": "missing_carbon_neutral_prior_prevents_inflation",
+      "verified_carbon": 0.35,
+      "duration_min": 35
+    },
+    {
+      "id": "RQ2-CARBON-04",
+      "rq": "RQ2",
+      "scenario": "missing_carbon_neutral_prior_prevents_inflation",
+      "verified_carbon": 0.45,
+      "duration_min": 40
+    },
+    {
+      "id": "RQ2-CARBON-05",
+      "rq": "RQ2",
+      "scenario": "missing_carbon_neutral_prior_prevents_inflation",
+      "verified_carbon": 0.55,
+      "duration_min": 45
+    },
+    {
+      "id": "RQ2-PL-01",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 3,
+      "preferred_action": "fridge_temp_setting"
+    },
+    {
+      "id": "RQ2-PL-02",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 4,
+      "preferred_action": "ac_temp_up_1c"
+    },
+    {
+      "id": "RQ2-PL-03",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 5,
+      "preferred_action": "fridge_temp_setting"
+    },
+    {
+      "id": "RQ2-PL-04",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 6,
+      "preferred_action": "ac_temp_up_1c"
+    },
+    {
+      "id": "RQ2-PL-05",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 7,
+      "preferred_action": "fridge_temp_setting"
+    },
+    {
+      "id": "RQ2-PL-06",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 8,
+      "preferred_action": "ac_temp_up_1c"
+    },
+    {
+      "id": "RQ2-PL-07",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 9,
+      "preferred_action": "fridge_temp_setting"
+    },
+    {
+      "id": "RQ2-PL-08",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 10,
+      "preferred_action": "ac_temp_up_1c"
+    },
+    {
+      "id": "RQ2-PL-09",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 11,
+      "preferred_action": "fridge_temp_setting"
+    },
+    {
+      "id": "RQ2-PL-10",
+      "rq": "RQ2",
+      "scenario": "bounded_plackett_luce_online_pref",
+      "n_choices": 12,
+      "preferred_action": "ac_temp_up_1c"
+    },
+    {
+      "id": "RQ3-DIFF-01",
+      "rq": "RQ3",
+      "scenario": "upstream_adaptive_difficulty_gating",
+      "max_difficulty": 1,
+      "hard_saving_cny": 100.0,
+      "easy_saving_cny": 55.0
+    },
+    {
+      "id": "RQ3-DIFF-02",
+      "rq": "RQ3",
+      "scenario": "upstream_adaptive_difficulty_gating",
+      "max_difficulty": 1,
+      "hard_saving_cny": 115.0,
+      "easy_saving_cny": 60.0
+    },
+    {
+      "id": "RQ3-DIFF-03",
+      "rq": "RQ3",
+      "scenario": "upstream_adaptive_difficulty_gating",
+      "max_difficulty": 1,
+      "hard_saving_cny": 130.0,
+      "easy_saving_cny": 65.0
+    },
+    {
+      "id": "RQ3-DIFF-04",
+      "rq": "RQ3",
+      "scenario": "upstream_adaptive_difficulty_gating",
+      "max_difficulty": 1,
+      "hard_saving_cny": 145.0,
+      "easy_saving_cny": 70.0
+    },
+    {
+      "id": "RQ3-DIFF-05",
+      "rq": "RQ3",
+      "scenario": "upstream_adaptive_difficulty_gating",
+      "max_difficulty": 1,
+      "hard_saving_cny": 160.0,
+      "easy_saving_cny": 75.0
+    },
+    {
+      "id": "RQ3-REFL-01",
+      "rq": "RQ3",
+      "scenario": "reflexion_replay_gate_and_causal_decay",
+      "neg_feedbacks": 4
+    },
+    {
+      "id": "RQ3-REFL-02",
+      "rq": "RQ3",
+      "scenario": "reflexion_replay_gate_and_causal_decay",
+      "neg_feedbacks": 5
+    },
+    {
+      "id": "RQ3-REFL-03",
+      "rq": "RQ3",
+      "scenario": "reflexion_replay_gate_and_causal_decay",
+      "neg_feedbacks": 4
+    },
+    {
+      "id": "RQ3-REFL-04",
+      "rq": "RQ3",
+      "scenario": "reflexion_replay_gate_and_causal_decay",
+      "neg_feedbacks": 5
+    },
+    {
+      "id": "RQ3-REFL-05",
+      "rq": "RQ3",
+      "scenario": "reflexion_replay_gate_and_causal_decay",
+      "neg_feedbacks": 4
+    }
+  ]
+}

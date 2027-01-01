@@ -112,7 +112,8 @@ class BoundedToolRuntime:
         self._pool.shutdown(wait=wait, cancel_futures=False)
 
 
-_tool_runtime = BoundedToolRuntime()
+import os as _os
+_tool_runtime = BoundedToolRuntime(max_workers=max(4, min(int(_os.environ.get("TOOL_MAX_WORKERS", "8") or 8), 32)))
 
 
 def get_tool_runtime() -> BoundedToolRuntime:

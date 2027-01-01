@@ -171,39 +171,41 @@ def test_shared_prompt_requires_calculation_and_discloses_unknown():
     assert "carbon_behavior_quantification" in build_react_system_prompt([])
 
 
-def test_react_route_supplies_server_identity_to_dispatch(monkeypatch):
+def test_carbon_dispatch_uses_authenticated_chat_and_blocks_standalone(monkeypatch):
     from types import SimpleNamespace
+    from agent.core import EnhancedAgentResponse
+    from server.errors import APIError
     from server.routers.chat import register_chat_routes
-    seen = {}
-    routes = {}
+
+    routes, calls = {}, []
+
     class Registry:
         def add_route(self, method, path, handler, **kwargs):
             routes[path] = handler
-    class Profiles:
-        def get_profile(self, user):
-            seen["profile_user"] = user
-            return {}
-    class Generator:
-        def __init__(self, **kwargs):
-            pass
-        def _get_llm_client(self):
-            return object()
-        def _build_prompt(self, **kwargs):
-            return [{"role": "user", "content": kwargs["user_message"]}]
-    def loop(messages, llm, **kwargs):
-        seen["ctx"] = kwargs["ctx"]
-        return {"success": True, "content": "done"}
-    monkeypatch.setattr("user_profile.user_profile.UserProfileManager", Profiles)
-    monkeypatch.setattr("agent.response.ResponseGenerator", Generator)
-    monkeypatch.setattr("llm.get_llm_client", lambda: object())
-    monkeypatch.setattr("agent.tool_dispatcher.run_react_loop", loop)
-    monkeypatch.setattr("agent.energy.delegation.get_delegation_level", lambda uid, **kw: 3)
+
+    def enhanced(user, message, conversation_id, **kwargs):
+        calls.append((user, kwargs))
+        return EnhancedAgentResponse(message="合成结果", conversation_id="test", intent="knowledge_query")
+
+    monkeypatch.setattr("llm.user_keys.has_key", lambda user: user == "alice")
+    monkeypatch.setattr("utils.geolocate.best_location",
+                        lambda **kw: SimpleNamespace(to_dict=lambda: {"source": "test"}))
+    monkeypatch.setattr("agent.tool_dispatcher.run_react_loop",
+                        lambda *a, **kw: pytest.fail("standalone dispatch bypassed the run guard"))
     register_chat_routes(Registry())
-    handler = SimpleNamespace(current_user={"user_id": "alice"}, send_json=lambda result: None)
-    routes["/api/agent/react"](handler, {"message": "查我的碳足迹", "user_id": "bob", "delegation_level": 0,
-                                      "location": {"source": "forged"}, "tool_names": ["carbon_footprint_query"]})
-    assert seen == {"profile_user": "alice", "ctx": {"user_id": "alice", "city": "", "location": {},
-                                                     "delegation_level": 3}}
+    handler = SimpleNamespace(current_user={"user_id": "alice"}, send_json=lambda result: None,
+                              agent=SimpleNamespace(chat_enhanced=enhanced))
+    request = {"message": "查我的碳足迹", "user_id": "bob", "delegation_level": 0,
+               "location": {"source": "forged"}, "tool_names": ["carbon_footprint_query"]}
+    with pytest.raises(APIError) as denied:
+        routes["/api/agent/react"](handler, request.copy())
+    assert denied.value.status == 503 and denied.value.extra["reason_code"] == "EXECUTION_PROTOCOL_NOT_READY"
+    assert not calls
+    routes["/api/chat/enhanced"](handler, request.copy())
+    assert len(calls) == 1 and calls[0][0] == "alice"
+    options = calls[0][1]
+    assert options["user_location"] == {"source": "test"}
+    assert not {"tool_names", "delegation_level", "user_id"} & options.keys()
 
 
 def test_pet_route_keeps_identity_and_returns_input_error(monkeypatch):

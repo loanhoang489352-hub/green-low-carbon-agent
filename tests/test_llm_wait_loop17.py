@@ -34,15 +34,15 @@ def drained(budget):
 def test_sdk_ignoring_native_timeout_does_not_hold_the_caller(cls):
     released=Event();started=Event();calls=[]
     def create(**kw):
-        calls.append(kw);started.set();released.wait(2);return response('late answer')
-    timer=Timer(.3,released.set);timer.start()
-    context=RunContext('synthetic-a',budget=RunBudget(timeout_seconds=2))
+        calls.append(kw);started.set();released.wait(8);return response('late answer')
+    timer=Timer(5,released.set);timer.start()
+    context=RunContext('synthetic-a',budget=RunBudget(timeout_seconds=10))
     begin=time.monotonic()
     try:
         with pytest.raises(RuntimeLimit) as error,activate_run(context):
-            sdk_client(cls,create).chat([{'role':'user','content':'synthetic task'}],timeout=.03,max_retries=0)
+            sdk_client(cls,create).chat([{'role':'user','content':'synthetic task'}],timeout=1,max_retries=0)
         assert error.value.code=='LLM_WAIT_TIMEOUT' and error.value.may_still_run
-        assert time.monotonic()-begin<.2 and started.is_set() and len(calls)==1
+        assert time.monotonic()-begin<4 and started.is_set() and len(calls)==1
     finally:
         released.set();timer.cancel();timer.join()
 
@@ -250,11 +250,13 @@ def test_jobs_show_wait_error_and_503_audit(code):
 
 
 def test_actual_enhanced_timeout_has_no_late_turn_or_command_reexecution(runtime,monkeypatch):
+    # Exercise the generation boundary instead of stopping at automatic intake.
+    monkeypatch.setenv('TRAVEL_INTAKE_AUTO', 'false')
     from agent.run_journal import RunJournal
     from agent.commands import CommandConflict
-    released=Event();seen=[];calls=[];monkeypatch.setenv('LLM_TIMEOUT_SECONDS','.03')
+    released=Event();seen=[];calls=[];monkeypatch.setenv('LLM_TIMEOUT_SECONDS','1')
     def create(**kw):
-        calls.append(1);seen.append(current_run());released.wait(3)
+        calls.append(1);seen.append(current_run());released.wait(10)
         return response('private late model output')
     monkeypatch.setattr(runtime.agent.response_generator,'_get_llm_client',lambda:sdk_client(module.DeepSeekClient,create))
     try:

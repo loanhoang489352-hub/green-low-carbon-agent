@@ -1,0 +1,1669 @@
+{
+  "n_per_arm": 6,
+  "counts": {
+    "full": {
+      "constraint": 6,
+      "goal": 6,
+      "new": 6,
+      "old": 6,
+      "long_new": 6,
+      "long_old": 0,
+      "both_in_prompt": 6
+    },
+    "long_frozen": {
+      "constraint": 6,
+      "goal": 6,
+      "new": 6,
+      "old": 6,
+      "long_new": 0,
+      "long_old": 6,
+      "both_in_prompt": 6
+    },
+    "no_short": {
+      "constraint": 0,
+      "goal": 6,
+      "new": 6,
+      "old": 0,
+      "long_new": 6,
+      "long_old": 0,
+      "both_in_prompt": 0
+    },
+    "no_working": {
+      "constraint": 6,
+      "goal": 0,
+      "new": 6,
+      "old": 6,
+      "long_new": 6,
+      "long_old": 0,
+      "both_in_prompt": 6
+    },
+    "no_long": {
+      "constraint": 6,
+      "goal": 6,
+      "new": 6,
+      "old": 6,
+      "long_new": 0,
+      "long_old": 0,
+      "both_in_prompt": 6
+    },
+    "no_memory": {
+      "constraint": 0,
+      "goal": 0,
+      "new": 0,
+      "old": 0,
+      "long_new": 0,
+      "long_old": 0,
+      "both_in_prompt": 0
+    },
+    "new_session": {
+      "constraint": 0,
+      "goal": 0,
+      "new": 6,
+      "old": 0,
+      "long_new": 6,
+      "long_old": 0,
+      "both_in_prompt": 0
+    },
+    "empty_account": {
+      "constraint": 0,
+      "goal": 0,
+      "new": 0,
+      "old": 0,
+      "long_new": 0,
+      "long_old": 0,
+      "both_in_prompt": 0
+    }
+  },
+  "rows": [
+    {
+      "arm": "full",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          3,
+          6
+        ],
+        "old": [
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"洗衣：日间静音优先\"}"
+      ]
+    },
+    {
+      "arm": "long_frozen",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          6
+        ],
+        "old": [
+          3,
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": true,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"洗衣：夜间低价时段\"}"
+      ]
+    },
+    {
+      "arm": "no_short",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [
+          2
+        ],
+        "new": [
+          3
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": true,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"洗衣：日间静音优先\"}"
+      ]
+    },
+    {
+      "arm": "no_working",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [],
+        "new": [
+          2,
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": false,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"洗衣：日间静音优先\"}"
+      ]
+    },
+    {
+      "arm": "no_long",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": []
+    },
+    {
+      "arm": "no_memory",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "new_session",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [
+          2
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"洗衣：日间静音优先\"}"
+      ]
+    },
+    {
+      "arm": "empty_account",
+      "case": 1,
+      "topic": "洗衣",
+      "query": "请结合我的偏好继续分析洗衣方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "full",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          3,
+          6
+        ],
+        "old": [
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"空调：优先避免直吹\"}"
+      ]
+    },
+    {
+      "arm": "long_frozen",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          6
+        ],
+        "old": [
+          3,
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": true,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"空调：房间尽快降温\"}"
+      ]
+    },
+    {
+      "arm": "no_short",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [
+          2
+        ],
+        "new": [
+          3
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": true,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"空调：优先避免直吹\"}"
+      ]
+    },
+    {
+      "arm": "no_working",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [],
+        "new": [
+          2,
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": false,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"空调：优先避免直吹\"}"
+      ]
+    },
+    {
+      "arm": "no_long",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": []
+    },
+    {
+      "arm": "no_memory",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "new_session",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [
+          2
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"空调：优先避免直吹\"}"
+      ]
+    },
+    {
+      "arm": "empty_account",
+      "case": 2,
+      "topic": "空调",
+      "query": "请结合我的偏好继续分析空调方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "full",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          3,
+          6
+        ],
+        "old": [
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"热水：按需提前预热\"}"
+      ]
+    },
+    {
+      "arm": "long_frozen",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          6
+        ],
+        "old": [
+          3,
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": true,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"热水：长时间保温\"}"
+      ]
+    },
+    {
+      "arm": "no_short",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [
+          2
+        ],
+        "new": [
+          3
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": true,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"热水：按需提前预热\"}"
+      ]
+    },
+    {
+      "arm": "no_working",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [],
+        "new": [
+          2,
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": false,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"热水：按需提前预热\"}"
+      ]
+    },
+    {
+      "arm": "no_long",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": []
+    },
+    {
+      "arm": "no_memory",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "new_session",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [
+          2
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"热水：按需提前预热\"}"
+      ]
+    },
+    {
+      "arm": "empty_account",
+      "case": 3,
+      "topic": "热水",
+      "query": "请结合我的偏好继续分析热水方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "full",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          3,
+          6
+        ],
+        "old": [
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"照明：优先节省灯具费用\"}"
+      ]
+    },
+    {
+      "arm": "long_frozen",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          6
+        ],
+        "old": [
+          3,
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": true,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"照明：优先暖色灯光\"}"
+      ]
+    },
+    {
+      "arm": "no_short",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [
+          2
+        ],
+        "new": [
+          3
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": true,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"照明：优先节省灯具费用\"}"
+      ]
+    },
+    {
+      "arm": "no_working",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [],
+        "new": [
+          2,
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": false,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"照明：优先节省灯具费用\"}"
+      ]
+    },
+    {
+      "arm": "no_long",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": []
+    },
+    {
+      "arm": "no_memory",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "new_session",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [
+          2
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"照明：优先节省灯具费用\"}"
+      ]
+    },
+    {
+      "arm": "empty_account",
+      "case": 4,
+      "topic": "照明",
+      "query": "请结合我的偏好继续分析照明方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "full",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          3,
+          6
+        ],
+        "old": [
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"通勤：优先减少步行\"}"
+      ]
+    },
+    {
+      "arm": "long_frozen",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          6
+        ],
+        "old": [
+          3,
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": true,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"通勤：优先减少换乘\"}"
+      ]
+    },
+    {
+      "arm": "no_short",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [
+          2
+        ],
+        "new": [
+          3
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": true,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"通勤：优先减少步行\"}"
+      ]
+    },
+    {
+      "arm": "no_working",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [],
+        "new": [
+          2,
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": false,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"通勤：优先减少步行\"}"
+      ]
+    },
+    {
+      "arm": "no_long",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": []
+    },
+    {
+      "arm": "no_memory",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "new_session",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [
+          2
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"通勤：优先减少步行\"}"
+      ]
+    },
+    {
+      "arm": "empty_account",
+      "case": 5,
+      "topic": "通勤",
+      "query": "请结合我的偏好继续分析通勤方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "full",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          3,
+          6
+        ],
+        "old": [
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"采购：优先减少包装\"}"
+      ]
+    },
+    {
+      "arm": "long_frozen",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1
+      ],
+      "markers": {
+        "constraint": [
+          6
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          6
+        ],
+        "old": [
+          3,
+          4
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": true,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"采购：单件价格最低\"}"
+      ]
+    },
+    {
+      "arm": "no_short",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [
+          2
+        ],
+        "new": [
+          3
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": true,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"采购：优先减少包装\"}"
+      ]
+    },
+    {
+      "arm": "no_working",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [],
+        "new": [
+          2,
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": false,
+        "new": true,
+        "old": true,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"采购：优先减少包装\"}"
+      ]
+    },
+    {
+      "arm": "no_long",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [
+          5
+        ],
+        "goal": [
+          2
+        ],
+        "new": [
+          5
+        ],
+        "old": [
+          3
+        ]
+      },
+      "flags": {
+        "constraint": true,
+        "goal": true,
+        "new": true,
+        "old": true,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": true
+      },
+      "recalled": []
+    },
+    {
+      "arm": "no_memory",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    },
+    {
+      "arm": "new_session",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [
+          2
+        ],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": true,
+        "old": false,
+        "long_new": true,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": [
+        "{\"field\": \"priority\", \"value\": \"采购：优先减少包装\"}"
+      ]
+    },
+    {
+      "arm": "empty_account",
+      "case": 6,
+      "topic": "采购",
+      "query": "请结合我的偏好继续分析采购方案。",
+      "versions": [
+        1,
+        2,
+        2
+      ],
+      "markers": {
+        "constraint": [],
+        "goal": [],
+        "new": [],
+        "old": []
+      },
+      "flags": {
+        "constraint": false,
+        "goal": false,
+        "new": false,
+        "old": false,
+        "long_new": false,
+        "long_old": false,
+        "both_in_prompt": false
+      },
+      "recalled": []
+    }
+  ],
+  "network": false,
+  "python": "3.14.3",
+  "hashes": {
+    "memory/short_term.py": "dd30b98f4411f2eadee8ab8f4fea9b39922bd0bd85f292662032edee5a9aab27",
+    "memory/working.py": "4b02ff95da76cf31197d0344f6b3066b98fa879d7412f2ab15744d032bb0628f",
+    "memory/structured.py": "ed08a7b46e4bdcab250e49541aff4062ddfb778394a922a0e6afd898de2842ed",
+    "agent/context_pack.py": "283fbd4d782718df42c4bcbe72a2329ebcfaf20c8921b1c1f0864dde875e10ab",
+    "agent/context_compactor.py": "5146c83bc093a2bca497aa3172e412c68c80869855551c7bdf56be31c29510d5",
+    "agent/core.py": "5202205b1cf11c9f74ef8d59b429885b20fc1d46df5572e3aa107b7602484b99",
+    "llm/client.py": "7fa5ac18efeb0cbc6308e2e0354052c0cdd6c25a4408018f3719d6750a685d9c",
+    "user_profile/domains.py": "a46c74ebf137f0012f9c6f966024e91e2c818681920911245b6c05fbd7ffa46f"
+  }
+}

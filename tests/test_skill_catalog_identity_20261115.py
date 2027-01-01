@@ -6,7 +6,7 @@ from skill_market.catalog import SkillCatalog
 
 def catalog(monkeypatch, **groups):
     obj=SkillCatalog.__new__(SkillCatalog)
-    for scope in ('builtin','local','installed','remote'):
+    for scope in ('builtin','system','local','installed','remote'):
         monkeypatch.setattr(obj,scope+'_entries',lambda *args,_s=scope,**kwargs:deepcopy(groups.get(_s,[])))
     return obj
 

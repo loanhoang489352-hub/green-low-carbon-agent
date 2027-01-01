@@ -26,6 +26,8 @@ import queue
 import secrets
 import sqlite3
 import threading
+import weakref
+from contextlib import contextmanager
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,6 +55,10 @@ EVENT_TRACE = "trace"        # 执行步骤明细
 EVENT_RESULT = "result"      # 最终结果
 EVENT_ERROR = "error"        # 失败
 EVENT_HEARTBEAT = "heartbeat"
+EVENT_ITEM = "item"
+EVENT_PLAN = "plan"
+EVENT_APPROVAL = "approval"
+EVENT_ARTIFACT = "artifact"
 
 # 真实阶段 → 前端展示文案(后端给,前端不自己编)
 PHASE_LABELS = {
@@ -121,12 +127,39 @@ class StreamEvent:
     data: Dict[str, Any]
 
 
+class _StreamCancellation(threading.Event):
+    """Serialize the last cooperative stop with the start of the final durable save."""
+
+    def __init__(self):
+        super().__init__()
+        self._gate = threading.Lock()
+        self._committing = False
+
+    def request_stop(self):
+        with self._gate:
+            if self._committing:
+                return False
+            self.set()
+            return True
+
+    def begin_commit(self):
+        with self._gate:
+            if self.is_set():
+                return False
+            self._committing = True
+            return True
+
+
 class StreamRunStore:
     """运行状态 + 事件日志的持久化层(SQLite WAL)。"""
 
     def __init__(self, db_path: Optional[Path] = None):
         self.db_path = Path(db_path or RUN_DB_PATH)
         self._lock = threading.RLock()
+        self._control = None
+        self._control_identity = None
+        self._control_finalizer = None
+        self._event_worker = threading.local()
         self._cancel_events: Dict[str, threading.Event] = {}
         self._init_schema()
 
@@ -136,7 +169,7 @@ class StreamRunStore:
         with self._lock:
             event = self._cancel_events.get(stream_id)
             if event is None:
-                event = threading.Event()
+                event = _StreamCancellation()
                 self._cancel_events[stream_id] = event
             return event
 
@@ -146,8 +179,11 @@ class StreamRunStore:
             event = self._cancel_events.get(stream_id)
             if event is None:
                 return False
-            event.set()
-            return True
+            with self._control_db() as conn:
+                row = conn.execute("SELECT status FROM stream_runs WHERE stream_id=?", (stream_id,)).fetchone()
+            if row and row["status"] not in (STATUS_QUEUED, STATUS_RUNNING):
+                return False
+            return event.request_stop()
 
     def release_cancel_event(self, stream_id: str) -> None:
         with self._lock:
@@ -155,14 +191,62 @@ class StreamRunStore:
 
     # ---------- 连接 ----------
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, *, serialized=False) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.db_path), timeout=10)
+        conn = sqlite3.connect(str(self.db_path), timeout=10, check_same_thread=not serialized)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=5000")
         conn.execute("PRAGMA synchronous=NORMAL")
         return conn
+
+    def close(self):
+        """Drop the store's idle connection. A later operation may reopen it."""
+        with self._lock:
+            if self._control_finalizer is not None:
+                self._control_finalizer()
+            self._control_finalizer = self._control_identity = self._control = None
+
+    @contextmanager
+    def _control_db(self):
+        """One connection per store for short, serialized control operations.
+
+        The lock covers every statement, fetch and commit. No cursor escapes
+        the lock. Event writers continue to belong to their individual workers.
+        """
+        with self._lock:
+            stat = self.db_path.stat()
+            identity = (os.getpid(), stat.st_dev, stat.st_ino)
+            if self._control_identity != identity:
+                self.close()
+                conn = self._connect(serialized=True)
+                self._control = conn
+                self._control_finalizer = weakref.finalize(self, conn.close)
+                self._control_identity = identity
+            conn = self._control
+            try:
+                yield conn
+            finally:
+                # Never let a failed update bleed into a different request.
+                try:
+                    if conn.in_transaction:
+                        conn.rollback()
+                except sqlite3.Error:
+                    self.close()
+                    raise
+
+    @contextmanager
+    def event_writer(self):
+        """Reuse only the event connection for the lifetime of one worker turn."""
+        if getattr(self._event_worker, 'connection', None) is not None:
+            raise RuntimeError('nested event writer')
+        conn = self._connect()
+        self._event_worker.connection = conn
+        try:
+            yield
+        finally:
+            del self._event_worker.connection
+            conn.close()
 
     def _init_schema(self) -> None:
         with self._lock:
@@ -190,55 +274,73 @@ class StreamRunStore:
             直接复用已有运行(不重复执行、不重复烧 token)。
         """
         now = time.time()
-        with self._lock:
-            conn = self._connect()
-            try:
-                row = conn.execute(
-                    "SELECT stream_id, status FROM stream_runs WHERE user_id = ? AND client_run_id = ?",
-                    (user_id, client_run_id),
+        with self._control_db() as conn:
+            # The Python lock covers this store only. Serialize the read/insert
+            # pair as well when a second store opens the same WAL database.
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT stream_id, status FROM stream_runs WHERE user_id = ? AND client_run_id = ?",
+                (user_id, client_run_id),
+            ).fetchone()
+            if row is not None:
+                return row["stream_id"], False
+            stream_id = "sr_" + secrets.token_urlsafe(18)
+            attempt = 1
+            if parent_stream_id:
+                prev = conn.execute(
+                    "SELECT attempt FROM stream_runs WHERE stream_id = ? AND user_id = ?",
+                    (parent_stream_id, user_id),
                 ).fetchone()
-                if row is not None:
-                    return row["stream_id"], False
-                stream_id = "sr_" + secrets.token_urlsafe(18)
-                attempt = 1
-                if parent_stream_id:
-                    prev = conn.execute(
-                        "SELECT attempt FROM stream_runs WHERE stream_id = ?", (parent_stream_id,)
-                    ).fetchone()
-                    attempt = (prev["attempt"] + 1) if prev else 1
-                conn.execute(
-                    """
-                    INSERT INTO stream_runs
-                        (stream_id, user_id, client_run_id, parent_stream_id, status, phase,
-                         conversation_id, request_json, partial_text, attempt, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, '', '', ?, '', ?, ?, ?)
-                    """,
-                    (
-                        stream_id,
-                        user_id,
-                        client_run_id,
-                        parent_stream_id,
-                        STATUS_QUEUED,
-                        json.dumps(request, ensure_ascii=False, default=str),
-                        attempt,
-                        now,
-                        now,
-                    ),
-                )
-                conn.commit()
-                return stream_id, True
-            finally:
-                conn.close()
+                if not prev:
+                    raise ValueError("unowned parent stream")
+                attempt = prev["attempt"] + 1
+            conn.execute(
+                """
+                INSERT INTO stream_runs
+                    (stream_id, user_id, client_run_id, parent_stream_id, status, phase,
+                     conversation_id, request_json, partial_text, attempt, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, '', ?, ?, '', ?, ?, ?)
+                """,
+                (
+                    stream_id,
+                    user_id,
+                    client_run_id,
+                    parent_stream_id,
+                    STATUS_QUEUED,
+                    request.get("conversation_id") or "",
+                    json.dumps(request, ensure_ascii=False, default=str),
+                    attempt,
+                    now,
+                    now,
+                ),
+            )
+            conn.commit()
+            return stream_id, True
+
+    def find_stream_id(self, user_id: str, client_run_id: str) -> Optional[str]:
+        with self._control_db() as conn:
+            row = conn.execute(
+                "SELECT stream_id FROM stream_runs WHERE user_id = ? AND client_run_id = ?",
+                (user_id, client_run_id),
+            ).fetchone()
+        return row["stream_id"] if row else None
+
+    def snapshot(self, stream_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+        # Read the cursor and the text from the same SQLite snapshot.
+        with self._control_db() as conn:
+            row = conn.execute(
+                "SELECT r.*, (SELECT MAX(seq) FROM stream_events WHERE stream_id=r.stream_id) AS cursor "
+                "FROM stream_runs r WHERE r.stream_id=? AND r.user_id=?", (stream_id, user_id)
+            ).fetchone()
+        if row is None:
+            return None
+        return dict(self._row_to_dict(row), cursor=row["cursor"] or 0)
 
     def get_run(self, stream_id: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        with self._lock:
-            conn = self._connect()
-            try:
-                row = conn.execute(
-                    "SELECT * FROM stream_runs WHERE stream_id = ?", (stream_id,)
-                ).fetchone()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            row = conn.execute(
+                "SELECT * FROM stream_runs WHERE stream_id = ?", (stream_id,)
+            ).fetchone()
         if row is None:
             return None
         if user_id is not None and row["user_id"] != user_id:
@@ -273,52 +375,55 @@ class StreamRunStore:
             "finished_at": row["finished_at"],
         }
 
+    def claim_run(self, stream_id: str, user_id: str) -> bool:
+        """Only one worker can start a queued turn, including across connections."""
+        with self._control_db() as conn:
+            changed = conn.execute(
+                "UPDATE stream_runs SET status=?, updated_at=? "
+                "WHERE stream_id=? AND user_id=? AND status=?",
+                (STATUS_RUNNING, time.time(), stream_id, user_id, STATUS_QUEUED),
+            )
+            conn.commit()
+            return changed.rowcount == 1
+
     def update_run(self, stream_id: str, **fields: Any) -> None:
         allowed = {"status", "phase", "conversation_id", "partial_text", "result_json",
                    "error_json", "finished_at"}
         updates = {k: v for k, v in fields.items() if k in allowed}
-        if not updates:
+        if not updates or updates.get("status") == STATUS_QUEUED:
             return
+        if "status" in updates and updates["status"] not in (STATUS_RUNNING, *TERMINAL_STATUSES, STATUS_INTERRUPTED):
+            raise ValueError("unknown stream status")
         assignments = ", ".join(f"{k} = ?" for k in updates)
         values = list(updates.values()) + [time.time(), stream_id]
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    f"UPDATE stream_runs SET {assignments}, updated_at = ? WHERE stream_id = ?",
-                    values,
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            conn.execute(
+                f"UPDATE stream_runs SET {assignments}, updated_at = ? WHERE stream_id = ? AND status IN (?, ?)",
+                [*values, STATUS_QUEUED, STATUS_RUNNING],
+            )
+            conn.commit()
 
     def append_partial(self, stream_id: str, text: str) -> None:
         """累积半截正文(续写时用作前缀)。"""
         if not text:
             return
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    "UPDATE stream_runs SET partial_text = partial_text || ?, updated_at = ? "
-                    "WHERE stream_id = ?",
-                    (text, time.time(), stream_id),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            conn.execute(
+                "UPDATE stream_runs SET partial_text = partial_text || ?, updated_at = ? "
+                "WHERE stream_id = ? AND status IN (?, ?)",
+                (text, time.time(), stream_id, STATUS_QUEUED, STATUS_RUNNING),
+            )
+            conn.commit()
 
     def remove_run(self, stream_id: str) -> bool:
         """删除一次运行及其事件(准入被拒时回滚,不留空壳)。"""
-        with self._lock:
-            conn = self._connect()
-            try:
+        with self._control_db() as conn:
+            cursor = conn.execute("DELETE FROM stream_runs WHERE stream_id = ? AND status = ?",
+                                  (stream_id, STATUS_QUEUED))
+            if cursor.rowcount:
                 conn.execute("DELETE FROM stream_events WHERE stream_id = ?", (stream_id,))
-                cursor = conn.execute("DELETE FROM stream_runs WHERE stream_id = ?", (stream_id,))
-                conn.commit()
-                return cursor.rowcount > 0
-            finally:
-                conn.close()
+            conn.commit()
+            return cursor.rowcount > 0
 
     def finish_run(
         self,
@@ -326,29 +431,56 @@ class StreamRunStore:
         status: str,
         result: Optional[Dict[str, Any]] = None,
         error: Optional[Dict[str, Any]] = None,
-    ) -> None:
+        *,
+        emit_terminal: bool = False,
+        queued_only: bool = False,
+    ) -> bool:
+        """Only the first finisher may seal a run and publish its matching terminal event."""
+        if status not in (*TERMINAL_STATUSES, STATUS_INTERRUPTED):
+            raise ValueError("invalid terminal status")
         now = time.time()
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    """
-                    UPDATE stream_runs
-                       SET status = ?, result_json = ?, error_json = ?, finished_at = ?, updated_at = ?
-                     WHERE stream_id = ?
-                    """,
-                    (
-                        status,
-                        json.dumps(result, ensure_ascii=False, default=str) if result is not None else None,
-                        json.dumps(error, ensure_ascii=False, default=str) if error is not None else None,
-                        now,
-                        now,
-                        stream_id,
-                    ),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        event = None
+        with self._control_db() as conn:
+            if emit_terminal:
+                # A poller must never observe the terminal status without the
+                # corresponding last event. Roll both back if this worker lost.
+                conn.execute("BEGIN IMMEDIATE")
+                data = result if status == STATUS_DONE else error
+                kind = EVENT_RESULT if status == STATUS_DONE else EVENT_ERROR
+                seq = conn.execute(
+                    "SELECT COALESCE(MAX(seq),0)+1 FROM stream_events WHERE stream_id=?", (stream_id,)
+                ).fetchone()[0]
+                event = StreamEvent(seq=seq, ts=now, type=kind, data=data or {})
+                conn.execute("INSERT INTO stream_events (stream_id, seq, ts, type, data) VALUES (?, ?, ?, ?, ?)",
+                             (stream_id, seq, now, kind, json.dumps(event.data, ensure_ascii=False, default=str)))
+            changed = conn.execute(
+                """
+                UPDATE stream_runs
+                   SET status = ?, result_json = ?, error_json = ?, finished_at = ?, updated_at = ?
+                 WHERE stream_id = ? AND status IN (?, ?)
+                """,
+                (
+                    status,
+                    json.dumps(result, ensure_ascii=False, default=str) if result is not None else None,
+                    json.dumps(error, ensure_ascii=False, default=str) if error is not None else None,
+                    now,
+                    now,
+                    stream_id, STATUS_QUEUED, STATUS_QUEUED if queued_only else STATUS_RUNNING,
+                ),
+            )
+            if changed.rowcount != 1:
+                conn.rollback()
+                return False
+            conn.commit()
+            # Publish terminal status and release this reservation before
+            # another poll can observe the terminal row under the lock.
+            reservation = getattr(self._event_worker, 'reservation', None)
+            if status in TERMINAL_STATUSES and reservation and reservation[0] == stream_id:
+                reservation[1]()
+                self._event_worker.reservation = None
+        if event is not None:
+            get_hub().publish(stream_id, event)
+        return True
 
     # ---------- 事件 ----------
 
@@ -369,18 +501,27 @@ class StreamRunStore:
         now = time.time()
         payload = json.dumps(data, ensure_ascii=False, default=str)
         with self._lock:
-            conn = self._connect()
+            writer = getattr(self._event_worker, 'connection', None)
+            conn = writer or self._connect()
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
-                    "SELECT COALESCE(MAX(seq), 0) AS m FROM stream_events WHERE stream_id = ?",
-                    (stream_id,),
+                    "SELECT COALESCE(MAX(seq), 0) AS m, (SELECT status FROM stream_runs WHERE stream_id=?) AS state "
+                    "FROM stream_events WHERE stream_id = ?", (stream_id, stream_id),
                 ).fetchone()
+                if row["state"] in (*TERMINAL_STATUSES, STATUS_INTERRUPTED):
+                    if partial is not None:
+                        raise ValueError('delta requires a running stream')
+                    conn.rollback()
+                    return 0
                 seq = int(row["m"] or 0) + 1
                 conn.execute(
                     "INSERT INTO stream_events (stream_id, seq, ts, type, data) VALUES (?, ?, ?, ?, ?)",
                     (stream_id, seq, now, event_type, payload),
                 )
+                if event_type == EVENT_STATUS and isinstance(data.get('phase'), str):
+                    conn.execute('UPDATE stream_runs SET phase=?, updated_at=? WHERE stream_id=? AND status IN (?,?)',
+                                 (data['phase'], now, stream_id, STATUS_QUEUED, STATUS_RUNNING))
                 if partial is not None:
                     changed = conn.execute(
                         "UPDATE stream_runs SET partial_text = partial_text || ?, updated_at = ? "
@@ -394,22 +535,19 @@ class StreamRunStore:
                 conn.rollback()
                 raise
             finally:
-                conn.close()
+                if writer is None:
+                    conn.close()
         event = StreamEvent(seq=seq, ts=now, type=event_type, data=data)
         get_hub().publish(stream_id, event)
         return seq
 
     def events_since(self, stream_id: str, after: int = 0, limit: int = 2000) -> List[Dict[str, Any]]:
-        with self._lock:
-            conn = self._connect()
-            try:
-                rows = conn.execute(
-                    "SELECT seq, ts, type, data FROM stream_events "
-                    "WHERE stream_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
-                    (stream_id, after, limit),
-                ).fetchall()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            rows = conn.execute(
+                "SELECT seq, ts, type, data FROM stream_events "
+                "WHERE stream_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
+                (stream_id, after, limit),
+            ).fetchall()
         events: List[Dict[str, Any]] = []
         for row in rows:
             try:
@@ -420,85 +558,65 @@ class StreamRunStore:
         return events
 
     def last_seq(self, stream_id: str) -> int:
-        with self._lock:
-            conn = self._connect()
-            try:
-                row = conn.execute(
-                    "SELECT MAX(seq) AS m FROM stream_events WHERE stream_id = ?", (stream_id,)
-                ).fetchone()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            row = conn.execute(
+                "SELECT MAX(seq) AS m FROM stream_events WHERE stream_id = ?", (stream_id,)
+            ).fetchone()
         return int(row["m"] or 0) if row else 0
 
     def trim_events(self, stream_id: str, keep_last: int = 4000) -> None:
         """事件日志裁剪(只保留尾部,避免长会话无限膨胀)。"""
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    """
-                    DELETE FROM stream_events
-                     WHERE stream_id = ?
-                       AND seq < (
-                            SELECT COALESCE(MIN(seq), 0) FROM (
-                                SELECT seq FROM stream_events WHERE stream_id = ? ORDER BY seq DESC LIMIT ?
-                            )
-                       )
-                       AND (SELECT COUNT(*) FROM stream_events WHERE stream_id = ?) > ?
-                    """,
-                    (stream_id, stream_id, keep_last, stream_id, keep_last),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            conn.execute(
+                """
+                DELETE FROM stream_events
+                 WHERE stream_id = ?
+                   AND seq < (
+                        SELECT COALESCE(MIN(seq), 0) FROM (
+                            SELECT seq FROM stream_events WHERE stream_id = ? ORDER BY seq DESC LIMIT ?
+                        )
+                   )
+                   AND (SELECT COUNT(*) FROM stream_events WHERE stream_id = ?) > ?
+                """,
+                (stream_id, stream_id, keep_last, stream_id, keep_last),
+            )
+            conn.commit()
 
     # ---------- 监控 ----------
 
     def bump(self, key: str, amount: float = 1.0) -> None:
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    "INSERT INTO stream_metrics (key, value) VALUES (?, ?) "
-                    "ON CONFLICT(key) DO UPDATE SET value = value + excluded.value",
-                    (key, amount),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            conn.execute(
+                "INSERT INTO stream_metrics (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = value + excluded.value",
+                (key, amount),
+            )
+            conn.commit()
 
     def metrics(self) -> Dict[str, float]:
-        with self._lock:
-            conn = self._connect()
-            try:
-                rows = conn.execute("SELECT key, value FROM stream_metrics").fetchall()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            rows = conn.execute("SELECT key, value FROM stream_metrics").fetchall()
         return {row["key"]: float(row["value"]) for row in rows}
 
     def stats(self) -> Dict[str, Any]:
         """流式运行的监控面板数据。"""
-        with self._lock:
-            conn = self._connect()
-            try:
-                status_rows = conn.execute(
-                    "SELECT status, COUNT(*) AS n FROM stream_runs GROUP BY status"
-                ).fetchall()
-                totals = conn.execute(
-                    """
-                    SELECT COUNT(*) AS total,
-                           AVG(CASE WHEN finished_at IS NOT NULL
-                                    THEN finished_at - created_at END) AS avg_ms
-                      FROM stream_runs
-                    """
-                ).fetchone()
-                events = conn.execute("SELECT COUNT(*) AS n FROM stream_events").fetchone()
-                active = conn.execute(
-                    "SELECT COUNT(*) AS n FROM stream_runs WHERE status IN (?, ?)",
-                    (STATUS_RUNNING, STATUS_QUEUED),
-                ).fetchone()
-            finally:
-                conn.close()
+        with self._control_db() as conn:
+            status_rows = conn.execute(
+                "SELECT status, COUNT(*) AS n FROM stream_runs GROUP BY status"
+            ).fetchall()
+            totals = conn.execute(
+                """
+                SELECT COUNT(*) AS total,
+                       AVG(CASE WHEN finished_at IS NOT NULL
+                                THEN finished_at - created_at END) AS avg_ms
+                  FROM stream_runs
+                """
+            ).fetchone()
+            events = conn.execute("SELECT COUNT(*) AS n FROM stream_events").fetchone()
+            active = conn.execute(
+                "SELECT COUNT(*) AS n FROM stream_runs WHERE status IN (?, ?)",
+                (STATUS_RUNNING, STATUS_QUEUED),
+            ).fetchone()
         by_status = {row["status"]: int(row["n"]) for row in status_rows}
         metrics = self.metrics()
         total = int(totals["total"] or 0)
@@ -604,30 +722,48 @@ def phase_label(step: str, label: str = "") -> str:
 
 
 def trim_overlap(prefix: str, incoming: str) -> str:
-    """续写时裁掉与已有正文重复的前缀(避免"续了又重")。
-
-    取最长公共前缀长度,若 incoming 以该前缀开头则裁掉;否则按行/句边界找重叠。
-    """
+    """Only an exact suffix repeated at the start is an echo. Never cut a shared heading."""
     if not prefix or not incoming:
         return incoming
-    max_len = min(len(prefix), len(incoming))
-    # 二分找最长公共前缀
-    low, high = 0, max_len
-    while low < high:
-        mid = (low + high + 1) // 2
-        if incoming[:mid] == prefix[:mid]:
-            low = mid
-        else:
-            high = mid - 1
-    common = low
-    if common >= 8 and incoming.startswith(prefix[:common]):
-        return incoming[common:]
-    # 退一步:按最后 200 字符找重叠起点
-    tail = prefix[-200:]
-    idx = incoming.find(tail[:60]) if len(tail) >= 60 else -1
-    if idx > 0:
-        return incoming[idx + 60:]
+    for size in range(min(4000, len(prefix), len(incoming)), 7, -1):
+        if prefix.endswith(incoming[:size]):
+            return incoming[size:]
     return incoming
+
+
+class _ContinuationStart:
+    """Wait across chunk boundaries only while a longer suffix could still match."""
+
+    def __init__(self, prefix):
+        self.prefix = prefix[-4000:] if len(prefix) >= 8 else ''
+        self.pending = ''
+
+    def feed(self, text, *, final=False):
+        if not self.prefix:
+            return text
+        combined = self.pending + text
+        if not final and len(combined) < len(self.prefix):
+            # Any potential match must begin at least eight characters from the end.
+            last_start = len(self.prefix) - max(8, len(combined) + 1)
+            if last_start >= 0 and self.prefix.find(combined, 0, last_start + len(combined)) >= 0:
+                self.pending = combined
+                return ''
+        result = trim_overlap(self.prefix, combined)
+        self.prefix = self.pending = ''
+        return result
+
+
+from contextvars import ContextVar
+
+_continuation = ContextVar("run_continuation", default=None)
+
+
+def continuation_history(user_id, conversation_id):
+    """The interrupted answer is assistant context, never a user-supplied fact."""
+    state = _continuation.get()
+    if not state or state[:2] != (user_id, conversation_id):
+        return []
+    return [{"role": "user", "content": state[2]}, {"role": "assistant", "content": state[3]}]
 
 
 def execute_run(
@@ -643,17 +779,15 @@ def execute_run(
     关键点:客户端断开不影响本轮 —— 事件落盘,重连按 seq 续传。
     """
     store = store or get_stream_store()
-    hub = get_hub()
-
     from agent.trace import JobCancelled, Trace
 
     message = request.get("message", "")
     conversation_id = request.get("conversation_id")
-    continuation_prefix = request.get("continuation_prefix") or ""
+    continuation_prefix = (request.get("continuation_prefix") or "")[-4000:]
+    start_buffer = _ContinuationStart(continuation_prefix)
     start_new = bool(request.get("start_new"))
 
     def emit_status(step: str, label: str, status: str = "running", extra: Optional[Dict] = None) -> None:
-        store.update_run(stream_id, phase=phase_label(step, label))
         payload = {
             "phase": phase_label(step, label),
             "step": step,
@@ -664,14 +798,25 @@ def execute_run(
             payload.update(extra)
         store.append_event(stream_id, EVENT_STATUS, payload)
 
+    def bind_conversation():
+        # GreenAgent allocates a new id before its first trace step. Save it
+        # before any partial text so a cancelled first turn can be continued.
+        nonlocal conversation_id
+        if not conversation_id:
+            from agent.run_context import current_run
+            ctx = current_run()
+            if ctx and ctx.conversation_id and ctx.user_id == user_id:
+                conversation_id = ctx.conversation_id
+                store.update_run(stream_id, conversation_id=conversation_id)
+
     def on_step(entry: Dict[str, Any]) -> None:
+        bind_conversation()
         if cancel_event.is_set():
             raise JobCancelled()
         step = entry.get("step", "")
         label = entry.get("label", "")
         status = entry.get("status", "done")
         # 真实阶段落到运行状态(前端状态条直接显示,不再自编)
-        store.update_run(stream_id, phase=phase_label(step, label))
         store.append_event(
             stream_id,
             EVENT_STATUS,
@@ -681,6 +826,11 @@ def execute_run(
                 "label": label,
                 "status": status,
                 "id": entry.get("id"),
+                "version": 1,
+                "step_id": entry.get("step_id", entry.get("id")),
+                "parent_id": entry.get("parent_id"),
+                "finished_at": entry.get("finished_at"),
+                "timing_kind": entry.get("timing_kind"),
                 "elapsed_ms": entry.get("elapsed_ms"),
                 "duration_ms": entry.get("duration_ms"),
                 "ts": entry.get("ts"),
@@ -689,16 +839,14 @@ def execute_run(
         )
 
     def on_delta(piece: str) -> None:
+        bind_conversation()
         if cancel_event.is_set():
             raise JobCancelled()
         if not piece:
             return
-        text = piece
-        if continuation_prefix and not getattr(on_delta, "_trimmed", False):
-            text = trim_overlap(continuation_prefix, piece)
-            on_delta._trimmed = True  # type: ignore[attr-defined]
-            if not text:
-                return
+        text = start_buffer.feed(piece)
+        if not text:
+            return
         store.append_delta(stream_id, text)
         if not getattr(on_delta, "_first", True):
             return
@@ -708,43 +856,83 @@ def execute_run(
         store.bump("first_delta_ms_sum", (time.time() - created_at) * 1000)
         store.bump("first_delta_count", 1)
 
+    if not store.claim_run(stream_id, user_id):
+        return
+    if getattr(store._event_worker, 'reservation', None):
+        store._event_worker.claimed = stream_id
     trace = Trace(on_step=on_step)
-    emit_status("start", "准备本轮处理", "running")
-    store.update_run(stream_id, status=STATUS_RUNNING)
+
+    def cancelled():
+        store.finish_run(stream_id, STATUS_CANCELLED,
+                         error={"code": "CANCELLED", "message": "本轮已停止。"}, emit_terminal=True)
 
     try:
-        response = agent.chat_enhanced(
-            user_id,
-            message,
-            conversation_id,
-            trace=trace,
-            user_location=request.get("location") or None,
-            start_new=start_new,
-            on_delta=on_delta,
-            cancel_event=cancel_event,
-            plan_action=request.get("plan_action"),
-        )
+        if cancel_event.is_set():
+            raise JobCancelled()
+        emit_status("start", "准备本轮处理", "running")
+        if callable(agent) and not hasattr(agent, 'chat_enhanced'):
+            agent = agent()
+        if cancel_event.is_set():
+            raise JobCancelled()
+        extra_kwargs = {}
+        if request.get("command_id"):
+            extra_kwargs["command_id"] = request["command_id"]
+            extra_kwargs["command_fingerprint"] = request.get("command_fingerprint")
+        location = request.get("location")
+        if request.get("location_context") is not None:
+            from server.routers.chat import request_location
+            location = request_location(request["location_context"], user_id, request)
+        turn = None
+        if conversation_id and continuation_prefix and request.get("original_message"):
+            turn = (user_id, conversation_id, request["original_message"], continuation_prefix[-4000:])
+        token = _continuation.set(turn)
+        try:
+            response = agent.chat_enhanced(
+                user_id,
+                message,
+                conversation_id,
+                trace=trace,
+                user_location=location or None,
+                start_new=start_new,
+                on_delta=on_delta,
+                cancel_event=cancel_event,
+                plan_action=request.get("plan_action"),
+                **extra_kwargs,
+            )
+        finally:
+            _continuation.reset(token)
+            tail = start_buffer.feed("", final=True)
+            if tail and not cancel_event.is_set():
+                store.append_delta(stream_id, tail)
+        info = getattr(response, 'personalization_info', None) or {}
+        receipt = info.get('conversation_commit') if isinstance(info, dict) else None
+        saved = isinstance(receipt, dict) and receipt.get('saved') is True
+        # Blocking providers may return without a final trace or token callback.
+        seal = getattr(cancel_event, 'begin_commit', None)
+        if not saved and (cancel_event.is_set() or (seal and not seal())):
+            raise JobCancelled()
     except (JobCancelled, __import__("asyncio").CancelledError):
-        store.finish_run(stream_id, STATUS_CANCELLED, error={"code": "CANCELLED", "message": "本轮已停止。"})
-        store.append_event(stream_id, EVENT_ERROR, {"code": "CANCELLED", "message": "本轮已停止。"})
-        _log.info("[stream-run] %s cancelled", stream_id)
+        cancelled()
         return
     except Exception as exc:  # noqa: BLE001 —— 兜底成公开错误
         from agent.llm_wait import public_wait_error
 
+        if cancel_event.is_set():
+            cancelled()
+            return
         public = public_wait_error(exc)
         error = (
             {"code": public["code"], "message": public["message"]}
             if public
             else {"code": "INTERNAL", "message": "本轮回答未能完成,请稍后重试。"}
         )
-        store.finish_run(stream_id, STATUS_FAILED, error=error)
-        store.append_event(stream_id, EVENT_ERROR, error)
+        if not store.finish_run(stream_id, STATUS_FAILED, error=error, emit_terminal=True):
+            return
         _log.warning("[stream-run] %s failed: %s", stream_id, type(exc).__name__)
         return
 
     result = {
-        "message": getattr(response, "message", ""),
+        "message": trim_overlap(continuation_prefix, getattr(response, "message", "")),
         "conversation_id": getattr(response, "conversation_id", conversation_id),
         "intent": getattr(response, "intent", "react"),
         "suggestions": getattr(response, "suggestions", []),
@@ -757,8 +945,8 @@ def execute_run(
         "trace": getattr(response, "trace", []),
     }
     store.update_run(stream_id, conversation_id=str(result.get("conversation_id") or ""))
-    store.finish_run(stream_id, STATUS_DONE, result=result)
-    store.append_event(stream_id, EVENT_RESULT, result)
+    if not store.finish_run(stream_id, STATUS_DONE, result=result, emit_terminal=True):
+        return
     store.bump("completed")
     try:
         store.trim_events(stream_id)
@@ -780,11 +968,18 @@ def spawn_run(
     RAG 引擎(约 30s),放在请求线程里会把首包时间吃光 —— 传函数则由 worker 线程构造。
     """
     store = store or get_stream_store()
+    run = store.get_run(stream_id, user_id)
+    if not run or run["status"] != STATUS_QUEUED:
+        return
+    from server.chat_jobs import ChatJobCancelled, get_chat_job_store
+    jobs = get_chat_job_store()
+    release_capacity = jobs.reserve_stream_turn(user_id)
     cancel_event = store.cancel_event(stream_id)
-    agent_getter = agent if callable(agent) else (lambda: agent)
 
     def _worker() -> None:
         set_llm_user = None
+        store._event_worker.reservation = (stream_id, release_capacity)
+        store._event_worker.claimed = None
         try:
             from llm.client import set_llm_user as _set
 
@@ -793,37 +988,47 @@ def spawn_run(
         except Exception:
             pass
         try:
-            from server.chat_jobs import get_chat_job_store
-
-            # 复用既有的账号级并发闸:一个账号同时只跑一轮,超出容量直接拒。
-            with get_chat_job_store().inline_turn(user_id):
-                execute_run(stream_id, user_id, request, agent_getter(), cancel_event, store=store)
+            from contextlib import nullcontext
+            try:
+                from agent.company.events import emitter as _company_emitter
+            except Exception:
+                _company_emitter = None
+            _company_ctx = (_company_emitter(lambda kind, payload: store.append_event(stream_id, kind, payload))
+                            if _company_emitter is not None else nullcontext())
+            with jobs.stream_execution_slot(cancel_event), store.event_writer(), _company_ctx:
+                execute_run(stream_id, user_id, request, agent, cancel_event, store=store)
+        except ChatJobCancelled:
+            store.finish_run(stream_id, STATUS_CANCELLED,
+                             error={"code": "CANCELLED", "message": "本轮已停止。"},
+                             emit_terminal=True, queued_only=store._event_worker.claimed != stream_id)
         except Exception as exc:  # noqa: BLE001
             _log.warning("[stream-run] %s worker 失败: %s", stream_id, type(exc).__name__)
+            if store._event_worker.reservation is None:
+                return
             try:
-                store.finish_run(
-                    stream_id,
-                    STATUS_FAILED,
-                    error={"code": "INTERNAL", "message": "本轮回答未能完成,请稍后重试。"},
-                )
-                store.append_event(
-                    stream_id,
-                    EVENT_ERROR,
-                    {"code": "INTERNAL", "message": "本轮回答未能完成,请稍后重试。"},
-                )
-            except Exception:
-                pass
+                store.finish_run(stream_id, STATUS_FAILED,
+                                 error={"code": "INTERNAL", "message": "本轮回答未能完成,请稍后重试。"},
+                                 emit_terminal=True, queued_only=store._event_worker.claimed != stream_id)
+            except Exception as write_error:
+                _log.warning("[stream-run] terminal write failed: %s", type(write_error).__name__)
         finally:
             if set_llm_user is not None:
                 try:
                     set_llm_user(None)
                 except Exception:
                     pass
+            del store._event_worker.reservation
+            del store._event_worker.claimed
             store.release_cancel_event(stream_id)
+            release_capacity()
 
-    thread = threading.Thread(target=_worker, name=f"stream-run-{stream_id[-6:]}", daemon=True)
-    thread.start()
-    return thread
+    try:
+        jobs.submit_stream(_worker)
+    except BaseException:
+        release_capacity()
+        store.release_cancel_event(stream_id)
+        raise
+    return None
 
 
 def mark_orphaned_runs_interrupted() -> int:
@@ -866,4 +1071,8 @@ __all__ = [
     "EVENT_RESULT",
     "EVENT_ERROR",
     "EVENT_HEARTBEAT",
+    "EVENT_ITEM",
+    "EVENT_PLAN",
+    "EVENT_APPROVAL",
+    "EVENT_ARTIFACT",
 ]

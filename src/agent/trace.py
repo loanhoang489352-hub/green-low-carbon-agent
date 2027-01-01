@@ -14,6 +14,7 @@ step 取值: intent / rag / memory / recommendations / llm / tool / skill /
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any, Callable, Dict, List, Optional
@@ -38,6 +39,18 @@ class Trace:
         self._clock_start = perf_counter()
         self._step_starts: Dict[int, float] = {}
 
+        self._parent_id = None
+
+    @contextmanager
+    def children_of(self, index: int):
+        """A caller explicitly owns the steps produced by its delegated work."""
+        previous = self._parent_id
+        self._parent_id = index
+        try:
+            yield
+        finally:
+            self._parent_id = previous
+
     def elapsed_ms(self) -> float:
         return round((perf_counter() - self._clock_start) * 1000, 2)
 
@@ -54,6 +67,8 @@ class Trace:
         """记录一步并(若有回调)实时发出。返回该步索引(便于后续 update 改成 done)。"""
         entry: Dict[str, Any] = {
             "id": len(self.steps),
+            "step_id": len(self.steps),
+            "parent_id": self._parent_id,
             "step": step,
             "label": label,
             "status": status,

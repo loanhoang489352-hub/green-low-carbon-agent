@@ -1,0 +1,118 @@
+{
+  "passed": true,
+  "release_id": "20261219-162534-ecc785",
+  "manifest_sha256": "b9ac3a7c56437759f5ebe17e7494b288b05c0da09f99e3a97a949a105a05504a",
+  "file_count": 664,
+  "overlay": [
+    "src/agent/core.py",
+    "src/agent/turn_memory.py",
+    "src/agent/routing/router.py",
+    "src/agent/routing/jev.py",
+    "src/agent/templates/travel_plan_report.html",
+    "src/agent/templates/energy_plan_report.html",
+    "src/agent/energy/handler.py",
+    "src/agent/energy/household_store.py",
+    "src/agent/energy/response.py",
+    "src/agent/travel/handler.py",
+    "src/agent/travel/presentation.py",
+    "src/agent/travel/intake.py",
+    "src/agent/travel/journey.py",
+    "src/agent/travel/request.py",
+    "src/agent/travel/state.py",
+    "src/memory/archive_search.py",
+    "src/memory/codex_memory.py",
+    "src/memory/cognitive_memory.py",
+    "src/memory/structured.py",
+    "web/energy-card.js",
+    "web/index.html",
+    "web/theory-showcase.js",
+    "web/memory-continuity.js",
+    "web/codex-ui.css",
+    "web/travel-map.js"
+  ],
+  "unchanged": 639,
+  "groups": {
+    "travelFinal": "tests/test_month_travel_20261219.py tests/test_travel_intake.py tests/test_choice_first.py tests/test_itinerary_journey_20261029.py tests/test_itinerary_revision_loop20.py tests/test_itinerary_time_bound_loop43.py tests/test_travel_turn_quality_20261212.py tests/test_travel_plan_state_context_20261212.py tests/test_itinerary_personalized_actions_20261212.py tests/test_travel_hotel_nearby_20261208.py tests/test_travel_origin_react_20261212.py tests/test_travel_report_followup_20261208.py",
+    "energyFinal": "tests/test_month_energy_20261219.py tests/test_energy_fast_response.py tests/test_energy_handler_loop12.py tests/test_household_constraints_loop30.py tests/test_travel_energy_staged_lifecycle_20261218.py tests/test_energy_personalization.py tests/test_profile_context_core_20261022.py",
+    "memoryFinal": "tests/test_month_integration_20261219.py tests/test_month_jev_20261219.py tests/test_month_memory_20261219.py tests/test_memory_delivery_20261219.py tests/test_memory_task_resume_20261219.py tests/test_memory_session_link_20261219.py tests/test_chat_context_trace.py tests/test_central_loop_20261213.py tests/test_codex_memory_task_stack_20261219.py tests/test_wiki_retrieval_store_integration.py tests/test_wiki_retrieval.py tests/test_rag_evidence_contract.py tests/test_route_jev_restore_20261104.py tests/test_trace_profile_jev.py tests/test_startup_assets_20261219.py"
+  },
+  "passed_cases": {
+    "travelFinal": 202,
+    "energyFinal": 105,
+    "memoryFinal": 176
+  },
+  "browser": {
+    "pass": true,
+    "checks": [
+      {
+        "width": 1440,
+        "milliseconds": 846
+      },
+      {
+        "width": 1280,
+        "milliseconds": 564
+      },
+      {
+        "width": 390,
+        "milliseconds": 508
+      },
+      {
+        "width": 360,
+        "milliseconds": 497
+      }
+    ],
+    "sha256": "c6ebfdb9f608fe87a363dc271062425331bd832624e08b7cac5e947e4c6478bb"
+  },
+  "playwright_exit_codes": {
+    "month_ui_20261219": 0,
+    "public_startup_20261219": 0,
+    "memory_continuity_ui_20261219": 0,
+    "staged_ux_studio_ui_20261218": 0,
+    "chat_mixer_theory_ui_20261218": 0,
+    "choice_first_ui": 0,
+    "codex_stream_ui_20261217": 0
+  },
+  "test_sha256": {
+    "tests/test_month_travel_20261219.py": "c53f3ae00ec7bb0323462c2e14baaf89455355afdede4f5253a5addc35d53a91",
+    "tests/test_travel_intake.py": "00dadf48c7e5710cfa75359af90dfe2f6b3a9b5d62661d5a5587503ed493a1b2",
+    "tests/test_choice_first.py": "93dbb15a4bab62b9f3f626f61c59603c94ac84428e00fc58b15e178948fe670c",
+    "tests/test_itinerary_journey_20261029.py": "dca758c3fc09fbc56527a4c956bc1f7e8a7f873e1f9c4a540c42cf4ee8a818b0",
+    "tests/test_itinerary_revision_loop20.py": "3234596e87658be5357b14acd6053b4707c58a414355d6bcd7e9dfddee16fe07",
+    "tests/test_itinerary_time_bound_loop43.py": "4e502a554a809d12cd3c9c94c29c77768267a3ee38040de2edc175c1ce257fc5",
+    "tests/test_travel_turn_quality_20261212.py": "a01d12f57b16dc88373520c523201c2f9f9b4ed53a0e30a55f9278024dc4430f",
+    "tests/test_travel_plan_state_context_20261212.py": "e1670453ecf88acb89a4bc8e7df553016c64bae947e094a24f9c7145741b7b7b",
+    "tests/test_itinerary_personalized_actions_20261212.py": "b996a0822bcf9e18b9c5aa1d475fb99839ca9a5e5118b26b0bcd0b0808a5b7df",
+    "tests/test_travel_hotel_nearby_20261208.py": "ef822775bbfa246ed610c88ef896f9eb58ea93fd6ffde602e661fe18d897fe7f",
+    "tests/test_travel_origin_react_20261212.py": "70a366eaf2628e5e8cbef16ff1c2f842343a395d26e02899f8bb6216f9e0ac66",
+    "tests/test_travel_report_followup_20261208.py": "55d4a486b801383c8aad0e783e44c7415117b12228f8891169e899b3475f603e",
+    "tests/test_month_energy_20261219.py": "95a9f325da406e969d3340ff8880e5a5f3fc0e43d0a3c99aed70c4546040e3b3",
+    "tests/test_energy_fast_response.py": "1cecea43a98b97eb974a527f3bb4a2ab77d8aea45d4aa8efbeee8d996901a652",
+    "tests/test_energy_handler_loop12.py": "047184ac5f86cde842b204b543f7d754e2a9e0d9c4b387e075d00c87cfa595d6",
+    "tests/test_household_constraints_loop30.py": "d3e14eccceacf9db079518447d24a5dad189424b23e110756907634a1591732b",
+    "tests/test_travel_energy_staged_lifecycle_20261218.py": "43a4cc704291ad121f4538da865128ec74e693f28e7a3637aaa9ebf8871177ba",
+    "tests/test_energy_personalization.py": "54fcb2b15f996f7e2d747e1ab8cc728135812e861c78085b76db5828b50a5b3f",
+    "tests/test_profile_context_core_20261022.py": "9cff22c4518deae869d943079ed78438d0c4002ec71ea2cf627188a9dcabfce4",
+    "tests/test_month_integration_20261219.py": "68b8224819d83aae02a207b3d72d32bfadc2451301edd6750f85b8ae3f76bdda",
+    "tests/test_month_jev_20261219.py": "cbd40c89b1fb7d96561db44ae0d3fea38a158eb8917ecc117e60ea015d5c6aff",
+    "tests/test_month_memory_20261219.py": "7edfdc5528f69f8f3a2276385464688c2e2f29712d88cc99ad1e9c3bbed958a6",
+    "tests/test_memory_delivery_20261219.py": "53c22835d633e3caf4a9a0acda8e9daca13f4f79747ab150ab50fbd58bfce6c7",
+    "tests/test_memory_task_resume_20261219.py": "bb1a3b275d0de880cf4ed95c65bf3e0a0b730c6ecc7fcfd510dae6220c9f59df",
+    "tests/test_memory_session_link_20261219.py": "4f7ffb1e8fa46620cc4557adc1d9094223d34c9fb70d36058c2317f13dcdce2c",
+    "tests/test_chat_context_trace.py": "724417112ba8d9dabfce24d3f80b5c08250a349025310ff325b9be0526be36f8",
+    "tests/test_central_loop_20261213.py": "75e70688c092a85243700875bc10ad344b0ac0b2fda46596bb4bc386aa180cfa",
+    "tests/test_codex_memory_task_stack_20261219.py": "39c45a5d7fae9fd0c6223541a3c5d70a6892e81e50032905d65f46e238c834aa",
+    "tests/test_wiki_retrieval_store_integration.py": "74716af2e52a89a24dc5d6a25c30675aaa11aa64bd9a18eed93e72f0f9c87627",
+    "tests/test_wiki_retrieval.py": "1a95a30663c51faa99ae303f42870bd9389de63fde49a4697beeb3a175c370d2",
+    "tests/test_rag_evidence_contract.py": "69132ae1daea062a0022575799b5e9f2435d21c9dab69899345350ccd2bc3ec9",
+    "tests/test_route_jev_restore_20261104.py": "8688ed14436cd98afa27e5303defe2de776c709c1146b8519734ad41f9fd27a8",
+    "tests/test_trace_profile_jev.py": "185e0a569bc2c32a8463f5e83ae6c809e07d065127d038368426e40a444799ec",
+    "tests/test_startup_assets_20261219.py": "37f7917bbd8fbb494672b4682bc1906d32f55afe51708a87fc0aed760f5ef96e",
+    "tests/month_ui_20261219.cjs": "764cae6965ef5b661f5caa1dd0637e6837460867c437bc493e0fd10f04f1b8df",
+    "tests/public_startup_20261219.cjs": "c4f0472c0bedb8aae649051eaa441c432e6edeca2ad6ab36ac07e352d215896a",
+    "tests/memory_continuity_ui_20261219.cjs": "b0a1bb386ba972a9a1e5cc82e158b34411b83f568a1421b515632b7ced5cd99c",
+    "tests/staged_ux_studio_ui_20261218.cjs": "fe19f886dba479c0ef5179d380de459e8077236a9a3e5acb5670805c0ee166dd",
+    "tests/chat_mixer_theory_ui_20261218.cjs": "0d5c0b63009871a6c8d7b8f1f645a21ded3797592571c4d5da8e3e8c239afbbb",
+    "tests/choice_first_ui.cjs": "f5b1dcdaee88992464edb1babcd7c6a8f12b791359e86c84bfc3b88b6cc3d014",
+    "tests/codex_stream_ui_20261217.cjs": "0f2abfe93851e4a348e6892044088e18779260a036ba9433eaa791fa35438d3d"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "small_triples": 1771,
+  "samples": {
+    "CN": {
+      "budgets": 85,
+      "orders": [
+        "HCS",
+        "HSC",
+        "CHS",
+        "CSH",
+        "SHC",
+        "SCH"
+      ]
+    },
+    "DE": {
+      "budgets": 353,
+      "orders": [
+        "HCS",
+        "HSC",
+        "CHS",
+        "CSH",
+        "SHC",
+        "SCH"
+      ]
+    }
+  }
+}

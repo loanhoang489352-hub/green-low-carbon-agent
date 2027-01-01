@@ -1,0 +1,148 @@
+{
+  "prior": {
+    "money": {
+      "n": 4,
+      "exact": 4,
+      "no_return": 0
+    },
+    "comfort": {
+      "n": 4,
+      "exact": 4,
+      "no_return": 0
+    },
+    "easy": {
+      "n": 4,
+      "exact": 4,
+      "no_return": 0
+    },
+    "none": {
+      "n": 6,
+      "exact": 6,
+      "no_return": 6
+    }
+  },
+  "diagnostic": {
+    "money": {
+      "n": 8,
+      "exact": 1,
+      "no_return": 7
+    },
+    "environment": {
+      "n": 8,
+      "exact": 1,
+      "no_return": 7
+    },
+    "comfort": {
+      "n": 8,
+      "exact": 3,
+      "no_return": 5
+    },
+    "easy": {
+      "n": 8,
+      "exact": 3,
+      "no_return": 5
+    },
+    "none": {
+      "n": 16,
+      "exact": 16,
+      "no_return": 16
+    }
+  },
+  "sha": {
+    "oldscript": "951e4634460d48e87f86ae30b3d662ac874ab66fe6a5f85f7a124d94986bc288",
+    "probe": "ec89268a62ed12b4e7dafbefca9383fa74c2bdc8d8f0278ff141301d27e0971d",
+    "function": "0dbe1669ca3e306633af37c6074eddfc858598f866a4e57c07013c4b932cf462"
+  },
+  "generic_first": [
+    0,
+    0,
+    0
+  ],
+  "enabled": [
+    10,
+    10,
+    10
+  ],
+  "barrier": {
+    "comfort": [
+      1,
+      false,
+      true,
+      false
+    ],
+    "family": [
+      1,
+      true,
+      false,
+      false
+    ],
+    "forgot": [
+      1,
+      false,
+      false,
+      true
+    ],
+    "temporary_barrier": [
+      1,
+      false,
+      false,
+      false
+    ],
+    "unsupported": [
+      1,
+      false,
+      false,
+      false
+    ],
+    "already": [
+      1,
+      false,
+      false,
+      false
+    ]
+  },
+  "plan_n": 2304,
+  "plan": {
+    "drop": 2304,
+    "same_pool": 2304,
+    "rank_same": 2304,
+    "done_equal": 2304,
+    "first_equal": 1904,
+    "top3_equal": 1112,
+    "members_equal": 1136
+  },
+  "rank_counts": {
+    "1": [
+      384,
+      0
+    ],
+    "2": [
+      384,
+      0
+    ],
+    "3": [
+      384,
+      0
+    ],
+    "4": [
+      384,
+      376
+    ],
+    "5": [
+      336,
+      320
+    ],
+    "6": [
+      240,
+      224
+    ],
+    "7": [
+      144,
+      144
+    ],
+    "8": [
+      48,
+      48
+    ]
+  }
+}

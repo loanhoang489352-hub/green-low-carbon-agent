@@ -1,0 +1,30 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=process.env.COMPANION_ROOT||path.resolve(__dirname,'..'),live=process.argv.includes('--public');
+(async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});try{const context=await browser.newContext();const page=await context.newPage();
+if(!live)await page.route('https://companion.test/**',route=>{const u=new URL(route.request().url());if(u.pathname.startsWith('/api/'))return route.fulfill({json:{}});const file=path.join(root,'web',u.pathname==='/'?'index.html':path.basename(u.pathname));return fs.existsSync(file)?route.fulfill({path:file}):route.fulfill({status:404,body:''});});
+await page.goto(live?'https://greenagent.top/?v=20261206.7':'https://companion.test/',{waitUntil:'domcontentloaded',timeout:60000});await page.waitForFunction(()=>window.greenPet);
+for(const width of [1440,1280,390,360]){await page.setViewportSize({width,height:900});const more=page.locator('.header-more');const entry=page.locator('#companion-appearance-button');if(!await entry.evaluate(el=>el.closest('details').open))await page.getByLabel('更多功能').click();await entry.click();const dialog=page.getByRole('dialog',{name:'定制小绿形象'});await dialog.waitFor();fs.mkdirSync(path.resolve(__dirname,'../.dev-run/companion-appearance-20261206'),{recursive:true});await page.screenshot({path:path.resolve(__dirname,'../.dev-run/companion-appearance-20261206/'+(live?'public':'full')+'-'+width+'.png'),animations:'disabled'});assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));await dialog.locator('[name=nickname]').fill('我的伙伴');assert.equal(await dialog.locator('.companion-appearance-preview strong').innerText(),'我的伙伴');await page.keyboard.press('Escape');assert.equal(await dialog.count(),0);assert(await page.getByLabel('更多功能').evaluate(el=>el===document.activeElement));}
+await page.setViewportSize({width:1440,height:1000});
+ const pet=page.locator('#eco-companion'),stage=page.locator('#eco-companion-stage');
+ if(await pet.evaluate(el=>el.classList.contains('is-compact')))await page.locator('#eco-companion-toggle').click();
+ const before=await pet.boundingBox(),hit=await stage.boundingBox();
+ await page.mouse.move(hit.x+hit.width*.5,hit.y+hit.height*.6);await page.mouse.down();await page.mouse.move(650,300,{steps:12});await page.mouse.up();
+ assert.equal(await page.getByRole('dialog').count(),0,'drag must not open customization');
+ const moved=await pet.boundingBox();assert(Math.abs(moved.x-before.x)>100,'full page pet did not move');
+ assert(moved.x>=11&&moved.y>=11);
+ const transform=await pet.evaluate(el=>getComputedStyle(el).transform);
+ const scale=await pet.evaluate(el=>Number(el.dataset.scale));assert(Math.abs(Number(transform.match(/matrix\(([^,]+)/)[1])-scale)<.01,'layout CSS overrides gesture scale');
+ await page.reload();await page.waitForFunction(()=>window.greenPet);const restored=await pet.boundingBox();assert(Math.abs(restored.x-moved.x)<3,'position not restored');
+ for(const width of [390,360]){await page.setViewportSize({width,height:844});await pet.waitFor({state:'visible'});let box=await stage.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height*.65);await page.mouse.down();await page.mouse.move(180,260,{steps:10});await page.mouse.up();box=await pet.boundingBox();assert(box.x>=11&&box.y>=11&&box.x+box.width<=width-10);}
+ const cdp=await context.newCDPSession(page);let target=await stage.boundingBox();
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:target.x+target.width/2,y:target.y+target.height*.65,id:1}]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:100,y:180,id:1}]});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ let touchMoved=await pet.boundingBox();assert(touchMoved.y<300,'touch drag failed');
+ await stage.focus();const keyBefore=await pet.boundingBox();await page.keyboard.press('ArrowRight');assert((await pet.boundingBox()).x>keyBefore.x+10);
+ await page.setViewportSize({width:1440,height:1000});
+ const toggle=page.locator('#eco-companion-toggle');if(await pet.evaluate(el=>el.classList.contains('is-compact')))await toggle.click();
+ target=await stage.boundingBox();await page.mouse.move(target.x+target.width*.5,target.y+target.height*.6);await page.mouse.wheel(0,-100);
+ await page.waitForFunction(()=>Number(document.querySelector('#eco-companion').dataset.scale)>1.1);
+ await page.screenshot({path:require('node:path').resolve(__dirname,'../.dev-run/companion-appearance-20261206/drag-full-desktop.png'),animations:'disabled'});
+ console.log(JSON.stringify({status:'passed',environment:live?'public_guest':'full_page_fixture',checks:'full page mouse/touch/keyboard drag, wheel, scale agreement, restore, mobile visibility, four-width editor'}));}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

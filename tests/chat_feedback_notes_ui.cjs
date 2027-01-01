@@ -52,7 +52,9 @@ const root = path.resolve(__dirname, '..');
     await page.goto('https://green.test/');
     await page.getByText('测试用户',{exact:true}).waitFor();
     const color=await page.locator('.auth-username').evaluate(el=>getComputedStyle(el).color);
-    assert.equal(color,'rgb(25, 55, 46)','username has dark text on white header');
+    assert.equal(color,'rgb(24, 53, 46)','username has dark text on white header');
+    const toggle = page.locator('#eco-companion-toggle');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
     await page.locator('#eco-companion-bubble').click();
     assert.match(await page.locator('#message-input').inputValue(),/今天.*低碳小行动/);
     console.log('PASS: visible username and real pointer click on pet quick input');
@@ -120,7 +122,15 @@ const root = path.resolve(__dirname, '..');
       ]});
     });
     const routes=page.locator('.travel-route');
-    assert.match(await routes.first().innerText(),/粗估 0.29 kg CO₂\/人·次/);
+    // The chat fallback now renders validated scenario estimates & ranges honestly without promoting partial/invalid data.
+    assert.match(await routes.first().innerText(), /0\.286 kg .*情景估算/);
+    assert.match(await routes.last().innerText(), /2\.500–3\.000 kg .*情景范围/);
+    assert.equal(await page.evaluate(r=>travelCarbonLabel(r),{carbon_kg:1.2,carbon_status:'partial'}),'信息不足');
+    const sample = {carbon_kg:.286, carbon_unit:'kgCO2/人次', carbon_status:'estimated_scenario'};
+    assert.equal(await page.evaluate(r=>travelCarbonLabel(r),sample),'0.2860 kg CO₂/人·次');
+    const report = require('../skills/low-carbon-travel/assets/report.js');
+    assert.equal(report.carbonLabel({...sample,carbon_kg_range:{low:.286,high:.286}}),'0.286 kg CO₂/人·次（情景估算）');
+    assert.equal(report.carbonLabel({...sample,carbon_kg_range:{low:2.5,high:3}}),'2.500–3.000 kg CO₂/人·次（情景范围）');
     await routes.last().click();
     assert.match(await routes.last().getAttribute('class'),/focused/);
     await routes.first().focus(); await page.keyboard.press('Enter');
@@ -132,3 +142,4 @@ const root = path.resolve(__dirname, '..');
     assert.deepEqual(errors,[]);
   } finally { await context.close(); await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

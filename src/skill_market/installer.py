@@ -82,17 +82,17 @@ class SkillInstaller:
 
             report = scan_package(pkg_dir)
             violations = unauthorized(report, manifest.permissions)
-            if violations and not force:
+            if violations:
                 raise InstallError(
-                    "技能包使用了未声明的敏感能力,已拒绝安装(确认后可强制安装)",
+                    "技能包使用了未声明的敏感能力,已拒绝安装",
                     {
                         "violations": [v.to_dict() for v in violations],
-                        "hint": "在 skill.json 的 permissions 里声明所需权限,或使用 force=true",
+                        "hint": "在 skill.json 的 permissions 里声明所需权限并重新审核",
                     },
                 )
 
             checksum = compute_checksum(pkg_dir)
-            if manifest.sha256 and manifest.sha256 != checksum and not force:
+            if manifest.sha256 and manifest.sha256 != checksum:
                 raise InstallError(
                     "技能包校验和不匹配(可能被篡改或已变更)",
                     {"expected": manifest.sha256, "actual": checksum},
@@ -115,7 +115,10 @@ class SkillInstaller:
             }
             store.upsert_install(record)
 
+            execution_mode = self._execution_mode(installed_dir, manifest.to_dict())
             applied = self._apply(manifest.name)
+            state_info = self._reconcile_applied(manifest.name, record, enabled, applied, execution_mode)
+            record.update(state_info)
             record["applied"] = applied
             record["scan"] = report.to_dict()
             return record
@@ -135,7 +138,48 @@ class SkillInstaller:
         if path.is_dir() and path.name == name:
             shutil.rmtree(path, ignore_errors=True)
         store.remove_install(name)
-        return {"name": name, "status": "uninstalled"}
+        store.set_state(f"install_meta:{name}", "")
+        return {
+            "name": name,
+            "status": "uninstalled",
+            "effective_active": False,
+            "admission_status": "uninstalled",
+            "error_reason": [],
+        }
+
+    def rollback(self, name: str, *, remove: bool = False) -> Dict[str, Any]:
+        """回退已安装扩展(仅影响扩展,不触碰内置技能)。"""
+        record = store.get_install(name)
+        if not record:
+            raise InstallError(f"技能 '{name}' 未安装")
+        if remove:
+            return self.uninstall(name)
+        from .loader import get_package_loader
+
+        applied = get_package_loader().unload(name)
+        record["enabled"] = False
+        record["status"] = "rolled_back"
+        record["updated_at"] = time.time()
+        store.upsert_install(record)
+        execution_mode = self._execution_mode(Path(record.get("path") or ""), record.get("manifest") or {})
+        self._save_meta(
+            name,
+            admission_status="rolled_back",
+            error_reason=[],
+            effective_active=False,
+            registration_empty=False,
+            execution_mode=execution_mode,
+        )
+        return {
+            "name": name,
+            "status": "rolled_back",
+            "enabled": False,
+            "effective_active": False,
+            "admission_status": "rolled_back",
+            "error_reason": [],
+            "execution_mode": execution_mode,
+            "applied": applied,
+        }
 
     def update(self, name: str) -> Dict[str, Any]:
         record = store.get_install(name)
@@ -144,23 +188,172 @@ class SkillInstaller:
         source = record.get("source") or ""
         if not source:
             raise InstallError(f"技能 '{name}' 缺少可更新的来源")
-        result = self.install(source, name=name, force=True)
-        result["status"] = "updated"
+        result = self.install(source, name=name)
+        if result.get("status") == "installed":
+            result["status"] = "updated"
         return result
 
     def set_enabled(self, name: str, enabled: bool) -> Dict[str, Any]:
-        if not store.set_enabled(name, enabled):
+        record = store.get_install(name)
+        if not record:
             raise InstallError(f"技能 '{name}' 未安装")
         from .loader import get_package_loader
 
+        execution_mode = self._execution_mode(Path(record.get("path") or ""), record.get("manifest") or {})
         if enabled:
+            store.set_enabled(name, True)
             applied = self._apply(name)
-        else:
-            # 禁用 = 真正从运行时撤下(工具/技能/路由全部回滚)
-            applied = get_package_loader().unload(name)
-        return {"name": name, "enabled": enabled, "applied": applied}
+            state_info = self._reconcile_applied(name, record, True, applied, execution_mode)
+            return {
+                "name": name,
+                "enabled": state_info["enabled"],
+                "status": state_info["status"],
+                "effective_active": state_info["effective_active"],
+                "admission_status": state_info["admission_status"],
+                "error_reason": state_info["error_reason"],
+                "execution_mode": execution_mode,
+                "applied": applied,
+            }
+        # 禁用 = 真正从运行时撤下(工具/技能/路由全部回滚),不影响同名内置技能
+        store.set_enabled(name, False)
+        applied = get_package_loader().unload(name)
+        self._save_meta(
+            name,
+            admission_status="disabled",
+            error_reason=[],
+            effective_active=False,
+            registration_empty=False,
+            execution_mode=execution_mode,
+        )
+        return {
+            "name": name,
+            "enabled": False,
+            "status": "disabled",
+            "effective_active": False,
+            "admission_status": "disabled",
+            "error_reason": [],
+            "execution_mode": execution_mode,
+            "applied": applied,
+        }
 
     # ================= 内部 =================
+
+    @staticmethod
+    def _execution_mode(pkg_dir: Path, manifest: Dict[str, Any]) -> str:
+        entry_rel = str((manifest or {}).get("entry") or "").strip()
+        has_entry = bool(entry_rel and pkg_dir.is_dir() and (pkg_dir / entry_rel).is_file())
+        has_tools = bool((manifest or {}).get("requires_tools"))
+        has_scripts = pkg_dir.is_dir() and (pkg_dir / "scripts").is_dir() and any((pkg_dir / "scripts").iterdir())
+        return "executable" if (has_entry or has_tools or has_scripts) else "readonly_guidance"
+
+    @staticmethod
+    def _save_meta(
+        name: str,
+        *,
+        admission_status: str,
+        error_reason: List[str],
+        effective_active: bool,
+        registration_empty: bool,
+        execution_mode: str,
+    ) -> None:
+        payload = {
+            "admission_status": admission_status,
+            "error_reason": list(error_reason),
+            "effective_active": bool(effective_active),
+            "registration_empty": bool(registration_empty),
+            "execution_mode": execution_mode,
+        }
+        store.set_state(f"install_meta:{name}", json.dumps(payload, ensure_ascii=False))
+
+    def _reconcile_applied(
+        self,
+        name: str,
+        record: Dict[str, Any],
+        requested_enabled: bool,
+        applied: Dict[str, Any],
+        execution_mode: str,
+    ) -> Dict[str, Any]:
+        applied_status = str((applied or {}).get("status") or "")
+        failure_statuses = {"admission_rejected", "error", "bad_manifest", "missing_entry", "missing_files"}
+        if not requested_enabled:
+            self._save_meta(
+                name,
+                admission_status="disabled",
+                error_reason=[],
+                effective_active=False,
+                registration_empty=False,
+                execution_mode=execution_mode,
+            )
+            return {
+                "enabled": False,
+                "status": "installed",
+                "effective_active": False,
+                "admission_status": "disabled",
+                "error_reason": [],
+                "execution_mode": execution_mode,
+            }
+
+        if applied_status in failure_statuses:
+            reasons: List[str] = []
+            if isinstance(applied.get("errors"), list):
+                reasons.extend(str(e) for e in applied["errors"] if e)
+            if applied.get("reason") and str(applied["reason"]) not in reasons:
+                reasons.insert(0, str(applied["reason"]))
+            if applied.get("error") and str(applied["error"]) not in reasons:
+                reasons.append(str(applied["error"]))
+            if not reasons:
+                reasons = [applied_status or "error"]
+            admission_status = "admission_rejected" if applied_status in ("admission_rejected", "bad_manifest") else "error"
+            record["enabled"] = False
+            record["status"] = admission_status
+            record["updated_at"] = time.time()
+            store.upsert_install(record)
+            self._save_meta(
+                name,
+                admission_status=admission_status,
+                error_reason=reasons,
+                effective_active=False,
+                registration_empty=False,
+                execution_mode=execution_mode,
+            )
+            return {
+                "enabled": False,
+                "status": admission_status,
+                "effective_active": False,
+                "admission_status": admission_status,
+                "error_reason": reasons,
+                "execution_mode": execution_mode,
+            }
+
+        registration_empty = bool(applied.get("registration_empty", False))
+        effective_active = bool(applied.get("effective_active", not registration_empty))
+        if registration_empty:
+            reason = str(applied.get("reason") or ("host_first_shadowed" if applied.get("host_first_shadowed") else "empty_registration"))
+            admission_status = "shadowed" if applied.get("host_first_shadowed") else "empty_registration"
+            error_reason = [reason]
+        else:
+            admission_status = "approved"
+            error_reason = []
+        record["enabled"] = True
+        record["status"] = "installed"
+        record["updated_at"] = time.time()
+        store.upsert_install(record)
+        self._save_meta(
+            name,
+            admission_status=admission_status,
+            error_reason=error_reason,
+            effective_active=effective_active,
+            registration_empty=registration_empty,
+            execution_mode=execution_mode,
+        )
+        return {
+            "enabled": True,
+            "status": "installed",
+            "effective_active": effective_active,
+            "admission_status": admission_status,
+            "error_reason": error_reason,
+            "execution_mode": execution_mode,
+        }
 
     def _apply(self, name: str) -> Dict[str, Any]:
         from .loader import get_package_loader
@@ -169,7 +362,7 @@ class SkillInstaller:
             return get_package_loader().apply(name)
         except Exception as exc:
             _log.warning("[skill-market] 技能 %s 热加载失败: %s", name, exc)
-            return {"status": "error", "error": str(exc)}
+            return {"status": "error", "error": str(exc), "reason": "apply_exception", "errors": [str(exc)], "effective_active": False}
 
     def _read_manifest(self, pkg_dir: Path) -> SkillManifest:
         try:
@@ -271,7 +464,7 @@ class SkillInstaller:
         subdir = "/".join(parts[2:])
         branch = ref or self._github_default_branch(owner, repo)
         url = f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{branch}"
-        temp, _ = self._materialize_url(url)
+        _, temp = self._materialize_url(url)
         if subdir:
             candidate = temp / subdir
             if candidate.is_dir():

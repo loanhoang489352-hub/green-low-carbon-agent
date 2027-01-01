@@ -1,0 +1,196 @@
+{
+  "limited": {
+    "1": {
+      "states": 160,
+      "bounds_histogram": [
+        [
+          -1,
+          1,
+          1
+        ],
+        [
+          0,
+          0,
+          147
+        ],
+        [
+          0,
+          1,
+          12
+        ]
+      ],
+      "membership_by_action": {
+        "water_bathing_shorter": 13
+      },
+      "error": 52,
+      "over_restore": 48,
+      "over_block": 4,
+      "order": 13,
+      "members": 13,
+      "inadmissible": 12,
+      "lower": -1,
+      "upper": 13
+    },
+    "2": {
+      "states": 160,
+      "bounds_histogram": [
+        [
+          -1,
+          1,
+          2
+        ],
+        [
+          0,
+          0,
+          134
+        ],
+        [
+          0,
+          1,
+          24
+        ]
+      ],
+      "membership_by_action": {
+        "water_bathing_shorter": 13,
+        "unplug_standby": 13
+      },
+      "error": 52,
+      "over_restore": 48,
+      "over_block": 4,
+      "order": 26,
+      "members": 26,
+      "inadmissible": 24,
+      "lower": -2,
+      "upper": 26
+    },
+    "3": {
+      "states": 160,
+      "bounds_histogram": [
+        [
+          -1,
+          1,
+          2
+        ],
+        [
+          0,
+          0,
+          134
+        ],
+        [
+          0,
+          1,
+          24
+        ]
+      ],
+      "membership_by_action": {
+        "water_bathing_shorter": 13,
+        "unplug_standby": 13
+      },
+      "error": 52,
+      "over_restore": 48,
+      "over_block": 4,
+      "order": 26,
+      "members": 26,
+      "inadmissible": 24,
+      "lower": -2,
+      "upper": 26
+    }
+  },
+  "full": {
+    "1": {
+      "states": 160,
+      "bounds_histogram": [
+        [
+          -1,
+          1,
+          1
+        ],
+        [
+          0,
+          0,
+          149
+        ],
+        [
+          0,
+          1,
+          10
+        ]
+      ],
+      "membership_by_action": {
+        "water_bathing_shorter": 11
+      },
+      "error": 44,
+      "over_restore": 40,
+      "over_block": 4,
+      "order": 11,
+      "members": 11,
+      "inadmissible": 10,
+      "lower": -1,
+      "upper": 11
+    },
+    "2": {
+      "states": 160,
+      "bounds_histogram": [
+        [
+          -1,
+          1,
+          2
+        ],
+        [
+          0,
+          0,
+          138
+        ],
+        [
+          0,
+          1,
+          20
+        ]
+      ],
+      "membership_by_action": {
+        "water_bathing_shorter": 11,
+        "unplug_standby": 11
+      },
+      "error": 44,
+      "over_restore": 40,
+      "over_block": 4,
+      "order": 22,
+      "members": 22,
+      "inadmissible": 20,
+      "lower": -2,
+      "upper": 22
+    },
+    "3": {
+      "states": 160,
+      "bounds_histogram": [
+        [
+          -1,
+          1,
+          2
+        ],
+        [
+          0,
+          0,
+          138
+        ],
+        [
+          0,
+          1,
+          20
+        ]
+      ],
+      "membership_by_action": {
+        "water_bathing_shorter": 11,
+        "unplug_standby": 11
+      },
+      "error": 44,
+      "over_restore": 40,
+      "over_block": 4,
+      "order": 22,
+      "members": 22,
+      "inadmissible": 20,
+      "lower": -2,
+      "upper": 22
+    }
+  }
+}

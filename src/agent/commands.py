@@ -66,6 +66,15 @@ def fingerprint(value):
         raise CommandInputError() from None
 
 
+def _matching_completion(record, run):
+    normal = ('done', 'partial', 'waiting_user')
+    return (run is not None and run['status'] in normal
+            and isinstance(record['owner_epoch'], str) and bool(record['owner_epoch'])
+            and record['owner_epoch'] == run['owner_epoch']
+            and (record['status'] == 'claimed'
+                 or record['status'] == run['status'] and bool(record['result_hash'])))
+
+
 class CommandLedger:
     def __init__(self, state_store):
         self.store = state_store
@@ -158,21 +167,30 @@ class CommandLedger:
                 raise CommandConflict()
             conn.commit()
 
-    def complete(self, claim, result_hash):
+    def complete(self, claim, result_hash, expected=None):
+        if not isinstance(result_hash, str) or re.fullmatch(r'[a-f0-9]{64}', result_hash) is None:
+            raise CommandConflict()
         with self.connection() as conn:
             conn.execute('BEGIN IMMEDIATE')
             row = conn.execute('SELECT * FROM agent_commands WHERE user_id=? AND command_id=? AND claim_token=?',
                                (claim.user_id, claim.command_id, claim.token)).fetchone()
             if row is None or row['status'] not in ('claimed', 'done', 'partial', 'waiting_user'):
                 raise CommandConflict()
-            run = conn.execute("SELECT status FROM agent_runs WHERE run_id=? AND user_id=? AND conversation_id=? AND status IN ('done','partial','waiting_user')",
+            run = conn.execute("SELECT status,owner_epoch FROM agent_runs WHERE run_id=? AND user_id=? AND conversation_id=? AND status IN ('done','partial','waiting_user')",
                                (row['run_id'], claim.user_id, row['conversation_id'])).fetchone()
-            if run is None or row['result_hash'] not in (None, result_hash):
+            if not _matching_completion(row, run) or row['result_hash'] not in (None, result_hash):
+                raise CommandConflict()
+            if expected is not None and (any(row[key] != expected[key] for key in (
+                    'user_id', 'command_id', 'claim_token', 'request_hash', 'owner_epoch',
+                    'run_id', 'conversation_id')) or run['status'] != expected['run_status']
+                    or expected['status'] != 'claimed' and row['status'] != expected['status']):
                 raise CommandConflict()
             if row['status'] == run['status'] and row['result_hash'] == result_hash:
                 return run['status']
-            conn.execute("UPDATE agent_commands SET status=?,result_hash=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND command_id=? AND claim_token=? AND status IN ('claimed','done','partial','waiting_user')",
+            cursor = conn.execute("UPDATE agent_commands SET status=?,result_hash=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND command_id=? AND claim_token=? AND status='claimed'",
                          (run['status'], result_hash, claim.user_id, claim.command_id, claim.token))
+            if cursor.rowcount != 1:
+                raise CommandConflict()
             conn.commit()
         return run['status']
 
@@ -237,8 +255,49 @@ def command_result_metadata(result, context):
             raise ValueError()
     except (TypeError, ValueError, UnicodeError, RecursionError):
         raise CommandUnavailable() from None
-    return {'command_result': {'schema_version': 1, **command_metadata()['command_marker'],
-            'payload': payload, 'payload_sha256': hashlib.sha256(encoded).hexdigest()}}
+    result_hash = hashlib.sha256(encoded).hexdigest()
+    receipt = {'command_result': {'schema_version': 1, **command_metadata()['command_marker'],
+                'payload': payload, 'payload_sha256': result_hash}}
+    # Keep the legacy receipt-only contract for compatible internal callers.
+    # Production claims use CommandLedger and must carry the full binding tuple.
+    if not isinstance(claim.ledger, CommandLedger):
+        return receipt
+    record = claim.ledger.get(claim.user_id, claim.command_id)
+    if (record is None or record.get('status') != 'claimed'
+            or record.get('run_id') != context.run_id
+            or record.get('conversation_id') != result.conversation_id
+            or record.get('claim_token') != claim.token):
+        raise CommandUnavailable()
+    event = {'schema_version': 1, 'user_id': record['user_id'],
+             'command_id': record['command_id'], 'claim_token': record['claim_token'],
+             'request_hash': record['request_hash'], 'owner_epoch': record['owner_epoch'],
+             'run_id': record['run_id'], 'conversation_id': record['conversation_id'],
+             'result_hash': result_hash}
+    event['event_id'] = hashlib.sha256(
+        canonical({key: value for key, value in event.items() if key != 'schema_version'}).encode('utf-8')
+    ).hexdigest()
+    receipt['command_outbox'] = event
+    return receipt
+
+
+def _strip_polyline_keys(node):
+    if isinstance(node, dict):
+        node.pop('polyline', None)
+        node.pop('polylines', None)
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _strip_polyline_keys(v)
+    elif isinstance(node, list):
+        for item in node:
+            if isinstance(item, (dict, list)):
+                _strip_polyline_keys(item)
+
+
+def _trim_oversized_polylines(payload):
+    """Losslessly strip bulky map polylines if a cross-province route exceeds MAX_RESULT_BYTES."""
+    tr = payload.get('tool_result')
+    if isinstance(tr, dict):
+        _strip_polyline_keys(tr)
 
 
 def _stable_command_payload(result):
@@ -250,6 +309,11 @@ def _stable_command_payload(result):
     info.pop('command', None)
     # The object is only visible if add_messages commits it with the message.
     info['conversation_commit'] = {'status': 'saved', 'saved': True}
+    try:
+        if len(canonical(payload).encode('utf-8')) > MAX_RESULT_BYTES:
+            _trim_oversized_polylines(payload)
+    except Exception:
+        pass
     return payload
 
 
@@ -310,7 +374,7 @@ def _verified_result(agent, record, ledger):
     if record['status'] not in ('claimed', 'done', 'partial', 'waiting_user') or not record['run_id'] or not record['conversation_id']:
         raise CommandConflict()
     run = RunJournal(ledger.store).get(record['user_id'], record['conversation_id'], record['run_id'])
-    if run is None or run['status'] not in ('done', 'partial', 'waiting_user'):
+    if not _matching_completion(record, run):
         raise CommandConflict()
     marker = {key: record[key] for key in ('command_id', 'claim_token', 'run_id')}
     value = agent.short_term_memory.read_command_result(record['conversation_id'], record['user_id'], marker)
@@ -472,9 +536,7 @@ def read_command_status(user_id, command_id):
             return {**response, 'status': run['status']}
         if run['status'] not in ('done', 'partial', 'waiting_user'):
             return response
-        if (record['status'] not in ('claimed', 'done', 'partial', 'waiting_user')
-                or record['status'] in ('done', 'partial', 'waiting_user') and record['status'] != run['status']
-                or not archive_path.is_file()):
+        if not _matching_completion(record, run) or not archive_path.is_file():
             return {**response, 'status': 'unavailable'}
         payload = _read_verified_archive(user_id, record, archive_path)
         if payload is None:
@@ -503,19 +565,89 @@ def _receipt(result, command_id, run_id, status, replayed):
     return result
 
 
+def _reconcile_pending_command_outbox(agent, ledger, user_id, *, limit=4):
+    memory = getattr(agent, 'short_term_memory', None)
+    reader = getattr(memory, 'list_pending_command_outbox', None)
+    marker = getattr(memory, 'mark_command_outbox', None)
+    if not callable(reader) or not callable(marker):
+        return 0
+    try:
+        events = reader(str(user_id), limit=limit)
+    except Exception:
+        return 0
+    reconciled = 0
+    for event in events:
+        try:
+            record = ledger.get(user_id, event['command_id'])
+            fields = ('user_id', 'command_id', 'claim_token', 'request_hash', 'owner_epoch',
+                      'run_id', 'conversation_id')
+            if record is None or any(record.get(key) != event.get(key) for key in fields):
+                marker(event, status='blocked', code='BINDING_MISMATCH')
+                continue
+            run = RunJournal(ledger.store).get(record['user_id'], record['conversation_id'], record['run_id'])
+            if run is None or run.get('status') == 'running':
+                continue
+            if run.get('status') not in ('done', 'partial', 'waiting_user'):
+                marker(event, status='blocked', code='RUN_NOT_COMPLETABLE')
+                continue
+            if not _matching_completion(record, run):
+                marker(event, status='blocked', code='BINDING_MISMATCH')
+                continue
+            _, verified_run, digest = _verified_result(agent, record, ledger)
+            if digest != event['result_hash'] or verified_run['status'] != run['status']:
+                marker(event, status='blocked', code='RESULT_MISMATCH')
+                continue
+            claim = Claim(ledger, str(user_id), record['command_id'], record['claim_token'])
+            ledger.complete(claim, digest, {**record, 'run_status': run['status']})
+            if marker(event, status='delivered'):
+                reconciled += 1
+        except CommandUnavailable:
+            continue
+        except (CommandConflict, KeyError, TypeError, ValueError):
+            marker(event, status='blocked', code='RECEIPT_INVALID')
+        except Exception:
+            continue
+    return reconciled
+
+
+def _ack_command_outbox(agent, user_id, command_id):
+    memory = getattr(agent, 'short_term_memory', None)
+    reader = getattr(memory, 'list_pending_command_outbox', None)
+    marker = getattr(memory, 'mark_command_outbox', None)
+    if not callable(reader) or not callable(marker):
+        return False
+    try:
+        for event in reader(str(user_id), limit=16):
+            if event.get('command_id') == command_id:
+                return bool(marker(event, status='delivered'))
+    except Exception:
+        return False
+    return False
+
+
 def idempotent_agent_command(function):
     parameters = signature(function)
     @wraps(function)
     def wrapped(*args, **kwargs):
         bound = parameters.bind(*args, **kwargs)
         values = bound.arguments
+        from agent.run_context import current_run
         key = values.get('command_id')
         if key is None:
             if values.get('command_fingerprint') is not None:
                 raise CommandInputError()
+            if current_run() is None and _current_command.get() is None:
+                try:
+                    from agent.routing.demand import DialogueStateStore
+                    store = getattr(values['self'], '_dialogue_store', None)
+                    if store is None:
+                        store = values['self']._dialogue_store = DialogueStateStore()
+                    _reconcile_pending_command_outbox(
+                        values['self'], CommandLedger(store), str(values['user_id']))
+                except Exception:
+                    pass
             return function(*args, **kwargs)
         validate_command_id(key)
-        from agent.run_context import current_run
         if current_run() is not None or _current_command.get() is not None:
             raise CommandConflict()
         cancel = values.get('cancel_event')
@@ -533,11 +665,13 @@ def idempotent_agent_command(function):
         if store is None:
             store = agent._dialogue_store = DialogueStateStore()
         ledger = CommandLedger(store)
+        _reconcile_pending_command_outbox(agent, ledger, user_id)
         record, won = ledger.claim(user_id, key, digest)
         claim = Claim(ledger, user_id, key, record['claim_token'])
         if not won:
             payload, run, result_hash = _verified_result(agent, record, ledger)
-            status = ledger.complete(claim, result_hash)
+            status = ledger.complete(claim, result_hash, {**record, 'run_status': run['status']})
+            _ack_command_outbox(agent, user_id, key)
             check_cancel()
             from agent.core import EnhancedAgentResponse
             response = EnhancedAgentResponse(**deepcopy(payload))
@@ -556,7 +690,8 @@ def idempotent_agent_command(function):
             executed = True
             record = ledger.get(user_id, key)
             _, run, result_hash = _verified_result(agent, record, ledger)
-            status = ledger.complete(claim, result_hash)
+            status = ledger.complete(claim, result_hash, {**record, 'run_status': run['status']})
+            _ack_command_outbox(agent, user_id, key)
             return _receipt(result, key, run['run_id'], status, False)
         except BaseException as error:
             if not executed:

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>演示 · 林荫站 → 湖畔公园 · 绿色低碳出行交互式方案报告</title>
+<style>
+:root{--green:#075c4d;--muted:#506760;--line:#d7e3df;--soft:#eff6f3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#f3f6f4;color:#183b34;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main,header,footer{width:min(1060px,94%);margin:auto}
+header,footer,.head,.choice,.barrier-chips,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,.head{justify-content:space-between}
+header,footer{padding:20px 0;font-size:13px;color:var(--muted)}
+header b{letter-spacing:1px;color:var(--green)}
+h1,h2,h3,p,ol{margin:0}h1{font-size:clamp(23px,4vw,36px);line-height:1.35}
+h2{font-size:20px}h3{font-size:16px}ol{padding-left:22px}
+section,details.audit{background:white;border:1px solid var(--line);border-radius:18px;padding:22px}
+.ticket{background:#083f39;color:white;padding:26px;border:0;display:grid;gap:12px}
+.info{color:#c0e6db;font-size:14px}
+.metrics{display:flex;gap:12px 30px;flex-wrap:wrap;border-top:1px dashed #85ab9f;padding-top:14px}
+.metrics b{font-size:19px}
+nav a{color:inherit}
+nav a:first-child{background:#d4f597;color:#193b30;border-radius:10px;padding:10px 17px;text-decoration:none;font-weight:650}
+nav a{padding:10px 8px}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin:16px 0;align-items:start}
+.stack{display:grid;gap:12px}
+button,input,select{font:inherit;max-width:100%;border-radius:10px;border:1px solid #b1c9c1;padding:8px 12px;background:white;color:var(--green)}
+button,input,summary,select,a{cursor:pointer;min-height:44px;touch-action:manipulation}
+button:hover,button.active,button[aria-pressed=true],.primary{background:var(--green);color:white}
+button:disabled,button:disabled:hover{background:#f2f3f3;color:#566864;border-color:#d7dfdc;cursor:default}
+:focus-visible{outline:3px solid #e58530;outline-offset:3px}
+input[type=range]{width:100%;accent-color:var(--green);padding:0;margin:0;display:block;touch-action:auto}
+summary{color:var(--green);font-weight:600;padding:10px 0}
+.small,small{font-size:13px;color:var(--muted)}
+.pill{font-size:13px;color:#00533e;background:#d9f2e7;border-radius:6px;padding:3px 7px}
+.hint{background:var(--soft);border-radius:10px;padding:12px}
+.warn{color:#883b03;background:#fff0d7;padding:10px;border-radius:8px}
+.sliders,.gate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
+.route-row{border-top:1px solid var(--line);padding-top:15px;display:grid;gap:5px}
+.route-title{font-size:17px;font-weight:bold}
+.route-metrics{font-weight:550}
+.route-metrics span{display:inline-block;margin-right:14px}
+.route-row details{font-size:14px}
+li+li{margin-top:6px}
+.ttm-track{display:flex;justify-content:space-between;gap:2px;font-size:13px}
+.ttm-step{flex:1;text-align:center;padding:5px 0;border-bottom:3px solid var(--line)}
+.ttm-step.active{border-color:var(--green);font-weight:bold}
+dl{display:grid;grid-template-columns:50px 1fr;gap:10px;margin:0}
+dt{color:var(--muted)}dd{margin:0}
+.audit{padding:8px 22px!important}.gate-grid{padding:12px 0}
+@media(max-width:760px){.grid,.gate-grid{grid-template-columns:1fr}.ticket,section{padding:16px}header{padding:12px 0}.metrics b{font-size:16px}.metrics{gap:5px 14px}.barrier-chips{gap:6px}.barrier-chip{flex:1 1 30%;padding:8px 4px;font-size:14px}.choice>*{flex:1 1 auto}}
+@media print{nav,button,.sliders,input,select,.choice{display:none}.grid{display:block}.ticket,.info{background:white;color:black}.route-row{break-inside:avoid}}
+</style></head>
+<body><aside style="text-align:center;padding:8px">合成示例 · 路线、核验和排放数据仅用于体验交互</aside>
+<header><b>绿色出行　/　行程单</b><span>2026-12-20 11:27 生成</span></header>
+<main>
+<section class="ticket">
+<div class="head"><span class="info">本次路线</span><span class="info">生成时天气 · 未取得实时天气</span></div>
+<h1>演示 · 林荫站 → 湖畔公园</h1>
+
+<div><strong>地铁</strong>　乘示例 2 号线，全程 5 站</div>
+<div class="metrics"><b>24 分钟</b><b>¥4</b><span>0.28千克CO₂/人次（情景估算）</span></div>
+
+
+
+
+<nav><a href="#actions">准备出发 ↓</a><a href="#compare">查看走法 ↓</a><a href="#audit">核验依据</a></nav>
+</section>
+<div class="grid">
+<section class="stack" id="compare" tabindex="-1">
+<div class="head"><h2>路线对照</h2><small>3 个方案</small></div>
+
+
+<p class="small">调整侧重点只改变本页试算顺序，保留原方案和已保存偏好。</p>
+<div class="choice"><button data-focus="time">赶时间</button><button data-focus="cost">省费用</button><button data-focus="carbon">低排放</button><button data-focus="reset">还原</button></div>
+<div class="sliders">
+
+<div><label for="w-carbon" class="head">减碳 <span id="w-carbon-val">35%</span></label>
+<input id="w-carbon" type="range" min="0" max="100" value="35"></div>
+
+<div><label for="w-time" class="head">省时 <span id="w-time-val">30%</span></label>
+<input id="w-time" type="range" min="0" max="100" value="30"></div>
+
+<div><label for="w-cost" class="head">省钱 <span id="w-cost-val">20%</span></label>
+<input id="w-cost" type="range" min="0" max="100" value="20"></div>
+
+<div><label for="w-comfort" class="head">舒适 <span id="w-comfort-val">15%</span></label>
+<input id="w-comfort" type="range" min="0" max="100" value="15"></div>
+
+</div>
+<p id="comparison" class="hint" aria-live="polite">按原方案顺序展示。</p>
+
+<div id="route-list" class="stack">
+
+<article class="route-row" data-index="1">
+<div class="head"><div class="route-title">1 · 地铁 <span class="pill">原方案</span></div><small class="score"></small></div>
+<div class="route-metrics"><span>24 分钟</span><span>¥4</span></div><p class="small">0.28千克CO₂/人次（情景估算）</p>
+<p>乘示例 2 号线，全程 5 站</p>
+<details open><summary>分段走法 · 2 步</summary><ol><li>乘示例 2 号线，全程 5 站</li><li>抵达后从东门步行至入口</li></ol></details>
+</article>
+
+<article class="route-row" data-index="2">
+<div class="head"><div class="route-title">2 · 公交 </div><small class="score"></small></div>
+<div class="route-metrics"><span>34 分钟</span><span>¥2</span></div><p class="small">0.42千克CO₂/人次（情景估算）</p>
+<p>乘示例 8 路，公园站下车</p>
+<details ><summary>分段走法 · 2 步</summary><ol><li>乘示例 8 路，公园站下车</li><li>抵达后从东门步行至入口</li></ol></details>
+</article>
+
+<article class="route-row" data-index="3">
+<div class="head"><div class="route-title">3 · 出租车 </div><small class="score"></small></div>
+<div class="route-metrics"><span>18 分钟</span><span>¥26</span></div><p class="small">1.45千克CO₂/人次（情景估算）</p>
+<p>经沿河路直达</p>
+<details ><summary>分段走法 · 2 步</summary><ol><li>经沿河路直达</li><li>抵达后从东门步行至入口</li></ol></details>
+</article>
+
+</div>
+</section>
+<section class="stack" id="actions" tabindex="-1">
+<div class="head"><h2>出发准备</h2><span class="pill">准备</span></div>
+
+<p>选个出发前方便查看提醒的时间。</p>
+
+<dl class="hint"><dt>如果</dt><dd id="ifthen-cue">明天出门前</dd><dt>就</dt><dd id="ifthen-action">查好下一班地铁，确认车站入口</dd><dt>备选</dt><dd id="ifthen-fallback">错过班次时重新对比到达时间</dd></dl>
+
+<h3>临时有变化？</h3>
+<div class="barrier-chips" id="barrier-chips">
+
+<button class="barrier-chip" data-b="rain" aria-pressed="false">下雨高温</button>
+
+<button class="barrier-chip" data-b="luggage" aria-pressed="false">携带行李</button>
+
+<button class="barrier-chip" data-b="rush" aria-pressed="false">时间紧</button>
+
+<button class="barrier-chip" data-b="forgot" aria-pressed="false">容易忘</button>
+
+<button class="barrier-chip" data-b="company" aria-pressed="false">有人同行</button>
+
+<button class="barrier-chip" data-b="tired" aria-pressed="false">体力有限</button>
+
+</div>
+<p id="barrier-result" class="hint" role="status">选择一种情况查看应对办法，再次点击可取消。</p>
+
+<h3><label for="when">什么时候提醒我？</label></h3>
+<input type="datetime-local" id="when" required>
+<p class="small">按设备当地时间生成一次提醒。文件包含本次行动和所选备选办法，仅在本机下载，需导入日历。</p>
+<button class="primary" id="btn-export-ics">导出单次日历提醒 (.ics)</button>
+<p id="status" class="small" role="status"></p>
+
+<details><summary>为什么这样安排？</summary>
+<div class="ttm-track"><span class="ttm-step ">无意向</span><span class="ttm-step ">意向</span><span class="ttm-step active">准备</span><span class="ttm-step ">行动</span><span class="ttm-step ">维持</span></div>
+
+<p class="small">阶段只用来调整提示。选择备选或导出日历不会自动打卡。</p>
+</details></section></div>
+<details id="audit" class="audit"><summary>核验与估算依据　6/6 门禁全过</summary>
+<div class="gate-grid"><div>G1 路线与站点证据 · 通过</div><div>G2 天气与适用条件 · 通过</div><div>G3 碳排核算范围 · 通过</div><div>G4 隐私与归属 · 通过</div><div>G5 方案排序 · 通过</div><div>G6 行动方案 · 通过</div></div>
+<div class="stack small">
+<p>试算起点沿用本次规划偏好。</p>
+<p>只比较数据齐全的指标。碳排估算须区分气体、因子和核算范围，不代表实测减排。舒适度按方式和天气粗估。</p>
+<p>多属性效用排序仅供离线试算，按当前权重加总各项相对得分。行动提醒采用 Gollwitzer If-Then 计划。</p>
+
+<p>报告编号 trv-5095e4c9d1</p></div>
+</details></main>
+<footer>绿色出行 · 离线可用　出发前请复核天气与班次</footer>
+<script>
+(() => {
+'use strict';
+const $=id=>document.getElementById(id);
+const routes=[{"carbon_label": "0.28\u5343\u514bCO\u2082/\u4eba\u6b21\uff08\u60c5\u666f\u4f30\u7b97\uff09", "carbon_val": 0.28, "comfort_norm": 0.85, "cost_label": "\u00a54", "cost_val": 4.0, "duration_label": "24 \u5206\u949f", "duration_val": 24.0, "index": 1, "is_original_rec": true, "line": "\u4e58\u793a\u4f8b 2 \u53f7\u7ebf\uff0c\u5168\u7a0b 5 \u7ad9", "steps": ["\u4e58\u793a\u4f8b 2 \u53f7\u7ebf\uff0c\u5168\u7a0b 5 \u7ad9", "\u62b5\u8fbe\u540e\u4ece\u4e1c\u95e8\u6b65\u884c\u81f3\u5165\u53e3"], "type": "\u5730\u94c1", "weather_note": ""}, {"carbon_label": "0.42\u5343\u514bCO\u2082/\u4eba\u6b21\uff08\u60c5\u666f\u4f30\u7b97\uff09", "carbon_val": 0.42, "comfort_norm": 0.7, "cost_label": "\u00a52", "cost_val": 2.0, "duration_label": "34 \u5206\u949f", "duration_val": 34.0, "index": 2, "is_original_rec": false, "line": "\u4e58\u793a\u4f8b 8 \u8def\uff0c\u516c\u56ed\u7ad9\u4e0b\u8f66", "steps": ["\u4e58\u793a\u4f8b 8 \u8def\uff0c\u516c\u56ed\u7ad9\u4e0b\u8f66", "\u62b5\u8fbe\u540e\u4ece\u4e1c\u95e8\u6b65\u884c\u81f3\u5165\u53e3"], "type": "\u516c\u4ea4", "weather_note": ""}, {"carbon_label": "1.45\u5343\u514bCO\u2082/\u4eba\u6b21\uff08\u60c5\u666f\u4f30\u7b97\uff09", "carbon_val": 1.45, "comfort_norm": 0.65, "cost_label": "\u00a526", "cost_val": 26.0, "duration_label": "18 \u5206\u949f", "duration_val": 18.0, "index": 3, "is_original_rec": false, "line": "\u7ecf\u6cbf\u6cb3\u8def\u76f4\u8fbe", "steps": ["\u7ecf\u6cbf\u6cb3\u8def\u76f4\u8fbe", "\u62b5\u8fbe\u540e\u4ece\u4e1c\u95e8\u6b65\u884c\u81f3\u5165\u53e3"], "type": "\u51fa\u79df\u8f66", "weather_note": ""}];
+const dims=['carbon','time','cost','comfort'];
+const available=d=>d==='comfort'||((d!=='carbon'||true)&&routes.every(r=>r[(d==='time'?'duration':d)+'_val']!=null));
+const weights=d=>+$('w-'+d).value;
+function render(changed){
+  const sum=dims.reduce((v,d)=>v+(available(d)?weights(d):0),0);
+  const scores=routes.map(r=>({r,score:0}));
+  for(const d of dims){
+    const w=sum&&available(d)?weights(d)/sum:0;
+    $('w-'+d+'-val').textContent=available(d)?Math.round(w*100)+'%':'不计分';
+    $('w-'+d).setAttribute('aria-valuetext',available(d)?Math.round(w*100)+'%':'数据不足，本次不计分');
+    if(!w)continue;
+    const max=Math.max(...routes.map(r=>r[(d==='time'?'duration':d)+'_val']||0),d==='carbon'?0.1:1);
+    scores.forEach(x=>x.score+=w*(d==='comfort'?x.r.comfort_norm:Math.max(.05,1-x.r[(d==='time'?'duration':d)+'_val']/(max*1.15))));
+  }
+  if(!sum)changed=false;
+  if(changed)scores.sort((a,b)=>b.score-a.score);
+  scores.forEach(({r,score})=>{
+    const el=document.querySelector('[data-index="'+r.index+'"]');
+    el.querySelector('.score').textContent=changed?'试算效用 '+(score*100).toFixed(1)+' 分':'';
+    $('route-list').append(el);
+  });
+  const best=scores[0].r, orig=routes.find(r=>r.is_original_rec);
+  let msg=changed?'试算首位 · '+best.index+' '+best.type:'已按原顺序展示';
+  if(changed&&orig&&orig!==best){
+    for(const [d,u] of [['duration',' 分钟'],['cost',' 元'],['carbon',' 千克']]){
+      if(!available(d==='duration'?'time':d))continue;
+      const delta=best[d+'_val']-orig[d+'_val'];
+      if(Math.abs(delta)>=.01)msg+='，比原方案'+(delta>0?'多':'少')+Number(Math.abs(delta).toFixed(2))+u;
+    }
+  }
+  if(!sum)msg='请至少调高一个可用指标';
+  $('comparison').textContent=msg+'。'+(dims.every(available)?'':'缺项或口径不同的指标不参与试算。');
+}
+if($('comparison')){
+
+
+  dims.forEach(d=>$('w-'+d).addEventListener('input',()=>{
+    render(true);
+    if(!available(d))$('comparison').textContent='该指标缺项或口径不同，本次试算未采用这一项。';
+  }));
+  document.querySelectorAll('[data-focus]').forEach(btn=>{
+    const k=btn.dataset.focus;
+    btn.disabled=k!=='reset'&&!available(k);
+    btn.onclick=()=>{
+      dims.forEach(d=>{const el=$('w-'+d);el.value=k==='reset'?el.defaultValue:d===k?70:10;});
+      render(k!=='reset');
+    };
+  });
+  render(false);
+}
+const barriers={
+  rain:'先核对天气预警和换乘点的遮蔽条件。条件不合适时推迟或重新规划。',
+  luggage:'先查直达地铁或公交是否可用，再核对电梯和换乘距离。',
+  rush:'给候车和进站留出时间。预计来不及时，先通知同行人。',
+  forgot:'把出发提醒放在每天整理随身物品的时间，导入后核对一次。',
+  company:'先与同行人约定集合点和最晚到达时间，再核对每个人能接受的步行距离。',
+  tired:'先找可以休息的地方。需要少走路时，回到对话重新规划。'
+};
+const originalFallback=$('ifthen-fallback')?.textContent;
+let fallback='';
+$('barrier-chips').onclick=e=>{
+  const btn=e.target.closest('[data-b]');
+  if(!btn)return;
+  const on=btn.getAttribute('aria-pressed')!=='true';
+  document.querySelectorAll('[data-b]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn&&on)));
+  fallback=on?barriers[btn.dataset.b]:'';
+  $('barrier-result').textContent=fallback||'选择一种情况查看应对办法，再次点击可取消。';
+  if($('ifthen-fallback')){
+    $('ifthen-fallback').textContent=fallback||originalFallback;
+    $('status').textContent='';
+  }
+};
+if($('when')){
+  const when=$('when'),status=$('status');
+  const local=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  when.min=local(new Date(Date.now()+60000));
+  when.oninput=()=>status.textContent='';
+  $('btn-export-ics').onclick=()=>{
+    const start=new Date(when.value),now=new Date();
+    if(!when.checkValidity()||!(start>now)){status.textContent='请选择未来的提醒时间。';when.focus();return;}
+    const stamp=d=>d.toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+    const escape=s=>s.replace(/\\/g,'\\\\').replace(/\r\n?|\n/g,'\\n').replace(/[,;]/g,'\\$&');
+    const note=['cue','action','fallback'].map(k=>escape($('ifthen-'+k).textContent)).join('\\n');
+    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Green Agent//Travel//ZH','BEGIN:VEVENT',
+      'UID:travel-'+now.getTime()+'@greenagent.top','DTSTAMP:'+stamp(now),'DTSTART:'+stamp(start),'DTEND:'+stamp(new Date(+start+900000)),
+      'SUMMARY:出行准备','DESCRIPTION:'+note,'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:出行准备',
+      'END:VALARM','END:VEVENT','END:VCALENDAR',''];
+    try{
+      const enc=new TextEncoder();
+      const folded=lines.map(line=>{
+        let count=0,out='';
+        for(const c of line){
+          const len=enc.encode(c).length;
+          if(count+len>75){out+='\r\n ';count=1;}
+          count+=len;out+=c;
+        }
+        return out;
+      });
+      const url=URL.createObjectURL(new Blob([folded.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='travel_if_then_reminder.ics';
+      document.body.append(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),8000);}
+      status.textContent='已生成文件，请检查下载并导入日历。';
+    }catch{status.textContent='此浏览器无法导出，请在日历中手动添加。';}
+  };
+}
+})();
+</script></body></html>

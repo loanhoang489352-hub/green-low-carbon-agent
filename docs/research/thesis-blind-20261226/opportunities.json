@@ -1,0 +1,416 @@
+{
+  "zero": {
+    "n": 278,
+    "any_yes": 75,
+    "count": [
+      203,
+      45,
+      26,
+      2,
+      2,
+      0
+    ]
+  },
+  "any_yes": 447,
+  "budget": {
+    "1": {
+      "profile": {
+        "pooled_hits": 430.4845360824743,
+        "within_hits": 384.0,
+        "no_slots": 187,
+        "full_slots": 0,
+        "no_for_positive": 86,
+        "zero_exposure": 300.7319587628866,
+        "zero_hits": 82.81443298969072,
+        "win": 384,
+        "macro_within": 0.44097688292319165
+      },
+      "history": {
+        "pooled_hits": 503.9121951219512,
+        "within_hits": 226.60000000000002,
+        "no_slots": 534,
+        "full_slots": 105,
+        "no_for_positive": 268,
+        "zero_exposure": 0.0,
+        "zero_hits": 0.0,
+        "win": 447,
+        "macro_within": 0.2
+      },
+      "joint": {
+        "pooled_hits": 616.0,
+        "within_hits": 385.0,
+        "no_slots": 400,
+        "full_slots": 68,
+        "no_for_positive": 141,
+        "zero_exposure": 0.0,
+        "zero_hits": 0.0,
+        "win": 385,
+        "macro_within": 0.44321401938851607
+      },
+      "price_split": {
+        "pooled_hits": 619.0,
+        "within_hits": 386.0,
+        "no_slots": 428,
+        "full_slots": 67,
+        "no_for_positive": 166,
+        "zero_exposure": 0.0,
+        "zero_hits": 0.0,
+        "win": 386,
+        "macro_within": 0.4450782997762863
+      },
+      "cell": {
+        "pooled_hits": 598.0,
+        "within_hits": 380.0,
+        "no_slots": 403,
+        "full_slots": 47,
+        "no_for_positive": 149,
+        "zero_exposure": 0.0,
+        "zero_hits": 0.0,
+        "win": 380,
+        "macro_within": 0.4391126025354213
+      },
+      "price_alone": {
+        "pooled_hits": 430.2099447513812,
+        "within_hits": 379.8333333333333,
+        "no_slots": 187,
+        "full_slots": 0,
+        "no_for_positive": 86,
+        "zero_exposure": 300.7486187845304,
+        "zero_hits": 82.6560773480663,
+        "win": 404,
+        "macro_within": 0.4347004722843649
+      }
+    },
+    "2": {
+      "profile": {
+        "pooled_hits": 710.2424242424242,
+        "within_hits": 677.0,
+        "no_slots": 27,
+        "full_slots": 0,
+        "no_for_positive": 13,
+        "zero_exposure": 566.3030303030303,
+        "zero_hits": 100.69696969696969,
+        "win": 424,
+        "macro_within": 0.6962714392244594
+      },
+      "history": {
+        "pooled_hits": 810.3189189189189,
+        "within_hits": 453.20000000000005,
+        "no_slots": 423,
+        "full_slots": 187,
+        "no_for_positive": 176,
+        "zero_exposure": 0.0,
+        "zero_hits": 0.0,
+        "win": 447,
+        "macro_within": 0.4
+      },
+      "joint": {
+        "pooled_hits": 935.9130434782609,
+        "within_hits": 676.0,
+        "no_slots": 204,
+        "full_slots": 108,
+        "no_for_positive": 47,
+        "zero_exposure": 81.0,
+        "zero_hits": 29.0,
+        "win": 425,
+        "macro_within": 0.6953392990305743
+      },
+      "price_split": {
+        "pooled_hits": 944.0,
+        "within_hits": 673.0,
+        "no_slots": 232,
+        "full_slots": 122,
+        "no_for_positive": 56,
+        "zero_exposure": 64.0,
+        "zero_hits": 22.0,
+        "win": 426,
+        "macro_within": 0.6916107382550335
+      },
+      "cell": {
+        "pooled_hits": 942.4545454545454,
+        "within_hits": 669.0,
+        "no_slots": 164,
+        "full_slots": 89,
+        "no_for_positive": 28,
+        "zero_exposure": 122.0,
+        "zero_hits": 45.0,
+        "win": 423,
+        "macro_within": 0.6871364653243848
+      },
+      "price_alone": {
+        "pooled_hits": 704.1935483870967,
+        "within_hits": 670.5,
+        "no_slots": 2,
+        "full_slots": 0,
+        "no_for_positive": 1,
+        "zero_exposure": 571.763440860215,
+        "zero_hits": 99.90322580645162,
+        "win": 429,
+        "macro_within": 0.6886589609743972
+      }
+    },
+    "3": {
+      "profile": {
+        "pooled_hits": 906.6777777777778,
+        "within_hits": 880.0,
+        "no_slots": 1,
+        "full_slots": 15,
+        "no_for_positive": 0,
+        "zero_exposure": 845.8,
+        "zero_hits": 106.74444444444444,
+        "win": 440,
+        "macro_within": 0.8451155853840417
+      },
+      "history": {
+        "pooled_hits": 1008.1572413793103,
+        "within_hits": 679.8,
+        "no_slots": 278,
+        "full_slots": 298,
+        "no_for_positive": 75,
+        "zero_exposure": 0.0,
+        "zero_hits": 0.0,
+        "win": 447,
+        "macro_within": 0.5999999999999999
+      },
+      "joint": {
+        "pooled_hits": 1083.0,
+        "within_hits": 885.0,
+        "no_slots": 60,
+        "full_slots": 246,
+        "no_for_positive": 7,
+        "zero_exposure": 302.0,
+        "zero_hits": 83.0,
+        "win": 440,
+        "macro_within": 0.8486577181208054
+      },
+      "price_split": {
+        "pooled_hits": 1094.0,
+        "within_hits": 886.0,
+        "no_slots": 58,
+        "full_slots": 234,
+        "no_for_positive": 6,
+        "zero_exposure": 338.0,
+        "zero_hits": 89.0,
+        "win": 439,
+        "macro_within": 0.8479120059656972
+      },
+      "cell": {
+        "pooled_hits": 1080.5714285714287,
+        "within_hits": 877.0,
+        "no_slots": 60,
+        "full_slots": 236,
+        "no_for_positive": 7,
+        "zero_exposure": 302.0,
+        "zero_hits": 83.0,
+        "win": 436,
+        "macro_within": 0.8365398956002983
+      },
+      "price_alone": {
+        "pooled_hits": 911.2123287671234,
+        "within_hits": 881.6666666666666,
+        "no_slots": 0,
+        "full_slots": 7,
+        "no_for_positive": 0,
+        "zero_exposure": 847.9954337899544,
+        "zero_hits": 106.12785388127855,
+        "win": 440,
+        "macro_within": 0.843903803131991
+      }
+    },
+    "4": {
+      "profile": {
+        "pooled_hits": 1042.2222222222222,
+        "within_hits": 1023.0,
+        "no_slots": 0,
+        "full_slots": 175,
+        "no_for_positive": 0,
+        "zero_exposure": 1106.7333333333333,
+        "zero_hits": 109.0,
+        "win": 445,
+        "macro_within": 0.934862043251305
+      },
+      "history": {
+        "pooled_hits": 1075.4237410071942,
+        "within_hits": 906.4000000000001,
+        "no_slots": 0,
+        "full_slots": 443,
+        "no_for_positive": 0,
+        "zero_exposure": 669.0,
+        "zero_hits": 53.42374100719425,
+        "win": 447,
+        "macro_within": 0.8
+      },
+      "joint": {
+        "pooled_hits": 1124.0,
+        "within_hits": 1028.0,
+        "no_slots": 1,
+        "full_slots": 426,
+        "no_for_positive": 0,
+        "zero_exposure": 676.0,
+        "zero_hits": 102.0,
+        "win": 445,
+        "macro_within": 0.9378448918717376
+      },
+      "price_split": {
+        "pooled_hits": 1123.0,
+        "within_hits": 1027.0,
+        "no_slots": 0,
+        "full_slots": 410,
+        "no_for_positive": 0,
+        "zero_exposure": 719.0,
+        "zero_hits": 103.0,
+        "win": 444,
+        "macro_within": 0.9354213273676361
+      },
+      "cell": {
+        "pooled_hits": 1117.0,
+        "within_hits": 1026.0,
+        "no_slots": 2,
+        "full_slots": 397,
+        "no_for_positive": 0,
+        "zero_exposure": 743.0,
+        "zero_hits": 99.0,
+        "win": 444,
+        "macro_within": 0.9361670395227443
+      },
+      "price_alone": {
+        "pooled_hits": 1035.8996763754044,
+        "within_hits": 1028.0,
+        "no_slots": 0,
+        "full_slots": 45,
+        "no_for_positive": 0,
+        "zero_exposure": 1119.3915857605175,
+        "zero_hits": 108.71521035598705,
+        "win": 445,
+        "macro_within": 0.9366331096196868
+      }
+    }
+  },
+  "delta": {
+    "joint-profile": [
+      0.16879874561092803,
+      0.23281531767626684
+    ],
+    "price_split-joint": [
+      -0.005874465772266491,
+      0.016880458515284004
+    ],
+    "within_joint-within_profile": [
+      -0.004139244451034007,
+      0.0018298261665141702
+    ]
+  },
+  "people_with_both": 386,
+  "pairs": 1942,
+  "pair_order": {
+    "constant": 0.5,
+    "profile": 0.8594232749742533,
+    "history": 0.5,
+    "joint": 0.864572605561277,
+    "price_split": 0.8635427394438723,
+    "zero_veto": 0.7914521112255407,
+    "raw_rate": 0.5,
+    "cell": 0.853244078269825,
+    "price_alone": 0.8573635427394438
+  },
+  "propagation": {
+    "ac_clean_filter": {
+      "n": 384,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 96,
+      "changed_top3": 96,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    },
+    "ac_temp_up_1c": {
+      "n": 192,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 80,
+      "changed_top3": 80,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    },
+    "fridge_temp_setting": {
+      "n": 384,
+      "incorrect_shown_as_first": 16,
+      "incorrect_shown_in_3": 276,
+      "changed_top3": 276,
+      "changed_first": 16,
+      "indirect_hidden": 0
+    },
+    "unplug_standby": {
+      "n": 384,
+      "incorrect_shown_as_first": 280,
+      "incorrect_shown_in_3": 384,
+      "changed_top3": 384,
+      "changed_first": 280,
+      "indirect_hidden": 0
+    },
+    "washer_full_load": {
+      "n": 192,
+      "incorrect_shown_as_first": 24,
+      "incorrect_shown_in_3": 152,
+      "changed_top3": 152,
+      "changed_first": 24,
+      "indirect_hidden": 0
+    },
+    "water_bathing_shorter": {
+      "n": 384,
+      "incorrect_shown_as_first": 64,
+      "incorrect_shown_in_3": 140,
+      "changed_top3": 180,
+      "changed_first": 80,
+      "indirect_hidden": 40
+    },
+    "water_heater_off_peak": {
+      "n": 192,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 24,
+      "changed_top3": 24,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    },
+    "water_heater_temp_down": {
+      "n": 192,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 0,
+      "changed_top3": 0,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    }
+  },
+  "ac_goals": {
+    "comfort": {
+      "n": 48,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 0,
+      "changed_top3": 0,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    },
+    "easy": {
+      "n": 48,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 12,
+      "changed_top3": 12,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    },
+    "environment": {
+      "n": 48,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 36,
+      "changed_top3": 36,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    },
+    "money": {
+      "n": 48,
+      "incorrect_shown_as_first": 0,
+      "incorrect_shown_in_3": 32,
+      "changed_top3": 32,
+      "changed_first": 0,
+      "indirect_hidden": 0
+    }
+  }
+}

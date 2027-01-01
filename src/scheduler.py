@@ -112,12 +112,11 @@ def _memory_decay() -> None:
         logger.exception("[Scheduler] 记忆衰减失败: %s", e)
 
 
-def _consolidate_short_to_long() -> None:
-    """P5-F:每小时 短→长 整合
+_LAST_CONSOLIDATED_COUNTS: dict[str, int] = {}
 
-    遍历短期记忆中所有 conversation,触发 Consolidator.consolidate
-    (内部走策略模式:阈值策略 / 自适应策略)
-    """
+
+def _consolidate_short_to_long() -> None:
+    """P5-F + Codex Phase 1/2: 仅对有新消息增长的脏会话执行短→长整合与全局摘要刷新"""
     try:
         from memory.short_term import get_short_term_memory
         from memory.consolidation import get_consolidator
@@ -125,17 +124,33 @@ def _consolidate_short_to_long() -> None:
         stm = get_short_term_memory()
         consolidator = get_consolidator()
         total = 0
-        # 遍历所有活跃 conversation
+        dirty_users: set[str] = set()
         for cid, meta in list(stm.metadata.items()):
             uid = meta.get("user_id") if isinstance(meta, dict) else None
             if not uid:
                 continue
-            consolidator.update_conversation_activity(cid)
-            # P5-G: 持久 STM 下用 set_message_count(覆盖式),避免累加漂移
-            consolidator.set_message_count(cid, count=meta.get("message_count", 0))
+            msg_count = int(meta.get("message_count", 0) or 0)
+            prev_count = _LAST_CONSOLIDATED_COUNTS.get(cid)
+            _LAST_CONSOLIDATED_COUNTS[cid] = msg_count
+            if prev_count is None or msg_count <= prev_count:
+                continue
+            from memory.codex_memory import can_write_memory
+            if not can_write_memory(uid):
+                continue
+            consolidator.set_message_count(cid, count=msg_count)
             n = consolidator.consolidate(uid, cid)
             total += n
-        logger.info("[Scheduler] 短→长整合完成,共晋升 %d 条", total)
+            dirty_users.add(str(uid))
+        # Trigger Codex Phase-2 global summary consolidation for dirty users (non-blocking)
+        if dirty_users:
+            try:
+                from memory.codex_memory import get_codex_memory_service
+                svc = get_codex_memory_service()
+                for uid in dirty_users:
+                    svc.consolidate_user_global(uid, allow_llm=False)
+            except Exception as codex_err:
+                logger.debug("[Scheduler] Codex 全局巩固跳过: %s", type(codex_err).__name__)
+        logger.info("[Scheduler] 短→长整合完成,脏用户 %d,共晋升 %d 条", len(dirty_users), total)
     except Exception as e:
         logger.exception("[Scheduler] 短→长整合失败: %s", e)
 
@@ -197,6 +212,18 @@ def _mine_failures_job() -> None:
         logger.info("[Scheduler] 失败点挖掘完成, findings=%d", report.get("findings_count", 0))
     except Exception as e:
         logger.warning("[Scheduler] 失败点挖掘失败: %s", type(e).__name__)
+
+
+def _agent_caretaker_job() -> None:
+    """Collect structured faults into the private, deduplicated repair queue."""
+    try:
+        from observability.agent_caretaker import AgentCaretaker
+        result = AgentCaretaker().scan()
+        log = logger.info if result["coverage"] == "complete" else logger.warning
+        log("[Scheduler] Agent 管家巡检: coverage=%s new_events=%d open_issues=%d sources=%s",
+            result["coverage"], result["new_events"], result["open_issues"], result["sources"])
+    except Exception as e:
+        logger.warning("[Scheduler] Agent 管家巡检失败: %s", type(e).__name__)
 
 
 def _async_rag_rebuild_on_startup() -> None:
@@ -314,10 +341,20 @@ def start_scheduler() -> BackgroundScheduler:
         from user_profile.obsidian_export import sync_configured_wiki
         from datetime import datetime
         sched.add_job(
-            sync_configured_wiki, "interval", seconds=60,
+            sync_configured_wiki, "interval", seconds=600,
             id="profile_observation_wiki", replace_existing=True,
             max_instances=1, coalesce=True, next_run_time=datetime.now(),
         )
+        from knowledge.obsidian_sync import sync_configured_knowledge_vault
+        sched.add_job(
+            sync_configured_knowledge_vault, "interval", minutes=5,
+            id="knowledge_obsidian_sync", replace_existing=True,
+            max_instances=1, coalesce=True, next_run_time=datetime.now(),
+        )
+        from knowledge.neo4j_projection import sync_configured_neo4j
+        sched.add_job(sync_configured_neo4j, "interval", minutes=10,
+                      id="knowledge_neo4j_projection", replace_existing=True,
+                      max_instances=1, coalesce=True, next_run_time=datetime.now())
         sched.add_job(
             _profile_wiki_maintenance,
             CronTrigger.from_crontab('30 4 * * *', timezone='Asia/Shanghai'),
@@ -338,6 +375,12 @@ def start_scheduler() -> BackgroundScheduler:
             replace_existing=True,
             max_instances=1,
             coalesce=True,
+        )
+
+        sched.add_job(
+            _agent_caretaker_job, "interval", minutes=10,
+            id="agent_caretaker", replace_existing=True,
+            max_instances=1, coalesce=True, next_run_time=datetime.now(),
         )
 
         sched.start()

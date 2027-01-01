@@ -134,6 +134,22 @@ def save_key(user_id: str, api_key: str, provider: str, model: Optional[str] = N
         conn.close()
 
 
+def save_provider_key(user_id: str, api_key: str, provider: str, model: Optional[str] = None) -> None:
+    """Save an owned provider credential without changing the active chat model."""
+    enc = _get_fernet().encrypt(api_key.encode("utf-8")).decode("utf-8")
+    conn = _conn()
+    try:
+        _init_table(conn)
+        conn.execute(
+            "INSERT OR REPLACE INTO user_llm_profiles "
+            "(user_id, provider, api_key_encrypted, model, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, provider, enc, model, datetime.now().isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def get_key(user_id: str) -> Optional[Tuple[str, str, Optional[str]]]:
     """返回 (api_key, provider, model) 或 None(未配置/解密失败)"""
     if not user_id:
@@ -154,6 +170,28 @@ def get_key(user_id: str) -> Optional[Tuple[str, str, Optional[str]]]:
     except (InvalidToken, Exception):
         return None
     return api_key, row[1], row[2]
+
+
+def get_provider_key(user_id: str, provider: str) -> Optional[str]:
+    """Read an owned saved credential without switching the active chat model."""
+    if not user_id:
+        return None
+    conn = _conn()
+    try:
+        _init_table(conn)
+        row = conn.execute('SELECT api_key_encrypted FROM user_llm_profiles WHERE user_id=? AND provider=?',
+                           (user_id, provider)).fetchone()
+        if row is None:
+            row = conn.execute('SELECT api_key_encrypted FROM user_llm_keys WHERE user_id=? AND provider=?',
+                               (user_id, provider)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None
+    try:
+        return _get_fernet().decrypt(row[0].encode('utf-8')).decode('utf-8')
+    except Exception:
+        return None
 
 
 def has_key(user_id: str) -> bool:
@@ -221,5 +259,5 @@ def switch_model(user_id: str, provider: str, model: Optional[str] = None) -> No
         conn.close()
 
 
-__all__ = ["save_key", "get_key", "has_key", "delete_key", "reset_fernet",
+__all__ = ["save_key", "save_provider_key", "get_key", "get_provider_key", "has_key", "delete_key", "reset_fernet",
            "get_model_settings", "switch_model"]

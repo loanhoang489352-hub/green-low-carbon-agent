@@ -73,11 +73,14 @@ class SkillFiles:
             item['origin_id'] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:24]
             item['label'] = f"{item['scope']} · {item['name']} · v{item['version'] or '-'}"
             result.append(item)
-        return sorted(result, key=lambda o: ({'installed': 0, 'local': 1, 'builtin': 2, 'remote': 3}.get(o['scope'], 4), o['name']))
+        return sorted(result, key=lambda o: ({'installed': 0, 'local': 1, 'system': 2, 'builtin': 3, 'remote': 4}.get(o['scope'], 5), o['name']))
 
     def _package(self, origin):
         scope, name = origin['scope'], origin['name']
-        if scope == 'local' and origin['source'].startswith('local:'):
+        if scope == 'system' and origin['source'] == f'system:skills/.system/{name}':
+            path = self.project / 'skills' / '.system' / name
+            bases, single = [self.project / 'skills' / '.system'], False
+        elif scope == 'local' and origin['source'].startswith('local:'):
             path = Path(origin['source'][6:])
             if not path.is_absolute():
                 path = self.project / path

@@ -1,0 +1,135 @@
+{
+  "window": [
+    "2026-11-19T23:11:00+08:00",
+    "2026-12-19T23:11:00+08:00"
+  ],
+  "db_check_at_audit": {
+    "ok": 24
+  },
+  "archive": {
+    "conversations": 94,
+    "counts": {
+      "user": 423,
+      "assistant": 423,
+      "multi_turn": 66,
+      "resume_marker": 0,
+      "correction_marker": 1,
+      "exact_retry_within_three_user_turns": 20
+    }
+  },
+  "streams": {
+    "status": {
+      "done": 373,
+      "failed": 2
+    },
+    "conversations": 87,
+    "observations": {
+      "history": 373,
+      "history_folded": 144,
+      "wiki_steps": 222,
+      "wiki_positive": 120,
+      "rag_steps": 13,
+      "rag_positive": 12,
+      "memory_steps": 6,
+      "memory_positive": 6,
+      "graph_steps": 39,
+      "graph_positive": 36
+    },
+    "by_intent": {
+      "travel_planning": {
+        "n": 298,
+        "median_s": 4.35,
+        "p90_s": 14.22,
+        "over_30s": 2
+      },
+      "other": {
+        "n": 42,
+        "median_s": 7.5,
+        "p90_s": 62.06,
+        "over_30s": 14
+      },
+      "energy_planning": {
+        "n": 33,
+        "median_s": 8.14,
+        "p90_s": 22.2,
+        "over_30s": 1
+      }
+    }
+  },
+  "agent_runs": {
+    "conversations": 94,
+    "status": {
+      "done": 138,
+      "partial": 135,
+      "waiting_user": 150,
+      "failed": 2
+    }
+  },
+  "coverage": {
+    "union": 94,
+    "stream_without_archive": 0,
+    "run_without_archive": 0,
+    "archive_without_stream": 7
+  },
+  "jev_router_log": {
+    "outcomes": {
+      "accepted": 72,
+      "low_confidence": 13,
+      "timeout": 1,
+      "http_403": 57
+    },
+    "daily": {
+      "2026-11-19": {
+        "accepted": 2
+      },
+      "2026-11-20": {
+        "accepted": 10,
+        "low_confidence": 1
+      },
+      "2026-11-21": {
+        "accepted": 2
+      },
+      "2026-12-05": {
+        "accepted": 1
+      },
+      "2026-12-06": {
+        "accepted": 12
+      },
+      "2026-12-07": {
+        "accepted": 3
+      },
+      "2026-12-08": {
+        "accepted": 13,
+        "timeout": 1,
+        "low_confidence": 11
+      },
+      "2026-12-09": {
+        "low_confidence": 1,
+        "accepted": 5
+      },
+      "2026-12-10": {
+        "accepted": 3
+      },
+      "2026-12-12": {
+        "accepted": 9,
+        "http_403": 14
+      },
+      "2026-12-13": {
+        "http_403": 12,
+        "accepted": 12
+      },
+      "2026-12-14": {
+        "http_403": 2
+      },
+      "2026-12-17": {
+        "http_403": 2
+      },
+      "2026-12-18": {
+        "http_403": 22
+      },
+      "2026-12-19": {
+        "http_403": 5
+      }
+    }
+  }
+}

@@ -55,24 +55,48 @@ def doctor_check(name: str, record: Dict[str, Any] | None = None) -> Dict[str, A
     except Exception as exc:
         problems.append(f"清单读取异常: {exc}")
 
+    # 校验和漂移（先验哈希与权限，再执行入口模块！）
+    checksum_ok = True
+    if manifest is not None and record.get("checksum"):
+        try:
+            checksum_ok = compute_checksum(pkg_dir) == record["checksum"]
+        except Exception:
+            checksum_ok = False
+        if not checksum_ok:
+            warnings.append("文件内容与安装时不一致(可能被手工改动)")
+
+    # 权限越界复查（静态 AST 扫描优先于导入执行）
+    unauthorized_violations = []
+    if manifest is not None:
+        report = scan_package(pkg_dir)
+        unauthorized_violations = unauthorized(report, manifest.permissions)
+        if unauthorized_violations:
+            warnings.append(
+                "使用了未声明权限的行为: "
+                + ", ".join(sorted({v.permission for v in unauthorized_violations if v.permission}))
+            )
+
     entry_ok = False
     if manifest is not None:
         entry = pkg_dir / (manifest.entry or "skill.py")
         if entry.is_file():
             entry_ok = True
-            module_name = f"skill_market_doctor_{manifest.name.replace('-', '_')}"
-            try:
-                spec = importlib.util.spec_from_file_location(module_name, entry)
-                if spec and spec.loader:
-                    module = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(module)
-                    if not (callable(getattr(module, "register", None))
-                            or getattr(module, "PLUGIN", None) is not None):
-                        problems.append("入口既没有 register(api) 也没有 PLUGIN 对象")
-            except Exception as exc:
-                problems.append(f"入口导入失败: {exc}")
-            finally:
-                sys.modules.pop(module_name, None)
+            if unauthorized_violations:
+                problems.append("安全门禁阻止加载：检测到未声明权限调用，已跳过入口执行")
+            else:
+                module_name = f"skill_market_doctor_{manifest.name.replace('-', '_')}"
+                try:
+                    spec = importlib.util.spec_from_file_location(module_name, entry)
+                    if spec and spec.loader:
+                        module = importlib.util.module_from_spec(spec)
+                        spec.loader.exec_module(module)
+                        if not (callable(getattr(module, "register", None))
+                                or getattr(module, "PLUGIN", None) is not None):
+                            problems.append("入口既没有 register(api) 也没有 PLUGIN 对象")
+                except Exception as exc:
+                    problems.append(f"入口导入失败: {exc}")
+                finally:
+                    sys.modules.pop(module_name, None)
         else:
             problems.append(f"入口文件缺失: {entry}")
 
@@ -88,26 +112,6 @@ def doctor_check(name: str, record: Dict[str, Any] | None = None) -> Dict[str, A
             missing_tools = []
         if missing_tools:
             warnings.append(f"依赖的宿主工具缺失: {', '.join(missing_tools)}(技能会降级)")
-
-    # 校验和漂移
-    checksum_ok = True
-    if manifest is not None and record.get("checksum"):
-        try:
-            checksum_ok = compute_checksum(pkg_dir) == record["checksum"]
-        except Exception:
-            checksum_ok = False
-        if not checksum_ok:
-            warnings.append("文件内容与安装时不一致(可能被手工改动)")
-
-    # 权限越界复查
-    if manifest is not None:
-        report = scan_package(pkg_dir)
-        violations = unauthorized(report, manifest.permissions)
-        if violations:
-            warnings.append(
-                "使用了未声明权限的行为: "
-                + ", ".join(sorted({v.permission for v in violations if v.permission}))
-            )
 
     # 运行时注册情况
     registered_skills: List[str] = []

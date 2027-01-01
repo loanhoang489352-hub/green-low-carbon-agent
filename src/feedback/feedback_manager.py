@@ -5,6 +5,8 @@
 """
 
 import sqlite3
+import re
+import logging
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional, Any
@@ -48,6 +50,8 @@ def _init_database():
             UNIQUE(message_id, user_id, feedback_type)
         )
     """)
+    if 'run_id' not in {row[1] for row in cursor.execute('PRAGMA table_info(message_feedback)')}:
+        cursor.execute('ALTER TABLE message_feedback ADD COLUMN run_id TEXT')
 
     # 创建索引提升查询性能
     cursor.execute("""
@@ -89,6 +93,7 @@ class FeedbackManager:
         feedback_type: str,
         reason: Optional[str] = None,
         comment: Optional[str] = None,
+        run_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         添加反馈
@@ -108,6 +113,22 @@ class FeedbackManager:
             return {"success": False, "error": "无效的反馈类型"}
         if feedback_type == "comment" and (not isinstance(comment, str) or not comment.strip()):
             return {"success": False, "error": "评论内容不能为空"}
+        if feedback_type.startswith('remove_'):
+            run_id = None
+        if run_id is not None:
+            if (not isinstance(run_id, str) or not re.fullmatch(r'[0-9a-f]{32}', run_id)
+                    or not isinstance(conversation_id, str) or not conversation_id):
+                return {"success": False, "error": "本轮运行标识无效"}
+            try:
+                journal = (DATA_DIR / 'dialogue_state.db').resolve()
+                with sqlite3.connect(journal.as_uri() + '?mode=ro', uri=True) as runs:
+                    linked = runs.execute("SELECT 1 FROM agent_runs WHERE run_id=? AND user_id=? "
+                                          "AND conversation_id=? AND status IN ('done','partial','waiting_user')",
+                                          (run_id, user_id, conversation_id)).fetchone()
+                if linked is None:
+                    return {"success": False, "error": "本轮运行记录无法核实"}
+            except sqlite3.Error:
+                return {"success": False, "error": "本轮运行记录暂不可用"}
         # A thumb-down is useful feedback by itself; explanation is optional.
         try:
             from utils.pii import mask_pii
@@ -120,25 +141,30 @@ class FeedbackManager:
             logging.getLogger(__name__).warning("[PII] 反馈字段脱敏失败: %s", type(error).__name__)
 
         conn = None
+        retract_ids = []
+        saved_feedback_id = None
         try:
             conn = _get_connection()
             # Serialize read+replace so concurrent like/dislike cannot leave
             # both active. Repeated comments update the user's existing comment.
             conn.execute("BEGIN IMMEDIATE")
             now = datetime.now().isoformat()
+            existing = conn.execute(
+                "SELECT id,feedback_type FROM message_feedback WHERE message_id=? AND user_id=?",
+                (message_id, user_id),
+            ).fetchall()
             if feedback_type in ("remove_like", "remove_dislike"):
+                if feedback_type == 'remove_dislike':
+                    retract_ids = [row['id'] for row in existing if row['feedback_type'] == 'dislike']
                 conn.execute(
                     "DELETE FROM message_feedback WHERE message_id=? AND user_id=? AND feedback_type=?",
                     (message_id, user_id, feedback_type.removeprefix("remove_")),
                 )
                 action = "removed"
             else:
-                existing = conn.execute(
-                    "SELECT feedback_type FROM message_feedback WHERE message_id=? AND user_id=?",
-                    (message_id, user_id),
-                ).fetchall()
                 if feedback_type in ("like", "dislike"):
                     action = "updated" if any(row["feedback_type"] in ("like", "dislike") for row in existing) else "added"
+                    retract_ids = [row['id'] for row in existing if row['feedback_type'] == 'dislike']
                     conn.execute(
                         "DELETE FROM message_feedback WHERE message_id=? AND user_id=? AND feedback_type IN ('like','dislike')",
                         (message_id, user_id),
@@ -147,14 +173,19 @@ class FeedbackManager:
                     action = "updated" if any(row["feedback_type"] == "comment" for row in existing) else "added"
                 conn.execute("""
                     INSERT INTO message_feedback
-                        (message_id,user_id,conversation_id,feedback_type,reason,comment,created_at)
-                    VALUES (?,?,?,?,?,?,?)
+                        (message_id,user_id,conversation_id,feedback_type,reason,comment,created_at,run_id)
+                    VALUES (?,?,?,?,?,?,?,?)
                     ON CONFLICT(message_id,user_id,feedback_type) DO UPDATE SET
                         conversation_id=excluded.conversation_id, reason=excluded.reason,
-                        comment=excluded.comment, created_at=excluded.created_at
+                        comment=excluded.comment, created_at=excluded.created_at,
+                        run_id=excluded.run_id
                 """, (message_id, user_id, conversation_id, feedback_type,
                       reason if feedback_type == "dislike" else None,
-                      comment if feedback_type == "comment" else None, now))
+                      comment if feedback_type == "comment" else None, now, run_id))
+                if feedback_type == 'dislike' and run_id:
+                    row = conn.execute("SELECT id FROM message_feedback WHERE message_id=? AND user_id=? AND feedback_type='dislike'",
+                                       (message_id, user_id)).fetchone()
+                    saved_feedback_id = row['id'] if row else None
             conn.commit()
         except Exception as error:
             if conn is not None:
@@ -165,6 +196,18 @@ class FeedbackManager:
         finally:
             if conn is not None:
                 conn.close()
+        if retract_ids or saved_feedback_id is not None:
+            try:
+                from agent.experience import ExperienceStore
+                inbox = ExperienceStore()
+                for feedback_id in retract_ids:
+                    inbox.retract_feedback(feedback_id)
+                if saved_feedback_id is not None:
+                    inbox.queue_feedback(feedback_id=saved_feedback_id, run_id=run_id,
+                                         user_id=user_id, conversation_id=conversation_id,
+                                         feedback_db=DB_PATH, run_db=DATA_DIR / 'dialogue_state.db')
+            except Exception as error:
+                logging.getLogger(__name__).warning('Improvement inbox unavailable: %s', type(error).__name__)
         self._publish_feedback_event(user_id, feedback_type, reason, comment, message_id)
         return {"success": True, "action": action,
                 "feedback_type": feedback_type.removeprefix("remove_"), "message_id": message_id}

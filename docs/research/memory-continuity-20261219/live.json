@@ -1,0 +1,31 @@
+{
+  "http://127.0.0.1:8001": {
+    "html": 200,
+    "index_sha256_matches": false,
+    "normalized_lf_sha256_matches": true,
+    "all_versioned_assets_referenced": true
+  },
+  "https://greenagent.top": {
+    "html": 200,
+    "index_sha256_matches": false,
+    "normalized_lf_sha256_matches": true,
+    "all_versioned_assets_referenced": true
+  },
+  "local_rag": {
+    "status": 200,
+    "enabled": true,
+    "engine": "ok"
+  },
+  "runtime": {
+    "status": "running",
+    "run_id": "53e98bc02f2149b99f5e8f653945a327",
+    "local_ready": true,
+    "restarts": {
+      "server": 0,
+      "tunnel": 0
+    },
+    "identities_match": true
+  },
+  "manifest_verified": true,
+  "new_tools_logged": true
+}

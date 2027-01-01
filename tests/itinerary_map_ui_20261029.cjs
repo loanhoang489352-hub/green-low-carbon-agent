@@ -76,6 +76,8 @@ const history = [{role:'user',content:'杭州两日游'},
     assert.match(await card.innerText(),/完整行程总碳量尚未确定/);
     await card.getByRole('button',{name:'查看这条路线'}).click();
     assert.equal(await card.locator('.svg-routes path').count(),1);
+    assert.match(await card.locator('.itinerary-map-focus-status').innerText(),/已在上方地图显示/);
+    assert.equal(await card.locator('.itinerary-map').evaluate(el=>el===document.activeElement),true);
     await card.getByRole('tab',{name:'第1天 · 杭州'}).click();
     assert.equal(await card.locator('.svg-routes path').count(),0,'day switch removes old routes');
     await card.getByRole('tab',{name:'第1天 · 杭州'}).press('ArrowRight');
@@ -90,11 +92,28 @@ const history = [{role:'user',content:'杭州两日游'},
       await card.locator('.itinerary-leg h5').scrollIntoViewIfNeeded();
       await page.screenshot({path:path.join(output,'itinerary-transit-'+width+'.png'),fullPage:false});
     }
+    const manual={request_kind:'itinerary',itinerary:{schema_version:1,task_id:'synthetic-task',task_version:8,
+      days:[{day:2,city:'合成城市',requested_places:['合成公园','未匹配旧站','合成广场'],
+        places:[{...place('one','合成公园',120.15,30.25),place_index:1,selection_status:'user_confirmed'},
+                {...place('three','合成广场',120.16,30.26),place_index:3}],
+        unresolved_places:[{name:'未匹配旧站',place_index:2,status:'unmatched',candidate_alternatives:[]}],legs:[]}]}};
+    await page.evaluate(data=>addMessage('assistant','合成未匹配站点',[],[],[],data),manual);
+    const manualCard=page.locator('.itinerary-card').last();
+    const planningCalls=()=>requests.filter(p=>/\/api\/(?:chat\/enhanced|chat\/runs|map\/route|travel\/)/.test(p)).length;
+    const callsBefore=planningCalls();
+    await manualCard.getByRole('button',{name:'补充该站名称'}).click();
+    assert.equal(await page.locator('#message-input').inputValue(),'第2天第2站改为：');
+    assert.match(await manualCard.innerText(),/发送前不会修改行程/);
+    assert.equal(planningCalls(),callsBefore,'prefill does not call provider or submit a plan');
     await page.evaluate(()=>openConversation('synthetic-history'));
     assert.equal(await page.locator('.itinerary-card').count(),1,'snapshot recovers itinerary');
     assert.equal(await page.locator('.history-map-notice').count(),3,'legacy, oversize and private maps each have an explicit notice');
     assert.match(await page.locator('#chat-container').innerText(),/超出历史保存上限/);
-    assert.match(await page.locator('#chat-container').innerText(),/历史未保存定位地图/);
+    assert.match(await page.locator('#chat-container').innerText(),/历史未保存精确定位地图/);
+    await page.getByRole('button',{name:'重新规划并显示地图'}).click();
+    assert.equal(await page.locator('#travel-form-overlay').count(),1);
+    assert.equal(await page.locator('#travel-form-overlay [name="origin"]').inputValue(),'');
+    await page.locator('#travel-form-overlay [data-close]').click();
     await page.locator('.itinerary-card').getByRole('tab',{name:'第2天 · 杭州'}).click();
     assert.equal(await page.locator('.itinerary-card .svg-routes path').count(),1,'history preserves route geometry');
     assert.match(await page.locator('#chat-container').innerText(),/查看第2天/);
@@ -104,6 +123,8 @@ const history = [{role:'user',content:'杭州两日游'},
     await page.evaluate(route=>addMessage('assistant','合成单段路线',[],[],[],{origin:'博物馆',destination:'公园',origin_coord:{lng:120.148,lat:30.25},destination_coord:{lng:120.155,lat:30.259},routes:[route],recommended:route}),bus);
     assert.equal(await page.locator('.travel-card').count(),1);
     assert.equal(await page.locator('.travel-card .svg-routes path').count(),1);
+    assert.equal(await page.locator('.travel-card[data-tool-result]').count(),0);
+    assert.equal(await page.locator('.travel-card').evaluate(el=>el._toolResult?.routes?.length),1);
 
     hold=true;
     await page.evaluate(()=>{window.__pendingHistory=openConversation('late-history');});

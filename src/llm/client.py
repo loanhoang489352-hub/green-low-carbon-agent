@@ -632,8 +632,9 @@ class OpenAIClient(LLMClient):
             _logger.warning("httpx 未安装,降级到同步 chat()")
             return self.chat(messages, **kwargs, trace_id=trace_id)
 
-        # 构造 OpenAI API 请求
-        url = "https://api.openai.com/v1/chat/completions"
+        # 构造 OpenAI 兼容 API 请求（尊重实例 base_url，不再硬编码 api.openai.com）
+        base = (getattr(self, "base_url", None) or "https://api.openai.com/v1").rstrip("/")
+        url = base if base.endswith("/chat/completions") else f"{base}/chat/completions"
         payload = {
             "model": self.model,
             "messages": messages,
@@ -2228,7 +2229,21 @@ def build_chat_prompt(
         from user_profile.theory_profile import prompt_context as behavior_profile_context
         behavior_context = behavior_profile_context(user_profile, user_message)
         if behavior_context:
-            messages.append({'role':'user','content':'[与当前目标相关的已确认画像数据]\n'+behavior_context})
+            messages.append({'role': 'system', 'content': '[与当前目标相关的已确认画像数据]\n' + behavior_context})
+        from user_profile.theory_profile import stage_guidance
+        guidance = stage_guidance(user_profile, user_message)
+        if guidance:
+            messages.append({'role': 'system', 'content': guidance})
+        else:
+            try:
+                from agent.behavior_closure import closure_enabled, select_behavior_scaffold
+                if closure_enabled():
+                    st = (user_profile.get("eco_profile") or {}).get("behavior_stage") or "意向"
+                    scaf = select_behavior_scaffold(stage=st)
+                    if scaf.get("prompt_directive"):
+                        messages.append({"role": "system", "content": "[行动支架指引] " + scaf["prompt_directive"]})
+            except Exception:
+                pass
         from user_profile.theory_profile import explanation_choice
         length = {'brief':'short','detailed':'long','layered':'medium'}.get(explanation_choice(user_profile,user_message)) or (user_profile.get("preferences") or {}).get("response_length")
         if length in ("short", "medium", "long"):
@@ -2271,17 +2286,31 @@ def build_chat_prompt(
         record['evidence_status'] = record.get('evidence_status') or 'unverified'
         sources.append(record)
     knowledge = {'content': rag_context or '', 'sources': sources} if sources else rag_context
-    pack = build_context_pack(user_id=user_id or (user_profile or {}).get('user_id', 'anonymous'),
-                              conversation_id=conversation_id, task=task_context,
+    eff_uid = user_id or (user_profile or {}).get('user_id', 'anonymous')
+    eff_task = task_context
+    if eff_task is None and eff_uid and eff_uid != 'anonymous' and conversation_id:
+        try:
+            from memory.session_state import SessionStateStore
+            eff_task = SessionStateStore().get(eff_uid, conversation_id)
+        except Exception:
+            eff_task = None
+    pack = build_context_pack(user_id=eff_uid,
+                              conversation_id=conversation_id, task=eff_task,
                               profile=profile_memory_context(user_profile or {}),
                               working_memory=working_memory, memories=recent_memories,
                               wiki=wiki_message, knowledge=knowledge)
     messages.extend(pack.messages())
 
-    # One shared contract; do not crop message tails or rewrite summary roles.
+    # One shared contract; use modern 4800-token / 6-turn budget in live prompts (idempotent if pre-compacted).
     if conversation_history:
-        from agent.context_compactor import prepare_history
-        messages.extend(prepare_history(conversation_history, current_user_message=user_message))
+        from agent.context_compactor import prepare_history, MODERN_HISTORY_BUDGET_TOKENS, MODERN_KEEP_TURNS
+        messages.extend(prepare_history(
+            conversation_history,
+            current_user_message=user_message,
+            keep_turns=MODERN_KEEP_TURNS,
+            budget_tokens=MODERN_HISTORY_BUDGET_TOKENS,
+            query=user_message,
+        ))
 
     # 添加当前用户消息
     messages.append({"role": "user", "content": user_message})
@@ -2363,7 +2392,7 @@ def registry_tools_to_openai_format(tool_names: Optional[List[str]] = None) -> L
         reg = get_registry()
     except Exception:
         return []
-    names = tool_names or reg.list_all()
+    names = reg.list_all() if tool_names is None else tool_names
     out: List[Dict[str, Any]] = []
     for name in names:
         inst = reg.get(name)

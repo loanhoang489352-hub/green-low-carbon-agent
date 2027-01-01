@@ -1,0 +1,163 @@
+{
+  "hashes": {
+    "energy/results.json": "96144251fd7144e0c93574281cba7c0abfc3382bdaa07315de39b41b011202a3",
+    "energy/extra.json": "60b47a279d00cabbb1326c3a3427d8435f5ecb31b2824b907a819676a16ec633",
+    "profile/results.json": "840185c30c88c4a254d5709122c8deca77304f8facc3b346d6f9965faae2413e",
+    "memory/results.json": "9090cc401706ea41bcab1bc0ed4e794685edea1578bc57efe705d7fe71cd5e71",
+    "论文修订稿.docx": "1577532188cc13cf48629007479799edd02b87ac97751fb10bd37c0e982809d7",
+    "论文修订稿.pdf": "c1df8e400876f7674b854e7e91bca8c80603634ca441531917d5c2d0e5d486a5",
+    "offline/replay.csv": "b933473fd2d2c0128350a38b77efc731770e56e177095c395e2d2ca0e1b5f404"
+  },
+  "pages": 118,
+  "references": 81,
+  "toc": 146,
+  "body_chars": 63179,
+  "section_counts": {
+    "第1章": 4,
+    "1.1": 1840,
+    "1.2": 1133,
+    "1.3": 5828,
+    "1.4": 374,
+    "1.5": 339,
+    "第2章": 16,
+    "2.1": 573,
+    "2.2": 1226,
+    "2.3": 567,
+    "2.4": 2291,
+    "2.5": 1372,
+    "第3章": 156,
+    "3.1": 1538,
+    "3.2": 1308,
+    "3.3": 1788,
+    "3.4": 3405,
+    "3.5": 632,
+    "3.6": 610,
+    "第4章": 282,
+    "4.1": 3604,
+    "4.2": 1124,
+    "4.3": 4758,
+    "4.4": 1702,
+    "4.5": 2347,
+    "4.6": 1707,
+    "第5章": 155,
+    "5.1": 2190,
+    "5.2": 2076,
+    "5.3": 3733,
+    "5.4": 2619,
+    "5.5": 531,
+    "5.6": 1833,
+    "5.7": 1065,
+    "5.8": 502,
+    "5.9": 2103,
+    "5.10": 1046,
+    "5.11": 456,
+    "第6章": 15,
+    "6.1": 1049,
+    "6.2": 1849,
+    "6.3": 653,
+    "6.4": 780
+  },
+  "literature_keyword_hits": {
+    "Rasch": 0,
+    "Oonk": 0,
+    "Starke": 0,
+    "Knijnenburg": 0
+  },
+  "markers": {
+    "TODO": 0,
+    "FIXME": 0,
+    "待填写": 20,
+    "待确认": 6,
+    "待作者": 4
+  },
+  "reconstruction": {
+    "all": 144,
+    "full_match": 144,
+    "first3_match": 144,
+    "direct_without_feedback_match": 72,
+    "removal_only_match": 72,
+    "correction_match": 72,
+    "terminal_combinations": 36,
+    "unique_full_orders": 16,
+    "unique_top3": 12,
+    "four_arm_signatures": 24,
+    "families": 6
+  },
+  "old_new_changed": {
+    "1": {
+      "00": 36
+    },
+    "2": {
+      "01": 8,
+      "00": 18,
+      "10": 8,
+      "11": 2
+    },
+    "3": {
+      "11": 24,
+      "10": 6,
+      "01": 6
+    },
+    "4": {
+      "11": 36
+    }
+  },
+  "co2_field_coverage": {
+    "environment_easy_default_equal": 6,
+    "environment_eligible": 15,
+    "environment_covered": 9,
+    "environment_first_measurable": 0,
+    "money_eligible": 15,
+    "money_covered": 15,
+    "money_first_measurable": 4
+  },
+  "topic_pairs": {
+    "fixed_topic_order_match": 20,
+    "already_first": 10,
+    "confirm_switch_to_y": 10,
+    "confirmed_first": 20,
+    "more_inquiries_changed": 0,
+    "unique_lists_after_three": 4,
+    "distribution": {
+      "出行": 8,
+      "家居": 6,
+      "消费": 4,
+      "饮食": 2
+    }
+  },
+  "phrasing": {
+    "colloquial": [
+      0,
+      6
+    ],
+    "control": [
+      3,
+      3
+    ],
+    "plain": [
+      0,
+      6
+    ],
+    "shortcut": [
+      6,
+      6
+    ]
+  },
+  "memory_both": {
+    "full": 6,
+    "long_frozen": 6,
+    "no_short": 0,
+    "no_working": 6,
+    "no_long": 6,
+    "no_memory": 0,
+    "new_session": 0,
+    "empty_account": 0
+  },
+  "same_input_ttl_matches": 48,
+  "first_errors": {
+    "C": 11,
+    "D": 4,
+    "TTL": 4
+  },
+  "note": "After inspecting the data. Matched final-state replay uses the same planner outputs and a deletion rule. Does not measure acquisition, predictive value or use by consumers."
+}

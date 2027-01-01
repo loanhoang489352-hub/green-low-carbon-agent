@@ -3,509 +3,707 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>{{ title }}</title>
-<!-- 本地化前端库(替代 CDN,离线/国内网络可用),渲染时内联 -->
-<script>{{ tailwind_js | safe }}</script>
 <style>
-  [hidden] { display: none !important; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
-  .glass { background: rgba(255,255,255,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-  .gradient-bg {
-    background: linear-gradient(135deg, #10b981 0%, #059669 25%, #0d9488 60%, #0e7490 100%);
-  }
-  .tab-active {
-    background: white; color: #047857; box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-  }
-  .action-done { text-decoration: line-through; opacity: 0.5; }
-  .fade-in { animation: fadeIn 0.4s ease-out; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 500; }
-  .savings-track { height: 12px; background: #f3f4f6; border-radius: 9999px; overflow: hidden; }
-  .savings-bar { height: 100%; border-radius: inherit; }
-  .report-error { color: #b91c1c; }
-  .reply-input { display: block; width: 100%; min-height: 72px; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; color: #111827; }
+:root{
+  --forest:#0d3b33;--forest-2:#145246;--teal:#0f766e;--mint:#e6f3ec;--paper:#f3f6f4;
+  --ink:#142f2a;--muted:#4e6760;--line:#d5e2dc;--card:#ffffff;--amber:#b45309;
+  --amber-bg:#fef3c7;--blue:#1d4ed8;--blue-bg:#eff6ff;--violet:#6d28d9;--danger:#b91c1c;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.62 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+h1,h2,h3,p,ul,ol{margin:0}
+ul,ol{padding-left:20px}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em;background:rgba(13,59,51,.07);padding:1px 5px;border-radius:5px}
+a{color:var(--teal);text-underline-offset:4px}
+:focus-visible{outline:3px solid #d97706;outline-offset:3px}
+
+/* Hero */
+.hero-wrap{background:linear-gradient(135deg,#0b332c 0%,#145246 100%);color:#fff}
+.container{width:min(1040px,94%);margin:0 auto}
+.hero-inner{padding:28px 0 24px}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand-kicker{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#a7dfd1;font-weight:700}
+.hero-top h1{font-size:clamp(22px,3.2vw,30px);line-height:1.28;margin-top:2px}
+.hero-badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#d6eee7}
+.hero-pill{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:12px;color:#fff}
+
+/* Sticky section nav */
+.section-nav{position:sticky;top:0;z-index:20;background:rgba(243,246,244,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.section-nav-inner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;flex-wrap:wrap}
+.nav-links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.nav-links a{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;text-decoration:none;color:var(--forest);font-size:13px;font-weight:600}
+.nav-links a:hover{background:#e2efe9}
+.btn-print{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid #9ab9ae;background:#fff;color:var(--forest);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.btn-print:hover{background:var(--forest);color:#fff}
+
+/* Home-step hero card */
+.home-step{margin-top:18px;display:grid;grid-template-columns:1.35fr 1fr;background:#fff;color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 12px 28px rgba(7,35,30,.18)}
+.home-step>div{padding:24px;min-width:0}
+.home-step>div+div{background:#eaf4ee;border-left:1px solid #cfe3d8}
+.home-step .kicker{display:inline-block;font-size:12px;font-weight:700;color:var(--teal);background:#dff2ea;padding:3px 9px;border-radius:999px;margin-bottom:8px}
+.home-step h2{font-size:clamp(19px,2.8vw,25px);font-weight:750;line-height:1.35;margin:4px 0 12px;color:var(--forest)}
+.home-step p{font-size:14.5px;margin:0}
+.home-step p+p{margin-top:8px}
+.home-links{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}
+.home-step a,.home-step select,.home-step input,#energy-barrier-btns button,summary,#btn-energy-ics{min-height:44px;cursor:pointer;touch-action:manipulation}
+.home-step a{display:inline-flex;align-items:center;color:#08604b;font-weight:650;text-decoration:underline;text-underline-offset:5px}
+.home-step label{font-size:13.5px;font-weight:650;display:block;margin-bottom:10px;color:var(--forest)}
+.home-step select,.home-step input{border:1px solid #8eb1a3;border-radius:10px;color:var(--ink);background:#fff;display:block;width:100%;margin-top:4px;padding:8px 10px;font:inherit;font-size:15px}
+#btn-energy-ics{width:100%;font:inherit;font-size:15px;font-weight:650;border:0;border-radius:10px;background:var(--forest);color:#fff;padding:10px 14px}
+#btn-energy-ics:hover{background:var(--forest-2)}
+.home-step small{display:block;margin-top:8px;color:var(--muted);font-size:12.5px}
+.home-meta{margin-top:14px}
+.home-meta summary{line-height:44px;font-size:14px;color:#d6eee7;font-weight:600}
+.home-meta-body{background:rgba(255,255,255,.96);color:var(--ink);border-radius:14px;padding:18px;margin-top:8px}
+.meta-sub{font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.conf-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.conf-track{width:96px;height:6px;background:#dbe7e2;border-radius:999px;overflow:hidden}
+.conf-fill{height:100%;background:var(--teal)}
+
+/* Main sections */
+#energy-report{padding:24px 0 40px;display:grid;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 2px 8px rgba(13,59,51,.03)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.card-title{font-size:19px;font-weight:750;color:var(--forest);line-height:1.3}
+.card-sub{font-size:13px;color:var(--muted);margin-top:3px}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:650;white-space:nowrap}
+.badge-green{background:#dff3ea;color:#095c48}
+.badge-teal{background:#dcf2f1;color:#0f5f5c}
+.badge-amber{background:#fef3c7;color:#92400e}
+.badge-blue{background:var(--blue-bg);color:var(--blue)}
+.badge-muted{background:#eef2f0;color:var(--muted)}
+
+/* Grids */
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi-box{border-radius:14px;padding:15px;border:1px solid var(--line);background:#f8fbf9}
+.kpi-box.emerald{background:#ebf7f1;border-color:#c6e6d7}
+.kpi-box.teal{background:#eaf6f6;border-color:#c4e4e3}
+.kpi-box.amber{background:#fff8eb;border-color:#f6dca8}
+.kpi-label{font-size:12.5px;color:var(--muted)}
+.kpi-val{font-size:22px;font-weight:750;color:var(--forest);margin-top:6px;line-height:1.25}
+.kpi-val small{font-size:13px;font-weight:600}
+.kpi-note{font-size:12px;color:var(--muted);margin-top:6px}
+.step-box{border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13.5px;background:#fff}
+
+/* Profile cards */
+.field-card{background:#fbfdfb;border:1px solid var(--line);border-radius:13px;padding:13px}
+.field-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.field-src{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
+.field-val{font-size:16px;font-weight:700;color:var(--ink);margin-top:2px}
+
+/* Variant tabs */
+.tablist{display:inline-flex;gap:6px;padding:4px;background:#e5eee9;border-radius:12px;margin-bottom:14px;flex-wrap:wrap}
+.tablist button{min-height:44px;padding:8px 16px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.tablist button.tab-active{background:#fff;color:var(--forest);box-shadow:0 2px 8px rgba(13,59,51,.12)}
+.variant-panel{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}
+.variant-banner{background:linear-gradient(90deg,#ebf6f0,#edf7f6);padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.action-list>*+*{border-top:1px solid var(--line)}
+.action-row{padding:16px 20px;display:flex;align-items:flex-start;gap:14px}
+.action-row:hover{background:#fafdfb}
+.action-check{width:20px;height:20px;margin-top:4px;accent-color:var(--forest);cursor:pointer;flex:0 0 auto}
+.action-main{flex:1;min-width:0}
+.action-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.action-title{font-weight:700;font-size:15.5px;color:var(--ink)}
+.action-done{text-decoration:line-through;opacity:.5}
+.action-metrics{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;font-weight:650;margin-top:8px}
+.btn-toggle{min-height:44px;padding:6px 12px;border-radius:10px;border:1px solid var(--forest);background:#fff;color:var(--forest);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
+.btn-toggle[aria-pressed="true"]{background:var(--forest);color:#fff}
+.fit-note{font-size:13.5px;color:#0b5d49;margin-top:4px}
+.miss-note{font-size:12px;color:#92400e;margin-top:4px}
+
+/* Progress ring + bar */
+.progress-panel{margin-top:16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:#f8fbf9;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.ring-wrap{position:relative;width:72px;height:72px;flex:0 0 72px}
+.ring-wrap svg{width:72px;height:72px;transform:rotate(-90deg)}
+.ring-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:750;color:var(--forest)}
+.progress-info{flex:1;min-width:200px}
+.bar-track{height:10px;background:#e3ece7;border-radius:999px;overflow:hidden;margin:8px 0}
+.bar-fill{height:100%;background:linear-gradient(90deg,#0f766e,#10b981);border-radius:inherit;transition:width .35s ease}
+
+/* Charts & Simulators */
+.savings-track{height:12px;background:#edf2ef;border-radius:999px;overflow:hidden}
+.savings-track.unknown{background:repeating-linear-gradient(45deg,#eef2f0,#eef2f0 6px,#e2e9e5 6px,#e2e9e5 12px)}
+.savings-bar{height:100%;border-radius:inherit}
+.sliders-panel{background:#f1f7f4;border:1px solid #d4e6dd;border-radius:14px;padding:14px;display:grid;gap:12px}
+.sliders-panel label{display:block;font-size:12.5px;font-weight:650;color:var(--forest)}
+.slider-head{display:flex;justify-content:space-between;margin-bottom:4px}
+input[type="range"]{width:100%;accent-color:var(--forest);cursor:pointer;min-height:36px}
+.legend-row{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:4px 2px}
+.legend-item{display:inline-flex;align-items:center;gap:6px}
+.legend-dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+.sim-item{border:1px solid var(--line);border-radius:13px;padding:12px 14px;background:#fff}
+.sim-item.top{border-color:#0f766e;background:#eff9f5}
+.sim-bar{height:10px;background:#e8efec;border-radius:999px;overflow:hidden;display:flex;margin-top:8px}
+
+/* 24h TOU timeline */
+.tou-wrap{margin-top:8px}
+.tou-strip{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;height:18px;border-radius:6px;overflow:hidden}
+.tou-h{background:#f59e0b;opacity:.75}
+.tou-h.valley{background:#0f766e;opacity:.92}
+.tou-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+
+/* Today cards, TTM, Barriers, Forms */
+.today-card{background:#fdfaf5;border:1px solid #f0d7a8;border-radius:15px;padding:16px}
+.ttm-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;text-align:center;font-size:12.5px;margin:10px 0}
+.ttm-cell{padding:8px 4px;border-radius:9px;border:1px solid var(--line);background:#f7faf8;color:var(--muted)}
+.ttm-cell.active{background:var(--forest);border-color:var(--forest);color:#fff;font-weight:700}
+.chip-row{display:flex;flex-wrap:wrap;gap:8px}
+.chip-btn{min-height:44px;padding:7px 13px;border-radius:999px;border:1px solid #b5c9c1;background:#fff;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.chip-btn.active,.chip-btn[aria-pressed="true"]{background:var(--forest);border-color:var(--forest);color:#fff}
+.tip-box{margin-top:10px;padding:12px 14px;border-radius:10px;background:#f4f8f6;border-left:4px solid var(--forest);font-size:13px;color:var(--ink)}
+.ifthen-box{background:#eff8f3;border:1px solid #c7e5d6;border-radius:13px;padding:15px;font-size:14px;display:grid;gap:6px}
+.reply-input{display:block;width:100%;min-height:74px;padding:11px;border:1px solid #b5c9c1;border-radius:10px;color:var(--ink);font:inherit}
+.report-error{color:var(--danger);font-size:13px}
+.btn-primary{min-height:44px;padding:8px 16px;border:0;border-radius:10px;background:var(--forest);color:#fff;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer}
+.btn-primary:disabled{opacity:.5;cursor:default}
+.detail-box{margin-top:8px;font-size:12.5px;color:var(--muted)}
+.detail-box summary{color:var(--forest);font-weight:600}
+.source-code{margin-top:6px;padding:10px;background:#f4f7f5;border-radius:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+.footer{text-align:center;font-size:12.5px;color:var(--muted);padding:16px 0 32px}
+.muted{color:var(--muted);font-size:13px}
+.warn-text{color:#92400e;font-size:13px}
+
+@media(max-width:760px){
+  .home-step,.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}
+  .home-step>div+div{border-left:0;border-top:1px solid #cfe3d8}
+  .home-step>div,.card,.action-row{padding:16px}
+  .action-row{flex-wrap:wrap}
+  .variant-banner{flex-direction:column}
+  .ttm-grid{grid-template-columns:repeat(5,minmax(0,1fr));font-size:11.5px}
+}
+@media print{
+  .section-nav,.btn-print,.sliders-panel,.chip-row,#btn-energy-ics,#home-time,#home-count,.btn-toggle,[data-report-reply],[data-report-feedback]{display:none!important}
+  body{background:#fff}
+  .hero-wrap{background:#fff;color:#000;border-bottom:2px solid #0d3b33}
+  .hero-pill,.brand-kicker,.hero-badges{color:#0d3b33;border-color:#0d3b33}
+  .home-step,.card{box-shadow:none;break-inside:avoid;border-color:#b8ccc4}
+}
 </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body>
 
-<!-- ====================== HERO HEADER ====================== -->
-<div class="gradient-bg text-white">
-  <div class="max-w-5xl mx-auto px-6 py-10">
-    <div class="flex items-start gap-6">
-      <!-- Avatar -->
-      <div class="w-20 h-20 rounded-full bg-white/20 border-2 border-white/40 flex items-center justify-center text-3xl font-bold backdrop-blur-md shadow-lg">
-        {{ user_alias[0]|upper }}
+<div class="hero-wrap">
+  <div class="container hero-inner">
+    <div class="hero-top">
+      <div>
+        <div class="brand-kicker">Green Agent · Household Energy Report</div>
+        <h1>个性化家庭节能方案</h1>
       </div>
-
-      <div class="flex-1">
-        <div class="flex items-center gap-3 mb-2">
-          <h1 class="text-3xl font-bold">个性化节能方案</h1>
-          <span class="badge bg-white/20 text-white">⚡ {{ total_actions }} 项行动</span>
-          <span class="badge bg-white/20 text-white">💰 {% if full_summary.annual_saving_cny is not none %}单项参考 ¥{{ "%.0f"|format(full_summary.annual_saving_cny) }}/年{% else %}组合金额暂不合计{% endif %}</span>
-        </div>
-        <p class="text-white/80 text-sm mb-1">
-          👤 {{ user_alias }} ·
-          🏠 {{ profile.family_size or '?' }} 口之家 · {{ profile.city or '?' }} ·
-          🛋️ {{ profile.appliances|length if profile.appliances else 0 }} 件家电 ·
-          📊 画像字段: {{ profile_field_count }} 条溯源
-        </p>
-        <p class="text-white/60 text-xs mt-2">
-          🕒 {{ generated_at }} ·
-          📋 方案 ID: <code class="bg-white/20 px-2 py-0.5 rounded">{{ plan_id }}</code>
-        </p>
+      <div class="hero-badges">
+        <span class="hero-pill">{{ total_actions }} 项适用行动</span>
+        <span class="hero-pill">{{ prov_grid.province }}电网因子 {{ prov_grid.factor_kg_per_kwh }} kgCO₂/kWh</span>
+        <span>{{ generated_at }}</span>
       </div>
     </div>
 
-    <!-- LLM 个性化解释卡片 -->
-    {% if llm_explanation %}
-    <div class="glass rounded-2xl p-5 mt-6 fade-in">
-      <div class="flex items-start gap-3">
-        <div class="text-3xl">💡</div>
-        <div class="flex-1">
-          <div class="text-xs font-semibold text-emerald-700 mb-2">家庭情况与行动建议</div>
-          <p class="text-xs text-gray-500 mb-3">{{ llm_status_note }}</p>
-          <p class="text-gray-800 leading-relaxed whitespace-pre-wrap">{{ llm_explanation }}</p>
-          {% if llm_meta.confidence %}
-          <div class="flex items-center gap-2 mt-3 text-xs text-gray-500">
-            <span>推理置信度:</span>
-            <div class="w-24 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-              <div class="h-full bg-emerald-500" style="width: {{ (llm_meta.confidence * 100)|round }}%"></div>
-            </div>
-            <span>{{ "%.0f"|format(llm_meta.confidence * 100) }}%</span>
-            <span class="ml-2">context: {{ llm_meta.context_chars or 0 }} 字符</span>
-          </div>
-          {% endif %}
+    {% if can_schedule %}
+    <section class="home-step" aria-label="安排家庭行动">
+      <div>
+        <span class="kicker">{{ {'无意向':'先看看家里有没有机会','意向':'找个方便的时机试试','行动':'按自己的节奏继续','维持':'保留已经做得顺手的习惯'}.get(ttm_stage, '先选一件家里能做到的事') }}</span>
+        <h2>{{ if_then_ctx.action }}</h2>
+        <p><strong>触发时机</strong>　{{ if_then_ctx.cue }}</p>
+        <p><strong>不方便时</strong>　<span data-home-fallback>{{ if_then_ctx.fallback }}</span></p>
+        <div class="home-links">
+          <a href="#variant-section">比较其他方案</a>
+          <a href="#home-barriers">做起来有困难</a>
         </div>
       </div>
-    </div>
+      <div>
+        <label>明天几点提醒我<input id="home-time" type="time" value="21:30" required></label>
+        <label>提醒几次<select id="home-count">
+          <option value="1">只试一次</option>
+          <option value="3">每天一次，连续 3 天</option>
+          <option value="7">每天一次，连续 7 天</option>
+        </select></label>
+        <button type="button" id="btn-energy-ics">导出日历提醒 (.ics)</button>
+        <small role="status" id="home-status">导入日历后生效。只提醒你查看计划，无需每天重复操作。</small>
+      </div>
+    </section>
+    {% else %}
+    <p style="margin-top:14px">暂无可安排的已核验行动。请回到对话确认设备和使用情况。</p>
     {% endif %}
+
+    <details class="home-meta">
+      <summary>查看家庭情况与个性化分析 · {{ profile_field_count }} 条画像记录</summary>
+      <div class="home-meta-body">
+        <p class="meta-sub">{{ user_alias }}{% if profile.family_size %} · {{ profile.family_size }} 口之家{% endif %}{% if profile.city %} · {{ profile.city }}{% endif %} · 方案 ID: <code>{{ plan_id }}</code></p>
+        {% if llm_explanation %}
+        <div class="badge badge-green" style="margin-bottom:8px">家庭情况与行动建议</div>
+        <p class="meta-sub">{{ llm_status_note }}</p>
+        <p style="white-space:pre-wrap;line-height:1.7">{{ llm_explanation }}</p>
+        {% if llm_meta.confidence %}
+        <div class="conf-row">
+          <span>推理置信度</span>
+          <div class="conf-track"><div class="conf-fill" style="width:{{ (llm_meta.confidence * 100)|round }}%"></div></div>
+          <span>{{ "%.0f"|format(llm_meta.confidence * 100) }}%</span>
+          <span>context: {{ llm_meta.context_chars or 0 }} 字符</span>
+        </div>
+        {% endif %}
+        {% endif %}
+      </div>
+    </details>
   </div>
 </div>
 
-<!-- ====================== MAIN BODY ====================== -->
-<div class="max-w-5xl mx-auto px-6 py-8 space-y-8" id="energy-report">
+<nav class="section-nav" aria-label="报告章节导航">
+  <div class="container section-nav-inner">
+    <div class="nav-links">
+      <a href="#variant-section">方案对比</a>
+      <a href="#utility-sim-section">偏好试算</a>
+      <a href="#tou-sim-section">峰谷与国补</a>
+      <a href="#home-barriers">障碍与提醒</a>
+      <a href="#evidence-section">画像与溯源</a>
+    </div>
+    <button type="button" class="btn-print" id="btn-energy-print">打印 / 导出 PDF</button>
+  </div>
+</nav>
+
+<main class="container" id="energy-report">
 
   {% if household_energy_estimate %}
   {% set e = household_energy_estimate %}
-  <section class="bg-white rounded-2xl p-6 shadow-sm border border-emerald-100" aria-label="家庭用电碳排粗估">
-    <h2 class="text-xl font-bold text-gray-900 mb-3">家庭用电碳排粗估</h2>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div class="rounded-xl bg-emerald-50 p-4">
-        <p class="text-sm text-gray-600">按月电费与登记电价估算的用电排放</p>
-        <p class="text-2xl font-bold text-emerald-800 mt-2">{{ e.emission_kg_range|estimate_range }} <span class="text-sm">kgCO₂/月</span></p>
-        <p class="text-xs text-gray-500 mt-2">对应用电量 {{ e.electricity_kwh_range|estimate_range }} kWh/月</p>
+  <section class="card" aria-label="家庭用电碳排粗估">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">家庭用电碳排粗估与目标情景</h2>
+        <p class="card-sub">依据月电费与地区登记电价分段推算，目标情景不计作已实现减排</p>
       </div>
-      <div class="rounded-xl bg-teal-50 p-4">
-        <p class="text-sm text-gray-600">如果用电降低5%～10%的目标情景</p>
-        <p class="text-2xl font-bold text-teal-800 mt-2">{{ e.saving_target_kg_range|estimate_range }} <span class="text-sm">kgCO₂/月</span></p>
-        <p class="text-xs text-gray-500 mt-2">目标假设，不是已实现减排，不与下方行动估算相加。</p>
+      <span class="badge badge-teal">{{ e.factor.geography }} · {{ e.factor.reporting_year }}年因子</span>
+    </div>
+    <div class="grid-2">
+      <div class="kpi-box emerald">
+        <div class="kpi-label">按月电费与登记电价估算的用电排放</div>
+        <div class="kpi-val">{{ e.emission_kg_range|estimate_range }} <small>kgCO₂/月</small></div>
+        <div class="kpi-note">对应用电量 {{ e.electricity_kwh_range|estimate_range }} kWh/月</div>
+      </div>
+      <div class="kpi-box teal">
+        <div class="kpi-label">若用电降低 5%～10% 的目标情景</div>
+        <div class="kpi-val">{{ e.saving_target_kg_range|estimate_range }} <small>kgCO₂/月</small></div>
+        <div class="kpi-note">目标假设，不是已实现减排，不与下方行动估算相加</div>
       </div>
     </div>
-    <p class="text-sm text-gray-600 mt-3">{{ e.note }}</p>
-    <details class="mt-3 text-sm text-gray-600">
-      <summary class="cursor-pointer">查看计算公式、因子与假设</summary>
-      <p class="mt-3">{{ e.formula }}</p>
-      <p class="mt-2">电力因子：{{ e.factor.reporting_year }}年 · {{ e.factor.geography }} · {{ e.factor.value }} {{ e.factor.factor_unit }}。
-        <a class="text-emerald-700 underline" href="{{ e.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
-      <ul class="list-disc pl-5 mt-2 space-y-1">{% for assumption in e.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+    <div class="grid-3" style="margin-top:12px" aria-label="碳排分段计算">
+      <div class="step-box"><strong>第 1 段 · 用量</strong><p class="muted" style="margin-top:4px">月电费 {{ e.monthly_bill_cny }} 元 ÷ 登记电价范围 → {{ e.electricity_kwh_range|estimate_range }} kWh/月</p></div>
+      <div class="step-box"><strong>第 2 段 · 排放</strong><p class="muted" style="margin-top:4px">用电量 × {{ e.factor.value }} {{ e.factor.factor_unit }} → {{ e.emission_kg_range|estimate_range }} kgCO₂/月</p></div>
+      <div class="step-box"><strong>第 3 段 · 目标</strong><p class="muted" style="margin-top:4px">用电降低 5%～10% → {{ e.saving_target_kg_range|estimate_range }} kgCO₂/月，尚未实现</p></div>
+    </div>
+    <p class="muted" style="margin-top:12px">目前仅有电费推算的用电总量；没有设备分项 kWh 或燃气用量，暂不拆算设备、燃气碳排，也不将水费直接换算为碳排。{{ e.note }}</p>
+    <details class="detail-box">
+      <summary>查看计算公式、因子与假设</summary>
+      <p style="margin-top:8px">{{ e.formula }}</p>
+      <p style="margin-top:6px">电力因子：{{ e.factor.reporting_year }}年 · {{ e.factor.geography }} · {{ e.factor.value }} {{ e.factor.factor_unit }}。<a href="{{ e.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
+      <ul style="margin-top:6px">{% for assumption in e.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
     </details>
   </section>
   {% endif %}
 
-  <!-- =========== 画像字段卡片 =========== -->
-  <section>
-    <h2 class="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-      📌 画像字段溯源
-      <span class="text-xs font-normal text-gray-500">({{ profile_field_count }} 条已记录)</span>
-    </h2>
-    <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-      {% for card in field_cards %}
-      <div class="bg-white rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow border border-gray-100">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-2xl">{{ card.icon }}</span>
-          <span class="text-xs text-gray-400 truncate max-w-[120px]" title="{{ card.source }}">{{ card.source }}</span>
-        </div>
-        <div class="text-xs text-gray-500 mb-1">{{ card.label }}</div>
-        <div class="text-lg font-bold text-gray-900">
-          {% if card.value is iterable and card.value is not string %}
-            {{ card.value|join('、') }}
-          {% else %}
-            {{ card.value }}
-          {% endif %}
-        </div>
+  <section class="card" id="variant-section">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">家庭行动方案 · 三种重点对比</h2>
+        <p class="card-sub">切换重点查看组合理由；勾选完成状态保存在当前浏览器</p>
       </div>
-      {% endfor %}
-    </div>
-  </section>
-
-  <!-- =========== 多 Variant 切换 =========== -->
-  <section id="variant-section">
-    <div class="flex items-center justify-between mb-4">
-      <h2 class="text-xl font-bold text-gray-900 flex items-center gap-2">
-        🎯 家庭行动方案 · 三种重点
-      </h2>
-      <div class="text-xs text-gray-500">点击查看行动组合和选择理由</div>
+      <span class="badge badge-green">已适配画像</span>
     </div>
 
-    <!-- Variant Tabs -->
-    <div class="flex gap-2 mb-4 p-1 bg-gray-100 rounded-xl inline-flex" role="tablist" aria-label="方案重点">
-      {% for name, label in [('easy', '🌱 少折腾优先'), ('money', '💰 省钱优先'), ('carbon', '🌍 减碳优先')] %}
+    {% set _dv = default_variant|default('easy') %}
+    <div class="tablist" role="tablist" aria-label="方案重点">
+      {% for name, label in [('easy', '少折腾优先'), ('money', '省钱优先'), ('carbon', '减碳优先')] %}
       <button type="button" id="tab-{{ name }}" data-variant-tab="{{ name }}" role="tab"
-              aria-controls="variant-{{ name }}" aria-selected="{{ 'true' if name == 'easy' else 'false' }}"
-              class="px-4 py-2 rounded-lg font-medium text-sm transition-all {{ 'tab-active' if name == 'easy' else 'text-gray-600' }}">
-        {{ label }}
-      </button>
+              aria-controls="variant-{{ name }}" aria-selected="{{ 'true' if name == _dv else 'false' }}"
+              class="{{ 'tab-active' if name == _dv else '' }}">{{ label }}</button>
       {% endfor %}
     </div>
 
-    <!-- 当前 variant 方案列表 -->
     {% for name in ['easy', 'money', 'carbon'] %}
     {% set variant = variant_plans[name] %}
     {% set summary = variant.summary %}
     <div id="variant-{{ name }}" data-variant-panel="{{ name }}" role="tabpanel" aria-labelledby="tab-{{ name }}"
-         class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden" {% if name != 'easy' %}hidden{% endif %}>
-      <!-- variant 摘要 -->
-      <div class="bg-gradient-to-r from-emerald-50 to-teal-50 px-6 py-4 flex items-center justify-between">
+         class="variant-panel" {% if name != _dv %}hidden{% endif %}>
+      <div class="variant-banner">
         <div>
-          <div class="text-sm font-semibold text-emerald-800">{{ variant.title }}</div>
-          <p class="text-sm text-emerald-800 mt-2">{{ variant.description }}</p>
-          <div class="text-xs text-emerald-700 mt-1">
-            共 <span class="font-bold">{{ summary.action_count }}</span> 项重点行动 ·
-            {% if summary.annual_saving_cny is not none %}
-            单项参考 ¥{{ "%.0f"|format(summary.annual_saving_cny) }}/年
-            {% else %}组合金额暂不合计{% endif %} ·
-            {% if summary.annual_saving_co2_kg is not none %}
-            单项参考 {{ "%.1f"|format(summary.annual_saving_co2_kg) }} kgCO₂/年
-            {% else %}组合减排暂不合计{% endif %}
+          <div style="font-weight:750;color:var(--forest);font-size:16px">{{ variant.title }}</div>
+          <p class="muted" style="margin-top:4px;color:#1d4e43">{{ variant.description }}</p>
+          <div style="font-size:12.5px;color:#0b5d49;margin-top:6px;font-weight:600">
+            共 {{ summary.action_count }} 项重点行动 ·
+            {% if summary.annual_saving_cny is not none %}单项参考 ¥{{ "%.0f"|format(summary.annual_saving_cny) }}/年{% else %}组合金额暂不合计{% endif %} ·
+            {% if summary.annual_saving_co2_kg is not none %}单项参考 {{ "%.1f"|format(summary.annual_saving_co2_kg) }} kgCO₂/年{% else %}组合减排暂不合计{% endif %}
           </div>
-          <p class="text-xs text-emerald-700 mt-2">选择理由：{{ variant.rationale }}</p>
-          {% if variant.distinction_note %}<p class="text-xs text-amber-800 mt-2">{{ variant.distinction_note }}</p>{% endif %}
-          <p class="text-xs text-gray-500 mt-2">{{ summary.estimate_note }}</p>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:6px">选择理由：{{ variant.rationale }}</p>
+          {% if variant.distinction_note %}<p class="warn-text" style="margin-top:4px">{{ variant.distinction_note }}</p>{% endif %}
+          <p class="muted" style="font-size:12px;margin-top:4px">{{ summary.estimate_note }}</p>
         </div>
-        <div class="text-3xl">{{ '🌱' if name == 'easy' else '💰' if name == 'money' else '🌍' }}</div>
+        <span class="badge badge-green">{{ '低摩擦' if name == 'easy' else '成本优先' if name == 'money' else '减排优先' }}</span>
       </div>
 
-      <!-- actions -->
-      <div class="divide-y divide-gray-100">
+      <div class="action-list">
         {% for a in variant.actions %}
-          <div class="px-6 py-4 hover:bg-gray-50 transition-colors" data-action-row="{{ a.id }}">
-            <div class="flex items-start gap-4">
-              <!-- checkbox -->
-              <div class="pt-1">
-                <input type="checkbox" data-action-check="{{ a.id }}" aria-label="标记完成：{{ a.title }}"
-                       class="w-5 h-5 text-emerald-600 rounded cursor-pointer"/>
-              </div>
-
-              <!-- content -->
-              <div class="flex-1">
-                <div class="flex items-center gap-2 mb-1">
-                  <span class="text-xs text-gray-400 font-mono">#{{ loop.index }}</span>
-                  <span class="font-semibold text-gray-900" data-action-title>{{ a.title }}</span>
-                  <!-- 难度星标 -->
-                  <span class="flex">
-                      <span class="text-xs" aria-label="难度 {{ a.difficulty }}/3">{% for i in range(1, 4) %}{{ '⭐' if i <= a.difficulty else '☆' }}{% endfor %}</span>
-                    </span>
-                  <!-- category badge -->
-                  <span class="badge bg-blue-100 text-blue-700">{{ {'electricity': '电', 'water': '水', 'gas': '气'}.get(a.category, a.category) }}</span>
-                </div>
-
-                <p class="text-sm text-gray-600 mb-2">{{ a.description }}</p>
-                {% if a.fit_reason %}<p class="text-sm text-emerald-800 mb-2">适合你家的原因：{{ a.fit_reason }}</p>{% endif %}
-                {% if a.missing_information %}<p class="text-xs text-amber-800 mb-2">要估算实际效果，还需：{{ a.missing_information|join('、') }}</p>{% endif %}
-
-                <!-- 节省/减排指标 -->
-                <div class="flex items-center gap-4 text-xs">
-                  <span class="text-emerald-700 font-medium">
-                    💰 {{ a|annual_cny }}
-                  </span>
-                  <span class="text-teal-700 font-medium">
-                    🌍 {{ a|annual_co2 }}
-                  </span>
-                </div>
-
-                <!-- source_ref 折叠详情 -->
-                <details class="mt-2 text-xs">
-                  <summary class="text-gray-500 cursor-pointer hover:text-emerald-600">📄 数据源 (点击展开)</summary>
-                  <div class="mt-1 p-3 bg-gray-50 rounded font-mono text-gray-600 break-all"
-                       >{{ a.source_ref }}</div>
-                  <div class="mt-1 text-gray-400 italic">{{ a.estimate_note }}</div>
-                  {% if a.estimate_details %}
-                  <div class="mt-2 text-gray-600">
-                    {% if a.estimate_details.water_m3_range %}<p>年节水情景：{{ a.estimate_details.water_m3_range|estimate_range }} m³。</p>{% endif %}
-                    <p class="mt-1">{{ a.estimate_details.formula }}</p>
-                    {% if a.estimate_details.heating_formula %}<p class="mt-1">{{ a.estimate_details.heating_formula }}</p>{% endif %}
-                    {% if a.estimate_details.factor %}
-                    <p class="mt-2">电力因子：{{ a.estimate_details.factor.reporting_year }}年 · {{ a.estimate_details.factor.geography }} · {{ a.estimate_details.factor.value }} {{ a.estimate_details.factor.factor_unit }}。
-                      <a class="text-emerald-700 underline" href="{{ a.estimate_details.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
-                    {% endif %}
-                    <ul class="list-disc pl-5 mt-2 space-y-1">{% for assumption in a.estimate_details.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
-                  </div>
-                  {% endif %}
-                </details>
-              </div>
-
-              <!-- 标记完成按钮 -->
-              <button type="button" data-action-toggle="{{ a.id }}" aria-pressed="false"
-                      class="px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-all hover:shadow bg-white text-emerald-600 border border-emerald-600">
-                标记完成
-              </button>
+        <div class="action-row" data-action-row="{{ a.id }}">
+          <input type="checkbox" class="action-check" data-action-check="{{ a.id }}" aria-label="标记完成：{{ a.title }}">
+          <div class="action-main">
+            <div class="action-head">
+              <span class="badge badge-muted">#{{ loop.index }}</span>
+              <span class="action-title" data-action-title>{{ a.title }}</span>
+              {% if a.difficulty is number %}<span class="badge badge-muted" aria-label="难度 {{ a.difficulty }}/3">难度 {{ a.difficulty }}/3</span>{% endif %}
+              <span class="badge badge-blue">{{ {'electricity': '电', 'water': '水', 'gas': '气'}.get(a.category, a.category) }}</span>
             </div>
+            <p class="muted" style="color:var(--ink)">{{ a.description }}</p>
+            {% if a.fit_reason %}<p class="fit-note">适合你家：{{ a.fit_reason }}</p>{% endif %}
+            {% if a.missing_information %}<p class="miss-note">要估算实际效果，还需：{{ a.missing_information|join('、') }}</p>{% endif %}
+            <div class="action-metrics">
+              <span style="color:#0b6b50">{{ a|annual_cny }}</span>
+              <span style="color:var(--teal)">{{ a|annual_co2 }}</span>
+            </div>
+            <details class="detail-box">
+              <summary>数据源与估算依据</summary>
+              <div class="source-code">{{ a.source_ref }}</div>
+              <div style="margin-top:4px">{{ a.estimate_note }}</div>
+              {% if a.estimate_details %}
+              <div style="margin-top:6px">
+                {% if a.estimate_details.water_m3_range %}<p>年节水情景：{{ a.estimate_details.water_m3_range|estimate_range }} m³。</p>{% endif %}
+                <p style="margin-top:4px">{{ a.estimate_details.formula }}</p>
+                {% if a.estimate_details.heating_formula %}<p style="margin-top:4px">{{ a.estimate_details.heating_formula }}</p>{% endif %}
+                {% if a.estimate_details.factor %}
+                <p style="margin-top:4px">电力因子：{{ a.estimate_details.factor.reporting_year }}年 · {{ a.estimate_details.factor.geography }} · {{ a.estimate_details.factor.value }} {{ a.estimate_details.factor.factor_unit }}。<a href="{{ a.estimate_details.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
+                {% endif %}
+                <ul style="margin-top:4px">{% for assumption in a.estimate_details.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+              </div>
+              {% endif %}
+            </details>
           </div>
+          <button type="button" class="btn-toggle" data-action-toggle="{{ a.id }}" aria-pressed="false">标记完成</button>
+        </div>
         {% else %}
-        <p class="px-6 py-5 text-gray-600">暂未选出可比较的重点行动。请参考上方说明或展开全部行动，补充估算所需信息。</p>
+        <p class="muted" style="padding:18px 20px">暂未选出可比较的重点行动。请参考上方说明或展开全部行动，补充估算所需信息。</p>
         {% endfor %}
       </div>
     </div>
     {% endfor %}
 
-    <details class="mt-4 bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-      <summary class="font-medium text-gray-800 cursor-pointer">查看全部 {{ full_actions|length }} 项适用行动（含尚不能估算的建议）</summary>
-      <div class="divide-y divide-gray-100 mt-3">
+    <details class="detail-box" style="margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:#fbfdfb">
+      <summary>查看全部 {{ full_actions|length }} 项适用行动（含尚不能估算的建议）</summary>
+      <div class="action-list" style="margin-top:10px">
         {% for a in full_actions %}
-        <div class="py-3" data-action-row="{{ a.id }}">
-          <label class="flex gap-3 items-start">
-            <input type="checkbox" data-action-check="{{ a.id }}" class="mt-1 w-5 h-5" aria-label="标记完成：{{ a.title }}">
-            <span><strong data-action-title>{{ a.title }}</strong><br><span class="text-sm text-gray-600">{{ a.description }}</span></span>
+        <div style="padding:10px 0" data-action-row="{{ a.id }}">
+          <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer">
+            <input type="checkbox" class="action-check" data-action-check="{{ a.id }}" aria-label="标记完成：{{ a.title }}">
+            <span><strong data-action-title>{{ a.title }}</strong><br><span class="muted">{{ a.description }}</span></span>
           </label>
-          <div class="text-sm text-emerald-800 mt-2">{{ a.fit_reason }}</div>
-          <div class="text-xs text-gray-600 mt-2">{{ a|annual_cny }} · {{ a|annual_co2 }}</div>
+          {% if a.fit_reason %}<div class="fit-note">{{ a.fit_reason }}</div>{% endif %}
+          <div class="muted" style="font-size:12px;margin-top:4px">{{ a|annual_cny }} · {{ a|annual_co2 }}</div>
           {% if a.estimate_details %}
-          <details class="mt-2 text-xs text-gray-600">
-            <summary class="cursor-pointer">查看情景计算与假设</summary>
-            {% if a.estimate_details.water_m3_range %}<p class="mt-2">年节水情景：{{ a.estimate_details.water_m3_range|estimate_range }} m³。</p>{% endif %}
-            <p class="mt-2">{{ a.estimate_details.formula }}</p>
-            {% if a.estimate_details.heating_formula %}<p class="mt-1">{{ a.estimate_details.heating_formula }}</p>{% endif %}
-            {% if a.estimate_details.factor %}
-            <p class="mt-2">电力因子：{{ a.estimate_details.factor.reporting_year }}年 · {{ a.estimate_details.factor.geography }} · {{ a.estimate_details.factor.value }} {{ a.estimate_details.factor.factor_unit }}。
-              <a class="text-emerald-700 underline" href="{{ a.estimate_details.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>
-            {% endif %}
-            <ul class="list-disc pl-5 mt-2 space-y-1">{% for assumption in a.estimate_details.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+          <details class="detail-box">
+            <summary>查看情景计算与假设</summary>
+            {% if a.estimate_details.water_m3_range %}<p style="margin-top:4px">年节水情景：{{ a.estimate_details.water_m3_range|estimate_range }} m³。</p>{% endif %}
+            <p style="margin-top:4px">{{ a.estimate_details.formula }}</p>
+            {% if a.estimate_details.heating_formula %}<p style="margin-top:4px">{{ a.estimate_details.heating_formula }}</p>{% endif %}
+            {% if a.estimate_details.factor %}<p style="margin-top:4px">电力因子：{{ a.estimate_details.factor.reporting_year }}年 · {{ a.estimate_details.factor.geography }} · {{ a.estimate_details.factor.value }} {{ a.estimate_details.factor.factor_unit }}。<a href="{{ a.estimate_details.factor.source_url }}" target="_blank" rel="noopener noreferrer">官方来源</a></p>{% endif %}
+            <ul style="margin-top:4px">{% for assumption in a.estimate_details.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
           </details>
           {% endif %}
-          {% if a.missing_information %}<p class="text-xs text-amber-800 mt-2">还需核对：{{ a.missing_information|join('、') }}</p>{% endif %}
+          {% if a.missing_information %}<p class="miss-note">还需核对：{{ a.missing_information|join('、') }}</p>{% endif %}
         </div>
         {% else %}
-        <p class="text-sm text-gray-600">家庭资料尚不完整，请回到对话补充。</p>
+        <p class="muted">家庭资料尚不完整，请回到对话补充。</p>
         {% endfor %}
       </div>
     </details>
 
-    <!-- 本周进度 -->
-    <div class="mt-4 bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-sm font-medium text-gray-700">本周完成度</span>
-        <span class="text-sm font-bold text-emerald-600" data-progress-percent>0%</span>
+    <div class="progress-panel" aria-label="本周行动进度">
+      <div class="ring-wrap" aria-hidden="true">
+        <svg viewBox="0 0 72 72">
+          <circle cx="36" cy="36" r="30" fill="none" stroke="#dbe7e2" stroke-width="7"/>
+          <circle id="progress-ring-arc" cx="36" cy="36" r="30" fill="none" stroke="#0f766e" stroke-width="7" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="188.5"/>
+        </svg>
+        <div class="ring-label" data-progress-percent>0%</div>
       </div>
-      <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-        <div class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-500"
-             style="width: 0%" data-progress-bar></div>
-      </div>
-      <div class="text-xs text-gray-500 mt-1">
-        已完成 <span data-completed-count>0</span> / <span>{{ all_action_ids|length }}</span> 项 ·
-        完成标记保存在当前浏览器
+      <div class="progress-info">
+        <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--forest)">
+          <span>本周行动完成度</span>
+          <span><span data-completed-count>0</span> / {{ all_action_ids|length }} 项</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:0%" data-progress-bar></div></div>
+        <div class="muted" style="font-size:12px">完成标记仅保存在当前浏览器，不会自动上报。</div>
       </div>
     </div>
   </section>
 
-  <!-- =========== 今日行动卡 =========== -->
   {% if today_card_actions %}
-  <section>
-    <h2 class="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-      🔥 今日行动卡
-      <span class="text-xs font-normal text-gray-500">(最容易先做的 {{ today_card_actions|length }} 项)</span>
-    </h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      {% for a in today_card_actions %}
-      <div class="bg-gradient-to-br from-orange-50 to-red-50 rounded-2xl p-5 border-2 border-orange-200 hover:shadow-lg transition-shadow">
-        <div class="text-3xl mb-3">{{ ['🌡️','💧','❄️','🚿','💡','🔌'][loop.index0 % 6] }}</div>
-        <div class="font-bold text-gray-900 mb-2">{{ a.title }}</div>
-        <div class="text-sm text-gray-600 mb-3">{{ a.description[:80] }}{% if a.description|length > 80 %}...{% endif %}</div>
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-orange-700 font-medium">
-            💰 {{ a|annual_cny }}
-          </span>
-          <span class="text-gray-400">难度 {{ a.difficulty }}/3</span>
-        </div>
+  <section class="card" aria-label="今日行动卡">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">今日行动卡</h2>
+        <p class="card-sub">最容易先开始的 {{ today_card_actions|length }} 项微行动</p>
       </div>
+    </div>
+    <div class="grid-3">
+      {% for a in today_card_actions %}
+      <article class="today-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span class="badge badge-amber">微行动 {{ loop.index }}</span>
+          <span class="muted" style="font-size:12px">难度 {{ a.difficulty }}/3</span>
+        </div>
+        <div style="font-weight:750;font-size:15.5px;color:var(--ink);margin-bottom:6px">{{ a.title }}</div>
+        <p class="muted" style="margin-bottom:10px">{{ a.description[:88] }}{% if a.description|length > 88 %}…{% endif %}</p>
+        <div style="font-size:12.5px;font-weight:650;color:#92400e">{{ a|annual_cny }}</div>
+      </article>
       {% endfor %}
     </div>
   </section>
   {% endif %}
 
-  <!-- =========== 可视化:饼图 + 进度条 =========== -->
-  <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
-    <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-      <h3 class="font-bold text-gray-900 mb-4">📊 年度参考与组合核算状态</h3>
-      <p class="text-xs text-gray-500 mb-4">这里汇总完整候选行动，不随上方本周重点组合切换。</p>
+  <section class="grid-2" aria-label="年度参考与结构可视化">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title" style="font-size:17px">年度参考与组合核算状态</h3>
+          <p class="card-sub">汇总完整候选行动，不随重点组合切换</p>
+        </div>
+      </div>
       {% if not chart_has_estimates %}
-      <p class="text-sm text-amber-800 mb-4">{{ full_summary.estimate_note }} 单项行动的估算依据仍可逐条查看。</p>
+      <p class="warn-text" style="margin-bottom:12px">{{ full_summary.estimate_note }} 单项行动的估算依据仍可逐条查看。</p>
       {% endif %}
-      <div class="space-y-4" aria-label="全部适用行动中可估算的年度节省构成">
+      <div style="display:grid;gap:14px" aria-label="全部适用行动中可估算的年度节省构成">
         {% for row in chart_rows %}
         <div>
-          <div class="flex justify-between text-sm mb-1">
-            <span>{{ row.label }} · {{ row.action_count }} 项</span>
-            <span class="font-medium">{% if row.amount is not none %}单项参考 ¥{{ "%.0f"|format(row.amount) }}/年{% elif row.action_count %}暂不合计{% else %}本方案无此类行动{% endif %}</span>
+          <div style="display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:5px">
+            <span><strong>{{ row.label }}</strong> · {{ row.action_count }} 项</span>
+            <span style="font-weight:650">{% if row.amount is not none %}单项参考 ¥{{ "%.0f"|format(row.amount) }}/年{% elif row.action_count %}暂不合计{% else %}本方案无此类行动{% endif %}</span>
           </div>
-          <div class="savings-track"><div class="savings-bar" style="width: {{ row.percent }}%; background: {{ row.color }}"></div></div>
-          {% if row.unknown_count %}<div class="text-xs text-gray-500 mt-1">{{ row.unknown_count }} 项尚缺估算信息，不计入上方金额。</div>{% endif %}
+          <div class="savings-track {{ 'unknown' if row.amount is none and row.action_count else '' }}">
+            <div class="savings-bar" style="width:{{ row.percent }}%;background:{{ row.color }}"></div>
+          </div>
+          {% if row.unknown_count %}<div class="muted" style="font-size:12px;margin-top:3px">{{ row.unknown_count }} 项尚缺估算信息，不计入上方金额。</div>{% endif %}
         </div>
         {% endfor %}
       </div>
-      <div class="mt-3 text-xs text-gray-500">
-        💡 多项措施尚无已分摊的共同基线或联合效果公式，组合数值留空；单项参考不是实测或净收益。
-      </div>
+      <p class="muted" style="font-size:12px;margin-top:12px">多项措施尚无已分摊的共同基线或联合效果公式，组合数值留空；单项参考不是实测或净收益。</p>
     </div>
 
-    <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-      <h3 class="font-bold text-gray-900 mb-4">🎯 推荐分布</h3>
-      <div class="space-y-3">
+    <div class="card">
+      <div class="card-head">
         <div>
-          <div class="flex justify-between text-sm mb-1">
-            <span class="text-gray-700">电</span>
-            <span class="font-medium text-emerald-700">{{ category_counts.electricity }} 项</span>
-          </div>
-          <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div class="h-full bg-emerald-500" style="width: {{ (category_counts.electricity / (full_actions|length or 1) * 100)|round }}%"></div>
-          </div>
-        </div>
-        <div>
-          <div class="flex justify-between text-sm mb-1">
-            <span class="text-gray-700">水</span>
-            <span class="font-medium text-blue-700">{{ category_counts.water }} 项</span>
-          </div>
-          <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div class="h-full bg-blue-500" style="width: {{ (category_counts.water / (full_actions|length or 1) * 100)|round }}%"></div>
-          </div>
-        </div>
-        <div>
-          <div class="flex justify-between text-sm mb-1">
-            <span class="text-gray-700">气</span>
-            <span class="font-medium text-amber-700">{{ category_counts.gas }} 项</span>
-          </div>
-          <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div class="h-full bg-amber-500" style="width: {{ (category_counts.gas / (full_actions|length or 1) * 100)|round }}%"></div>
-          </div>
+          <h3 class="card-title" style="font-size:17px">电 / 水 / 气 行动分布</h3>
+          <p class="card-sub">按家庭适用设备自动筛选</p>
         </div>
       </div>
-
-      <div class="mt-5 pt-5 border-t border-gray-100">
-        <div class="text-xs text-gray-500 mb-2">本周目标</div>
-        <div class="flex items-baseline gap-2">
-          <span class="text-3xl font-bold text-emerald-600" data-completed-count>0</span>
-          <span class="text-gray-400">/ {{ total_actions }} 项</span>
-        </div>
+      {% set total_f = full_actions|length or 1 %}
+      <svg viewBox="0 0 360 112" width="100%" role="img" aria-label="电水气行动数量分布图" style="display:block;max-width:100%">
+        {% for idx, item in [(0, ('用电', category_counts.electricity, '#0f766e')), (1, ('用水', category_counts.water, '#2563eb')), (2, ('燃气', category_counts.gas, '#d97706'))] %}
+        {% set y = 10 + idx * 34 %}
+        {% set w = ((item[1] / total_f) * 210)|round|int %}
+        <text x="0" y="{{ y + 15 }}" font-size="13" fill="#142f2a" font-weight="600">{{ item[0] }}</text>
+        <rect x="46" y="{{ y + 3 }}" width="220" height="16" rx="8" fill="#e9f0ec"/>
+        {% if item[1] > 0 %}<rect x="46" y="{{ y + 3 }}" width="{{ [w, 12]|max }}" height="16" rx="8" fill="{{ item[2] }}"/>{% endif %}
+        <text x="276" y="{{ y + 15 }}" font-size="13" fill="#4e6760" font-weight="600">{{ item[1] }} 项</text>
+        {% endfor %}
+      </svg>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline">
+        <span class="muted">本周完成目标</span>
+        <div><strong style="font-size:24px;color:var(--forest)" data-completed-count>0</strong> <span class="muted">/ {{ total_actions }} 项</span></div>
       </div>
     </div>
   </section>
 
-  <!-- =========== LLM 反问 =========== -->
-  {% if llm_follow_up %}
-  <section>
-    <h2 class="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-      ❓ 我还想了解
-      <span class="text-xs font-normal text-gray-500">(补充后可以完善方案)</span>
-    </h2>
-    <div class="space-y-2">
-      {% for q in llm_follow_up %}
-      <form data-report-reply data-question-index="{{ loop.index0 }}" action="/" method="get"
-            class="bg-white rounded-xl p-4 shadow-sm border border-gray-100 space-y-3">
-        <label for="reply-{{ loop.index0 }}" class="block text-gray-700">{{ q }}</label>
-        <textarea id="reply-{{ loop.index0 }}" class="reply-input" name="answer" required maxlength="4000"
-                  placeholder="填写你的实际情况，例如：空调26度；每次洗10分钟、每周5次"></textarea>
-        <div class="flex items-center justify-between gap-3">
-          <span class="text-xs text-gray-500">请带单位。点击后回到对话预填，你确认后再发送。</span>
-          <button type="submit" disabled class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm whitespace-nowrap">带回答回到对话 →</button>
+  <section class="card" id="utility-sim-section" aria-label="节能方案试算">
+    <div class="card-head">
+      <div>
+        <span class="badge badge-green" style="margin-bottom:6px">仅本地试算 · 不更改已确认计划</span>
+        <h2 class="card-title">按家里偏好实时重排节能建议</h2>
+        <p class="card-sub">拖动权重滑块，查看各项行动在省钱、减碳、舒适与少折腾四个维度的贡献拆解</p>
+      </div>
+      <span class="badge badge-teal">{{ prov_grid.province }} 2023电网因子 {{ prov_grid.factor_kg_per_kwh }} kgCO₂/kWh</span>
+    </div>
+    <div class="sliders-panel grid-4">
+      <label><div class="slider-head"><span>省钱权重</span><span id="ew-cost-v">30%</span></div><input id="ew-cost" type="range" min="5" max="70" value="30"></label>
+      <label><div class="slider-head"><span>减碳权重</span><span id="ew-carbon-v">30%</span></div><input id="ew-carbon" type="range" min="5" max="70" value="30"></label>
+      <label><div class="slider-head"><span>舒适权重</span><span id="ew-comfort-v">25%</span></div><input id="ew-comfort" type="range" min="5" max="70" value="25"></label>
+      <label><div class="slider-head"><span>少折腾</span><span id="ew-effort-v">15%</span></div><input id="ew-effort" type="range" min="5" max="70" value="15"></label>
+    </div>
+    <div class="legend-row" style="margin-top:10px" aria-label="效用条颜色图例">
+      <span class="legend-item"><span class="legend-dot" style="background:#d97706"></span>省钱贡献</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#059669"></span>减碳贡献</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#7c3aed"></span>舒适保持</span>
+      <span class="legend-item"><span class="legend-dot" style="background:#0284c7"></span>低摩擦易行</span>
+    </div>
+    <div id="utility-sim-list" data-simulator="utility_v2" style="display:grid;gap:10px;margin-top:10px"></div>
+  </section>
+
+  <section class="card" id="tou-sim-section" aria-label="本地峰谷电价与2026以旧换新国补测算器">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">{% if not tariff_example %}本地{% endif %}阶梯峰谷电价 + 2025–2026 国补交互情景测算器</h2>
+        {% if tariff_example or bill_example %}<p class="warn-text" style="margin-top:4px">{% if tariff_example %}缺少匹配电价，采用北京电价举例。{% endif %}{% if bill_example %}月电费暂按 220 元举例。{% endif %}试算仅供对比。</p>{% endif %}
+      </div>
+      <span class="badge badge-teal">{{ local_tariff.tou_valley_window }} 低谷约 ¥{{ local_tariff.tou_valley_price }}/度</span>
+    </div>
+
+    <div class="tou-wrap" aria-label="24小时峰谷电价时段示意">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:5px">
+        <span>24 小时峰谷电价时段示意</span>
+        <span><span class="legend-dot" style="background:#0f766e;vertical-align:middle"></span> 低谷时段（{{ local_tariff.tou_valley_window }}）　<span class="legend-dot" style="background:#f59e0b;vertical-align:middle"></span> 峰/平时段</span>
+      </div>
+      <div class="tou-strip">
+        {% for is_v in tou_valley_hours %}<div class="tou-h {{ 'valley' if is_v else '' }}" title="{{ '%02d:00'|format(loop.index0) }} {{ '低谷' if is_v else '峰/平' }}"></div>{% endfor %}
+      </div>
+      <div class="tou-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+    </div>
+
+    <div class="sliders-panel grid-3" style="margin-top:14px">
+      <label><div class="slider-head"><span>夜间低谷用电占比</span><span id="sim-valley-v">35%</span></div><input id="sim-valley" type="range" min="10" max="70" value="35"></label>
+      <label><div class="slider-head"><span>夏季空调上调温度</span><span id="sim-ac-v">+1.0 °C</span></div><input id="sim-ac" type="range" min="0" max="3" step="0.5" value="1"></label>
+      <label><div class="slider-head"><span>1级能效家电换新预算</span><span id="sim-sub-v">¥4000</span></div><input id="sim-sub" type="range" min="0" max="12000" step="500" value="4000"></label>
+    </div>
+
+    <div class="grid-3" id="sim-kpi-grid" style="margin-top:14px">
+      <div class="kpi-box emerald"><div class="kpi-label">峰谷错峰情景年省费</div><div class="kpi-val" style="font-size:19px" id="sim-out-tou">—</div></div>
+      <div class="kpi-box teal"><div class="kpi-label">空调微调情景年减碳</div><div class="kpi-val" style="font-size:19px" id="sim-out-ac">—</div></div>
+      <div class="kpi-box amber"><div class="kpi-label">国家15%以旧换新补贴（上限1500）</div><div class="kpi-val" style="font-size:19px" id="sim-out-sub">—</div></div>
+    </div>
+    <p class="muted" style="font-size:12px;margin-top:10px">依据：{{ local_tariff.source }}；发改环资〔2025〕1745号（6类1级能效家电15%上限1500元）；{{ prov_grid.source_ref }}。情景试算非承诺账单收益。</p>
+  </section>
+
+  <section class="card" id="home-barriers" aria-label="行动准备">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">遇阻微调与行为阶段适配</h2>
+        <p class="card-sub">遇到现实阻碍时点选下方情景，首屏行动卡与新导出日历将同步替换为弹性退路</p>
+      </div>
+      <span class="badge badge-green">当前阶段 · {{ ttm_stage }}</span>
+    </div>
+    <details class="detail-box" style="margin-bottom:12px">
+      <summary>查看当前阶段与能力-难度阶梯依据</summary>
+      <p style="margin-top:8px">提醒参考 Gollwitzer If-Then 执行意图，把一项行动和合适时机联系起来。日历导出不会记录为完成。</p>
+      <div class="ttm-grid">
+        {% for st in ['无意向', '意向', '准备', '行动', '维持'] %}
+        <div class="ttm-cell {{ 'active' if st == ttm_stage else '' }}">{{ st }}</div>
+        {% endfor %}
+      </div>
+      {% if adaptive_diff %}
+      <div class="kpi-box teal" style="margin-top:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px">
+          <strong>Beta-Bernoulli 能力-难度自适应阶梯：{{ adaptive_diff.band_label }}（难度上限 ≤{{ adaptive_diff.max_difficulty }}）</strong>
+          <span class="badge badge-teal">后验完成估计 p̂ = {{ adaptive_diff.posterior_pct }}%</span>
         </div>
-        <p data-reply-error class="report-error text-sm" role="alert" hidden></p>
-        <noscript><p class="text-sm text-gray-600">请启用 JavaScript 后使用回复按钮，或返回首页手动填写回答。</p></noscript>
+        <div class="bar-track" style="height:7px"><div class="bar-fill" style="width:{{ adaptive_diff.posterior_pct }}%"></div></div>
+        <p class="muted" style="font-size:12px">{{ adaptive_diff.reason }} {{ adaptive_diff.recovery_message }}</p>
+      </div>
+      {% endif %}
+    </details>
+    <div class="ifthen-box">
+      <div style="font-weight:750;color:var(--forest)">把行动放进生活里的一个时刻</div>
+      <p><strong>如果（触发时机）：</strong>{{ if_then_ctx.cue }}</p>
+      <p><strong>那么（微行动）：</strong>{{ if_then_ctx.action }}</p>
+      <p><strong>遇阻退路（弹性保护）：</strong><span data-home-fallback>{{ if_then_ctx.fallback }}</span></p>
+    </div>
+    <div style="margin-top:14px">
+      <div style="font-size:13px;font-weight:650;color:var(--forest);margin-bottom:8px">选一个难处，看看有哪些替代办法：</div>
+      <div class="chip-row" id="energy-barrier-btns">
+        <button type="button" class="chip-btn" data-eb="comfort">怕热 / 不舒服</button>
+        <button type="button" class="chip-btn" data-eb="family">家人反对</button>
+        <button type="button" class="chip-btn" data-eb="forgot">容易忘记</button>
+        <button type="button" class="chip-btn" data-eb="temp">本周出差 / 临时有事</button>
+        <button type="button" class="chip-btn" data-eb="rent">租房 / 不能改设备</button>
+        <button type="button" class="chip-btn" data-eb="reset">恢复原计划</button>
+        <button type="button" class="chip-btn" data-eb="already">我已经一直在做</button>
+      </div>
+      <div id="energy-barrier-tip" class="tip-box"></div>
+    </div>
+  </section>
+
+  {% if llm_follow_up %}
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">补充信息以进一步精算</h2>
+        <p class="card-sub">填写后将回到对话预填，你确认后再发送</p>
+      </div>
+    </div>
+    <div style="display:grid;gap:12px">
+      {% for q in llm_follow_up %}
+      <form data-report-reply data-question-index="{{ loop.index0 }}" action="/" method="get" style="display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:12px">
+        <label for="reply-{{ loop.index0 }}" style="font-weight:600">{{ q }}</label>
+        <textarea id="reply-{{ loop.index0 }}" class="reply-input" name="answer" required maxlength="4000" placeholder="填写你的实际情况，例如：空调26度；每次洗10分钟、每周5次"></textarea>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <span class="muted" style="font-size:12px">请带单位。点击后回到对话预填，你确认后再发送。</span>
+          <button type="submit" disabled class="btn-primary">带回答回到对话 →</button>
+        </div>
+        <p data-reply-error class="report-error" role="alert" hidden></p>
+        <noscript><p class="muted">请启用 JavaScript 后使用回复按钮，或返回首页手动填写回答。</p></noscript>
       </form>
       {% endfor %}
     </div>
   </section>
   {% endif %}
 
-  <!-- =========== 数据透明 + 反幻觉护栏 + Obsidian 同步 =========== -->
-  <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-    <!-- 反幻觉护栏状态 -->
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-      <div class="flex items-center gap-2 mb-2">
-        {% if anti_hallu_passed %}
-        <span class="text-2xl">🛡️</span>
-        <span class="font-bold text-emerald-700 text-sm">反幻觉护栏</span>
-        {% else %}
-        <span class="text-2xl">⚠️</span>
-        <span class="font-bold text-amber-700 text-sm">反幻觉护栏</span>
-        {% endif %}
-      </div>
-      <div class="text-xs text-gray-600">
-        {% if anti_hallu_passed %}
-        ✓ 已通过 5 重护栏<br>
-        (数字 / action id / source_ref / 新增 action / 解释文本)
-        {% else %}
-        触发护栏,已回退模板
-        {% endif %}
+  <section class="card" id="evidence-section">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">画像字段溯源与系统校验</h2>
+        <p class="card-sub">共 {{ profile_field_count }} 条已记录家庭画像字段</p>
       </div>
     </div>
-
-    <!-- ontology 校验 -->
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-      <div class="flex items-center gap-2 mb-2">
-        <span class="text-2xl">🧬</span>
-        <span class="font-bold text-blue-700 text-sm">ontology 校验</span>
+    <div class="grid-3">
+      {% for card in field_cards %}
+      <div class="field-card">
+        <div class="field-top">
+          <span style="font-size:12px;font-weight:650;color:var(--muted)">{{ card.label }}</span>
+          <span class="field-src" title="{{ card.source }}">{{ card.source }}</span>
+        </div>
+        <div class="field-val">
+          {% if card.value is iterable and card.value is not string %}{{ card.value|join('、') }}{% else %}{{ card.value }}{% endif %}
+        </div>
       </div>
-      <div class="text-xs text-gray-600">
-        画像 {{ profile_field_count }} 个字段已过不变量校验
-        {% if violations %}<br>⚠️ {{ violations|length }} 条违规(展示中){% endif %}
-      </div>
-    </div>
-
-    <!-- Obsidian 同步 -->
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-      <div class="flex items-center gap-2 mb-2">
-        <span class="text-2xl">📚</span>
-        <span class="font-bold text-purple-700 text-sm">Obsidian 同步</span>
-      </div>
-      <div class="text-xs text-gray-600">
-        {% if obsidian_writes %}
-        ✓ 已写 {{ obsidian_writes|length }} 条 derived 笔记<br>
-        {% for w in obsidian_writes[:2] %}
-        <code class="text-[10px] block truncate">{{ w }}</code>
-        {% endfor %}
-        {% else %}
-        本次未写入 Obsidian 笔记<br>此状态不代表数据库画像是否更新
-        {% endif %}
-      </div>
-    </div>
-  </section>
-
-  <!-- =========== 反馈区 =========== -->
-  <section class="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl p-6 border border-emerald-100">
-    <h3 class="font-bold text-gray-900 mb-3">💬 给 Agent 反馈</h3>
-    <p class="text-sm text-gray-600 mb-4">
-      你的反馈会让 agent 越来越懂你。回复示例:
-    </p>
-    <div class="flex flex-wrap gap-2">
-      {% for feedback in ['保持舒适优先', '省钱优先', '不想缩短洗澡时间', '我已经一直满桶洗衣'] %}
-      <button type="button" data-report-feedback="{{ feedback }}" class="px-4 py-2 bg-white rounded-full text-sm text-gray-700 hover:bg-emerald-100 transition border border-gray-200">{{ feedback }} →</button>
       {% endfor %}
     </div>
+
+    <div class="grid-3" style="margin-top:14px">
+      <div class="step-box">
+        <strong style="color:{{ '#0b6b50' if anti_hallu_passed else '#92400e' }}">反幻觉护栏 · {{ '通过' if anti_hallu_passed else '已回退' }}</strong>
+        <p class="muted" style="font-size:12px;margin-top:4px">{% if anti_hallu_passed %}已通过 5 重校验（数字 / action id / source_ref / 新增项 / 解释文本）{% else %}触发护栏，已回退模板{% endif %}</p>
+      </div>
+      <div class="step-box">
+        <strong style="color:var(--forest)">Ontology 不变量校验</strong>
+        <p class="muted" style="font-size:12px;margin-top:4px">画像 {{ profile_field_count }} 个字段已过不变量校验{% if violations %} · {{ violations|length }} 条提示{% endif %}</p>
+      </div>
+      <div class="step-box">
+        <strong style="color:var(--forest)">Obsidian 派生同步</strong>
+        <p class="muted" style="font-size:12px;margin-top:4px">{% if obsidian_writes %}已写 {{ obsidian_writes|length }} 条 derived 笔记{% else %}本次未写入 Obsidian 笔记（不影响数据库画像）{% endif %}</p>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+      <div style="font-size:13.5px;font-weight:650;color:var(--forest);margin-bottom:8px">快速反馈给智能体（点选将回到对话预填）：</div>
+      <div class="chip-row">
+        {% for feedback in ['保持舒适优先', '省钱优先', '不想缩短洗澡时间', '我已经一直满桶洗衣'] %}
+        <button type="button" class="chip-btn" data-report-feedback="{{ feedback }}">{{ feedback }} →</button>
+        {% endfor %}
+      </div>
+    </div>
   </section>
 
-  <!-- Footer -->
-  <footer class="text-center text-xs text-gray-400 pt-8 pb-4">
-    <p>🌱 绿色低碳智能体 · 个性化家庭节能报告</p>
-    <p class="mt-1">基于家庭画像和已确认信息生成 · {{ generated_at }}</p>
+  <footer class="footer">
+    <p>绿色低碳智能体 · 个性化家庭节能交互式报告（离线可用）</p>
+    <p style="margin-top:4px">基于家庭画像与已确认信息生成 · {{ generated_at }}</p>
   </footer>
-</div>
+</main>
 
-<!-- 服务端已经输出完整内容；脚本只增强切换、完成标记和回复导航。 -->
-<script type="application/json" id="report-interaction-data">{{ {'user_id': user_id, 'plan_id': plan_id, 'action_ids': all_action_ids, 'questions': llm_follow_up}|tojson }}</script>
+<script type="application/json" id="report-interaction-data">{{ {'user_id': user_id, 'plan_id': plan_id, 'action_ids': all_action_ids, 'questions': llm_follow_up, 'default_variant': default_variant|default('easy')}|tojson }}</script>
 <script>
 (() => {
   'use strict';
   const root = document.getElementById('energy-report');
   const data = JSON.parse(document.getElementById('report-interaction-data').textContent);
+  const printBtn = document.getElementById('btn-energy-print');
+  if (printBtn) printBtn.addEventListener('click', () => window.print());
+
   const tabs = Array.from(root.querySelectorAll('[data-variant-tab]'));
   const panels = Array.from(root.querySelectorAll('[data-variant-panel]'));
   function selectVariant(name) {
@@ -529,7 +727,7 @@
     });
   });
 
-  // 进度只统计当前计划的行动，历史计划的完成标记不会污染分母。
+  if (data.default_variant) selectVariant(data.default_variant);
   const actionIds = Array.from(new Set(data.action_ids));
   const storageKey = 'energy_report_completed_' + data.user_id + '_' + data.plan_id;
   let completed = Object.create(null);
@@ -538,13 +736,16 @@
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
       actionIds.forEach(id => { completed[id] = saved[id] === true; });
     }
-  } catch (_) { /* 浏览器禁用存储时仍可使用本页完成标记。 */ }
+  } catch (_) {}
+  const ringArc = document.getElementById('progress-ring-arc');
+  const ringLen = 188.5;
   function updateCompletion() {
     const count = actionIds.filter(id => completed[id] === true).length;
     const percent = actionIds.length ? Math.round(count / actionIds.length * 100) : 0;
     root.querySelectorAll('[data-completed-count]').forEach(el => { el.textContent = String(count); });
     root.querySelector('[data-progress-percent]').textContent = percent + '%';
     root.querySelector('[data-progress-bar]').style.width = percent + '%';
+    if (ringArc) ringArc.style.strokeDashoffset = String((ringLen * (1 - percent / 100)).toFixed(1));
     root.querySelectorAll('[data-action-check]').forEach(el => { el.checked = completed[el.dataset.actionCheck] === true; });
     root.querySelectorAll('[data-action-toggle]').forEach(el => {
       const done = completed[el.dataset.actionToggle] === true;
@@ -552,14 +753,34 @@
       el.setAttribute('aria-pressed', String(done));
     });
     root.querySelectorAll('[data-action-row]').forEach(el => {
-      el.querySelector('[data-action-title]').classList.toggle('action-done', completed[el.dataset.actionRow] === true);
+      const titleEl = el.querySelector('[data-action-title]');
+      if (titleEl) titleEl.classList.toggle('action-done', completed[el.dataset.actionRow] === true);
     });
+  }
+  function syncOnlineBehavior(endpoint, body) {
+    try {
+      if (!/^https?:$/.test(location.protocol)) return;
+      const sid = localStorage.getItem('green_agent_session_id');
+      if (!sid) return;
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sid },
+        body: JSON.stringify(body)
+      }).catch(() => {});
+    } catch (_) {}
   }
   function markComplete(id, done) {
     if (!actionIds.includes(id)) return;
     completed[id] = done;
     updateCompletion();
     try { localStorage.setItem(storageKey, JSON.stringify(completed)); } catch (_) {}
+    syncOnlineBehavior('/api/behavior/quick-checkin', {
+      behavior_key: 'household_energy',
+      plan_id: (data && data.plan_id) || 'report-checkin',
+      action_id: id,
+      level: done ? 'full' : 'partial',
+      consent: true
+    });
   }
   root.querySelectorAll('[data-action-check]').forEach(el => {
     el.addEventListener('change', () => markComplete(el.dataset.actionCheck, el.checked));
@@ -597,8 +818,136 @@
   root.querySelectorAll('[data-report-feedback]').forEach(button => {
     button.addEventListener('click', () => window.location.assign(replyUrl('对本方案的反馈', button.dataset.reportFeedback)));
   });
+
+  const UTIL_ROWS = {{ utility_rows | tojson }};
+  const TARIFF = {{ tariff | tojson }};
+  const IF_THEN = {{ if_then_ctx | tojson }};
+  const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ew = {
+    cost: document.getElementById('ew-cost'),
+    carbon: document.getElementById('ew-carbon'),
+    comfort: document.getElementById('ew-comfort'),
+    effort: document.getElementById('ew-effort'),
+    host: document.getElementById('utility-sim-list')
+  };
+  function renderUtilitySim() {
+    if (!ew.host || !ew.cost) return;
+    const keys = ['cost', 'carbon', 'comfort', 'effort'];
+    const raw = { cost:+ew.cost.value, carbon:+ew.carbon.value, comfort:+ew.comfort.value, effort:+ew.effort.value };
+    const sum = raw.cost + raw.carbon + raw.comfort + raw.effort || 1;
+    const w = { cost:raw.cost/sum, carbon:raw.carbon/sum, comfort:raw.comfort/sum, effort:raw.effort/sum };
+    const exact = keys.map(k => ({ k, fl: Math.floor(w[k]*100), rem: (w[k]*100) - Math.floor(w[k]*100) }));
+    let left = 100 - exact.reduce((a, b) => a + b.fl, 0);
+    exact.slice().sort((a, b) => b.rem - a.rem).forEach(x => { if (left > 0) { x.fl += 1; left -= 1; } });
+    const pct = Object.fromEntries(exact.map(x => [x.k, x.fl]));
+    document.getElementById('ew-cost-v').textContent = pct.cost + '%';
+    document.getElementById('ew-carbon-v').textContent = pct.carbon + '%';
+    document.getElementById('ew-comfort-v').textContent = pct.comfort + '%';
+    document.getElementById('ew-effort-v').textContent = pct.effort + '%';
+    const maxCny = Math.max(...UTIL_ROWS.map(x => x.cny || 0), 100);
+    const maxCo2 = Math.max(...UTIL_ROWS.map(x => x.co2 || 0), 50);
+    const scored = UTIL_ROWS.map(x => {
+      const nc = x.cny != null ? Math.min(1, x.cny / maxCny) : 0.35;
+      const ng = x.co2 != null ? Math.min(1, x.co2 / maxCo2) : 0.35;
+      const nf = x.comfort_norm;
+      const ne = x.effort_norm;
+      const sc = w.cost*nc + w.carbon*ng + w.comfort*nf + w.effort*ne;
+      return Object.assign({}, x, { sim_score: sc, p: { cost:w.cost*nc, carbon:w.carbon*ng, comfort:w.comfort*nf, effort:w.effort*ne } });
+    }).sort((a,b) => b.sim_score - a.sim_score);
+    ew.host.innerHTML = scored.slice(0, 5).map((x, idx) => {
+      const pct = v => Math.max(3, Math.round(v * 100));
+      return '<div class="sim-item' + (idx===0 ? ' top' : '') + '">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px"><span style="font-weight:700">' + (idx===0 ? '首位 · ' : (idx+1)+'. ') + esc(x.title) + '</span>' +
+        '<span class="badge badge-green">试算得分 ' + (x.sim_score*100).toFixed(1) + '</span></div>' +
+        '<div class="sim-bar">' +
+        '<div style="width:' + pct(x.p.cost) + '%;background:#d97706" title="省钱"></div>' +
+        '<div style="width:' + pct(x.p.carbon) + '%;background:#059669" title="减碳"></div>' +
+        '<div style="width:' + pct(x.p.comfort) + '%;background:#7c3aed" title="舒适"></div>' +
+        '<div style="width:' + pct(x.p.effort) + '%;background:#0284c7" title="少折腾"></div></div></div>';
+    }).join('');
+  }
+  ['cost','carbon','comfort','effort'].forEach(k => ew[k] && ew[k].addEventListener('input', renderUtilitySim));
+  renderUtilitySim();
+
+  const sv = document.getElementById('sim-valley'), sa = document.getElementById('sim-ac'), ss = document.getElementById('sim-sub');
+  function renderSimCalc() {
+    if (!sv || !sa || !ss) return;
+    const vShare = (+sv.value) / 100;
+    const acDeg = +sa.value;
+    const subPrice = +ss.value;
+    document.getElementById('sim-valley-v').textContent = Math.round(vShare * 100) + '%';
+    document.getElementById('sim-ac-v').textContent = '+' + acDeg.toFixed(1) + ' °C';
+    document.getElementById('sim-sub-v').textContent = '¥' + subPrice;
+    const estAnnualKwh = (TARIFF.monthly_bill / Math.max(0.3, TARIFF.tier1_price)) * 12;
+    const flatCost = estAnnualKwh * TARIFF.tier1_price;
+    const touCost = estAnnualKwh * ((1 - vShare) * TARIFF.tou_peak_price + vShare * TARIFF.tou_valley_price);
+    const touDiff = flatCost - touCost;
+    document.getElementById('sim-out-tou').textContent = (touDiff >= 0 ? '约省 ¥' + touDiff.toFixed(0) + '/年' : '峰段偏多，暂不建议开通');
+    const acSavedKwh = estAnnualKwh * 0.30 * (acDeg * 0.08);
+    const acSavedCo2 = acSavedKwh * TARIFF.grid_factor;
+    document.getElementById('sim-out-ac').textContent = acDeg > 0 ? ('约 ' + acSavedCo2.toFixed(1) + ' kgCO₂/年（' + acSavedKwh.toFixed(0) + ' kWh）') : '0 kgCO₂（保持原温）';
+    const subVal = Math.min(subPrice * 0.15, 1500);
+    document.getElementById('sim-out-sub').textContent = subPrice > 0 ? ('¥' + subVal.toFixed(0) + '（1级能效）') : '未计划换新';
+  }
+  [sv, sa, ss].forEach(el => el && el.addEventListener('input', renderSimCalc));
+  renderSimCalc();
+
+  const E_BARRIERS = {
+    comfort: '先保持现在的室温，试试凑够一桶衣物再洗。',
+    family: '先试试个人独立行动，比如离开书桌时关掉自己的台灯。',
+    forgot: '把行动放在已有习惯之后，比如睡前检查客厅的灯。需要提醒时，可导出并导入日历文件。',
+    temp: '出差或家里来客时，可以先暂停。回到对话说明起止时间，再调整这段时间的计划。',
+    rent: '租房时先试不改动房屋的办法，比如合理安排洗衣时间。',
+    already: '已经在做的可以跳过。告诉我你已经养成的习惯，再选下一件事。'
+  };
+  const bTip = document.getElementById('energy-barrier-tip');
+  let selectedFallback = IF_THEN.fallback;
+  if (bTip) { bTip.setAttribute('aria-live','polite'); bTip.textContent = '选择困难后，首屏和新导出的日历会同步更新。'; }
+  const bBox = document.getElementById('energy-barrier-btns');
+  if (bBox) bBox.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', 'false'));
+  if (bBox) bBox.addEventListener('click', e => {
+    const btn = e.target.closest('[data-eb]');
+    if (!btn) return;
+    bBox.querySelectorAll('button').forEach(x => {
+      const on = x === btn;
+      x.setAttribute('aria-pressed', String(on));
+      x.classList.toggle('active', on);
+    });
+    selectedFallback = E_BARRIERS[btn.dataset.eb] || IF_THEN.fallback;
+    document.querySelectorAll('[data-home-fallback]').forEach(x => x.textContent = selectedFallback);
+    bTip.textContent = selectedFallback + ' · 已更新本页计划，已下载的日历需要重新导出。';
+    syncOnlineBehavior('/api/behavior/barrier-rescue', {
+      behavior_key: 'household_energy',
+      barrier: btn.dataset.eb,
+      action_id: actionIds[0] || ''
+    });
+  });
+
+  const icsBtn = document.getElementById('btn-energy-ics');
+  if (icsBtn) icsBtn.addEventListener('click', function() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    const fmt = d => d.getUTCFullYear()+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+'T'+pad(d.getUTCHours())+pad(d.getUTCMinutes())+'00Z';
+    const time = document.getElementById('home-time');
+    if (!time.reportValidity()) return;
+    const count = Number(document.getElementById('home-count').value);
+    const [hour, minute] = time.value.split(':').map(Number);
+    const start = new Date(now);
+    start.setDate(start.getDate() + 1);
+    start.setHours(hour, minute, 0, 0);
+    const calendarText = s => String(s).replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n').replace(/[;,]/g, '\\$&');
+    const end = new Date(start.getTime() + 900000);
+    const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Green Agent//Energy If-Then//ZH','BEGIN:VEVENT',
+      'UID:energy-'+now.getTime()+'@greenagent.top','DTSTAMP:'+fmt(now),'DTSTART:'+fmt(start),'DTEND:'+fmt(end),
+      'SUMMARY:查看家庭节能计划','DESCRIPTION:如果：'+calendarText(IF_THEN.cue)+'\\n就：'+calendarText(IF_THEN.action)+'\\n退路：'+calendarText(selectedFallback),
+      ...(count > 1 ? ['RRULE:FREQ=DAILY;COUNT=' + count] : []), 'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:查看家庭节能计划','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n');
+    const blob = new Blob([ics], {type:'text/calendar;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'energy_if_then_reminder.ics';
+    document.body.appendChild(a); try { a.click(); } finally { a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 8000); }
+    document.getElementById('home-status').textContent = '已生成文件。导入日历后，从明天 ' + time.value + ' 开始提醒，共 ' + count + ' 次。';
+  });
 })();
 </script>
-
 </body>
 </html>

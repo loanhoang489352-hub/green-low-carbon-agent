@@ -86,6 +86,18 @@ test('timeout aborts real in-flight signal and allows recovery', async () => {
     await ui.check(); await flush(); assert.equal(ui.text.textContent, '服务已连接');
     assert.equal(ui.timers.size, 0);
 });
+test('slow health probe uses successful readiness without claiming full health', async () => {
+    const ui=runtime((url, options) => url === '/api/ready'
+        ? Promise.resolve({ok:true,status:200,json:async()=>({ready:true})})
+        : new Promise((_resolve,reject) => options.signal.addEventListener('abort',()=>reject(new Error('aborted')))));
+    const timer=[...ui.timers.values()].find(x=>x.ms===10000);
+    timer.fn(); await flush(); await flush();
+    assert.equal(ui.calls[1][0],'/api/ready');
+    assert.equal(ui.calls[1][1].cache,'no-store');
+    assert.equal(ui.text.textContent,'服务可连接 · 健康检查较慢');
+    assert(ui.status.className.includes('status-connected'));
+    assert.equal(ui.timers.size,0);
+});
 test('overlapping checks share one request', async () => {
     let resolve;
     const ui=runtime(() => new Promise(done => {resolve=done;}));

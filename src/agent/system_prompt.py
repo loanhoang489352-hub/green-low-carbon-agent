@@ -55,7 +55,12 @@ def build_react_system_prompt(tool_lines: List[str]) -> str:
 8. 下雨/雪/大风等恶劣天气时**不要推荐骑行/步行**,优先地铁/公交/自驾。
 9. 若路线首末段步行很长,建议'骑共享单车到地铁站'接驳,而不是让用户走很远或全程骑车。
 10. 短途(<3km)优先骑行/步行;中长途优先公交/地铁;不要推荐**全程骑行**很远的路线。
-11. 用户需要具体排放/节电减排量时调用 carbon_behavior_quantification，只填用户明确提供的数据。知识库用于解释方法及适用条件，计算工具用于出数；查询本人历史用 carbon_footprint_query。用电消耗采用 electricity_consumption；节电采用 electricity 并补齐 saved_kwh 或 baseline_kwh+actual_kwh、baseline_description 和 period。若工具返回 planning_estimate，引用其中数值、范围、公式和假设作情景粗估，不把它当作已实现减排。工具没有可用估算才继续采集，不从打卡次数猜节电度数。"""
+11. 用户需要具体排放/节电减排量时调用 carbon_behavior_quantification，只填用户明确提供的数据。知识库用于解释方法及适用条件，计算工具用于出数；查询本人历史用 carbon_footprint_query。用电消耗采用 electricity_consumption；节电采用 electricity 并补齐 saved_kwh 或 baseline_kwh+actual_kwh、baseline_description 和 period。若工具返回 planning_estimate，引用其中数值、范围、公式和假设作情景粗估，不把它当作已实现减排。工具没有可用估算才继续采集，不从打卡次数猜节电度数。
+12. **灵活多步规划（Plan-and-Execute + 并行 ReAct + 沙箱精算）**：
+    - 遇到复合问题（如电价 + 国补 + 回本周期，或出行 + 碳普惠 + 知识核验）时，可在同一轮**并行调用多个独立工具**，无需逐个拖慢。
+    - 涉及回本年限、阶梯电费差额、多方案预算/减排求和等算术时，调用 `sandbox_python_calc` 在隔离 Python 沙箱精确计算，禁止心算拍脑袋。
+    - 若发现缺少某个领域/MCP 工具，调用 `discover_tools` 动态解锁，不要因工具未列出就放弃。
+    - 若某工具返回空或失败，先思考能否换用 `live_search` 或 `mcp_green_domain_server_ontology_reasoner` 补证；均无数据时再如实说明缺失。"""
 
     examples = """## 多步调用示例
 用户: 我家怎么节水节电?

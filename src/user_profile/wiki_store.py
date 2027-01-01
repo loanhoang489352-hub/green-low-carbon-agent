@@ -38,6 +38,7 @@ _singleton: tuple[str, "WikiStore"] | None = None
 
 # Fixed, public page IDs map to private, server-selected paths. No caller paths.
 PAGE_PATHS = {"index": "index.md", "evidence": "evidence.md", "history": "history.md",
+              "local.green_context": "local_green.md",
               "manual.notes": "manual/notes.md", "manual.corrections": "manual/corrections.md",
               **{"domain." + domain: "domains/" + domain + ".md" for domain in DOMAINS},
               **{"summary." + domain: "reflections/" + domain + ".md" for domain in DOMAINS}}
@@ -297,7 +298,7 @@ class WikiStore:
 
     def _safe_path(self, relative: str) -> Path:
         if relative not in ("SCHEMA.md", "index.md") and not re.fullmatch(
-                r"users/u-[a-f0-9]{24}/(?:index|evidence|history|domains/(?:basic|travel|home_energy|diet_consumption|preferences)|reflections/(?:basic|travel|home_energy|diet_consumption|preferences)|manual/(?:notes|corrections))\.md", relative):
+                r"users/u-[a-f0-9]{24}/(?:index|evidence|history|local_green|domains/(?:basic|travel|home_energy|diet_consumption|preferences)|reflections/(?:basic|travel|home_energy|diet_consumption|preferences)|manual/(?:notes|corrections))\.md", relative):
             raise ValueError("invalid_wiki_path")
         if _is_reparse(self.root):
             raise ValueError("wiki_root_reparse_not_allowed")
@@ -491,6 +492,44 @@ manual/notes.md 可编辑；manual/corrections.md 的 JSON 更正须在网页确
         relative = "users/" + user_alias(user_id) + "/" + PAGE_PATHS[page_id][:-3]
         return "[[" + relative + ("|" + title if title else "") + "]]"
 
+    def _build_local_green_context(self, city: str, user_id: str) -> str:
+        """Compile deterministic local grid factor, tariff, carbon platform, and subsidy into a Wiki page."""
+        try:
+            from knowledge.enterprise_ontology import summarize_local_green_context
+            ctx = summarize_local_green_context(city)
+        except Exception:
+            ctx = None
+        if not ctx:
+            return "# 本地绿色政策与排放口径\n\n尚未识别到常住城市，补充所在城市后将自动汇总当地电网排放因子与居民电价口径。\n"
+        loc = ctx.get("query_location") or "全国"
+        grid = ctx.get("grid_factor") or {}
+        tariff = ctx.get("tariff")
+        plat = ctx.get("carbon_platform")
+        sub = ctx.get("national_subsidy") or {}
+        lines = [
+            f"# 本地绿色政策与排放口径（{_literal(loc)}）",
+            "",
+            "以下参数由企业级低碳本体图谱（v" + _literal(ctx.get("ontology_version") or "2.5.0") + "）按已确认城市确定性投影生成，仅作有出处参考。",
+            "",
+            f"- **电力二氧化碳排放因子（2023）**：{grid.get('factor_kg_per_kwh', 0.5306)} kgCO2/kWh（所属{grid.get('region_grid', '全国')}电网；出处：{grid.get('source_ref', '生态环境部、国家统计局公告〔2025〕47号')}）",
+        ]
+        if isinstance(tariff, dict):
+            lines.append(
+                f"- **居民阶梯与峰谷电价**：一档 {tariff.get('tier1_price')} 元/kWh（上限 {tariff.get('tier1_limit_kwh')} kWh），"
+                f"谷段 {tariff.get('tou_valley_window')} 约 {tariff.get('tou_valley_price')} 元/kWh（出处：{tariff.get('source')}）"
+            )
+        else:
+            lines.append("- **居民阶梯电价**：当前城市细则待核对，估算前请以当地发改委最新公告为准。")
+        if isinstance(plat, dict):
+            lines.append(
+                f"- **本地碳普惠平台**：{plat.get('platform')}（地铁约 {plat.get('transit_g')}g/次、公交约 {plat.get('bus_g')}g/次、骑行约 {plat.get('bike_g_per_km')}g/km；可兑换：{plat.get('rewards')}）"
+            )
+        lines.append(
+            f"- **全国 1 级能效家电以旧换新国补**：补贴 {sub.get('appliance_grade1_pct', 15)}%（单件上限 {sub.get('appliance_cap_cny', 1500)} 元；出处：{sub.get('source_ref', '发改环资〔2025〕1745号')}）"
+        )
+        lines += ["", self._link(user_id, "index", "总览") + " · " + self._link(user_id, "domain.home_energy", "家庭能源")]
+        return "\n".join(lines)
+
     def sync_user(self, user_id, profile=None) -> dict:
         with self.user_lock(user_id):
             try:
@@ -547,10 +586,25 @@ manual/notes.md 可编辑；manual/corrections.md 的 JSON 更正须在网页确
                                             "\n".join(evidence), revision, links=("index",), facts=all_facts)
                 changed += self._write_page(user_id, "history", "变化记录", "all", "history",
                     "# 变化记录\n\n" + "\n".join(history_lines[-200:] or ["尚无变化。"]), revision)
+                # K3: Deterministic Local Green Knowledge Wiki page (zero extra LLM calls)
+                _loc_city = ""
+                for _cand in (
+                    _section(profile, "behavior_profile.home_energy_usage").get("city"),
+                    _section(profile, "basic_info").get("region"),
+                ):
+                    if isinstance(_cand, str) and _cand.strip():
+                        _loc_city = _cand.strip()
+                        break
+                _local_md = self._build_local_green_context(_loc_city, user_id)
+                changed += self._write_page(
+                    user_id, "local.green_context", "本地绿色政策与排放口径", "home_energy",
+                    "confirmed_projection", _local_md, revision, links=("index", "domain.home_energy"),
+                )
                 intro = ["# 画像总览", "", "账号内部编号：" + user_alias(user_id), "", "修订号：" + revision, ""]
-                links = ["domain." + domain for domain in DOMAINS] + ["evidence", "history", "manual.notes", "manual.corrections"]
+                links = ["domain." + domain for domain in DOMAINS] + ["local.green_context", "evidence", "history", "manual.notes", "manual.corrections"]
                 intro += ["- " + self._link(user_id, "domain." + domain, DOMAIN_TITLES[domain]) for domain in DOMAINS]
-                intro += ["", "- " + self._link(user_id, "evidence", "字段来源"), "- " + self._link(user_id, "history", "变化记录"),
+                intro += ["", "- " + self._link(user_id, "local.green_context", "本地绿色政策与排放口径"),
+                          "- " + self._link(user_id, "evidence", "字段来源"), "- " + self._link(user_id, "history", "变化记录"),
                           "- " + self._link(user_id, "manual.notes", "人工补充"), "- " + self._link(user_id, "manual.corrections", "更正建议")]
                 changed += self._write_page(user_id, "index", "画像总览", "all", "confirmed_projection", "\n".join(intro), revision, links=links)
                 changed += self._write_page(user_id, "manual.notes", "人工补充", "all", "user_note",

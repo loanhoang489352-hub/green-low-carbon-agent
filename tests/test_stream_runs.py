@@ -376,6 +376,207 @@ def test_start_endpoint_is_idempotent(store, monkeypatch):
     assert handler2.agent.calls == 0
 
 
+def test_full_stream_capacity_rejects_without_orphan_run(store, monkeypatch):
+    from server.chat_jobs import ChatJobStore
+    from server.errors import APIError
+    from server.router import get_registry, reset_registry
+    from server.routers import register_all_routes
+    import server.stream_runs as module
+
+    jobs = ChatJobStore(max_running=1)
+    lease = jobs.reserve_stream_turn('other-account')
+    monkeypatch.setattr(module, '_store', store)
+    monkeypatch.setattr('server.chat_jobs.get_chat_job_store', lambda: jobs)
+    monkeypatch.setattr('llm.user_keys.has_key', lambda user_id: True)
+    reset_registry()
+    register_all_routes(get_registry())
+    route = get_registry().find('POST', '/api/runs')
+    handler = _make_handler('POST', '/api/runs')
+    handler.agent = _FakeAgent()
+    try:
+        with pytest.raises(APIError) as failure:
+            route.handler(handler, {'message': '合成请求', 'client_run_id': 'capacity-case'})
+        assert failure.value.status == 429
+        with store._connect() as db:
+            assert db.execute('SELECT count(*) FROM stream_runs').fetchone()[0] == 0
+        lease()
+        route.handler(handler, {'message': '合成请求', 'client_run_id': 'capacity-case'})
+        assert handler.last_status == 202
+    finally:
+        lease()
+        jobs.shutdown(wait=True)
+
+
+def test_cancelled_queued_stream_never_calls_agent(store, monkeypatch):
+    from server.chat_jobs import ChatJobStore
+    from server.stream_runs import spawn_run
+
+    jobs = ChatJobStore(max_running=1, max_queued=1)
+    blocker = threading.Event()
+    jobs.submit_stream(lambda: blocker.wait(3))
+    monkeypatch.setattr('server.chat_jobs.get_chat_job_store', lambda: jobs)
+    run_id, _ = store.start_run('queued-owner', 'queued-test', {'message': '合成请求'})
+    agent = _FakeAgent()
+    try:
+        spawn_run(run_id, 'queued-owner', {'message': '合成请求'}, agent, store=store)
+        assert store.get_run(run_id)['status'] == 'queued'
+        assert store.request_cancel(run_id)
+        blocker.set()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and store.get_run(run_id)['status'] == 'queued':
+            time.sleep(.01)
+        assert store.get_run(run_id)['status'] == 'cancelled'
+        assert agent.calls == 0
+        assert not jobs.account_busy('queued-owner')
+    finally:
+        blocker.set()
+        jobs.shutdown(wait=True)
+
+
 class _NoBusyJobs:
     def account_busy(self, user_id):
         return False
+
+    def reserve_stream_turn(self, user_id):
+        return lambda: None
+
+    def stream_execution_slot(self, event):
+        from contextlib import nullcontext
+        return nullcontext()
+
+    def submit_stream(self, work):
+        threading.Thread(target=work, daemon=True).start()
+
+def test_store_control_rolls_back_and_reopens(tmp_path):
+    from server.stream_runs import StreamRunStore
+    store = StreamRunStore(tmp_path / "runs.db")
+    try:
+        key, _ = store.start_run("user", "client", {})
+        with pytest.raises(RuntimeError):
+            with store._control_db() as conn:
+                conn.execute("DELETE FROM stream_runs WHERE stream_id=?", (key,))
+                raise RuntimeError("simulated failure")
+        assert store.get_run(key, "user") is not None
+        store.close()
+        assert store.get_run(key, "user") is not None
+        assert store.get_run(key, "other") is None
+    finally:
+        store.close()
+
+
+def test_concurrent_control_starts_create_once_per_owner(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from server.stream_runs import StreamRunStore
+    store = StreamRunStore(tmp_path / "runs.db")
+    try:
+        def submit(owner):
+            key, created = store.start_run(owner, "retry", {})
+            assert store.get_run(key, owner) is not None
+            return key, created
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            results = list(pool.map(submit, ["a", "b"] * 32))
+        assert sum(created for _, created in results) == 2
+        assert len({key for key, _ in results}) == 2
+        for owners in (results[::2], results[1::2]):
+            assert len({key for key, _ in owners}) == 1
+    finally:
+        store.close()
+
+
+def test_cancel_route_acknowledges_request_not_completion(store, monkeypatch):
+    import server.stream_runs as module
+    from server.router import get_registry, reset_registry
+    from server.routers import register_all_routes
+
+    monkeypatch.setattr(module, "_store", store)
+    reset_registry()
+    register_all_routes(get_registry())
+    stream_id, _ = store.start_run("u_test", "cancel-case", {"message": "hi"})
+    event = store.cancel_event(stream_id)
+    path = f"/api/runs/{stream_id}/cancel"
+    route = get_registry().find("POST", path)
+    assert route is not None
+    handler = _make_handler("POST", path)
+    route.handler(handler, {})
+    assert handler.last_status == 200
+    assert json.loads(handler.last_body)["status"] == "cancelling"
+    assert event.is_set()
+    assert store.get_run(stream_id, "u_test")["status"] == "queued"
+
+def test_cancel_route_stops_running_worker_at_next_delta(store, monkeypatch):
+    import server.stream_runs as module
+    from server.stream_runs import execute_run
+    from server.router import get_registry, reset_registry
+    from server.routers import register_all_routes
+
+    monkeypatch.setattr(module, "_store", store)
+    reset_registry()
+    register_all_routes(get_registry())
+    stream_id, _ = store.start_run("u_test", "running-cancel", {"message": "hi"})
+    cancel_event = store.cancel_event(stream_id)
+    entered = threading.Event()
+    resume = threading.Event()
+
+    class PausingAgent:
+        def chat_enhanced(self, user_id, message, conversation_id=None, on_delta=None, **kwargs):
+            on_delta("partial")
+            entered.set()
+            if not resume.wait(5):
+                raise RuntimeError("test worker timed out")
+            on_delta("late")
+            return _FakeResponse()
+    worker = threading.Thread(target=execute_run, args=(stream_id, "u_test", {"message": "hi"}, PausingAgent(), cancel_event), kwargs={"store": store}, daemon=True)
+    worker.start()
+    try:
+        assert entered.wait(5)
+        assert store.get_run(stream_id, "u_test")["status"] == "running"
+        path = f"/api/runs/{stream_id}/cancel"
+        route = get_registry().find("POST", path)
+        assert route is not None
+        handler = _make_handler("POST", path)
+        route.handler(handler, {})
+        assert json.loads(handler.last_body)["status"] == "cancelling"
+        assert cancel_event.is_set()
+        assert store.get_run(stream_id, "u_test")["status"] == "running"
+    finally:
+        resume.set()
+        worker.join(timeout=5)
+    assert not worker.is_alive()
+    record = store.get_run(stream_id, "u_test")
+    assert record["status"] == "cancelled"
+    assert record["partial_text"] == "partial"
+    events = store.events_since(stream_id, 0)
+    assert [e["data"]["text"] for e in events if e["type"] == "delta"] == ["partial"]
+    assert events[-1]["type"] == "error"
+    assert events[-1]["data"]["code"] == "CANCELLED"
+    assert not any(e["type"] == "result" for e in events)
+    path = f"/api/runs/{stream_id}"
+    route = get_registry().find("GET", path)
+    assert route is not None
+    handler = _make_handler("GET", path)
+    route.handler(handler)
+    snapshot = json.loads(handler.last_body)
+    assert snapshot["status"] == "cancelled"
+    assert snapshot["partial_text"] == "partial"
+    
+
+def test_lookup_is_scoped_and_does_not_create(store, monkeypatch):
+    import server.stream_runs as module
+    from server.errors import APIError
+    from server.router import get_registry, reset_registry
+    from server.routers import register_all_routes
+
+    monkeypatch.setattr(module, "_store", store)
+    reset_registry()
+    register_all_routes(get_registry())
+    path = "/api/runs/lookup"
+    handler = _make_handler("POST", path)
+    lookup = get_registry().find("POST", path).handler
+    store.start_run("another", "shared", {"message": "hidden"})
+    with pytest.raises(APIError) as exc:
+        lookup(handler, {"client_run_id": "shared"})
+    assert exc.value.code == "NOT_FOUND"
+    assert store.find_stream_id("u_test", "shared") is None
+    sid, _ = store.start_run("u_test", "shared", {"message": "hi"})
+    lookup(handler, {"client_run_id": "shared"})
+    assert json.loads(handler.last_body) == {"stream_id": sid}

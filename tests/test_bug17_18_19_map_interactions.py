@@ -42,30 +42,22 @@ def test_focus_route_still_uses_green():
 # ---------------------------------------------------------------------------
 # Bug 18: 点击切换可靠
 # ---------------------------------------------------------------------------
-def test_travel_card_saves_tool_result_in_data_attr():
-    """出行卡片必须把 toolResult 存到 data-tool-result 属性(双保险缓存)"""
+def test_travel_card_saves_tool_result_on_own_element():
+    """Each card keeps its own result without duplicating large private geometry in markup."""
     content = (PROJECT_ROOT / "web/index.html").read_text(encoding="utf-8")
-    # 必须有 data-tool-result 属性
-    assert "data-tool-result" in content, (
-        "Bug18 修复: travel-card 必须有 data-tool-result 属性,确保点击切换时 toolResult 不丢失"
-    )
-    # 必须有 JSON.stringify
-    assert "JSON.stringify(toolResult)" in content
+    assert "travelCard._toolResult = toolResult" in content
+    assert "data-tool-result='" not in content
 
 
-def test_selectTravelRoute_uses_data_tool_result_first():
-    """selectTravelRoute 优先用 data-tool-result(避免缓存丢失)"""
+def test_selectTravelRoute_uses_own_result_first():
+    """Switching an older card must use its own route instead of the newest global route."""
     content = (PROJECT_ROOT / "web/index.html").read_text(encoding="utf-8")
     # 找 selectTravelRoute 函数
     start = content.find("function selectTravelRoute(")
     assert start > 0
     end = content.find("\n        function ", start + 30)
     body = content[start:end] if end > 0 else content[start:start + 2000]
-    # 必须读 data-tool-result 属性
-    assert "data-tool-result" in body, (
-        "Bug18 修复: selectTravelRoute 必须从 data-tool-result 读 toolResult"
-    )
-    assert "getAttribute" in body, "selectTravelRoute 必须用 getAttribute 读属性"
+    assert "card._toolResult || window.__currentTravelToolResult" in body
 
 
 # ---------------------------------------------------------------------------

@@ -177,13 +177,11 @@ class MCPServer:
         if not inst:
             return self._error_response(req_id, -32602, f"Tool not found: {name}")
         try:
-            # 同步 execute 在线程池跑,避免阻塞 event loop
-            loop = asyncio.get_event_loop()
-            import concurrent.futures
-
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
-                fut = ex.submit(inst.execute, **arguments)
-                result: ToolResult = fut.result(timeout=60)
+            # 真异步卸载到线程池,避免阻塞 asyncio event loop
+            result: ToolResult = await asyncio.wait_for(
+                asyncio.to_thread(inst.execute, **arguments),
+                timeout=60,
+            )
             if result.success:
                 data = result.data
                 # 把 data 转成 MCP content 形式

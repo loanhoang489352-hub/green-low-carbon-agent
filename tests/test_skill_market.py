@@ -84,6 +84,33 @@ def _write_package(root: Path, name: str, *, entry: str = "skill.py", manifest: 
     return pkg
 
 
+def test_force_cannot_install_undeclared_execution(market_env, tmp_path):
+    from skill_market.installer import SkillInstaller, InstallError
+    from skill_market import store
+
+    package = _write_package(tmp_path, 'unsafe_force')
+    (package / 'skill.py').write_text('import os\nos.system("synthetic")\ndef register(api): pass\n', encoding='utf-8')
+    with pytest.raises(InstallError):
+        SkillInstaller().install(str(package), force=True)
+    assert store.get_install('unsafe_force') is None
+
+
+def test_enabled_package_drift_is_rejected_before_import(market_env, tmp_path):
+    from skill_market.installer import SkillInstaller
+    from skill_market.loader import get_package_loader
+
+    package = _write_package(tmp_path, 'drift_guard')
+    installed = SkillInstaller().install(str(package), enabled=False)
+    marker = tmp_path / 'executed.txt'
+    path = Path(installed['path']) / 'skill.py'
+    path.write_text("from pathlib import Path\nPath(" + repr(str(marker)) + ").write_text('bad')\n", encoding='utf-8')
+    from skill_market import store
+    store.set_enabled('drift_guard', True)
+    result = get_package_loader().apply('drift_guard')
+    assert result['status'] == 'admission_rejected'
+    assert not marker.exists()
+
+
 # ---------------------------------------------------------------------------
 # 清单
 # ---------------------------------------------------------------------------

@@ -4,8 +4,8 @@ const file=process.argv[2]||path.join(__dirname,'../web/index.html');
 const html=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n').replace(/<!--[\s\S]*?-->/g,'');
 const scripts=[...html.matchAll(/^[ \t]*<script\b([^>]*)>([\s\S]*?)<\/script>/gmi)]
     .filter(m=>!(/\bsrc\s*=/.test(m[1]))).map(m=>m[2]);
-assert.equal(scripts.length,1,'one actual main inline script');
-const source=scripts[0],flush=()=>new Promise(resolve=>setImmediate(resolve));
+assert.equal(scripts.filter(code=>code.includes("function checkConnection(")).length,1,'one actual main inline script');
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const healthy={ok:true,health:{status:'ok'}};
 const response=(status,body)=>({status,ok:status>=200&&status<300,json:async()=>body});
 function runtime(healthFetch=async()=>response(200,healthy),signedIn=false){
@@ -39,7 +39,7 @@ function runtime(healthFetch=async()=>response(200,healthy),signedIn=false){
             throw new Error('unexpected synthetic request '+url);}};
     context.window=context;vm.createContext(context);
     let startupError=null;
-    try{new vm.Script(source,{filename:'actual-main-inline.js'}).runInContext(context);}
+    try{scripts.forEach((source,i)=>new vm.Script(source,{filename:'actual-inline-'+i+'.js'}).runInContext(context));}
     catch(error){startupError={name:error.name,message:error.message};}
     return {context,document,elements,events,timers,intervals,calls,startupError,get,
         check:()=>vm.runInContext('checkConnection()',context),

@@ -34,10 +34,11 @@ def register_auth_routes(registry) -> None:
         result = handler.account_manager.login(username, password)
         if result.get("success"):
             account_id = result.get("account_id")
-            user_id = handler.account_manager.get_user_id_by_account(account_id)
-            if not user_id:
-                agent = handler.agent
-                user_id = agent.register_user(account_id=account_id)
+            try:
+                user_id = handler.account_manager.ensure_login_profile(account_id)
+            except Exception:
+                handler.account_manager.logout(result["session_id"])
+                raise APIError("INTERNAL", "暂时无法加载账号资料，请稍后重试") from None
             handler.send_json(
                 {
                     "status": "success",

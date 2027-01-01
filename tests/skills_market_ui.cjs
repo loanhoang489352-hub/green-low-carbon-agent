@@ -71,11 +71,35 @@ async function fixture(browser) {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const t = await fixture(browser);
   try {
+    const imageDir = path.join(root, 'tests', '.artifacts', 'market-redesign');
+    fs.mkdirSync(imageDir, { recursive: true });
+    for (const [width, height, name] of [[1440, 900, 'welcome-desktop'], [390, 844, 'welcome-mobile']]) {
+      await t.page.setViewportSize({ width, height });
+      await t.page.screenshot({ path: path.join(imageDir, name + '.png') });
+    }
+    await t.page.setViewportSize({ width: 1280, height: 760 });
     // ---------- ① 技能市场能打开并渲染 ----------
     await t.page.locator('.tab[data-tab="skills"]').click();
     await t.page.waitForSelector('#skill-grid .skill-card');
     const cardCount = await t.page.locator('#skill-grid .skill-card').count();
     assert.equal(cardCount, SKILLS.length, '目录卡片数量');
+    assert.equal(await t.page.locator('#skill-count').innerText(), String(SKILLS.length));
+    await t.page.locator('#skill-categories button[data-category="travel"]').click();
+    assert.equal(await t.page.locator('#skill-grid .skill-card').count(), 1, '领域筛选');
+    assert.equal(await t.page.locator('#skill-count').innerText(), '1');
+    await t.page.locator('#skill-categories button[data-category="all"]').click();
+    assert.equal(await t.page.locator('#skill-grid .skill-card').count(), SKILLS.length);
+    for (const [width, height, name] of [[1440, 900, 'desktop'], [390, 844, 'mobile'], [360, 760, 'narrow']]) {
+      await t.page.setViewportSize({ width, height });
+      await t.page.evaluate(() => { document.getElementById('skills-tab').scrollTop = 0; });
+      const geometry = await t.page.evaluate(() => ({
+        document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        market: document.getElementById('skills-tab').scrollWidth - document.getElementById('skills-tab').clientWidth
+      }));
+      assert(geometry.document <= 1 && geometry.market <= 1, `${name} horizontal overflow: ${JSON.stringify(geometry)}`);
+      await t.page.screenshot({ path: path.join(imageDir, name + '.png') });
+    }
+    await t.page.setViewportSize({ width: 1280, height: 760 });
     console.log('PASS: 技能市场标签页打开并渲染卡片');
 
     // ---------- ② 能滚动(列表不被裁掉) ----------

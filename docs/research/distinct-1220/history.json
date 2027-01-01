@@ -1,0 +1,17 @@
+{
+  "sessions": 129,
+  "messages": 996,
+  "messages_with_trip_terms": 244,
+  "states": 144,
+  "states_with_candidate_field": 17,
+  "runs": 399,
+  "choice_turns": 73,
+  "options_1": 51,
+  "options_3": 5,
+  "duplicate_name_turns": 3,
+  "single_stem_turns": 4,
+  "duplicate_id_turns": 0,
+  "options_2": 16,
+  "options_0": 1,
+  "last_choice_local": "2026-12-18T12:00"
+}

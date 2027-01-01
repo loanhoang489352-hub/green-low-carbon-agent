@@ -1,0 +1,66 @@
+{
+  "days": [
+    3,
+    5,
+    10
+  ],
+  "pairs": [
+    {
+      "name": "disjoint",
+      "A": [
+        2,
+        6
+      ],
+      "B": [
+        8,
+        12
+      ],
+      "none": "111",
+      "remove_A": "001",
+      "remove_B": "110",
+      "all": "000"
+    },
+    {
+      "name": "overlap",
+      "A": [
+        2,
+        6
+      ],
+      "B": [
+        4,
+        12
+      ],
+      "none": "111",
+      "remove_A": "011",
+      "remove_B": "110",
+      "all": "000"
+    }
+  ],
+  "post": {
+    "original": [
+      2,
+      6
+    ],
+    "remove_day": 1,
+    "new": [
+      8,
+      12
+    ],
+    "record_day": 2,
+    "answers": "001"
+  },
+  "return": {
+    "guests": [
+      true,
+      false,
+      true
+    ],
+    "days": [
+      1,
+      2,
+      3
+    ],
+    "facts_only": "101",
+    "remove_at_day_2": "100"
+  }
+}

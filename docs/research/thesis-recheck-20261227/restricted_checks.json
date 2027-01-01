@@ -1,0 +1,606 @@
+{
+  "cases": {
+    "common": {
+      "all": {
+        "early": 373120,
+        "full": 1095296,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 321212,
+        "full": 391504,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 321212,
+        "full": 391504,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "end": {
+        "early": 319456,
+        "full": 319456,
+        "pass": 17016,
+        "wrong": 288
+      },
+      "money": {
+        "early": 321212,
+        "full": 391504,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "one": {
+        "early": 358008,
+        "full": 729536,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "two": {
+        "early": 370920,
+        "full": 1003296,
+        "pass": 16728,
+        "wrong": 0
+      }
+    },
+    "exact00": {
+      "all": {
+        "early": 9152,
+        "full": 51392,
+        "pass": 0,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 9152,
+        "full": 18112,
+        "pass": 0,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 9152,
+        "full": 22688,
+        "pass": 0,
+        "wrong": 0
+      },
+      "end": {
+        "early": 9152,
+        "full": 9152,
+        "pass": 0,
+        "wrong": 0
+      },
+      "money": {
+        "early": 9152,
+        "full": 18112,
+        "pass": 0,
+        "wrong": 0
+      },
+      "one": {
+        "early": 9152,
+        "full": 23936,
+        "pass": 0,
+        "wrong": 0
+      },
+      "two": {
+        "early": 9152,
+        "full": 41152,
+        "pass": 0,
+        "wrong": 0
+      }
+    },
+    "exact01": {
+      "all": {
+        "early": 17088,
+        "full": 71488,
+        "pass": 0,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 17088,
+        "full": 25664,
+        "pass": 0,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 17088,
+        "full": 25664,
+        "pass": 0,
+        "wrong": 0
+      },
+      "end": {
+        "early": 17088,
+        "full": 17088,
+        "pass": 0,
+        "wrong": 0
+      },
+      "money": {
+        "early": 17088,
+        "full": 17232,
+        "pass": 0,
+        "wrong": 0
+      },
+      "one": {
+        "early": 17088,
+        "full": 41104,
+        "pass": 0,
+        "wrong": 0
+      },
+      "two": {
+        "early": 17088,
+        "full": 62128,
+        "pass": 0,
+        "wrong": 0
+      }
+    },
+    "exact10": {
+      "all": {
+        "early": 22224,
+        "full": 71680,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 17184,
+        "full": 17328,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 18336,
+        "full": 25824,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "end": {
+        "early": 17184,
+        "full": 17184,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "money": {
+        "early": 18336,
+        "full": 25824,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "one": {
+        "early": 20052,
+        "full": 41296,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "two": {
+        "early": 21752,
+        "full": 62320,
+        "pass": 1152,
+        "wrong": 0
+      }
+    },
+    "exact11": {
+      "all": {
+        "early": 373120,
+        "full": 1095296,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 321212,
+        "full": 391504,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 321212,
+        "full": 391504,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "end": {
+        "early": 319456,
+        "full": 319456,
+        "pass": 17016,
+        "wrong": 288
+      },
+      "money": {
+        "early": 321212,
+        "full": 391504,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "one": {
+        "early": 358008,
+        "full": 729536,
+        "pass": 16728,
+        "wrong": 0
+      },
+      "two": {
+        "early": 370920,
+        "full": 1003296,
+        "pass": 16728,
+        "wrong": 0
+      }
+    },
+    "k1": {
+      "all": {
+        "early": 1968696,
+        "full": 4331136,
+        "pass": 182432,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 906240,
+        "full": 1195360,
+        "pass": 182432,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 921432,
+        "full": 1228224,
+        "pass": 182432,
+        "wrong": 0
+      },
+      "end": {
+        "early": 871680,
+        "full": 871680,
+        "pass": 186824,
+        "wrong": 4392
+      },
+      "money": {
+        "early": 921320,
+        "full": 1197376,
+        "pass": 182432,
+        "wrong": 0
+      },
+      "one": {
+        "early": 1372904,
+        "full": 2148096,
+        "pass": 182432,
+        "wrong": 0
+      },
+      "two": {
+        "early": 1755652,
+        "full": 3404160,
+        "pass": 182432,
+        "wrong": 0
+      }
+    },
+    "k3": {
+      "all": {
+        "early": 421584,
+        "full": 1289856,
+        "pass": 17880,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 364636,
+        "full": 452608,
+        "pass": 17880,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 365788,
+        "full": 465680,
+        "pass": 17880,
+        "wrong": 0
+      },
+      "end": {
+        "early": 362880,
+        "full": 362880,
+        "pass": 18168,
+        "wrong": 288
+      },
+      "money": {
+        "early": 365788,
+        "full": 452672,
+        "pass": 17880,
+        "wrong": 0
+      },
+      "one": {
+        "early": 404300,
+        "full": 835872,
+        "pass": 17880,
+        "wrong": 0
+      },
+      "two": {
+        "early": 418912,
+        "full": 1168896,
+        "pass": 17880,
+        "wrong": 0
+      }
+    },
+    "m2": {
+      "all": {
+        "early": 221096,
+        "full": 387456,
+        "pass": 13588,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 194872,
+        "full": 226944,
+        "pass": 13588,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 195564,
+        "full": 231376,
+        "pass": 13588,
+        "wrong": 0
+      },
+      "end": {
+        "early": 193728,
+        "full": 193728,
+        "pass": 13684,
+        "wrong": 96
+      },
+      "money": {
+        "early": 195564,
+        "full": 227008,
+        "pass": 13588,
+        "wrong": 0
+      },
+      "one": {
+        "early": 221096,
+        "full": 387456,
+        "pass": 13588,
+        "wrong": 0
+      },
+      "two": {
+        "early": 221096,
+        "full": 387456,
+        "pass": 13588,
+        "wrong": 0
+      }
+    },
+    "m3": {
+      "all": {
+        "early": 146120,
+        "full": 493824,
+        "pass": 3724,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 123964,
+        "full": 160352,
+        "pass": 3724,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 124328,
+        "full": 165632,
+        "pass": 3724,
+        "wrong": 0
+      },
+      "end": {
+        "early": 123456,
+        "full": 123456,
+        "pass": 3852,
+        "wrong": 128
+      },
+      "money": {
+        "early": 124328,
+        "full": 160352,
+        "pass": 3724,
+        "wrong": 0
+      },
+      "one": {
+        "early": 134980,
+        "full": 308640,
+        "pass": 3724,
+        "wrong": 0
+      },
+      "two": {
+        "early": 146120,
+        "full": 493824,
+        "pass": 3724,
+        "wrong": 0
+      }
+    },
+    "m4": {
+      "all": {
+        "early": 48000,
+        "full": 322560,
+        "pass": 536,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 40416,
+        "full": 57104,
+        "pass": 536,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 40504,
+        "full": 59904,
+        "pass": 536,
+        "wrong": 0
+      },
+      "end": {
+        "early": 40320,
+        "full": 40320,
+        "pass": 592,
+        "wrong": 56
+      },
+      "money": {
+        "early": 40504,
+        "full": 57104,
+        "pass": 536,
+        "wrong": 0
+      },
+      "one": {
+        "early": 42656,
+        "full": 120960,
+        "pass": 536,
+        "wrong": 0
+      },
+      "two": {
+        "early": 45816,
+        "full": 241920,
+        "pass": 536,
+        "wrong": 0
+      }
+    },
+    "m5": {
+      "all": {
+        "early": 6368,
+        "full": 86016,
+        "pass": 32,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 5384,
+        "full": 8208,
+        "pass": 32,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 5392,
+        "full": 8768,
+        "pass": 32,
+        "wrong": 0
+      },
+      "end": {
+        "early": 5376,
+        "full": 5376,
+        "pass": 40,
+        "wrong": 8
+      },
+      "money": {
+        "early": 5392,
+        "full": 8208,
+        "pass": 32,
+        "wrong": 0
+      },
+      "one": {
+        "early": 5568,
+        "full": 18816,
+        "pass": 32,
+        "wrong": 0
+      },
+      "two": {
+        "early": 5880,
+        "full": 45696,
+        "pass": 32,
+        "wrong": 0
+      }
+    },
+    "mixed": {
+      "all": {
+        "early": 48464,
+        "full": 194560,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "carbon": {
+        "early": 43424,
+        "full": 61104,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "dual": {
+        "early": 44576,
+        "full": 74176,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "end": {
+        "early": 43424,
+        "full": 43424,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "money": {
+        "early": 44576,
+        "full": 61168,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "one": {
+        "early": 46292,
+        "full": 106336,
+        "pass": 1152,
+        "wrong": 0
+      },
+      "two": {
+        "early": 47992,
+        "full": 165600,
+        "pass": 1152,
+        "wrong": 0
+      }
+    }
+  },
+  "first_errors": {
+    "1-end": {
+      "case": "grid05",
+      "compared": [
+        [
+          "ac_temp_up_1c",
+          "washer_full_load"
+        ]
+      ],
+      "known": [
+        "fridge_temp_setting"
+      ],
+      "priority": "comfort",
+      "ref": [
+        "fridge_temp_setting"
+      ],
+      "unknown": [
+        "ac_temp_up_1c",
+        "washer_full_load"
+      ],
+      "witness": [
+        "washer_full_load"
+      ],
+      "wrong": [
+        "washer_full_load"
+      ]
+    },
+    "3-end": {
+      "case": "grid15",
+      "compared": [
+        [
+          "washer_full_load",
+          "water_bathing_shorter"
+        ]
+      ],
+      "known": [
+        "ac_clean_filter",
+        "fridge_temp_setting",
+        "unplug_standby"
+      ],
+      "priority": "comfort",
+      "ref": [
+        "unplug_standby",
+        "fridge_temp_setting",
+        "ac_clean_filter"
+      ],
+      "unknown": [
+        "washer_full_load",
+        "water_bathing_shorter"
+      ],
+      "witness": [
+        "washer_full_load"
+      ],
+      "wrong": [
+        "unplug_standby",
+        "washer_full_load",
+        "fridge_temp_setting"
+      ]
+    }
+  },
+  "sizes": {
+    "common": 159728,
+    "exact00": 4576,
+    "exact01": 8544,
+    "exact10": 8592,
+    "exact11": 159728,
+    "k1": 435840,
+    "k3": 181440,
+    "m2": 96864,
+    "m3": 61728,
+    "m4": 20160,
+    "m5": 2688,
+    "mixed": 21712
+  }
+}
