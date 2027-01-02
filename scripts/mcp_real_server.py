@@ -177,7 +177,10 @@ def handle_request(request):
                 return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Tool not found: {name}"}}
         except Exception as e:
             is_error = True
-            content = json.dumps({"error": f"{type(e).__name__}: {e}"}, ensure_ascii=False)
+            message = "amount conflicts with distance_km"
+            if str(e) != message:
+                message = f"{type(e).__name__}: 查询失败，未取得可用数据"
+            content = json.dumps({"error": message}, ensure_ascii=False)
         if not is_error:
             is_error = "error" in json.loads(content)
         return {"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": content}], "isError": is_error}}

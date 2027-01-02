@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "smart-home-energy-pack",
+  "name_cn": "智能家庭能源与光储协同包",
+  "version": "1.0.0",
+  "domain": "energy",
+  "description": "面向家庭侧只读电表导入、Home Assistant 只读遥测、光伏余电+谷电分时充电调度与家电全生命周期成本（LCC）及隐含碳回本期决策的智能能源能力包。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["智能电表", "Home Assistant", "光伏充电", "谷电排程", "家电换新", "LCC", "隐含碳"],
+  "skills": [
+    {"id": "home-energy-read", "name_cn": "家庭侧只读电表与HA遥测", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "appliance-lifecycle-cost", "name_cn": "家电全生命周期LCC与光储谷电调度", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "energy-tariff-subsidy-lookup", "name_cn": "省级因子/阶梯峰谷电价/国补核查", "role": "critical", "version": "2.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "SmartHomeEnergyPipeline",
+    "max_repair_passes": 1,
+    "nodes": [
+      {"id": "home-energy-read", "label": "1.电表/HA只读遥测与降级校验", "role": "critical", "stage": "intake", "locked": true},
+      {"id": "energy-tariff-subsidy-lookup", "label": "2.峰谷电价与省级因子核查", "role": "critical", "stage": "acquire"},
+      {"id": "appliance-lifecycle-cost", "label": "3.光伏谷电调度与家电LCC决策", "role": "critical", "stage": "optimize", "locked": true}
+    ],
+    "edges": [
+      {"from": "home-energy-read", "to": "energy-tariff-subsidy-lookup"},
+      {"from": "energy-tariff-subsidy-lookup", "to": "appliance-lifecycle-cost"}
+    ],
+    "gates": [
+      {"id": "S1_readonly_egress_guard", "label": "HA只读硬拒绝写控制与egress_guard防SSRF"},
+      {"id": "S2_disconnect_no_zero_fill", "label": "断连/unavailable暂停依赖调度绝不填0"},
+      {"id": "S3_power_cap_and_carbon_payback", "label": "功率上限/出发截止校验与隐含碳回本期守卫"}
+    ],
+    "locked_gates": ["home-energy-read", "appliance-lifecycle-cost", "S1_readonly_egress_guard", "S2_disconnect_no_zero_fill", "S3_power_cap_and_carbon_payback"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": [
+      "curated_v2/residential_tiered_tou_tariffs_china.md",
+      "curated_v2/natural_gas_water_pv_v2g.md",
+      "curated_v2/appliance_efficiency_standards_gb2025.md"
+    ],
+    "neo4j_ontology_domains": ["energy", "policy"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [
+    {"server": "green_domain_server", "tools": ["tariff_calculator"], "fallback": "local_deterministic"}
+  ],
+  "report_capability": {
+    "enabled": false,
+    "sandbox_audited": true,
+    "template": "none",
+    "interactive_widgets": ["ha_readonly_status_bar", "pv_tou_schedule_table", "lcc_carbon_payback_card"]
+  },
+  "theory_highlights": [
+    "Home Assistant / 电表严格只读隔离（禁设备写控制、断连不填 0）",
+    "光伏共享余电单次分配 + 功率上限/出发截止硬约束排程",
+    "NIST 家电 LCC + 隐含碳回本期守卫（超寿命净增碳禁推换新更环保）"
+  ],
+  "permissions": []
+}

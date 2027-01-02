@@ -155,11 +155,33 @@ def _prepare_arguments(tool, arguments, ctx):
         raise ValueError("internal permission parameters are not tool arguments")
     kwargs = dict(arguments)
     context = ctx or {}
+    # Model-proposed lookups require explicit intent in this turn. A direct
+    # /tool invocation supplies its own complete arguments via the command handler.
+    from agent.skill_router import MOBILITY_REQUESTS, requested_mobility_tools
+    if tool.name in MOBILITY_REQUESTS and "_memory_user_message" in context:
+        message = context["_memory_user_message"]
+        if tool.name not in requested_mobility_tools(message):
+            raise RuntimeLimit("NEEDS_CONFIRMATION", "请明确本轮要查询的站点、路段或当前位置。")
+        if tool.name == "mcp_rail_server_rail_tickets":
+            for key in ("origin", "destination"):
+                station = str(kwargs.get(key, "")).removesuffix("站").removesuffix("市")
+                if not station or station not in message:
+                    raise RuntimeLimit("NEEDS_CONFIRMATION", "请在本轮指定出发站和到达站。")
+            if not re.search(r"\d{1,2}[-月/]\d{1,2}|今天|明天|后天|周[一二三四五六日天]", message):
+                raise RuntimeLimit("NEEDS_CONFIRMATION", "请先提供出发日期。")
+        elif tool.name in ("mcp_amap_charging", "mcp_outdoor_conditions"):
+            for key in ("latitude", "longitude"):
+                if str(kwargs.get(key)) not in message:
+                    raise RuntimeLimit("NEEDS_CONFIRMATION", "请明确提供查询点的经纬度。")
+        elif any(str(kwargs.get(key)) not in message for key in ("origin", "destination")):
+            raise RuntimeLimit("NEEDS_CONFIRMATION", "请明确提供路段两端的经纬度。")
+    from agent.energy.delegation import is_echo_only_delegation
+
     implicit = _IMPLICIT_CONTEXT.get(tool.name, set())
     if tool.name in ('memory_remember', 'memory_search', 'read_offload'):
         if not context.get('user_id') or context.get('user_id') == 'anonymous':
             raise RuntimeLimit("AUTH_CONTEXT_REQUIRED", "记忆工具需要已登录的账号。")
-        if tool.name == 'memory_remember' and context.get('delegation_level', 3) == 3:
+        if tool.name == 'memory_remember' and is_echo_only_delegation(context.get('delegation_level', 3)):
             raise RuntimeLimit("PREVIEW_ONLY", "当前为只看不存模式，未写入记忆。")
     needs_identity = "user_id" in properties or "user_id" in implicit
     if needs_identity and not context.get("user_id"):
@@ -179,12 +201,12 @@ def _prepare_arguments(tool, arguments, ctx):
         kwargs["delegation_level"] = context.get("delegation_level", 3)
         if isinstance(kwargs.get("profile"), dict):
             kwargs["profile"] = {**kwargs["profile"], "user_id": context["user_id"]}
-        if kwargs["delegation_level"] == 3:
+        if is_echo_only_delegation(kwargs["delegation_level"]):
             kwargs["save_plan"] = False
     # Server-bound values fill required parameters before type validation.
     declared = {key: val for key, val in kwargs.items() if key in properties}
     _validate_value(declared, {**schema, "additionalProperties": False})
-    if context.get("delegation_level") == 3:
+    if "delegation_level" in context and is_echo_only_delegation(context.get("delegation_level")):
         operation = str(kwargs.get("operation") or "read").lower()
         writes_profile = tool.name == "profile_update" or (
             tool.name == "household_profile" and operation == "write")
@@ -218,9 +240,15 @@ def dispatch_tool_call(
     except Exception:
         pass
     # Skill allowed-tools & script-permission guard (defense-in-depth across all entry points)
+    # A01-2 / CE-8.1: Intersect all non-None allowlists; explicit empty set FAILS CLOSED (zero execution).
     if isinstance(ctx, dict):
-        allowed_tools = ctx.get("allowed_tools")
-        if allowed_tools is not None and name not in set(allowed_tools):
+        effective_allowed = None
+        for key in ("allowed_tools", "strict_allowed_tools", "platform_allowed_tools"):
+            layer = ctx.get(key)
+            if layer is not None:
+                layer_set = set(layer)
+                effective_allowed = layer_set if effective_allowed is None else (effective_allowed & layer_set)
+        if effective_allowed is not None and name not in effective_allowed:
             return {
                 "success": False,
                 "error": f"工具 '{name}' 超出当前已激活技能的 allowed-tools 权限范围，已拦截。",
@@ -468,14 +496,27 @@ def _run_react_loop_impl(
             "reflection": dict?,      # P16: {verdict, revised}
         }
     """
+    # A01-2 / CE-8.1: Intersect strict_allowed_tools and any ctx allowlist layers.
+    # Explicit empty set (e.g. [] or set()) FAILS CLOSED: zero tools exposed, zero calls, no dynamic unlock.
     strict_set = set(strict_allowed_tools) if strict_allowed_tools is not None else None
+    if isinstance(ctx, dict):
+        for key in ("allowed_tools", "strict_allowed_tools", "platform_allowed_tools"):
+            layer = ctx.get(key)
+            if layer is not None:
+                layer_set = set(layer)
+                strict_set = layer_set if strict_set is None else (strict_set & layer_set)
     requested = None if tool_names is None else set(tool_names)
     if strict_set is not None:
-        requested = strict_set if requested is None else (requested & strict_set)
-    tools = registry_tools_to_openai_format(list(requested) if requested is not None else tool_names)
-    if requested is not None:
-        # Restrict both the model's declarations and the actual dispatch gate.
-        tools = [item for item in tools if item.get("function", {}).get("name") in requested]
+        requested = set(strict_set) if requested is None else (requested & strict_set)
+        allow_dynamic_unlock = False
+    if requested is not None and len(requested) == 0:
+        tools = []
+        allow_dynamic_unlock = False
+    else:
+        tools = registry_tools_to_openai_format(list(requested) if requested is not None else tool_names)
+        if requested is not None:
+            # Restrict both the model's declarations and the actual dispatch gate.
+            tools = [item for item in tools if item.get("function", {}).get("name") in requested]
     if trace is not None:
         trace.add('plan', '确定本轮工具调用范围', {
             'summary': '按任务上下文选择回答或工具；工具结果返回后再决定是否继续。',

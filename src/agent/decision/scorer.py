@@ -480,10 +480,16 @@ def score_travel_routes(
         eff_weights = travel_weights_from_belief(projection, priority=priority)
     weights = eff_weights
 
+    from agent.travel.outdoor import restriction
+    outdoor_reason = restriction((weather or {}).get("outdoor"))
     for raw in routes:
         route = dict(raw)
         rtype = str(route.get("type") or "")
         target = _TRAVEL_TYPE_TO_TARGET.get(rtype, rtype)
+        if outdoor_reason and rtype in ("骑行", "步行"):
+            excluded.append({"route_type": rtype, "target": target, "reason": outdoor_reason,
+                             "scope_type": "weather", "valid_until": None, "undo_event_id": None})
+            continue
 
         # 1. Active scoped constraint exclusion (e.g., rain/temporary knee injury/standing dislike)
         if target in active_exclusions:

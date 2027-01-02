@@ -128,7 +128,40 @@
         .notice.ok { background: #dcfce7; color: #166534; }
         .hidden { display: none !important; }
         .row-actions { display: flex; gap: 6px; margin-top: 10px; }
-        @media (max-width: 640px){ .grid{grid-template-columns:1fr;} .stat-grid{grid-template-columns:repeat(2,1fr);} }
+        .bill-ocr { margin-bottom: 18px; background: #f2fbf8; border: 1px solid #c7e7df; border-radius: 12px; padding: 14px; }
+        .bill-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+        .bill-head strong { font-size: 15px; color: #115e59; }
+        .bill-ocr p { margin-top: 5px; color: #475569; font-size: 13px; line-height: 1.6; }
+        .bill-ocr p:empty { display: none; }
+        .bill-ocr #billStatus { font-weight: 500; color: #115e59; overflow-wrap: anywhere; }
+        .bill-ocr button, .bill-ocr input, .bill-ocr select { min-height: 44px; }
+        .bill-ocr :focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+        #billFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 10px; margin: 12px 0; }
+        #billFields .field { min-width: 0; }
+        .bill-ocr .row-actions { flex-wrap: wrap; }
+        #privateSync summary { color: #115e59; cursor: pointer; font-weight: 600; line-height: 44px; }
+        #privateSync form { border-top: 1px solid #d9e6e2; margin-top: 14px; padding-top: 14px; }
+        #privateSync h3 { margin-bottom: 10px; font-size: 15px; color: #115e59; }
+        #privateSync p, .sync-confirm { font-size: 13px; line-height: 1.65; color: #475569; overflow-wrap: anywhere; }
+        #privateSync input:not([type=checkbox]), #privateSync button, .sync-confirm { min-height: 44px; }
+        #privateSync .grid { grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); }
+        #privateSync .field { min-width: 0; }
+        #privateSync textarea { font: inherit; border: 1px solid #cbd5e1; padding: 10px; border-radius: 9px; resize: vertical; }
+        #privateSync :focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+        #privateSync .row-actions { align-items: center; flex-wrap: wrap; }
+        .sync-confirm { display: flex; align-items: center; gap: 8px; }
+        @media (max-width: 640px){
+            .grid{grid-template-columns:1fr;} .stat-grid{grid-template-columns:repeat(2,1fr);}
+            .topbar { align-items: flex-start; flex-direction: column; padding: 12px; gap: 10px; }
+            .topbar .right { flex-wrap: wrap; width: 100%; justify-content: space-between; gap: 6px; }
+            .user-chip { max-width: 100%; overflow-wrap: anywhere; }
+            .delegation-pill, .user-chip { font-size: 12px; }
+            .topbar .danger { padding: 8px; }
+            .bill-head button { width: 100%; }
+            #billFields { grid-template-columns: repeat(2, minmax(0,1fr)); }
+            #billFields label { font-size: 12px; }
+            #billFields input, #billFields select { font-size: 16px; padding: 6px; }
+        }
     </style>
 </head>
 <body>
@@ -189,6 +222,26 @@
         <section class="tab-panel" id="panel-profile">
             <div class="card">
                 <h2>🏠 你家的情况</h2>
+                <div class="bill-ocr" id="billOcr">
+                    <div class="bill-head">
+                        <div>
+                            <strong>拍照填写电费或家电</strong>
+                            <p id="billHint">请先遮住户号和地址。本站识别电费单或能效标识，不保存图片，也不发给模型。</p>
+                        </div>
+                        <button type="button" class="primary" id="billPick" aria-describedby="billHint">选择照片</button>
+                        <input type="file" accept="image/jpeg,image/png" hidden id="billFile" aria-label="电费单或能效标识照片">
+                    </div>
+                    <p id="billStatus" role="status" aria-live="polite"></p>
+                    <form id="billReview" autocomplete="off" hidden>
+                        <div id="billFields"></div>
+                        <p>只填入月电费、峰谷习惯和家电。电量、占比、功率和等级仅供本次核对。</p>
+                        <div class="row-actions">
+                            <button type="submit" class="primary">确认填入表单</button>
+                            <button type="button" class="secondary" id="billCopy">复制读数</button>
+                            <button type="button" class="secondary" id="billClear">取消</button>
+                        </div>
+                    </form>
+                </div>
                 <div class="grid">
                     <div class="field"><label>家庭人数</label><input id="f-familySize" type="number" placeholder="可暂不填写" min="1"></div>
                     <div class="field"><label>住房面积 (m²)</label><input id="f-homeSize" type="number" placeholder="可暂不填写" min="10"></div>
@@ -217,7 +270,7 @@
                             <option value="offpeak">谷段偏多</option>
                         </select>
                     </div>
-                    <div class="field"><label>月电费 (元)</label><input id="f-elecBill" type="number" placeholder="可暂不填写" min="0"></div>
+                    <div class="field"><label for="f-elecBill">月电费 (元)</label><input id="f-elecBill" type="number" placeholder="可暂不填写" step="any" min="0"></div>
                     <div class="field"><label>月水费 (元)</label><input id="f-waterBill" type="number" placeholder="可暂不填写" min="0"></div>
                     <div class="field"><label>月燃气费 (元)</label><input id="f-gasBill" type="number" placeholder="可暂不填写" min="0"></div>
                     <div class="field"><label>空调设定温度 (℃)</label><input id="f-acTemp" type="number" placeholder="可暂不填写" min="16" max="30"></div>
@@ -243,6 +296,38 @@
                 </div>
                 <div id="profileResult" class="notice hidden"></div>
             </div>
+            <details class="card" id="privateSync">
+                <summary>个人日历与笔记</summary>
+                <p id="syncStatus" role="status"></p>
+                <form id="calendarForm" autocomplete="off" hidden>
+                    <h3>节能提醒 · CalDAV</h3>
+                    <p>新建时请自定一个编号。修改前先按编号读取，时间按本设备所在时区显示。</p>
+                    <div class="grid" style="margin-top:10px">
+                        <div class="field"><label for="syncId">编号（字母、数字或短横线）</label><input id="syncId" placeholder="weekly-review" required maxlength="48" pattern="[a-zA-Z0-9\x2D]{1,48}"></div>
+                        <div class="field"><label for="syncTitle">提醒标题</label><input id="syncTitle" required maxlength="100" placeholder="复盘本周用电"></div>
+                        <div class="field"><label for="syncTime">开始时间</label><input id="syncTime" type="datetime-local" required></div>
+                        <div class="field"><label for="syncDuration">时长（分钟）</label><input id="syncDuration" type="number" min="1" max="1440" value="30" required></div>
+                    </div>
+                    <div class="row-actions">
+                        <button type="button" id="syncRead" class="secondary">按编号读取</button>
+                        <label class="sync-confirm"><input type="checkbox" id="syncCheck" required>已核对，允许写入我的日历</label>
+                        <button id="syncWrite" class="primary" type="submit">确认新建</button>
+                    </div>
+                    <p role="status" id="calendarNotice"></p>
+                </form>
+                <form id="noteForm" autocomplete="off" hidden>
+                    <h3>私人笔记 · Obsidian</h3>
+                    <div class="grid">
+                        <div class="field full"><label for="noteTitle">笔记标题</label><input id="noteTitle" required maxlength="100"></div>
+                        <div class="field full"><label for="noteBody">纯文本内容</label><textarea id="noteBody" required maxlength="12000" rows="5" placeholder="粘贴核对后的账单读数、节能清单或行程，请删去户号和地址。"></textarea></div>
+                    </div>
+                    <div class="row-actions">
+                        <label class="sync-confirm"><input type="checkbox" id="noteCheck" required>已核对，允许保存到我的笔记库</label>
+                        <button type="submit" class="primary" id="noteSave">确认保存笔记</button>
+                    </div>
+                    <p role="status" id="noteNotice"></p>
+                </form>
+            </details>
         </section>
 
         <!-- ===== Tab 2: 方案 ===== -->
@@ -312,13 +397,15 @@ function $(id){ return document.getElementById(id); }
 
 /* ========== 通用请求 ========== */
 function req(method, path, body){
+    var requestedToken = state.token;
     var headers = {};
     if (state.token) headers["Authorization"] = "Bearer " + state.token;
     headers["Content-Type"] = "application/json";
     var opts = { method: method, headers: headers, credentials: "same-origin" };
     if (body !== undefined && body !== null) opts.body = JSON.stringify(body);
     return fetch(API + path, opts).then(function(r){
-        if (r.status === 401 && state.token && path.indexOf("/auth/login") !== 0){
+        if (r.status === 401 && state.token && requestedToken === state.token && path.indexOf("/auth/login") !== 0){
+            clearAccountForm();
             if (jointWater) jointWater.clear();
             // token 失效 → 清状态回登录
             state.token=""; state.userId=""; state.username="";
@@ -394,6 +481,7 @@ $("authBtn").addEventListener("click", function(){
 });
 
 function enterApp(){
+    clearAccountForm();
     $("loginView").classList.add("hidden");
     $("appView").classList.remove("hidden");
     $("userChip").textContent = safe(state.username);
@@ -407,6 +495,7 @@ function refreshAllInitial(){
 }
 
 $("logoutBtn").addEventListener("click", function(){
+    clearAccountForm();
     energyPlanRequestSerial++; if (jointWater) jointWater.clear();
     var sid = state.token;
     if (sid) req("POST", "/auth/logout", {session_id: sid});
@@ -462,6 +551,267 @@ function renderApplianceChips(){
     });
 }
 
+/* 电费单和能效标识。预览仅驻留在当前表单，保存仍走现有委托审批。 */
+var billSerial = 0, profileSerial = 0;
+function clearBill(){
+    billSerial++;
+    $("billReview").hidden = true;
+    $("billFields").replaceChildren();
+    $("billStatus").textContent = "";
+    $("billPick").disabled = false;
+    $("billFile").value = "";
+}
+function clearAccountForm(){
+    clearBill();
+    clearPrivateSync();
+    profileSerial++;
+    state.appSelected = [];
+    $("f-appliances").replaceChildren();
+    $("profileResult").replaceChildren();
+    $("profileResult").classList.add("hidden");
+    document.querySelectorAll("#panel-profile input").forEach(function(el){ el.value = ""; });
+    document.querySelectorAll("#panel-profile select").forEach(function(el){ el.selectedIndex = 0; });
+}
+window.addEventListener("pagehide", clearBill);
+window.addEventListener("storage", function(e){
+    if (!e.key || [STORAGE.token,"green_agent_session_id","green_agent_user_id"].includes(e.key)){
+        clearAccountForm();
+        location.reload();
+    }
+});
+var billLabels = {
+    monthly_electricity_bill:"月电费 (元)", monthly_kwh:"月用电量 (度)", peak_kwh:"峰时电量 (度)",
+    offpeak_kwh:"谷时电量 (度)", peak_pct:"峰时占比 (%)", offpeak_pct:"谷时占比 (%)",
+    rated_power_w:"额定功率 (W)", efficiency_grade:"能效等级", appliance:"家电", period:"峰谷用电"
+};
+function reviewBill(fields){
+    var keys = Object.keys(billLabels).filter(function(k){ return fields[k] != null && k !== "period"; });
+    if (!keys.length) return;
+    if (keys.some(function(k){return /(_pct|_kwh)$/.test(k);})) keys.push("period");
+    keys.forEach(function(k){
+        var box = document.createElement("div"), label = document.createElement("label"), input;
+        box.className = "field";
+        label.htmlFor = "bill-" + k;
+        label.textContent = billLabels[k];
+        if (k === "appliance" || k === "period") {
+            input = document.createElement("select");
+            if (k === "period"){
+                input.add(new Option("保持原样",""));
+                input.add(new Option("高峰偏多","peak"));
+                input.add(new Option("谷段偏多","offpeak"));
+                input.add(new Option("混合","mixed"));
+            } else {
+                input.add(new Option("不添加",""));
+                APPLIANCE_CHOICES.forEach(function(item){ input.add(new Option(item.label, item.v)); });
+                if (!APPLIANCE_CHOICES.some(function(item){return item.v === fields[k];})){
+                    input.add(new Option(fields[k] + "（仅核对）",""));
+                    input.selectedIndex = input.options.length - 1;
+                } else input.value = fields[k];
+            }
+        } else {
+            input = document.createElement("input");
+            input.type = "number"; input.step = "any"; input.min = 0;
+            if (k.endsWith("_pct")) input.max = 100;
+            if (k === "efficiency_grade"){ input.min = 1; input.max = 5; input.step = 1; }
+            input.value = fields[k];
+        }
+        input.id = label.htmlFor;
+        box.append(label, input);
+        $("billFields").append(box);
+    });
+    $("billReview").hidden = false;
+    $("billFields").querySelector("input,select").focus({preventScroll:true});
+}
+async function billImage(file){
+    if (!/^image\/(jpeg|png)$/.test(file.type) || file.size > 12000000) throw Error();
+    var bitmap = await createImageBitmap(file);
+    try {
+        var canvas = document.createElement("canvas");
+        var ratio = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.round(bitmap.width * ratio);
+        canvas.height = Math.round(bitmap.height * ratio);
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "white"; ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        for (var q of [.9, .76, .6]){
+            var jpeg = canvas.toDataURL("image/jpeg", q);
+            if (jpeg.length < 1866500) return jpeg;
+        }
+        throw Error();
+    } finally { bitmap.close(); }
+}
+$("billPick").onclick = function(){ $("billFile").click(); };
+$("billClear").onclick = function(){ clearBill(); $("billPick").focus(); };
+$("billFile").onchange = async function(){
+    var file = this.files[0];
+    if (!file || !state.token) return;
+    clearBill();
+    var serial = billSerial, uploading = false;
+    $("billPick").disabled = true;
+    $("billStatus").textContent = "正在识别，请稍候…";
+    try {
+        var image = await billImage(file);
+        if (serial !== billSerial) return;
+        uploading = true;
+        var res = await req("POST","/energy/bill-ocr",{image_base64:image});
+        if (serial !== billSerial) return;
+        var data = res.json || {};
+        if (!res.ok || !data.fields || data.requires_confirmation !== true){
+            $("billStatus").textContent = (data.error || {}).message || data.message || "识别失败，请重新选择照片或手动填写。";
+            return;
+        }
+        reviewBill(data.fields);
+        $("billStatus").textContent = (data.warnings || []).join(" ") ||
+            ($("billReview").hidden ? "未识别到读数，请换一张照片。" : "请对照原图核对读数，填入后仍可修改。");
+    } catch (e) {
+        if (serial === billSerial) $("billStatus").textContent = uploading ? "识别失败，请重试或手动填写。" : "请选择 12 MB 以内的 JPEG 或 PNG 照片。";
+    } finally {
+        if (serial === billSerial) $("billPick").disabled = false;
+    }
+};
+$("billCopy").onclick = async function(){
+    var serial = billSerial;
+    if (!$("billReview").reportValidity()) return;
+    var lines = [];
+    Object.keys(billLabels).forEach(function(k){
+        var el = $("bill-" + k);
+        if (!el || (!el.value && !(k === "appliance" && el.selectedIndex > 0))) return;
+        lines.push(billLabels[k] + " " + (el.options ? el.options[el.selectedIndex].text : el.value));
+    });
+    try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        if (serial === billSerial) $("billStatus").textContent = "读数已复制。";
+    } catch(e) {
+        if (serial === billSerial) $("billStatus").textContent = "不能访问剪贴板，请手动复制读数。";
+    }
+};
+$("billReview").onsubmit = function(e){
+    e.preventDefault();
+    if (!state.token || this.hidden) return;
+    var amount = $("bill-monthly_electricity_bill"), appliance = $("bill-appliance"), period = $("bill-period");
+    var filled = [];
+    if (amount && amount.value){ $("f-elecBill").value = amount.value; filled.push("月电费"); }
+    if (period && period.value){ $("f-peak").value = period.value; filled.push("峰谷用电"); }
+    if (appliance && appliance.value){
+        if (!state.appSelected.includes(appliance.value)) state.appSelected.push(appliance.value);
+        renderApplianceChips();
+        filled.push("家电");
+    }
+    if (!filled.length){
+        $("billStatus").textContent = "当前没有可填入的项目，您可以复制读数。";
+        return;
+    }
+    profileSerial++;
+    clearBill();
+    $("billStatus").textContent = "已填入" + filled.join("、") + "，尚未保存。";
+    $("billPick").focus();
+};
+
+/* 账户绑定状态由服务端裁定。输入只驻留在本页，读取后才能按版本更新。 */
+var syncSerial = 0, calendarVersion = null;
+function resetCalendarVersion(){
+    calendarVersion = null;
+    $("syncWrite").disabled = false;
+    $("syncWrite").textContent = "确认新建";
+}
+function clearPrivateSync(){
+    syncSerial++;
+    resetCalendarVersion();
+    $("privateSync").open = false;
+    ["calendarForm","noteForm"].forEach(function(id){
+        var form = $(id);
+        form.reset();
+        form.hidden = true;
+        Array.from(form.elements).forEach(function(el){ el.disabled = false; });
+    });
+    ["syncStatus","calendarNotice","noteNotice"].forEach(function(id){ $(id).textContent = ""; });
+}
+window.addEventListener("pagehide", clearPrivateSync);
+$("privateSync").ontoggle = async function(){
+    var serial = ++syncSerial;
+    if (!this.open || !state.token) { clearPrivateSync(); return; }
+    $("syncStatus").textContent = "正在检查个人连接…";
+    try {
+        var response = await req("GET","/energy/private-sync");
+        if (serial !== syncSerial) return;
+        var data = response.json;
+        if (!response.ok || data.ok !== true) throw Error();
+        $("calendarForm").hidden = data.calendar !== true;
+        $("noteForm").hidden = data.obsidian !== true;
+        $("syncStatus").textContent = data.calendar || data.obsidian ?
+            "只显示与你的账号绑定的服务。关闭此处将清空输入。" : "此账号尚未绑定 CalDAV 日历或 Obsidian 笔记库。";
+    } catch(e){
+        if (serial === syncSerial) $("syncStatus").textContent = "无法检查个人连接，请稍后再试。";
+    }
+};
+$("syncId").oninput = function(){ resetCalendarVersion(); $("calendarNotice").textContent = ""; };
+["calendarForm","noteForm"].forEach(function(id){
+    $(id).oninput = function(event){
+        if (event.target.type !== "checkbox") this.querySelector("input[type=checkbox]").checked = false;
+    };
+});
+async function privateRequest(action, args){
+    var serial = syncSerial, reading = action === "calendar_get", note = action === "obsidian_save";
+    var form = $(note ? "noteForm" : "calendarForm"), notice = $(note ? "noteNotice" : "calendarNotice");
+    var check = $(note ? "noteCheck" : "syncCheck");
+    if (!state.token || form.hidden || !$("privateSync").open || (!reading && !check.checked)) return;
+    if (!reading && $("delegationSel").value === "3"){
+        notice.textContent = "当前为只看不存，未写入。"; check.checked = false; return;
+    }
+    if (action === "calendar_put" && $("syncWrite").disabled) return;
+    var body = {action:action, arguments:args};
+    if (!reading) body.confirmed = true;
+    check.checked = false;
+    var controls = Array.from(form.elements);
+    controls.forEach(function(el){ el.disabled = true; });
+    notice.textContent = reading ? "正在读取…" : "正在保存…";
+    try {
+        var response = await req("POST","/energy/private-sync",body);
+        if (serial !== syncSerial) return;
+        var data = response.json, result = data.result || {};
+        if (!note) resetCalendarVersion();
+        if (reading && response.ok && data.ok && result.status === "found" && result.event_id === args.event_id){
+            var start = new Date(result.start);
+            $("syncTime").value = new Date(start.getTime() - start.getTimezoneOffset()*60000).toISOString().slice(0,16);
+            $("syncTitle").value = result.title;
+            $("syncDuration").value = result.duration_min;
+            calendarVersion = {id:result.event_id,etag:typeof result.etag === "string" ? result.etag : null};
+            $("syncWrite").textContent = "确认更新";
+            notice.textContent = calendarVersion.etag ? "已读取提醒，核对内容后可修改。" : "已读取提醒，但日历未返回版本，仅可查看。";
+        } else if (!reading && response.ok && data.ok && result.status === "saved"){
+            notice.textContent = note ? "已存入笔记库。" : "已写入日历。再次修改前请先读取。";
+            if (note) form.reset();
+        } else {
+            var messages = {conflict:note ? "同名笔记已存在，请更换标题。" : "日历已有记录或内容已变化，请重新读取。",
+                missing:"没有找到这条提醒，请核对编号。", not_configured:"服务尚未绑定。"};
+            notice.textContent = messages[result.status] || (data.error || {}).message || "操作未成功，请检查连接和输入。";
+        }
+    } catch(e){
+        if (serial === syncSerial) notice.textContent = "未收到确认，请先检查服务端记录。";
+    } finally {
+        if (serial === syncSerial){
+            controls.forEach(function(el){ el.disabled = false; });
+            if (!note && calendarVersion && !calendarVersion.etag) $("syncWrite").disabled = true;
+        }
+    }
+}
+$("syncRead").onclick = function(){
+    if (!$("syncId").reportValidity()) return;
+    resetCalendarVersion();
+    privateRequest("calendar_get",{event_id:$("syncId").value});
+};
+$("calendarForm").onsubmit = function(event){
+    event.preventDefault();
+    var args = {event_id:$("syncId").value,title:$("syncTitle").value.trim(),
+        start:new Date($("syncTime").value).toISOString(),duration_min:Number($("syncDuration").value)};
+    if (calendarVersion && calendarVersion.id === args.event_id) args.etag = calendarVersion.etag;
+    privateRequest("calendar_put",args);
+};
+$("noteForm").onsubmit = function(event){
+    event.preventDefault();
+    privateRequest("obsidian_save",{title:$("noteTitle").value.trim(),body:$("noteBody").value.trim()});
+};
+
 /* ========== 画像 ========== */
 function optionalNumber(id){ return $(id).value.trim() === "" ? null : Number($(id).value); }
 function optionalBool(id){ return $(id).value === "" ? null : $(id).value === "true"; }
@@ -506,7 +856,9 @@ function fillProfileForm(p){
 $("loadProfileBtn").addEventListener("click", function(){ loadProfile(true); });
 
 function loadProfile(showResult, done){
+    var serial = ++profileSerial;
     req("GET", "/energy/profile").then(function(res){
+        if (serial !== profileSerial) return;
         var j = res.json || {};
         if (j.ok && j.profile){
             fillProfileForm(j.profile);

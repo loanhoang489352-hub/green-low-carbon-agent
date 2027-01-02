@@ -136,13 +136,15 @@ def test_ce_4_1_six_store_deletion_proof_complete_preserves_form_and_other_user(
 
     # Independent user_form fact for alice MUST survive deletion of chat-derived memory
     env.profile.update_basic_info("alice", {"family_type": "4"})
+    from datetime import datetime, timedelta, timezone
+    future_iso = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     env.structured.upsert(
         user_id="alice",
         kind="semantic",
         key="home_energy_usage.family_size",
         value={"field": "family_size", "value": 4},
         source_ref="user_form:fixture",
-        source_updated_at="2027-01-02T00:00:00Z",
+        source_updated_at=future_iso,
         confidence=1.0,
     )
 

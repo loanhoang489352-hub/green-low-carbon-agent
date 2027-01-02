@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "smart-home-energy-pack",
+  "name": "智能家庭能源与光储协同编排包",
+  "simple_request_policy": {
+    "description": "只读查询当前电表/HA 授权状态与峰谷时段可直接响应；涉及分时充电排程与家电换新 LCC 决策须通过功率上限、断连降级与隐含碳回本期门禁。",
+    "allow_short_circuit_for_simple_query": true,
+    "unexec_boundary": "HA 断连或 unavailable 时当前值保持 None 并暂停依赖调度，严禁填 0；任何设备写控制请求一律拒绝。"
+  },
+  "global_instructions": {
+    "scope": "覆盖电表 CSV 导入、Home Assistant 只读遥测、光伏余电+谷电分时充电调度与家电维修/换新 LCC 隐含碳评估。",
+    "execution_loop": "按 steps[] 顺序推进，先验只读权限与数据质量，再执行功率约束排程或 LCC 测算。",
+    "anti_forgetting_rules": [
+      "严禁发起设备控制写入动作（即使附带确认标记也一律拒绝）。",
+      "隐含碳回本期超过设备寿命或净增碳时，即使更省钱也不得宣称换新更环保。"
+    ],
+    "artifact_paths": [],
+    "sub_skill_boundary": "运行期强制 scripts_enabled=false，外部端点须经 egress_guard 校验。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "电表与 HA 只读遥测校验",
+      "goal": "读取已授权电表/HA 只读聚合数据，区分正常读数（含真实 0）、超时断连与 unavailable 状态。",
+      "skills": ["home-energy-read"],
+      "stage_spec_dir": "01-只读遥测与质量校验",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对电表/HA 只读授权状态与读数质量。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "光伏谷电分时调度与家电 LCC 决策",
+      "goal": "在电表功率上限与出发截止约束下求解最优分时充电方案，或评估家电维修 vs 换新 LCC 与隐含碳回本期。",
+      "skills": ["energy-tariff-subsidy-lookup", "appliance-lifecycle-cost"],
+      "stage_spec_dir": "02-光储谷电调度与LCC",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请确认家庭功率上限、出发时间与建议排程（本系统仅提供建议，不直接控制设备）。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "按需加载选中智能能源原子技能，严禁扩展写设备控制权限。"
+  },
+  "mounted_skills": [
+    "home-energy-read",
+    "energy-tariff-subsidy-lookup",
+    "appliance-lifecycle-cost"
+  ]
+}

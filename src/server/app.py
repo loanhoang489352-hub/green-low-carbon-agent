@@ -151,6 +151,11 @@ def _public_gateway_blocks(method: str, path: str) -> bool:
             "/api/skills/toggle",
             "/api/skills/update",
             "/api/skills/rollback",
+            "/api/skills/user/create",
+            "/api/skills/user/file",
+            "/api/skills/user/upload-zip",
+            "/api/skills/user/delete",
+            "/api/skills/user/visibility",
         }
         return path not in allowed_skill_writes
     # Policy refresh writes shared knowledge and is a developer operation.

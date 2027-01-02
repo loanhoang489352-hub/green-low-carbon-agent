@@ -14,16 +14,46 @@
 
 mcp_servers:
 
-  # === 内置: mock MCP server(测试用,返回固定数据) ===
+  # 仅隔离测试手动启用。测试桩不进入真实建议。
   - name: mock_server
     description: 内置 mock MCP server,提供 echo/weather/carbon 3 个测试 tool
+    enabled: false
+    transport: stdio
+    command: python
+    args: [scripts/mcp_mock_server.py]
+    connect_timeout_s: 10.0
+    request_timeout_s: 30.0
+
+  # 固定工具白名单，按请求惰性查询。个人 CalDAV/Obsidian 单独隔离，见 mcp_private.yaml。
+  - name: rail_server
+    description: 社区 12306 车次、二等座与余票，只读
     enabled: true
     transport: stdio
     command: python
-    args:
-      - scripts/mcp_mock_server.py
-    connect_timeout_s: 10.0
-    request_timeout_s: 30.0
+    args: [scripts/mcp_rail_server.py]
+    request_timeout_s: 20
+
+  - name: amap
+    description: 高德官方 MCP 充电站周边搜索与 Web 服务道路交通态势
+    enabled: true
+    transport: stdio
+    command: python
+    args: [scripts/mcp_mobility_server.py, amap]
+    env:
+      AMAP_MCP_KEY: ${AMAP_MCP_KEY}
+      GAODE_API_KEY: ${GAODE_API_KEY}
+    request_timeout_s: 22
+
+  - name: outdoor
+    description: Open-Meteo 空气质量模型及和风天气官方预警
+    enabled: true
+    transport: stdio
+    command: python
+    args: [scripts/mcp_mobility_server.py, outdoor]
+    env:
+      QWEATHER_API_HOST: ${QWEATHER_API_HOST}
+      QWEATHER_API_KEY: ${QWEATHER_API_KEY}
+    request_timeout_s: 10
 
   # === 真实数据 MCP server(真实天气/碳排/高德地理编码与公交) ===
   - name: real_data_server
@@ -107,17 +137,6 @@ mcp_servers:
     # oauth_token_url: https://api.notion.com/v1/oauth/token
     # oauth_client_id: ${NOTION_CLIENT_ID}
     # oauth_client_secret: ${NOTION_CLIENT_SECRET}
-
-  # === 高德地图 MCP(若安装了对应 server,启用) ===
-  # - name: amap_mcp
-  #   description: 高德地图 MCP — 提供地理编码/路线规划
-  #   enabled: false
-  #   transport: stdio
-  #   command: python
-  #   args:
-  #     - path/to/amap_mcp_server.py
-  #   env:
-  #     GAODE_API_KEY: ${GAODE_API_KEY}
 
   # === 政策查询 MCP(可挂政策数据库) ===
   # - name: policy_db

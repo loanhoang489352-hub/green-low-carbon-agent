@@ -2565,6 +2565,8 @@ def registry_tools_to_openai_format(tool_names: Optional[List[str]] = None) -> L
                 "type": js_type,
                 "description": p.get("description", ""),
             }
+            if js_type == "array":
+                properties[pname]["items"] = p.get("items") or {}
             if p.get("required"):
                 required.append(pname)
         schema = {"type": "object", "properties": properties}

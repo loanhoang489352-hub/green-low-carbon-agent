@@ -114,6 +114,7 @@
     function categoryLabel(category) {
         return {
             travel: '低碳出行', energy: '家庭节能', policy: '双碳政策', carbon: '碳管理',
+            behavior: '行为复盘', consumption: '绿色消费', diet: '低碳饮食',
             knowledge: '知识检索', lifestyle: '绿色生活', profile: '用户画像', reasoning: '智能推理',
             research: '研究', writing: '写作', report: '报告', general: '通用'
         }[category] || category || '综合';
@@ -528,10 +529,25 @@
     /* ---------------- 列表与卡片渲染 ---------------- */
 
     function renderPackCard(pack, index) {
+        const isPlanned = pack.release_status === 'planned' || pack.status === 'planned';
+        const icon = categoryIcon(pack.domain, true, false);
+        if (isPlanned) {
+            const milestone = pack.planned_milestone || 'M3';
+            const badgeText = pack.planned_badge || ('建设中 · 预计 ' + milestone);
+            return '<div class="skill-card domain-pack-card is-planned-pack" role="group" aria-disabled="true" aria-label="' +
+                escapeHtml(pack.name_cn || pack.pack_id) + '" data-entry-index="' + index +
+                '" data-name="' + escapeHtml(pack.pack_id) + '" data-kind="domain_pack" data-release-status="planned" data-planned-milestone="' + escapeHtml(milestone) + '">' +
+                '<div class="skill-card-top"><div class="skill-card-icon ' + icon.cls + '" aria-hidden="true">' + icon.emoji + '</div>' +
+                '<div class="skill-card-title-wrap"><div class="skill-card-head"><span class="skill-category">' + escapeHtml(categoryLabel(pack.domain)) +
+                '</span><span class="skill-badge skill-badge-muted" data-role="planned-badge">' + escapeHtml(badgeText) + '</span></div>' +
+                '<h3>' + escapeHtml(pack.name_cn || pack.pack_id) + '</h3>' +
+                '<div class="skill-card-slug">' + escapeHtml(pack.pack_id) + '</div></div></div>' +
+                '<p class="pack-desc-clamp">' + escapeHtml(pack.description || '') + '</p>' +
+                '<div class="pack-planned-footer"><span class="pack-planned-note">规划预告中 · 暂未开放安装或启用</span></div></div>';
+        }
         const hasHtml = !!(pack.report_capability && pack.report_capability.enabled);
         const stepCount = (pack.four_tabs && pack.four_tabs.workflow && Array.isArray(pack.four_tabs.workflow.steps))
             ? pack.four_tabs.workflow.steps.length : (pack.skill_count || 0);
-        const icon = categoryIcon(pack.domain, true, false);
         const pills = [
             '<span class="pack-pill">🧩 ' + stepCount + ' 步流程</span>',
             '<span class="pack-pill">🛡 ' + (pack.gate_count || 0) + ' 道核验</span>',
@@ -539,10 +555,10 @@
         ].filter(Boolean).join('');
         const prompt = packDemoPrompt(pack);
         return '<div class="skill-card domain-pack-card" tabindex="0" role="group" aria-label="' + escapeHtml(pack.name_cn || pack.pack_id) +
-            '" data-entry-index="' + index + '" data-name="' + escapeHtml(pack.pack_id) + '" data-kind="domain_pack">' +
+            '" data-entry-index="' + index + '" data-name="' + escapeHtml(pack.pack_id) + '" data-kind="domain_pack" data-release-status="active">' +
             '<div class="skill-card-top"><div class="skill-card-icon ' + icon.cls + '" aria-hidden="true">' + icon.emoji + '</div>' +
             '<div class="skill-card-title-wrap"><div class="skill-card-head"><span class="skill-category">' + escapeHtml(categoryLabel(pack.domain)) +
-            '</span><span class="skill-scope-label">编排技能包</span></div>' +
+            '</span><span class="skill-badge skill-badge-active" data-role="live-pack-badge">已上线 · 可编辑</span></div>' +
             '<h3>' + escapeHtml(pack.name_cn || pack.pack_id) + '</h3>' +
             '<div class="skill-card-slug">' + escapeHtml(pack.pack_id) + '</div></div></div>' +
             '<p class="pack-desc-clamp">' + escapeHtml(pack.description || '') + '</p>' +
@@ -624,6 +640,12 @@
                 (entry.enabled ? '禁用' : '启用') + '</button>');
             actions.push('<button type="button" class="danger" data-action="uninstall" data-name="' +
                 escapeHtml(entry.name) + '">卸载</button>');
+        } else if (entry.atomic_pack) {
+            if (entry.user_uninstalled) {
+                actions.push('<button type="button" data-action="user-readd" data-name="' + escapeHtml(entry.name) + '">重新加入</button>');
+            } else {
+                actions.push('<button type="button" class="ghost" data-action="user-uninstall" data-name="' + escapeHtml(entry.name) + '">卸载</button>');
+            }
         } else if (canInstall) {
             actions.push('<button type="button" data-action="install" data-source="' +
                 escapeHtml(entry.source || '') + '" data-entry-index="' + index + '">安装</button>');
@@ -653,11 +675,19 @@
             stateBadge = '<span class="skill-badge skill-badge-error" data-state="error">' +
                 (entry.admission_status === 'shadowed' ? '被宿主覆盖' : '准入拒绝 / 异常') + '</span>';
         } else if (isBuiltin) {
-            stateBadge = '<span class="skill-badge skill-badge-active" data-state="active">生效中</span>';
+            stateBadge = entry.user_uninstalled
+                ? '<span class="skill-badge skill-badge-muted" data-state="uninstalled">已卸载</span>'
+                : '<span class="skill-badge skill-badge-active" data-state="active">生效中</span>';
         } else if (isInstalled) {
             stateBadge = entry.enabled && entry.effective_active !== false
                 ? '<span class="skill-badge skill-badge-active" data-state="active">已启用</span>'
                 : '<span class="skill-badge skill-badge-muted" data-state="disabled">已停用</span>';
+        } else if (entry.atomic_pack) {
+            if (entry.user_uninstalled) {
+                actions.push('<button type="button" data-action="user-readd" data-name="' + escapeHtml(entry.name) + '">重新加入</button>');
+            } else {
+                actions.push('<button type="button" class="ghost" data-action="user-uninstall" data-name="' + escapeHtml(entry.name) + '">卸载</button>');
+            }
         } else if (canInstall) {
             stateBadge = '<span class="skill-badge skill-badge-muted" data-state="available">可安装</span>';
         }
@@ -831,6 +861,7 @@
     }
 
     function openPackDetail(pack) {
+        if (!pack || pack.release_status === 'planned' || pack.status === 'planned') return;
         const trigger = document.activeElement;
         closeDetail();
         detailTrigger = trigger;
@@ -842,6 +873,7 @@
         const demoPrompt = packDemoPrompt(pack);
         const icon = categoryIcon(pack.domain, true, false);
         let fourTabs = buildFallbackFourTabs(pack);
+        let hasOverride = Boolean(pack.has_user_override);
         let activeTab = 'workflow';
         let activeStepNum = (fourTabs.workflow.steps && fourTabs.workflow.steps[0]) ? fourTabs.workflow.steps[0].step : 1;
         let jsonCollapsed = global.innerWidth <= 560;
@@ -850,6 +882,36 @@
         let stagePreviewMode = 'render';
         let currentStageFile = null;
         let currentStageRaw = '';
+
+        // 4-Tab interactive edit states
+        let editingWorkflow = false;
+        let workflowDraft = '';
+        let workflowJsonErr = '';
+        let editingBusiness = false;
+        let businessDraft = '';
+        let editingStageFile = false;
+        let stageDraft = '';
+        let creatingStageForm = false;
+        let newStageDir = '';
+        let newStageFilename = 'spec.md';
+        let newStageContent = '';
+        let showSkillPicker = false;
+        let skillPickerQuery = '';
+        let packNotice = '';
+
+        function resolveSkillMeta(slug) {
+            const norm = normSlug(slug);
+            return state.entries.find(e => e && e.kind !== 'domain_pack' && normSlug(e.name) === norm) || null;
+        }
+
+        function buildMountedPayload(list) {
+            return (Array.isArray(list) ? list : []).map(sk => ({
+                id: normSlug(sk.id || sk.slug || sk.name),
+                name_cn: sk.name_cn || sk.name || sk.id,
+                role: sk.role || 'critical',
+                version: sk.version || '1.0.0'
+            }));
+        }
 
         function renderModal() {
             const wf = fourTabs.workflow || {};
@@ -874,19 +936,137 @@
             }).join('');
 
             const mountedHtml = mounted.map(sk => {
-                const skIcon = categoryIcon(pack.domain, false, false);
-                return '<div class="pack-mounted-card">' +
+                const slug = normSlug(sk.id || sk.slug || sk.name);
+                const marketEntry = resolveSkillMeta(slug);
+                const skIcon = categoryIcon((marketEntry && marketEntry.category) || pack.domain, false, false);
+                const title = (sk.name_cn && sk.name_cn !== slug ? sk.name_cn : '') || (marketEntry && marketEntry.name_cn) || sk.name || slug;
+                const desc = (sk.description && sk.description !== '该技能包挂载的原子能力。' ? sk.description : '') ||
+                    (marketEntry && marketEntry.description) || '已挂载的领域原子能力规范。';
+                return '<div class="pack-mounted-card" data-mounted-slug="' + escapeHtml(slug) + '">' +
                     '<div class="skill-card-top"><div class="skill-card-icon ' + skIcon.cls + '" aria-hidden="true">' + skIcon.emoji + '</div>' +
-                    '<div class="skill-card-title-wrap"><h4>' + escapeHtml(sk.name_cn || sk.name || sk.id) + '</h4>' +
-                    '<div class="skill-card-slug">' + escapeHtml(sk.id || sk.name || '') + '</div></div></div>' +
+                    '<div class="skill-card-title-wrap"><h4>' + escapeHtml(title) + '</h4>' +
+                    '<div class="skill-card-slug">' + escapeHtml(slug) + '</div></div></div>' +
                     '<div class="skill-badges-row">' +
-                    '<span class="skill-badge skill-badge-version">v' + escapeHtml(sk.version || '1.0.0') + '</span>' +
-                    '<span class="skill-badge skill-badge-builtin">' + escapeHtml(scopeLabel(sk.scope || 'builtin')) + '</span>' +
+                    '<span class="skill-badge skill-badge-version">v' + escapeHtml(sk.version || (marketEntry && marketEntry.version) || '1.0.0') + '</span>' +
+                    '<span class="skill-badge skill-badge-builtin">' + escapeHtml(scopeLabel(sk.scope || (marketEntry && marketEntry.scope) || 'builtin')) + '</span>' +
                     '<span class="skill-badge skill-badge-active">已挂载</span>' +
                     '</div>' +
-                    '<p>' + escapeHtml(sk.description || '该技能包挂载的原子能力。') + '</p>' +
-                    '</div>';
+                    '<p class="pack-mounted-desc">' + escapeHtml(desc) + '</p>' +
+                    '<div class="pack-mounted-actions">' +
+                    (marketEntry ? '<button type="button" class="ghost sm-pack-mini-btn" data-action="view-mounted-skill" data-skill-slug="' + escapeHtml(slug) + '">查看详情</button>' : '') +
+                    '<button type="button" class="danger sm-pack-mini-btn" data-action="remove-mounted-skill" data-skill-slug="' + escapeHtml(slug) + '">移除</button>' +
+                    '</div></div>';
             }).join('');
+
+            const mountedSlugSet = new Set(mounted.map(sk => normSlug(sk.id || sk.slug || sk.name)));
+            const pickerCandidates = showSkillPicker
+                ? state.entries.filter(e => {
+                    if (!e || e.kind === 'domain_pack') return false;
+                    if (!skillPickerQuery) return true;
+                    const q = skillPickerQuery.toLowerCase();
+                    return String(e.name || '').toLowerCase().includes(q) ||
+                        String(e.name_cn || '').toLowerCase().includes(q) ||
+                        String(e.description || '').toLowerCase().includes(q);
+                })
+                : [];
+            const pickerHtml = showSkillPicker
+                ? '<div class="pack-skill-picker" data-role="skill-picker">' +
+                  '<div class="pack-picker-head"><strong>选择要挂载到该技能包的技能</strong>' +
+                  '<input type="search" class="ide-tree-search" data-role="skill-picker-search" placeholder="搜索原子技能或个人技能…" value="' + escapeHtml(skillPickerQuery) + '" />' +
+                  '<button type="button" class="ghost sm-pack-mini-btn" data-action="close-skill-picker">关闭</button></div>' +
+                  '<div class="pack-picker-list">' +
+                  (pickerCandidates.length ? pickerCandidates.map(cand => {
+                      const cslug = normSlug(cand.name);
+                      const already = mountedSlugSet.has(cslug);
+                      return '<div class="pack-picker-row"><div><div class="pack-picker-name">' + escapeHtml(cand.name_cn || cand.name) +
+                          ' <span class="skill-card-slug">' + escapeHtml(cslug) + '</span></div>' +
+                          '<div class="pack-picker-desc">' + escapeHtml(cand.description || '') + '</div></div>' +
+                          '<button type="button" class="' + (already ? 'ghost' : 'sm-pack-primary-btn') + ' sm-pack-mini-btn" data-action="pick-mount-skill" data-skill-slug="' + escapeHtml(cslug) + '"' + (already ? ' disabled' : '') + '>' +
+                          (already ? '已挂载' : '+ 挂载') + '</button></div>';
+                  }).join('') : '<div class="pack-picker-empty">没有匹配的可挂载技能。</div>') +
+                  '</div></div>'
+                : '';
+
+            const noticeHtml = packNotice
+                ? '<div class="pack-edit-notice" role="status" data-role="pack-notice">' + escapeHtml(packNotice) + '</div>'
+                : '';
+
+            const showGovernanceStrips = ['personal-carbon-account-pack', 'green-policy-audit-pack', 'household-energy-pack'].includes(pack.pack_id);
+            const showTravelStrip = pack.pack_id === 'low-carbon-travel-pack';
+            const showBehaviorStrip = pack.pack_id === 'behavior-change-review-pack';
+            const showSmartEnergyStrip = pack.pack_id === 'smart-home-energy-pack';
+            const showConsumptionStrip = pack.pack_id === 'green-consumption-pack';
+            const showDietStrip = pack.pack_id === 'low-carbon-diet-pack';
+            const governanceStripHtml = showGovernanceStrips
+                ? '<div class="pack-gov-strips" data-role="pack-governance-strips">' +
+                  '<div class="pack-gov-card" data-role="factor-version-strip">' +
+                  '<div class="pack-gov-row"><strong>⚡ 排放因子版本追溯</strong>' +
+                  '<span class="skill-badge skill-badge-version">2024_v1 · 0.5089 kg CO₂/kWh</span>' +
+                  '<span class="skill-badge skill-badge-builtin">来源：生态环境部</span>' +
+                  '<span class="skill-badge skill-badge-active">历史账单已锁定</span>' +
+                  '<button type="button" class="ghost sm-pack-mini-btn" data-action="toggle-factor-history" aria-expanded="false">查看版本历史</button></div>' +
+                  '<div class="pack-gov-history" data-role="factor-history-box" hidden>版本演进链：<strong>0.5306</strong>（2023 原版）→ <strong>0.5302</strong>（2023 回算版）→ <strong>0.5089</strong>（2024 公布版）；CO₂ 与生命周期 CO₂e 分列不混加，历史账单永久锁定原版因子。</div></div>' +
+                  '<div class="pack-gov-card" data-role="subsidy-3state-strip">' +
+                  '<div class="pack-gov-row"><strong>🏛 2027 补贴政策三态口径</strong>' +
+                  '<span class="gov-state-pill is-pending">补贴待核验（以官方审核为准）</span>' +
+                  '<span class="gov-state-pill is-expired">已过期（移出可申请列表）</span>' +
+                  '<span class="gov-state-pill is-regional">需满足地区条件（更新：2027-01-02）</span></div></div>' +
+                  '<div class="pack-gov-card" data-role="adherence-3state-strip">' +
+                  '<div class="pack-gov-row"><strong>📋 行为坚持率三态复盘</strong>' +
+                  '<span class="adh-pill is-full">✓ 完整执行</span>' +
+                  '<span class="adh-pill is-partial">◐ 部分执行</span>' +
+                  '<span class="adh-pill is-noreply">○ 未回复</span></div>' +
+                  '<div class="pack-gov-note">坚持率 = 完整执行 / 应执行项；未回复单列，不计入成功或失败</div></div>' +
+                  '</div>'
+                : (showTravelStrip
+                    ? '<div class="pack-gov-strips" data-role="m3-travel-strip">' +
+                      '<div class="pack-gov-card"><div class="pack-gov-row"><strong>🚄 门到门联程 5 节点视图</strong>' +
+                      '<span class="adh-pill is-full">首程接驳 → 换乘节点 → 城际干线 → 换乘节点 → 末程接驳</span>' +
+                      '<span class="skill-badge skill-badge-version">最小换乘缓冲 ≥ 15 min</span></div>' +
+                      '<div class="pack-gov-row" style="margin-top:6px;"><span class="gov-state-pill is-pending">⚠ 暂未查到实时车次 · 请以 12306/官方为准</span>' +
+                      '<span class="skill-badge skill-badge-builtin">三段碳排和与总碳排差 ≤ 0.02 kg</span></div>' +
+                      '<div class="pack-gov-note">分段展示耗时、碳排与停检余量；时间倒挂或晚于停检自动拦截，返程独立求解不复制去程。</div></div></div>'
+                    : (showBehaviorStrip
+                        ? '<div class="pack-gov-strips" data-role="m3-behavior-strip">' +
+                          '<div class="pack-gov-card"><div class="pack-gov-row"><strong>🔕 提醒状态四态条</strong>' +
+                          '<span class="adh-pill is-full">标准</span>' +
+                          '<span class="gov-state-pill is-regional">自动降频</span>' +
+                          '<span class="gov-state-pill is-pending">免打扰冷却（48h）</span>' +
+                          '<span class="adh-pill is-noreply">已暂停</span></div>' +
+                          '<div class="pack-gov-row" style="margin-top:6px;"><strong>📋 三态复盘统计</strong>' +
+                          '<span class="adh-pill is-full">✓ 完整执行</span>' +
+                          '<span class="adh-pill is-partial">◐ 部分执行</span>' +
+                          '<span class="adh-pill is-noreply">○ 未回复</span></div>' +
+                          '<div class="pack-gov-note">坚持率 = 完整执行 / 应执行项；未回复单列不入分母，冷却/暂停期零推送，下周期建议须点「采纳建议」才生效。</div></div></div>'
+                        : (showSmartEnergyStrip
+                            ? '<div class="pack-gov-strips" data-role="m4-smart-energy-strip">' +
+                              '<div class="pack-gov-card"><div class="pack-gov-row"><strong>🏠 Home Assistant / 电表四态</strong>' +
+                              '<span class="adh-pill is-noreply">未接入</span>' +
+                              '<span class="adh-pill is-full">只读已连接</span>' +
+                              '<span class="gov-state-pill is-expired">设备已断连</span>' +
+                              '<span class="gov-state-pill is-pending">部分数据缺失（绝不按 0 kW 混算）</span></div>' +
+                              '<div class="pack-gov-row" style="margin-top:6px;"><strong>⚡ 24h 光伏/谷电分时充电建议</strong>' +
+                              '<span class="skill-badge skill-badge-version">05:00–06:00 · 2 kW</span>' +
+                              '<span class="skill-badge skill-badge-version">06:00–07:00 · 3 kW（PV 1 kW）</span>' +
+                              '<span class="skill-badge skill-badge-active">≤ 7 kW 电表上限</span></div>' +
+                              '<div class="pack-gov-note">只读建议模式，请在车机/家电 App 预约；严禁远程开关写入，家电换新同步核验 LCC 与隐含碳回本期。</div></div></div>'
+                            : (showConsumptionStrip
+                                ? '<div class="pack-gov-strips" data-role="m5-consumption-strip">' +
+                                  '<div class="pack-gov-card"><div class="pack-gov-row"><strong>💻 绿色消费全生命周期区间（按使用年限摊销）</strong>' +
+                                  '<span class="adh-pill is-full">维修 [30.00, 45.50] kgCO₂e/年</span>' +
+                                  '<span class="gov-state-pill is-regional">二手 [36.50, 66.67] kgCO₂e/年（隐含碳 20%-30%）</span>' +
+                                  '<span class="gov-state-pill is-expired">新品 [69.50, 104.75] kgCO₂e/年</span></div>' +
+                                  '<div class="pack-gov-row" style="margin-top:6px;"><span class="gov-state-pill is-pending">按品类均值估算，非品牌官方核算</span>' +
+                                  '<span class="skill-badge skill-badge-active">反漂绿护栏已启用</span></div>' +
+                                  '<div class="pack-gov-note">二手严禁将制造隐含碳记为 0；严格拦截夸大环保宣称，并提示使用期用电不与家庭电费重复合并。</div></div></div>'
+                                : (showDietStrip
+                                    ? '<div class="pack-gov-strips" data-role="m5-diet-strip">' +
+                                      '<div class="pack-gov-card"><div class="pack-gov-row"><strong>🥗 餐盘碳排拆解与每周 1–2 餐温和替换</strong>' +
+                                      '<span class="adh-pill is-full">150g 牛肉盖饭 → 100g 鸡肉 + 100g 北豆腐</span>' +
+                                      '<span class="skill-badge skill-badge-version">单餐减碳 [2.80, 6.25] kgCO₂e</span>' +
+                                      '<span class="skill-badge skill-badge-active">蛋白 45.25g ≥ 37.61g 下限</span></div>' +
+                                      '<div class="pack-gov-note" data-role="diet-medical-disclaimer">声明：本建议仅用于日常低碳饮食参考，不构成医学诊断、临床营养处方或药物替代建议；过敏原硬排除，全程温和无责备。</div></div></div>'
+                                    : '')))));
 
             overlay.innerHTML =
                 '<div class="auth-modal-content skill-detail sm-detail-modal pack-detail-modal" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">' +
@@ -898,11 +1078,15 @@
                 '<h2 id="skill-detail-title">' + escapeHtml(pack.name_cn || pack.pack_id) + '</h2>' +
                 '<span class="skill-category">' + escapeHtml(categoryLabel(pack.domain)) + '</span>' +
                 '<span class="skill-badge skill-badge-version">v' + escapeHtml(pack.version || '1.0.0') + '</span>' +
+                (hasOverride ? '<span class="skill-badge skill-badge-active" data-role="pack-override-badge">个人已定制</span>' : '') +
                 '</div><div class="sm-modal-sub">' +
                 '<span>' + escapeHtml(pack.pack_id) + '</span><span>·</span>' +
-                '<span>更新于 ' + escapeHtml(fourTabs.updated_at || '2027-01-01') + '</span>' +
+                '<span>' + (hasOverride ? '用户隔离 CoW 覆盖生效中' : '官方默认配置 · 全部 4 Tab 可直接编辑') + '</span>' +
                 '</div></div></div>' +
-                '<div class="sm-modal-head-right">' + fullscreenButtonHtml(overlay.classList.contains('is-fullscreen')) + '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
+                '<div class="sm-modal-head-right">' +
+                (hasOverride ? '<button type="button" class="ghost sm-pack-reset-btn" data-action="reset-pack">恢复官方默认</button>' : '') +
+                fullscreenButtonHtml(overlay.classList.contains('is-fullscreen')) +
+                '<button type="button" class="pack-modal-x" data-role="close" aria-label="关闭弹窗">✕</button></div>' +
                 '</div>' +
 
                 '<div class="sm-detail-tabs" role="tablist" aria-label="技能包详情标签">' +
@@ -913,15 +1097,26 @@
                 '</div>' +
 
                 '<div class="sm-modal-body">' +
+                noticeHtml +
+                governanceStripHtml +
                 // Tab 1: Workflow
                 '<section class="sm-tab-panel" data-panel="workflow"' + (activeTab === 'workflow' ? '' : ' hidden') + '>' +
                 '<div class="pack-workflow-split">' +
                 '<div class="pack-json-card">' +
                 '<div class="pack-json-head"><span>执行步骤配置（JSON）</span><div class="pack-json-head-actions">' +
-                '<button type="button" data-action="toggle-json" aria-expanded="' + String(!jsonCollapsed) + '">' + (jsonCollapsed ? '展开 JSON' : '折叠 JSON') + '</button>' +
-                '<button type="button" data-action="copy-json">复制 JSON</button>' +
+                (editingWorkflow
+                    ? '<button type="button" class="ghost" data-action="add-workflow-step">+ 添加步骤</button>' +
+                      '<button type="button" class="sm-pack-primary-btn" data-action="save-workflow"' + (workflowJsonErr ? ' disabled' : '') + '>保存流程</button>' +
+                      '<button type="button" class="ghost" data-action="cancel-workflow">取消</button>'
+                    : '<button type="button" class="sm-pack-primary-btn" data-action="edit-workflow">编辑流程</button>' +
+                      '<button type="button" data-action="toggle-json" aria-expanded="' + String(!jsonCollapsed) + '">' + (jsonCollapsed ? '展开 JSON' : '折叠 JSON') + '</button>' +
+                      '<button type="button" data-action="copy-json">复制 JSON</button>') +
                 '</div></div>' +
-                '<pre class="pack-json-pre"' + (jsonCollapsed ? ' hidden' : '') + ' tabindex="0"><code>' + renderHighlightedJson(wf, activeStepNum) + '</code></pre>' +
+                (editingWorkflow
+                    ? '<div class="pack-editor-status' + (workflowJsonErr ? ' is-error' : ' is-ok') + '" data-role="workflow-json-status">' +
+                      (workflowJsonErr ? ('JSON 语法错误：' + escapeHtml(workflowJsonErr)) : '✓ JSON 语法有效，可保存并立即生效') + '</div>' +
+                      '<textarea class="pack-code-editor" data-role="workflow-editor" rows="16" spellcheck="false">' + escapeHtml(workflowDraft) + '</textarea>'
+                    : '<pre class="pack-json-pre"' + (jsonCollapsed ? ' hidden' : '') + ' tabindex="0"><code>' + renderHighlightedJson(wf, activeStepNum) + '</code></pre>') +
                 '</div>' +
                 '<div class="pack-steps-flow" role="list" aria-label="步骤与人工卡点流">' + stepsHtml + '</div>' +
                 '</div></section>' +
@@ -935,32 +1130,69 @@
                 '<div class="pack-req-body" data-role="platform-req-body"' + (platformExpanded ? '' : ' hidden') + '>' +
                 renderMarkdown((gr.platform && gr.platform.content) || '') + '</div></div>' +
                 '<div class="pack-req-card">' +
-                '<div class="pack-req-head" style="cursor:default;"><span>' + escapeHtml((gr.business && gr.business.title) || '业务要求（跨阶段约定）') + '</span></div>' +
-                '<div class="pack-req-body">' + renderMarkdown((gr.business && gr.business.content) || '') + '</div></div>' +
+                '<div class="pack-req-head" style="cursor:default;"><span>' + escapeHtml((gr.business && gr.business.title) || '业务要求（跨阶段约定）') + '</span>' +
+                '<div class="pack-req-actions">' +
+                (editingBusiness
+                    ? '<button type="button" class="sm-pack-primary-btn sm-pack-mini-btn" data-action="save-business">保存业务要求</button>' +
+                      '<button type="button" class="ghost sm-pack-mini-btn" data-action="cancel-business">取消</button>'
+                    : '<button type="button" class="sm-pack-primary-btn sm-pack-mini-btn" data-action="edit-business">编辑</button>') +
+                '</div></div>' +
+                '<div class="pack-req-body">' +
+                (editingBusiness
+                    ? '<textarea class="pack-md-editor" data-role="business-editor" rows="10">' + escapeHtml(businessDraft) + '</textarea>'
+                    : renderMarkdown((gr.business && gr.business.content) || '')) +
+                '</div></div>' +
                 '</section>' +
 
                 // Tab 3: Stage Specs
                 '<section class="sm-tab-panel" data-panel="stages"' + (activeTab === 'stages' ? '' : ' hidden') + '>' +
                 '<div class="pack-inject-bar"><span class="pack-inject-chip is-dir" data-role="stage-inject-chip">仅目录注入上下文 · 使用时按需加载</span></div>' +
+                (creatingStageForm
+                    ? '<div class="pack-stage-create-form" data-role="stage-create-form">' +
+                      '<div class="pack-stage-create-row">' +
+                      '<input type="text" data-role="new-stage-dir" placeholder="阶段目录名（如 05-复盘归档阶段）" value="' + escapeHtml(newStageDir) + '" />' +
+                      '<input type="text" data-role="new-stage-file" placeholder="文件名（如 spec.md）" value="' + escapeHtml(newStageFilename) + '" />' +
+                      '</div>' +
+                      '<textarea class="pack-md-editor" data-role="new-stage-content" rows="5" placeholder="# 阶段规范标题&#10;&#10;- 写明本阶段约束与交接标准">' + escapeHtml(newStageContent) + '</textarea>' +
+                      '<div class="pack-stage-create-actions">' +
+                      '<button type="button" class="sm-pack-primary-btn sm-pack-mini-btn" data-action="confirm-create-stage">保存新建规范</button>' +
+                      '<button type="button" class="ghost sm-pack-mini-btn" data-action="cancel-create-stage">取消</button>' +
+                      '</div></div>'
+                    : '') +
                 '<div class="ide-browser">' +
                 '<div class="ide-tree-pane" data-role="stage-tree-pane">' +
                 '<button type="button" class="ide-mobile-tree-toggle" data-action="toggle-mobile-tree" aria-expanded="true"><span>阶段规范目录</span><span>▾</span></button>' +
-                '<div class="ide-tree-head"><span>阶段目录树</span><span>' + (Array.isArray(ss.stages) ? ss.stages.length : 0) + ' 个阶段</span></div>' +
+                '<div class="ide-tree-head"><span>阶段目录树（' + (Array.isArray(ss.stages) ? ss.stages.length : 0) + '）</span>' +
+                '<div class="pack-tree-head-btns">' +
+                '<button type="button" class="ghost sm-pack-mini-btn" data-action="new-stage-dir">+ 新建目录</button>' +
+                '<button type="button" class="sm-pack-primary-btn sm-pack-mini-btn" data-action="new-stage-file">+ 新建规范</button>' +
+                '</div></div>' +
                 '<input type="search" class="ide-tree-search" data-role="stage-search" placeholder="搜索阶段规范文件…" value="' + escapeHtml(stageQuery) + '" aria-label="搜索阶段规范文件" />' +
                 '<nav class="ide-file-tree" role="tree" aria-label="阶段规范目录" data-role="stage-tree"></nav>' +
                 '</div>' +
                 '<div class="ide-preview-pane">' +
-                '<div class="ide-preview-bar"><div><div class="ide-preview-path" data-role="stage-path">选择左侧规范文件</div><div class="ide-preview-meta-sub" data-role="stage-meta">按需加载 · 只读预览</div></div>' +
+                '<div class="ide-preview-bar"><div><div class="ide-preview-path" data-role="stage-path">' + escapeHtml((currentStageFile && (currentStageFile.realPath || currentStageFile.path)) || '选择左侧规范文件') + '</div>' +
+                '<div class="ide-preview-meta-sub" data-role="stage-meta">按需加载 · 支持在线编辑并保存至个人隔离覆盖层</div></div>' +
                 '<div class="ide-preview-tools">' +
-                '<button type="button" class="' + (stagePreviewMode === 'render' ? 'is-active' : '') + '" data-stage-mode="render">渲染视图</button>' +
-                '<button type="button" class="' + (stagePreviewMode === 'raw' ? 'is-active' : '') + '" data-stage-mode="raw">原文</button>' +
-                '<button type="button" data-action="copy-stage-file">复制文件内容</button>' +
+                (editingStageFile
+                    ? '<button type="button" class="sm-pack-primary-btn" data-action="save-stage-file">保存规范</button>' +
+                      '<button type="button" class="ghost" data-action="cancel-stage-file">取消</button>'
+                    : '<button type="button" class="sm-pack-primary-btn" data-action="edit-stage-file">编辑</button>' +
+                      '<button type="button" class="danger" data-action="delete-stage-file">删除</button>' +
+                      '<button type="button" class="' + (stagePreviewMode === 'render' ? 'is-active' : '') + '" data-stage-mode="render">渲染视图</button>' +
+                      '<button type="button" class="' + (stagePreviewMode === 'raw' ? 'is-active' : '') + '" data-stage-mode="raw">原文</button>' +
+                      '<button type="button" data-action="copy-stage-file">复制文件内容</button>') +
                 '</div></div>' +
                 '<div class="ide-preview-body" data-role="stage-preview"></div>' +
                 '</div></div></section>' +
 
                 // Tab 4: Mounted Skills
                 '<section class="sm-tab-panel" data-panel="skills"' + (activeTab === 'skills' ? '' : ' hidden') + '>' +
+                '<div class="pack-skills-toolbar">' +
+                '<span class="pack-skills-summary">当前共挂载 <strong>' + mounted.length + '</strong> 个原子技能，修改将实时同步至执行流程。</span>' +
+                '<button type="button" class="sm-pack-primary-btn" data-action="open-skill-picker">+ 添加技能</button>' +
+                '</div>' +
+                pickerHtml +
                 '<div class="pack-skills-grid">' + mountedHtml + '</div></section>' +
                 '</div>' +
 
@@ -976,41 +1208,173 @@
                     renderModal();
                 });
             });
-            // Bind close & try-pack & fullscreen
+            // Bind close & try-pack & fullscreen & reset
             bindFullscreenToggle(overlay);
+            const fhBtn = overlay.querySelector('[data-action="toggle-factor-history"]');
+            const fhBox = overlay.querySelector('[data-role="factor-history-box"]');
+            if (fhBtn && fhBox) {
+                fhBtn.addEventListener('click', () => {
+                    const next = fhBox.hidden;
+                    fhBox.hidden = !next;
+                    fhBtn.setAttribute('aria-expanded', String(next));
+                });
+            }
             overlay.querySelectorAll('[data-role="close"]').forEach(btn => btn.addEventListener('click', closeDetail));
             const tryBtn = overlay.querySelector('[data-role="try-pack"]');
             if (tryBtn) tryBtn.addEventListener('click', () => preview(demoPrompt));
+            const resetBtn = overlay.querySelector('[data-action="reset-pack"]');
+            if (resetBtn) {
+                resetBtn.addEventListener('click', async () => {
+                    try {
+                        const res = await api('/api/packs/user/reset', {
+                            method: 'POST',
+                            body: JSON.stringify({ pack_id: pack.pack_id })
+                        });
+                        if (res && res.four_tabs) fourTabs = res.four_tabs;
+                        hasOverride = false;
+                        editingWorkflow = false;
+                        editingBusiness = false;
+                        editingStageFile = false;
+                        currentStageFile = null;
+                        packNotice = '已恢复官方默认配置。';
+                        renderModal();
+                        loadSkillMarket({ keepDetail: true });
+                    } catch (err) {
+                        toast('恢复默认失败：' + err.message, 'error');
+                    }
+                });
+            }
 
             // Tab 1 bindings
             const toggleJsonBtn = overlay.querySelector('[data-action="toggle-json"]');
             if (toggleJsonBtn) {
-                toggleJsonBtn.addEventListener('click', () => {
-                    jsonCollapsed = !jsonCollapsed;
-                    renderModal();
-                });
+                toggleJsonBtn.addEventListener('click', () => { jsonCollapsed = !jsonCollapsed; renderModal(); });
             }
             const copyJsonBtn = overlay.querySelector('[data-action="copy-json"]');
             if (copyJsonBtn) {
                 copyJsonBtn.addEventListener('click', () => copyPlainText(JSON.stringify(wf, null, 2), copyJsonBtn, '复制 JSON'));
             }
-            overlay.querySelectorAll('.pack-step-card').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    activeStepNum = Number(btn.dataset.stepNum);
+            const editWfBtn = overlay.querySelector('[data-action="edit-workflow"]');
+            if (editWfBtn) {
+                editWfBtn.addEventListener('click', () => {
+                    editingWorkflow = true;
+                    jsonCollapsed = false;
+                    workflowDraft = JSON.stringify(wf, null, 2);
+                    workflowJsonErr = '';
                     renderModal();
                 });
+            }
+            const cancelWfBtn = overlay.querySelector('[data-action="cancel-workflow"]');
+            if (cancelWfBtn) {
+                cancelWfBtn.addEventListener('click', () => { editingWorkflow = false; workflowJsonErr = ''; renderModal(); });
+            }
+            const wfEditor = overlay.querySelector('[data-role="workflow-editor"]');
+            if (wfEditor) {
+                wfEditor.addEventListener('input', () => {
+                    workflowDraft = wfEditor.value;
+                    try {
+                        const parsed = JSON.parse(workflowDraft);
+                        workflowJsonErr = (parsed && Array.isArray(parsed.steps) && parsed.steps.length) ? '' : '必须包含非空 steps 数组';
+                    } catch (e) {
+                        workflowJsonErr = e.message || 'JSON 格式错误';
+                    }
+                    const stEl = overlay.querySelector('[data-role="workflow-json-status"]');
+                    const saveBtn = overlay.querySelector('[data-action="save-workflow"]');
+                    if (stEl) {
+                        stEl.className = 'pack-editor-status ' + (workflowJsonErr ? 'is-error' : 'is-ok');
+                        stEl.textContent = workflowJsonErr ? ('JSON 语法错误：' + workflowJsonErr) : '✓ JSON 语法有效，可保存并立即生效';
+                    }
+                    if (saveBtn) saveBtn.disabled = Boolean(workflowJsonErr);
+                });
+            }
+            const addStepBtn = overlay.querySelector('[data-action="add-workflow-step"]');
+            if (addStepBtn) {
+                addStepBtn.addEventListener('click', () => {
+                    try {
+                        const parsed = JSON.parse(workflowDraft || JSON.stringify(wf));
+                        const nextNum = (Array.isArray(parsed.steps) ? parsed.steps.length : 0) + 1;
+                        parsed.steps = Array.isArray(parsed.steps) ? parsed.steps : [];
+                        parsed.steps.push({
+                            step: nextNum,
+                            step_name: '自定义步骤 ' + nextNum,
+                            goal: '补充本阶段目标与核验条件。',
+                            skills: (mounted[0] ? [normSlug(mounted[0].id || mounted[0].name)] : ['low-carbon-travel']),
+                            human_checkpoint: { required: false, message: '' }
+                        });
+                        workflowDraft = JSON.stringify(parsed, null, 2);
+                        workflowJsonErr = '';
+                        renderModal();
+                    } catch (e) {
+                        toast('请先修复当前 JSON 语法再添加步骤', 'error');
+                    }
+                });
+            }
+            const saveWfBtn = overlay.querySelector('[data-action="save-workflow"]');
+            if (saveWfBtn) {
+                saveWfBtn.addEventListener('click', async () => {
+                    try {
+                        const parsed = JSON.parse(workflowDraft);
+                        const res = await api('/api/packs/user/workflow', {
+                            method: 'POST',
+                            body: JSON.stringify({ pack_id: pack.pack_id, workflow: parsed })
+                        });
+                        if (res && res.four_tabs) fourTabs = res.four_tabs;
+                        hasOverride = true;
+                        editingWorkflow = false;
+                        packNotice = '已保存执行流程（仅对当前用户生效，运行时已加载最新配置）。';
+                        renderModal();
+                        loadSkillMarket({ keepDetail: true });
+                    } catch (err) {
+                        toast('保存流程失败：' + err.message, 'error');
+                    }
+                });
+            }
+            overlay.querySelectorAll('.pack-step-card').forEach(btn => {
+                btn.addEventListener('click', () => { activeStepNum = Number(btn.dataset.stepNum); renderModal(); });
             });
 
             // Tab 2 bindings
             const platBtn = overlay.querySelector('[data-action="toggle-platform-req"]');
             if (platBtn) {
-                platBtn.addEventListener('click', () => {
-                    platformExpanded = !platformExpanded;
+                platBtn.addEventListener('click', () => { platformExpanded = !platformExpanded; renderModal(); });
+            }
+            const editBizBtn = overlay.querySelector('[data-action="edit-business"]');
+            if (editBizBtn) {
+                editBizBtn.addEventListener('click', () => {
+                    editingBusiness = true;
+                    businessDraft = (gr.business && gr.business.content) || '';
                     renderModal();
                 });
             }
+            const cancelBizBtn = overlay.querySelector('[data-action="cancel-business"]');
+            if (cancelBizBtn) {
+                cancelBizBtn.addEventListener('click', () => { editingBusiness = false; renderModal(); });
+            }
+            const bizEditor = overlay.querySelector('[data-role="business-editor"]');
+            if (bizEditor) {
+                bizEditor.addEventListener('input', () => { businessDraft = bizEditor.value; });
+            }
+            const saveBizBtn = overlay.querySelector('[data-action="save-business"]');
+            if (saveBizBtn) {
+                saveBizBtn.addEventListener('click', async () => {
+                    try {
+                        const res = await api('/api/packs/user/business', {
+                            method: 'POST',
+                            body: JSON.stringify({ pack_id: pack.pack_id, content: businessDraft })
+                        });
+                        if (res && res.four_tabs) fourTabs = res.four_tabs;
+                        hasOverride = true;
+                        editingBusiness = false;
+                        packNotice = '已保存全局业务要求。';
+                        renderModal();
+                        loadSkillMarket({ keepDetail: true });
+                    } catch (err) {
+                        toast('保存业务要求失败：' + err.message, 'error');
+                    }
+                });
+            }
 
-            // Tab 3 bindings (Stage tree + Markdown preview)
+            // Tab 3 bindings (Stage tree + Markdown preview & editing)
             if (activeTab === 'stages') {
                 const stageTreeEl = overlay.querySelector('[data-role="stage-tree"]');
                 const stageSearchEl = overlay.querySelector('[data-role="stage-search"]');
@@ -1023,11 +1387,69 @@
                     });
                 }
 
+                const newDirBtn = overlay.querySelector('[data-action="new-stage-dir"]');
+                if (newDirBtn) {
+                    newDirBtn.addEventListener('click', () => {
+                        creatingStageForm = true;
+                        const nextIdx = String((Array.isArray(ss.stages) ? ss.stages.length : 0) + 1).padStart(2, '0');
+                        newStageDir = nextIdx + '-自定义阶段';
+                        newStageFilename = 'spec.md';
+                        newStageContent = '# ' + newStageDir + '\n\n- 请补充本阶段执行细则与检查项。\n';
+                        renderModal();
+                    });
+                }
+                const newFileBtn = overlay.querySelector('[data-action="new-stage-file"]');
+                if (newFileBtn) {
+                    newFileBtn.addEventListener('click', () => {
+                        creatingStageForm = true;
+                        const curDir = (currentStageFile && currentStageFile.stageDir) ||
+                            ((ss.stages && ss.stages[0]) ? (ss.stages[0].stage_dir || ss.stages[0].title || ss.stages[0].stage_id) : '01-自定义阶段');
+                        newStageDir = curDir;
+                        newStageFilename = 'extra-rule.md';
+                        newStageContent = '# 新增规范细则\n\n- 在此编写按需加载的阶段规范。\n';
+                        renderModal();
+                    });
+                }
+                const cancelCreateStageBtn = overlay.querySelector('[data-action="cancel-create-stage"]');
+                if (cancelCreateStageBtn) {
+                    cancelCreateStageBtn.addEventListener('click', () => { creatingStageForm = false; renderModal(); });
+                }
+                const confirmCreateStageBtn = overlay.querySelector('[data-action="confirm-create-stage"]');
+                if (confirmCreateStageBtn) {
+                    confirmCreateStageBtn.addEventListener('click', async () => {
+                        const dirVal = (overlay.querySelector('[data-role="new-stage-dir"]')?.value || '').trim();
+                        const fileVal = (overlay.querySelector('[data-role="new-stage-file"]')?.value || 'spec.md').trim();
+                        const bodyVal = overlay.querySelector('[data-role="new-stage-content"]')?.value || '';
+                        if (!dirVal) { toast('请填写阶段目录名', 'error'); return; }
+                        try {
+                            const res = await api('/api/packs/user/stage-file', {
+                                method: 'POST',
+                                body: JSON.stringify({ pack_id: pack.pack_id, stage_dir: dirVal, filename: fileVal, content: bodyVal })
+                            });
+                            if (res && res.four_tabs) fourTabs = res.four_tabs;
+                            hasOverride = true;
+                            creatingStageForm = false;
+                            const fname = fileVal.endsWith('.md') ? fileVal : (fileVal + '.md');
+                            currentStageFile = { stageDir: dirVal, name: fname, path: dirVal + '/' + fname, realPath: 'stage_specs/' + dirVal + '/' + fname };
+                            currentStageRaw = bodyVal;
+                            packNotice = '已创建并保存阶段规范：' + dirVal + '/' + fname;
+                            renderModal();
+                            loadSkillMarket({ keepDetail: true });
+                        } catch (err) {
+                            toast('创建阶段规范失败：' + err.message, 'error');
+                        }
+                    });
+                }
+
                 const flatFiles = [];
                 (Array.isArray(ss.stages) ? ss.stages : []).forEach(st => {
+                    const sdir = st.stage_dir || st.title || st.stage_id || 'stage';
                     (Array.isArray(st.files) ? st.files : []).forEach(f => {
+                        const fname = f.name || String(f.path).split('/').pop();
                         flatFiles.push({
-                            path: (st.title || st.stage_id) + '/' + (f.name || String(f.path).split('/').pop()),
+                            stageDir: sdir,
+                            name: fname,
+                            path: sdir + '/' + fname,
                             realPath: f.path,
                             content: f.content,
                             size: f.size
@@ -1040,7 +1462,11 @@
                     const pathEl = overlay.querySelector('[data-role="stage-path"]');
                     if (!bodyEl) return;
                     if (pathEl && currentStageFile) pathEl.textContent = currentStageFile.realPath || currentStageFile.path;
-                    if (stagePreviewMode === 'raw') {
+                    if (editingStageFile) {
+                        bodyEl.innerHTML = '<textarea class="pack-md-editor" data-role="stage-editor" rows="14">' + escapeHtml(stageDraft) + '</textarea>';
+                        const ed = bodyEl.querySelector('[data-role="stage-editor"]');
+                        if (ed) ed.addEventListener('input', () => { stageDraft = ed.value; });
+                    } else if (stagePreviewMode === 'raw') {
                         bodyEl.innerHTML = '<pre class="ide-code-pre"><code>' + escapeHtml(currentStageRaw) + '</code></pre>';
                     } else {
                         bodyEl.innerHTML = renderMarkdown(currentStageRaw);
@@ -1049,6 +1475,7 @@
 
                 async function selectStageFile(file, btn) {
                     currentStageFile = file;
+                    editingStageFile = false;
                     stageTreeEl.querySelectorAll('.ide-tree-file').forEach(b => {
                         b.classList.toggle('is-active', b === btn);
                         b.setAttribute('aria-selected', String(b === btn));
@@ -1065,7 +1492,7 @@
                         const doc = await api('/api/packs/file?' + q);
                         currentStageRaw = doc.content || '';
                     } catch (_) {
-                        currentStageRaw = '# ' + (file.name || file.path) + '\n\n（离线合成模式：未连接到实时文件接口）';
+                        currentStageRaw = '# ' + (file.name || file.path) + '\n\n（未获取到文件内容）';
                     }
                     paintStagePreview();
                 }
@@ -1074,10 +1501,18 @@
                 const btnMap = renderIdeTree(stageTreeEl, treeRoot, selectStageFile, stageQuery);
                 if (flatFiles.length) {
                     const target = currentStageFile
-                        ? (flatFiles.find(f => f.path === currentStageFile.path) || flatFiles[0])
+                        ? (flatFiles.find(f => f.path === currentStageFile.path || f.realPath === currentStageFile.realPath) || flatFiles[0])
                         : flatFiles[0];
                     const targetBtn = btnMap.get(target.path);
-                    if (targetBtn) selectStageFile(target, targetBtn);
+                    if (editingStageFile) {
+                        if (targetBtn) {
+                            targetBtn.classList.add('is-active');
+                            targetBtn.setAttribute('aria-selected', 'true');
+                        }
+                        paintStagePreview();
+                    } else if (targetBtn) {
+                        selectStageFile(target, targetBtn);
+                    }
                 }
 
                 if (stageSearchEl) {
@@ -1097,6 +1532,140 @@
                 if (copyStageBtn) {
                     copyStageBtn.addEventListener('click', () => copyPlainText(currentStageRaw, copyStageBtn, '复制文件内容'));
                 }
+                const editStageBtn = overlay.querySelector('[data-action="edit-stage-file"]');
+                if (editStageBtn) {
+                    editStageBtn.addEventListener('click', () => {
+                        if (!currentStageFile) { toast('请先选择左侧规范文件', 'info'); return; }
+                        editingStageFile = true;
+                        stageDraft = currentStageRaw;
+                        renderModal();
+                    });
+                }
+                const cancelStageBtn = overlay.querySelector('[data-action="cancel-stage-file"]');
+                if (cancelStageBtn) {
+                    cancelStageBtn.addEventListener('click', () => { editingStageFile = false; renderModal(); });
+                }
+                const saveStageBtn = overlay.querySelector('[data-action="save-stage-file"]');
+                if (saveStageBtn) {
+                    saveStageBtn.addEventListener('click', async () => {
+                        if (!currentStageFile) return;
+                        try {
+                            const res = await api('/api/packs/user/stage-file', {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                    pack_id: pack.pack_id,
+                                    stage_dir: currentStageFile.stageDir,
+                                    filename: currentStageFile.name,
+                                    content: stageDraft
+                                })
+                            });
+                            if (res && res.four_tabs) fourTabs = res.four_tabs;
+                            hasOverride = true;
+                            currentStageRaw = stageDraft;
+                            editingStageFile = false;
+                            packNotice = '已保存阶段规范：' + currentStageFile.path;
+                            renderModal();
+                            loadSkillMarket({ keepDetail: true });
+                        } catch (err) {
+                            toast('保存阶段规范失败：' + err.message, 'error');
+                        }
+                    });
+                }
+                const delStageBtn = overlay.querySelector('[data-action="delete-stage-file"]');
+                if (delStageBtn) {
+                    delStageBtn.addEventListener('click', async () => {
+                        if (!currentStageFile) return;
+                        try {
+                            const res = await api('/api/packs/user/stage-delete', {
+                                method: 'POST',
+                                body: JSON.stringify({ pack_id: pack.pack_id, path: currentStageFile.realPath || currentStageFile.path })
+                            });
+                            if (res && res.four_tabs) fourTabs = res.four_tabs;
+                            hasOverride = true;
+                            currentStageFile = null;
+                            currentStageRaw = '';
+                            packNotice = '已删除所选阶段规范文件。';
+                            renderModal();
+                            loadSkillMarket({ keepDetail: true });
+                        } catch (err) {
+                            toast('删除阶段规范失败：' + err.message, 'error');
+                        }
+                    });
+                }
+            }
+
+            // Tab 4 bindings (Mounted Skills add/remove/view detail)
+            if (activeTab === 'skills') {
+                const openPickerBtn = overlay.querySelector('[data-action="open-skill-picker"]');
+                if (openPickerBtn) {
+                    openPickerBtn.addEventListener('click', () => { showSkillPicker = !showSkillPicker; renderModal(); });
+                }
+                const closePickerBtn = overlay.querySelector('[data-action="close-skill-picker"]');
+                if (closePickerBtn) {
+                    closePickerBtn.addEventListener('click', () => { showSkillPicker = false; renderModal(); });
+                }
+                const pickerSearch = overlay.querySelector('[data-role="skill-picker-search"]');
+                if (pickerSearch) {
+                    pickerSearch.addEventListener('input', () => {
+                        skillPickerQuery = pickerSearch.value;
+                        renderModal();
+                        const nextInput = overlay.querySelector('[data-role="skill-picker-search"]');
+                        if (nextInput) { nextInput.focus(); nextInput.setSelectionRange(skillPickerQuery.length, skillPickerQuery.length); }
+                    });
+                }
+                overlay.querySelectorAll('[data-action="pick-mount-skill"]').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const slug = btn.dataset.skillSlug;
+                        const cand = resolveSkillMeta(slug);
+                        const nextList = buildMountedPayload(mounted);
+                        if (!nextList.some(x => x.id === slug)) {
+                            nextList.push({
+                                id: slug,
+                                name_cn: (cand && cand.name_cn) || slug,
+                                role: 'critical',
+                                version: (cand && cand.version) || '1.0.0'
+                            });
+                        }
+                        try {
+                            const res = await api('/api/packs/user/skills', {
+                                method: 'POST',
+                                body: JSON.stringify({ pack_id: pack.pack_id, skills: nextList })
+                            });
+                            if (res && res.four_tabs) fourTabs = res.four_tabs;
+                            hasOverride = true;
+                            packNotice = '已挂载技能：' + slug;
+                            renderModal();
+                            loadSkillMarket({ keepDetail: true });
+                        } catch (err) {
+                            toast('挂载技能失败：' + err.message, 'error');
+                        }
+                    });
+                });
+                overlay.querySelectorAll('[data-action="remove-mounted-skill"]').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const slug = btn.dataset.skillSlug;
+                        const nextList = buildMountedPayload(mounted).filter(x => x.id !== slug);
+                        try {
+                            const res = await api('/api/packs/user/skills', {
+                                method: 'POST',
+                                body: JSON.stringify({ pack_id: pack.pack_id, skills: nextList })
+                            });
+                            if (res && res.four_tabs) fourTabs = res.four_tabs;
+                            hasOverride = true;
+                            packNotice = '已移除挂载技能：' + slug;
+                            renderModal();
+                            loadSkillMarket({ keepDetail: true });
+                        } catch (err) {
+                            toast('移除技能失败：' + err.message, 'error');
+                        }
+                    });
+                });
+                overlay.querySelectorAll('[data-action="view-mounted-skill"]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const target = resolveSkillMeta(btn.dataset.skillSlug);
+                        if (target) openDetail(target, 'files');
+                    });
+                });
             }
         }
 
@@ -1105,11 +1674,17 @@
         document.addEventListener('keydown', detailKeydown);
         (overlay.querySelector('[data-role="try-pack"]') || overlay.querySelector('[data-role="close"]')).focus({ preventScroll: true });
 
-        // Hydrate full four_tabs from /api/packs/detail if available
+        // Hydrate full four_tabs from /api/packs/detail (supports both top-level four_tabs and pack.four_tabs)
         api('/api/packs/detail?pack_id=' + encodeURIComponent(pack.pack_id)).then(data => {
             if (!overlay.isConnected) return;
-            if (data && data.four_tabs && data.four_tabs.workflow) {
-                fourTabs = data.four_tabs;
+            const hydrated = (data && data.four_tabs && data.four_tabs.workflow)
+                ? data.four_tabs
+                : (data && data.pack && data.pack.four_tabs && data.pack.four_tabs.workflow
+                    ? data.pack.four_tabs
+                    : (data && data.pack && data.pack.workflow ? data.pack : null));
+            if (hydrated) {
+                fourTabs = hydrated;
+                hasOverride = Boolean(data.has_user_override || (data.pack && data.pack.has_user_override));
                 renderModal();
             }
         }).catch(() => {});
@@ -1476,7 +2051,7 @@
 
     /* ---------------- 市场加载与变更操作 ---------------- */
 
-    async function loadSkillMarket() {
+    async function loadSkillMarket(opts) {
         const grid = document.getElementById('skill-grid');
         if (!grid) return;
         const loadKey = `${state.scope}::${state.query}`;
@@ -1484,7 +2059,7 @@
         state.lastLoadKey = loadKey;
         const sequence = ++state.sequence;
         const token = global.localStorage.getItem('green_agent_session_id');
-        closeDetail();
+        if (!(opts && opts.keepDetail)) closeDetail();
         state.loading = true;
         grid.innerHTML = '<p class="market-empty">加载中…</p>';
         try {
@@ -1732,6 +2307,16 @@
                         }
                     }
                     else if (action === 'uninstall') uninstallSkill(button.dataset.name);
+                    else if (action === 'user-uninstall' || action === 'user-readd') {
+                        const wantInstalled = action === 'user-readd';
+                        api('/api/skills/user/visibility', {
+                            method: 'POST',
+                            body: JSON.stringify({ slug: button.dataset.name, installed: wantInstalled })
+                        }).then(() => {
+                            toast((wantInstalled ? '已重新加入 ' : '已卸载 ') + button.dataset.name, 'success');
+                            loadSkillMarket();
+                        }).catch(err => toast('操作失败：' + err.message, 'error'));
+                    }
                     else if (action === 'toggle') toggleSkill(button.dataset.name, button.dataset.enabled === '1');
                     else if (action === 'retry') retrySkill(button.dataset.name);
                     else if (action === 'rollback') rollbackSkill(button.dataset.name);

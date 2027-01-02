@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "low-carbon-diet-pack",
+  "name": "低碳饮食与温和替换编排包",
+  "simple_request_policy": {
+    "description": "单类食材碳排常识可直接响应，但涉及个性化餐盘替换必须执行过敏原硬排除、蛋白下限校验与不可覆盖非医学声明。",
+    "allow_short_circuit_for_simple_query": true,
+    "unexec_boundary": "缺失食材克重或过敏信息时先温和询问，禁止强制全素或宣称等重即营养等价。"
+  },
+  "global_instructions": {
+    "scope": "覆盖中国家庭 7 大类食材碳排拆解、每周 1–2 餐温和替换与基础蛋白营养边界提示。",
+    "execution_loop": "按 steps[] 执行餐盘碳排估算、过敏原/蛋白下限过滤与无责备建议输出。",
+    "anti_forgetting_rules": [
+      "过敏原与忌口跨轮硬排除，绝不出现在任何替换方案中。",
+      "每条建议固定携带不可覆盖的非医学声明，拦截治疗/临床处方/替代药物措辞。"
+    ],
+    "artifact_paths": [],
+    "sub_skill_boundary": "运行期强制 scripts_enabled=false。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "餐盘 LCA 拆解与每周 1–2 餐温和替换",
+      "goal": "按 7 大类中国食材 LCA 区间拆解原餐，生成满足过敏原排除、蛋白下限与严格减碳的 1–2 餐替换方案。",
+      "skills": ["low-carbon-diet-swap"],
+      "stage_spec_dir": "01-餐盘LCA与温和替换",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对过敏原、忌口与基础蛋白参考信息。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "无责备减损习惯与非医学声明交付",
+      "goal": "输出轻松可执行的减损微建议，底栏固定声明非医学/非临床营养建议。",
+      "skills": ["daily-behavior-coaching"],
+      "stage_spec_dir": "02-无责备建议与非医学声明",
+      "human_checkpoint": {
+        "required": false,
+        "message": "审阅本周温和替换建议（可随时调整或跳过）。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "按需加载低碳饮食原子技能，严格保留不可覆盖医疗声明。"
+  },
+  "mounted_skills": [
+    "low-carbon-diet-swap",
+    "daily-behavior-coaching"
+  ]
+}

@@ -60,14 +60,32 @@ def compute_pack_sha256(pack_dir: Path) -> str:
     return h.hexdigest()
 
 
-def load_pack_four_tabs(pack_dir: Path, *, skills_root: Optional[Path] = None) -> Dict[str, Any]:
+def load_pack_four_tabs(
+    pack_dir: Path,
+    *,
+    skills_root: Optional[Path] = None,
+    user_skills_root: Optional[Path] = None,
+) -> Dict[str, Any]:
     """Load the 4-Tab presentation & runtime structure for a pack directory."""
     pack_dir = Path(pack_dir).resolve()
     skills_base = Path(skills_root or (PROJECT_ROOT / "skills")).resolve()
+    user_skills_base = Path(user_skills_root).resolve() if user_skills_root else None
     wf_path = pack_dir / "workflow.json"
     workflow: Dict[str, Any] = {}
     if wf_path.is_file():
         workflow = json.loads(wf_path.read_text(encoding="utf-8"))
+    pack_meta: Dict[str, Any] = {}
+    if (pack_dir / "pack.json").is_file():
+        try:
+            pack_meta = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
+        except Exception:
+            pack_meta = {}
+    pack_skill_lookup: Dict[str, Dict[str, Any]] = {}
+    for ps in (pack_meta.get("skills") or []):
+        if isinstance(ps, dict) and ps.get("id"):
+            raw_id = str(ps["id"]).strip()
+            pack_skill_lookup[raw_id] = ps
+            pack_skill_lookup[raw_id.replace("_", "-")] = ps
 
     # Tab 2: global_requirements (full injection)
     gr_dir = pack_dir / "global_requirements"
@@ -105,28 +123,62 @@ def load_pack_four_tabs(pack_dir: Path, *, skills_root: Optional[Path] = None) -
         "stages": stages,
     }
 
-    # Tab 4: mounted atomic skills
-    mounted_ids = list(workflow.get("mounted_skills") or [])
+    # Tab 4: mounted atomic skills (merge workflow.mounted_skills + pack.json skills without duplicates)
+    mounted_ids: List[str] = []
+    seen_norm: Set[str] = set()
+
+    def _add_mid(raw_slug: str) -> None:
+        s = str(raw_slug or "").strip()
+        if not s:
+            return
+        norm = s.replace("_", "-")
+        if norm not in seen_norm:
+            seen_norm.add(norm)
+            mounted_ids.append(norm)
+
+    for sid in workflow.get("mounted_skills") or []:
+        _add_mid(sid)
     if not mounted_ids:
-        seen = []
         for st in workflow.get("steps") or []:
             for sid in st.get("skills") or []:
-                if sid not in seen:
-                    seen.append(sid)
-        mounted_ids = seen
+                _add_mid(sid)
+    for ps in pack_meta.get("skills") or []:
+        if isinstance(ps, dict) and ps.get("id"):
+            _add_mid(str(ps["id"]))
+
     mounted_skills: List[Dict[str, Any]] = []
     for slug in mounted_ids:
-        sdir = skills_base / slug
-        info: Dict[str, Any] = {"slug": slug, "name": slug, "version": "1.0.0", "description": "", "source": f"skills/{slug}", "status": "missing"}
-        if sdir.is_dir() and (sdir / "SKILL.md").is_file():
+        pinfo = pack_skill_lookup.get(slug) or {}
+        candidates = [skills_base / slug, skills_base / slug.replace("_", "-")]
+        if user_skills_base and user_skills_base.is_dir():
+            candidates.extend([user_skills_base / slug, user_skills_base / slug.replace("_", "-")])
+        sdir = next((c for c in candidates if c.is_dir() and (c / "SKILL.md").is_file()), None)
+        is_user_skill = bool(sdir and user_skills_base and sdir.resolve().is_relative_to(user_skills_base))
+        info: Dict[str, Any] = {
+            "id": slug,
+            "slug": slug,
+            "name": slug,
+            "name_cn": str(pinfo.get("name_cn") or slug),
+            "version": str(pinfo.get("version") or "1.0.0"),
+            "description": str(pinfo.get("description") or "").strip(),
+            "role": str(pinfo.get("role") or "critical"),
+            "scope": "user" if is_user_skill else "builtin",
+            "source": f"user:{slug}" if is_user_skill else f"skills/{slug}",
+            "status": "missing",
+        }
+        if sdir is not None:
             raw = (sdir / "SKILL.md").read_text(encoding="utf-8", errors="replace")
             fm, _ = _parse_frontmatter(raw)
-            ver = (fm.get("metadata") or {}).get("version") if isinstance(fm.get("metadata"), dict) else fm.get("version")
+            meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+            ver = meta.get("version") or fm.get("version") or info["version"]
+            name_cn = str(meta.get("name-cn") or pinfo.get("name_cn") or fm.get("name") or slug).strip()
+            desc = str(fm.get("description") or pinfo.get("description") or "").strip()
             info.update(
                 name=str(fm.get("name") or slug),
+                name_cn=name_cn,
                 version=str(ver or "1.0.0"),
-                description=str(fm.get("description") or "").strip(),
-                category=str((fm.get("metadata") or {}).get("category") if isinstance(fm.get("metadata"), dict) else "general"),
+                description=desc,
+                category=str(meta.get("category") or "general"),
                 sha256=compute_checksum(sdir),
                 status="ready",
             )
@@ -207,6 +259,13 @@ class PackWorkflowEngine:
         self.pack_scripts_enabled = bool(pack_scripts_enabled)
         self._atomic_skill_meta: Dict[str, Dict[str, Any]] = {}
         self._verify_mounted_skills(expected_skill_hashes=expected_skill_hashes)
+
+    @classmethod
+    def for_user(cls, user_id: str, pack_id: str, **kwargs: Any) -> "PackWorkflowEngine":
+        """Load PackWorkflowEngine preferring the user's CoW overlay over official packs/."""
+        from .user_workspace import resolve_pack_dir_for_user
+        pack_dir, _ = resolve_pack_dir_for_user(user_id, pack_id)
+        return cls(pack_dir, **kwargs)
 
     def _verify_mounted_skills(self, *, expected_skill_hashes: Optional[Dict[str, str]] = None) -> None:
         """CE-7.4: Recursively verify every mounted atomic skill's checksum and 3-tier static check."""

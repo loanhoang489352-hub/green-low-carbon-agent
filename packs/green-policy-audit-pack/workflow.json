@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "green-policy-audit-pack",
+  "name": "双碳政策与补贴时效核查编排包",
+  "simple_request_policy": {
+    "description": "单条已知标准定义可直接响应，但涉及 2026/2027 补贴金额测算、跨省电价核对与排放因子版本对比必须走完整时效与边界核验，严禁将过期规则或待核资格计入确定收益。",
+    "allow_short_circuit_for_simple_faq": true,
+    "unexec_boundary": "缺失消费日期、地区实施细则或资格材料时标记为待核验（certain_subsidy_cny=0），严禁使用「必得」「必领」措辞。"
+  },
+  "global_instructions": {
+    "scope": "覆盖全国及省级电网排放因子版本追溯、居民阶梯峰谷电价、2026/2027 家电以旧换新补贴时效与碳普惠口径核查。",
+    "execution_loop": "按 steps[] 顺序推进；每步仅加载当前阶段规范与选中原子技能，完成后输出结构化回执。",
+    "anti_forgetting_rules": [
+      "消费日期（上海时区）与适用地区跨轮锁定，不得将 2027 年查询静默回退至 2026 年规则。",
+      "CO2 与 CO2e 严格分列，历史排放因子版本（0.5306/0.5302/0.5089）独立追溯。"
+    ],
+    "artifact_paths": [],
+    "sub_skill_boundary": "子技能仅限在当前步候选白名单内按需加载，运行期强制 scripts_enabled=false。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "问题改写与地区年份锁定",
+      "goal": "归一化政策术语并提取消费日期、地区、家电品类与能效等级；缺项标注待澄清。",
+      "skills": ["policy-query-rewriter", "regional-policy-matching"],
+      "stage_spec_dir": "01-问题改写与实体识别",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对消费年份与所在省市。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "三路 RRF 与企业本体多跳取证",
+      "goal": "检索 A/B 级权威原文并结合本体图谱核验电网排放因子版本、电价表与补贴附件。",
+      "skills": ["policy-3way-rrf-retriever", "policy-neo4j-ontology-reasoner"],
+      "stage_spec_dir": "02-权威取证与本体推理",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对命中的权威政策来源与发布日期。"
+      }
+    },
+    {
+      "step": 3,
+      "step_name": "时效三态标注与反混淆拒答门禁",
+      "goal": "输出待核验/已过期/需满足地区条件三态结论，拦截跨能源混算与过期规则误用。",
+      "skills": ["policy-boundary-evidence-gate", "regional-policy-matching"],
+      "stage_spec_dir": "03-口径边界与时效门禁",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请确认适用地区、资格条件与政策口径说明（以官方审核为准）。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "仅按需加载当前步选中的政策核查原子技能，严禁全量预加载或越权扩展工具集。"
+  },
+  "mounted_skills": [
+    "policy-query-rewriter",
+    "policy-3way-rrf-retriever",
+    "policy-neo4j-ontology-reasoner",
+    "policy-boundary-evidence-gate",
+    "regional-policy-matching"
+  ]
+}

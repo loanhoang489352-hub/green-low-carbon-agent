@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "green-consumption-pack",
+  "name": "绿色消费与生命周期决策编排包",
+  "simple_request_policy": {
+    "description": "单品品类均值 LCA 咨询可直接响应，但涉及维修/二手/换新决策必须经过反漂绿与二手隐含碳非零门禁。",
+    "allow_short_circuit_for_simple_query": true,
+    "unexec_boundary": "缺少品牌实测 PCF 时强制标「按品类均值估算，非品牌官方核算」，禁止输出「绝对零碳/100%环保」。"
+  },
+  "global_instructions": {
+    "scope": "覆盖消费品维修/二手/新品全生命周期碳排区间比较、按年限摊销与反漂绿合规核验。",
+    "execution_loop": "按 steps[] 顺序执行 LCA 区间估算、LCC 对比与反漂绿门禁。",
+    "anti_forgetting_rules": [
+      "二手产品制造隐含碳默认按 20%-30% 计提，严禁记为 0。",
+      "产品报告已含使用期用电时，严禁与家庭电费账单重复合并。"
+    ],
+    "artifact_paths": [],
+    "sub_skill_boundary": "运行期强制 scripts_enabled=false。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "三路径年化 LCA 区间核算",
+      "goal": "并行计算继续使用/维修、二手与高能效新品的年化碳排区间与支配关系。",
+      "skills": ["green-consumption-lca"],
+      "stage_spec_dir": "01-三路径LCA区间评估",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对商品品类、使用年限与来源层级。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "反漂绿与用电重叠门禁审核",
+      "goal": "拦截绝对零碳等漂绿宣称，披露品类均值边界并防止与家庭电费双算。",
+      "skills": ["appliance-lifecycle-cost", "policy-boundary-evidence-gate"],
+      "stage_spec_dir": "02-反漂绿与边界门禁",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请确认生命周期估算边界与按年限摊销说明。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "按需加载绿色消费原子技能，严禁越权或放松反漂绿护栏。"
+  },
+  "mounted_skills": [
+    "green-consumption-lca",
+    "appliance-lifecycle-cost",
+    "policy-boundary-evidence-gate"
+  ]
+}

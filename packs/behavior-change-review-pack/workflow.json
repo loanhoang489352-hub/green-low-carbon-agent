@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "behavior-change-review-pack",
+  "name": "行为干预与三态复盘编排包",
+  "simple_request_policy": {
+    "description": "只读查看三态坚持率与冷却状态可直接响应；发送新提醒或变更研究分组必须通过同意状态与冷却窗口校验。",
+    "allow_short_circuit_for_simple_query": true,
+    "unexec_boundary": "全未回复时坚持率返回 None 并显示「暂无有效回复」；退订或冷却期严禁发出任何提醒。"
+  },
+  "global_instructions": {
+    "scope": "覆盖低碳行为三态复盘、自适应障碍排障、连续未回复冷却防打扰与家庭级 RCT 分组统计。",
+    "execution_loop": "按 steps[] 顺序推进，先核查同意状态与免打扰冷却窗口，再生成低打扰排障建议。",
+    "anti_forgetting_rules": [
+      "坚持率 = 完整执行 / 应执行项；未回复单列，不计入成功或失败。",
+      "沉默或无机会绝不降低能力评分；退订后立即取消全部待发提醒。"
+    ],
+    "artifact_paths": [],
+    "sub_skill_boundary": "运行期强制 scripts_enabled=false，发送前与回调时双重复核权限。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "三态坚持率核算与冷却判定",
+      "goal": "按完整执行/部分执行/未回复三态汇总坚持率与回复率，检测连续未回复冷却窗口与退订状态。",
+      "skills": ["behavior-change-review"],
+      "stage_spec_dir": "01-三态复盘与冷却判定",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对三态复盘统计与当前提醒频率/冷却状态。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "自适应障碍排障与微行动调整",
+      "goal": "针对忘记、家人分歧或舒适损失提供温和替代方案，冷却期或对照组零新增提醒。",
+      "skills": ["daily-behavior-coaching", "energy-behavior-closure"],
+      "stage_spec_dir": "02-排障建议与暂停出口",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请确认是否采纳调整后的行动方案或一键暂停提醒。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "按需加载选中行为复盘原子技能，严禁未经同意分组或发送提醒。"
+  },
+  "mounted_skills": [
+    "behavior-change-review",
+    "daily-behavior-coaching",
+    "energy-behavior-closure"
+  ]
+}

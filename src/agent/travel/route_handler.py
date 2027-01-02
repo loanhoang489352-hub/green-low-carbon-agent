@@ -510,6 +510,11 @@ def _render_routes(data, origin, destination, excluded_modes=None):
     all_routes = data.get("routes", [])
     routes = [r for r in all_routes if not _is_excluded_route(r, excluded_modes)] or all_routes
     recommended = data.get("recommended", {})
+    from .outdoor import restriction
+    if restriction((weather or {}).get("outdoor")):
+        routes = [r for r in routes if r.get("type") not in ("步行", "骑行")]
+        if recommended not in routes:
+            recommended = {}
     driving = next((x for x in all_routes if isinstance(x, dict) and x.get("type") == "自驾"), None)
 
     def _fmt_route_metrics(r):
@@ -560,6 +565,9 @@ def _render_routes(data, origin, destination, excluded_modes=None):
             f"🌤️ **天气**：{w.get('description', '?')} {w.get('temp_c', w.get('temp', '?'))}°C · 骑行适宜度 {cyc}"
             + (f"（{_note}）" if _note else "")
         )
+        if w.get("outdoor"):
+            from .outdoor import summary
+            weather_line += "\n" + summary(w["outdoor"])
 
     route_lines = []
     evidence_lines = []

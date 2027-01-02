@@ -54,20 +54,49 @@ def register_skill_market_routes(registry) -> None:
         catalog = SkillCatalog()
         entries = catalog.search(q, scope=scope) if q else catalog.all_entries(scope=scope, refresh=refresh)
         from skill_market.packs import DomainPackCatalog
-        from skill_market.user_workspace import list_user_packs, list_user_skills
-        packs = DomainPackCatalog().list_packs(query=q)
+        from skill_market.user_workspace import get_user_skill_state, list_user_packs, list_user_skills
+        user_skill_state = get_user_skill_state(user_id)
+        entries = list(entries)
+        for idx, item in enumerate(entries):
+            slug_key = str(item.get("name") or "").strip().lower().replace("_", "-")
+            if slug_key in user_skill_state:
+                st = user_skill_state[slug_key]
+                updated = dict(item)
+                inst = bool(st.get("installed", True))
+                updated["installed"] = inst
+                updated["enabled"] = inst
+                updated["effective_active"] = inst
+                updated["context_eligible"] = inst
+                updated["user_uninstalled"] = not inst
+                updated["status"] = "active" if inst else "uninstalled"
+                entries[idx] = updated
+        packs = DomainPackCatalog().list_packs(query=q, include_planned=True)
+        for p in packs:
+            if p.get("release_status") != "planned":
+                p["editable"] = True
+            p["has_user_override"] = False
         if scope in ("all", "user", "installed"):
             u_skills = list_user_skills(user_id)
             if q:
                 ql = q.lower()
                 u_skills = [s for s in u_skills if ql in s["name"].lower() or ql in s["name_cn"].lower() or ql in s["description"].lower()]
-            entries = list(entries) + u_skills
+            entries = entries + u_skills
         if scope in ("all", "pack", "user"):
             u_packs = list_user_packs(user_id)
             if q:
                 ql = q.lower()
                 u_packs = [p for p in u_packs if ql in p["pack_id"].lower() or ql in p.get("name_cn", "").lower()]
-            packs = list(packs) + u_packs
+            override_map = {p["pack_id"]: p for p in u_packs}
+            merged_packs = []
+            seen_pids = set()
+            for p in packs:
+                pid = p["pack_id"]
+                seen_pids.add(pid)
+                merged_packs.append(override_map.get(pid, p))
+            for p in u_packs:
+                if p["pack_id"] not in seen_pids:
+                    merged_packs.append(p)
+            packs = merged_packs
         handler.send_json(
             {
                 "skills": entries,
@@ -242,45 +271,54 @@ def register_skill_market_routes(registry) -> None:
         query = parse_qs(urlparse(handler.path).query)
         q = (query.get("q", [""])[0] or "").strip()
         domain = (query.get("domain", ["all"])[0] or "all").strip()
-        packs = DomainPackCatalog().list_packs(domain=domain, query=q)
+        packs = DomainPackCatalog().list_packs(domain=domain, query=q, include_planned=True)
         handler.send_json({"packs": packs, "count": len(packs), "domain": domain, "query": q})
 
     def packs_detail(handler, data=None):
+        import json as _json
         from urllib.parse import parse_qs, urlparse
-        from skill_market.packs import DomainPackCatalog
         from skill_market.pack_workflow import load_pack_four_tabs
-        from paths import PROJECT_ROOT
+        from skill_market.user_workspace import UserWorkspaceError, _safe_user_dir, resolve_pack_dir_for_user
 
-        _current_user_id(handler)
+        user_id = _current_user_id(handler)
         query = parse_qs(urlparse(handler.path).query)
         pack_id = (query.get("pack_id", [""])[0] or "").strip()
-        pack = DomainPackCatalog().get_pack(pack_id)
-        if not pack:
-            raise APIError("NOT_FOUND", f"未找到领域能力包: {pack_id}")
-        pack_dir = PROJECT_ROOT / "packs" / pack_id
-        if pack_dir.is_dir():
-            tabs = load_pack_four_tabs(pack_dir)
-            pack = {**pack, **tabs}
-        handler.send_json({"pack": pack})
+        try:
+            pack_dir, has_override = resolve_pack_dir_for_user(user_id, pack_id)
+        except UserWorkspaceError as exc:
+            raise APIError(exc.code, exc.message, status=exc.status) from None
+        meta = _json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
+        tabs = load_pack_four_tabs(pack_dir, user_skills_root=_safe_user_dir(user_id) / "skills")
+        pack = {
+            **meta,
+            **tabs,
+            "pack_id": pack_dir.name,
+            "editable": True,
+            "has_user_override": has_override,
+            "four_tabs": tabs,
+        }
+        handler.send_json({"pack": pack, "four_tabs": tabs, "has_user_override": has_override, "editable": True})
 
     def packs_file(handler, data=None):
         from urllib.parse import parse_qs, urlparse
         from skill_market.pack_workflow import read_pack_doc_file, PackWorkflowError
-        from paths import PROJECT_ROOT
+        from skill_market.user_workspace import UserWorkspaceError, resolve_pack_dir_for_user
 
-        _current_user_id(handler)
+        user_id = _current_user_id(handler)
         query = parse_qs(urlparse(handler.path).query)
         pack_id = (query.get("pack_id", [""])[0] or "").strip()
         rel_path = (query.get("path", [""])[0] or "").strip()
         if not pack_id or "/" in pack_id or "\\" in pack_id or ".." in pack_id:
             raise APIError("BAD_REQUEST", "无效的技能包标识")
-        pack_dir = PROJECT_ROOT / "packs" / pack_id
-        if not pack_dir.is_dir():
-            raise APIError("NOT_FOUND", f"未找到领域能力包: {pack_id}")
+        try:
+            pack_dir, has_override = resolve_pack_dir_for_user(user_id, pack_id)
+        except UserWorkspaceError as exc:
+            raise APIError(exc.code, exc.message, status=exc.status) from None
         try:
             payload = read_pack_doc_file(pack_dir, rel_path)
         except PackWorkflowError as exc:
             raise APIError("BAD_REQUEST", str(exc)) from None
+        payload["has_user_override"] = has_override
         handler.send_json({"pack_id": pack_id, **payload})
 
     def skills_catalog_refresh(handler, data):
@@ -389,6 +427,28 @@ def register_skill_market_routes(registry) -> None:
         from skill_market.user_workspace import delete_user_pack
         _run_user_ws(handler, lambda: delete_user_pack(user_id, body.get("pack_id", "")))
 
+    def user_pack_stage_delete(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import delete_user_pack_stage_file
+        _run_user_ws(handler, lambda: {"four_tabs": delete_user_pack_stage_file(
+            user_id, body.get("pack_id", ""), body.get("path", "")
+        )})
+
+    def user_pack_reset(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import reset_user_pack
+        _run_user_ws(handler, lambda: reset_user_pack(user_id, body.get("pack_id", "")))
+
+    def user_skill_visibility(handler, data=None):
+        user_id = _current_user_id(handler)
+        body = data or {}
+        from skill_market.user_workspace import set_user_skill_installed
+        _run_user_ws(handler, lambda: set_user_skill_installed(
+            user_id, body.get("slug", ""), bool(body.get("installed", True))
+        ))
+
     registry.add_route("GET", "/api/skills", skills_list, auth_required=True,
                        description="技能市场目录(builtin/local/installed/remote + packs)")
     registry.add_route("GET", "/api/packs", packs_list, auth_required=True,
@@ -419,11 +479,14 @@ def register_skill_market_routes(registry) -> None:
     registry.add_route("POST", "/api/skills/user/file", user_skill_save_file, auth_required=True, description="在线编辑个人技能 Markdown 文件")
     registry.add_route("POST", "/api/skills/user/upload-zip", user_skill_upload_zip, auth_required=True, description="上传 .zip 创建或更新个人技能")
     registry.add_route("POST", "/api/skills/user/delete", user_skill_delete, auth_required=True, description="删除个人自建技能")
+    registry.add_route("POST", "/api/skills/user/visibility", user_skill_visibility, auth_required=True, description="按用户卸载或重新加入原子技能")
     registry.add_route("POST", "/api/packs/user/create", user_pack_create, auth_required=True, description="新建或复制个人技能包")
-    registry.add_route("POST", "/api/packs/user/workflow", user_pack_workflow, auth_required=True, description="编辑个人技能包 workflow.json")
-    registry.add_route("POST", "/api/packs/user/business", user_pack_business, auth_required=True, description="编辑个人技能包业务要求")
-    registry.add_route("POST", "/api/packs/user/stage-file", user_pack_stage_file, auth_required=True, description="新建或编辑个人技能包阶段规范")
-    registry.add_route("POST", "/api/packs/user/skills", user_pack_skills, auth_required=True, description="编辑个人技能包挂载原子技能")
+    registry.add_route("POST", "/api/packs/user/workflow", user_pack_workflow, auth_required=True, description="编辑技能包 workflow.json (支持内置包CoW)")
+    registry.add_route("POST", "/api/packs/user/business", user_pack_business, auth_required=True, description="编辑技能包业务要求 (支持内置包CoW)")
+    registry.add_route("POST", "/api/packs/user/stage-file", user_pack_stage_file, auth_required=True, description="新建或编辑技能包阶段规范 (支持内置包CoW)")
+    registry.add_route("POST", "/api/packs/user/stage-delete", user_pack_stage_delete, auth_required=True, description="删除技能包阶段规范文件 (支持内置包CoW)")
+    registry.add_route("POST", "/api/packs/user/skills", user_pack_skills, auth_required=True, description="编辑技能包挂载原子技能 (支持内置包CoW)")
+    registry.add_route("POST", "/api/packs/user/reset", user_pack_reset, auth_required=True, description="恢复官方技能包默认配置")
     registry.add_route("POST", "/api/packs/user/delete", user_pack_delete, auth_required=True, description="删除个人技能包")
 
 

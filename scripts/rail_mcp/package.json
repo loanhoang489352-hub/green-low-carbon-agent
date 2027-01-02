@@ -1,0 +1,17 @@
+{
+  "name": "green-agent-rail-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "12306-mcp": "0.3.11"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

@@ -586,6 +586,12 @@ class TravelPlanningTool(BaseTool):
             "weather": 0.2,
         }
         apply_eligibility(result['routes'], travel_scope, mode)
+        from agent.travel.outdoor import restriction
+        outdoor_reason = restriction((weather_info or {}).get("outdoor"))
+        if outdoor_reason:
+            for route in result["routes"]:
+                if route.get("type") in ("骑行", "步行"):
+                    route.update(recommendation_eligible=False, exclusion_reason=outdoor_reason)
         # Apply optional personal walking limit & scoped exclusions from ScopedBeliefStore
         excluded_modes = set(kwargs.get("excluded_modes") or ())
         max_walk_km = kwargs.get("max_walk_km")
@@ -607,7 +613,7 @@ class TravelPlanningTool(BaseTool):
         result["recommended"] = self._recommend_route(originals, weather_info, weights)
         result['mobility'] = {'scope': travel_scope, 'combination_count': sum(bool(r.get('composition')) for r in result['routes']),
                               'candidate_scope': 'queried_provider_modes_not_exhaustive',
-                              'missing_services': ['航班/独立高铁票务搜索未接入'] if travel_scope in ('cross_province','intercity') else []}
+                              'missing_services': ['航班未接入，高铁余票与票价须指定日期另查 12306'] if travel_scope in ('cross_province','intercity') else []}
         result["weights"] = weights
 
         # 真实高德路径用此 source;估算降级路径已在上方设置自己的 source,setdefault 不覆盖
@@ -1198,14 +1204,29 @@ class TravelPlanningTool(BaseTool):
                       "wind_kmh": cw.get("windspeed"), "weathercode": code,
                       "description": WebSearcher._WEATHER_CODE_CN.get(code, f"代码{code}"),
                       "source": "Open-Meteo current weather", "coordinate": coord}
-            if len(_w_cache) >= 128:
-                _w_cache.pop(next(iter(_w_cache)))
-            _w_cache[_w_key] = (time.time(), _w_val)
-            return _w_val
         except RUN_STOP_ERRORS:
             raise
         except Exception:
+            _w_val = {"city": city, "coordinate": coord, "description": "当前气象数据暂缺"}
+        self._add_outdoor_evidence(_w_val, *_w_key)
+        if "weathercode" not in _w_val and "outdoor" not in _w_val:
             return None
+        if len(_w_cache) >= 128:
+            _w_cache.pop(next(iter(_w_cache)))
+        if "weathercode" in _w_val:
+            _w_cache[_w_key] = (time.time(), _w_val)
+        return _w_val
+
+    @staticmethod
+    def _add_outdoor_evidence(weather, lat, lon):
+        # Only enable with the configured service. Charge each upstream call to the current run.
+        from agent.tools import get_registry
+        if get_registry().exists("mcp_outdoor_conditions"):
+            from agent.travel.outdoor import conditions
+            evidence = conditions(lat, lon, attempt=provider_attempt)
+            weather["outdoor"] = evidence
+            if evidence["restriction"]:
+                weather.update(cycling_ok=False, walking_ok=False, note=evidence["restriction"])
 
     def _fetch_weather(self, city: str) -> Optional[Dict]:
         """获取天气(失败返回 None,不阻塞推荐)"""
@@ -1234,13 +1255,15 @@ class TravelPlanningTool(BaseTool):
                     data = _json.loads(resp2.read().decode("utf-8"))
             cw = data.get("current_weather") or {}
             code = cw.get("weathercode", 0)
-            return {
+            weather = {
                 "city": city,
                 "temp_c": cw.get("temperature"),
                 "wind_kmh": cw.get("windspeed"),
                 "weathercode": code,
                 "description": ws._WEATHER_CODE_CN.get(code, f"代码{code}"),
             }
+            self._add_outdoor_evidence(weather, lat, lon)
+            return weather
         except RUN_STOP_ERRORS:
             raise
         except Exception:
@@ -1251,6 +1274,11 @@ class TravelPlanningTool(BaseTool):
         仅对露天模式(骑行/步行)生效;公交/自驾/地铁不受天气影响."""
         if not weather or route_type not in ("骑行", "步行"):
             return 0.0, ""
+
+        from agent.travel.outdoor import restriction
+        reason = restriction(weather.get("outdoor"))
+        if reason:
+            return 1.0, reason
 
         reasons = []
         penalty = 0.0

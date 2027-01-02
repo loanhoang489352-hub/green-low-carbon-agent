@@ -272,6 +272,7 @@ class ItineraryWork:
     evidence_pilot: bool = False
     graph_topics: set | None = None
     graph_signals: set = field(default_factory=set)
+    rail_quote: str = ""
 
 
 class ItineraryHandler:
@@ -779,6 +780,10 @@ class ItineraryHandler:
             raise JobCancelled()
         arrival_start = time.monotonic()
         self._attach_city_arrival(work)
+        # Quotes are observations for this turn. Keep them out of saved routes,
+        # preference ranking and the 30-minute map cache.
+        if not work.rail_quote:
+            work.rail_quote = self._requested_rail_quote(work)
         if work.model:
             work.model['journey'] = work.journey
         if not work.choice_first or not work.journey.get('choice_stage'):
@@ -917,6 +922,41 @@ class ItineraryHandler:
                 if arrival['status'] == 'verified' else '未取得有效跨城到达路线，保留行程而不编造导航。',
                 'count': len(arrival['routes']), 'validation_status': arrival['status']},
                 status='done' if arrival['status'] == 'verified' else 'partial')
+
+    def _requested_rail_quote(self, work):
+        from agent.tools.registry import get_tool
+        from agent.travel.rail_tickets import RAIL_TOOL, requested_ticket_args, render_quote
+
+        arrival = work.journey.get('arrival_plan') or {}
+        if not arrival or work.request.mode not in ('all', 'transit') or work.scenic:
+            return ''
+        model = work.model or {}
+        origin = work.request.origin or model.get('origin')
+        kind = work.request.origin_kind if work.request.origin else model.get('origin_kind')
+        if kind in ('home', 'current') or arrival.get('origin_kind') == 'current':
+            return ''
+        args = requested_ticket_args(work.invocation.message, origin,
+                                     work.request.city or model.get('base_city'), model.get('trip_date'))
+        if args is None:
+            return ''
+        if not args:
+            return '查铁路余票需要明确的出发城市或车站、到达城市和出发日期。'
+        tool = get_tool(RAIL_TOOL)
+        if tool is None:
+            return '铁路查询服务尚未连接，请在铁路 12306 核对车次、余票与票价。'
+        context = current_run()
+        if context is not None and context.budget.tool_calls >= context.budget.max_tool_calls:
+            return '本轮查询预算已用完，尚未核对铁路余票与票价。'
+        checkpoint_current_run(work.invocation.user_id, work.invocation.conversation_id)
+        admit_tool()
+        try:
+            result = domain_tool('travel.arrival', tool.execute, **args)
+        except (PolicyViolation, *RUN_STOP_ERRORS):
+            raise
+        except Exception:
+            result = None
+        checkpoint_current_run(work.invocation.user_id, work.invocation.conversation_id)
+        return render_quote(result, args, arrival.get('routes') or [])
 
     def _record_evidence(self, work, event):
         from agent.travel.observations import record_current_observation
@@ -1257,6 +1297,8 @@ class ItineraryHandler:
             if access:
                 prefix += '\n城市参考点 → 首站 · ' + ' '.join(filter(None, (access.get('line'), access.get('description'))))
             work.text += '\n\n' + prefix
+        if work.rail_quote:
+            work.text += '\n\n' + work.rail_quote
         reading = None
         if wants_public_reading:
             city = work.request.city or (work.model or {}).get('base_city')

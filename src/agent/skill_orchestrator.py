@@ -128,6 +128,8 @@ class UnifiedSkillOrchestrator:
         explicit_skills: Optional[Iterable[str]] = None,
         reviewed_hashes: Optional[Dict[str, str]] = None,
         injected_keys: Optional[Set[str]] = None,
+        platform_tool_caps: Optional[Dict[str, Sequence[str]]] = None,
+        allowed_tools: Optional[Iterable[str]] = None,
     ) -> SkillRouteResult:
         route = self.router.route(
             message,
@@ -137,7 +139,13 @@ class UnifiedSkillOrchestrator:
             explicit_skills=explicit_skills,
             reviewed_hashes=reviewed_hashes,
             injected_keys=injected_keys,
+            platform_tool_caps=platform_tool_caps,
+            allowed_tools=allowed_tools,
         )
+        if route.allowed_tools_enforced is not None:
+            # A01-2 / CE-8.1: Enforce strict allowlist (including explicit empty [])
+            # even when matched_skills is empty.
+            self._active_allowed_tools = set(route.allowed_tools_enforced)
         if route.matched_skills:
             primary = route.matched_skills[0]
             self._active_skill = {
@@ -147,12 +155,13 @@ class UnifiedSkillOrchestrator:
                 "candidates": list(route.matched_skills),
                 "multi_skill_hit": len(route.matched_skills) > 1,
             }
-            if route.allowed_tools_enforced is not None:
-                self._active_allowed_tools = set(route.allowed_tools_enforced)
-            else:
+            if route.allowed_tools_enforced is None:
                 spec = next((s for s in self.router.specs if s.name == primary), None)
                 if spec and spec.allowed_tools is not None:
-                    self._active_allowed_tools = set(spec.allowed_tools)
+                    new_allowed = set(spec.allowed_tools)
+                    if available_tools is not None:
+                        new_allowed &= set(available_tools)
+                    self._active_allowed_tools = new_allowed
         return route
 
     def switch_active_skill(
@@ -263,12 +272,36 @@ class UnifiedSkillOrchestrator:
           exits; never silently switches skills, writes profile, or auto-sends user messages.
         """
         cap = max(0, min(int(max_replans), MAX_ALLOWED_REPLANS))
-        allowed_set = set(allowed_tools) if allowed_tools is not None else None
+        allowed_set: Optional[Set[str]] = set(allowed_tools) if allowed_tools is not None else None
+        if self._active_allowed_tools is not None:
+            active_set = set(self._active_allowed_tools)
+            allowed_set = active_set if allowed_set is None else (allowed_set & active_set)
         attempts: List[OrchestrationAttempt] = []
         seen_queries: Set[str] = set()
         current_query = str(initial_query or "").strip()
         replans_used = 0
         last_reason = ""
+
+        # A01-2 / CE-8.1: Explicit empty permission intersection FAILS CLOSED before invoking step_fn (handler_calls == 0).
+        if allowed_set is not None and len(allowed_set) == 0:
+            attempts.append(OrchestrationAttempt(
+                attempt=0,
+                action="precheck",
+                status="unauthorized",
+                rewrite_key=current_query,
+                reason="empty_allowed_tools_fail_closed",
+            ))
+            return ReplanOutcome(
+                status="aborted_unauthorized",
+                preserved_plan=deepcopy(last_usable_plan),
+                attempts=attempts,
+                replans_used=0,
+                failure_reason="当前权限交集为空，已严格拒绝执行任何工具。",
+                recovery_actions=["manual_retry", "switch_skill"],
+                silent_skill_switch=False,
+                profile_written=False,
+                auto_sent=False,
+            )
 
         for idx in range(cap + 1):
             seen_queries.add(current_query)

@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "personal-carbon-account-pack",
+  "name_cn": "个人碳账户与账单核验包",
+  "version": "1.0.0",
+  "domain": "carbon",
+  "description": "面向个人与家庭的跨领域不可变碳账本能力包：集成电费账单 OCR 校对、两期日均比较、版本化电力排放因子追溯、实测与自报物理隔离、总表与 EV 充电防双算及地方碳普惠凭证对账。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["碳账户", "碳账本", "碳足迹", "电费账单对比", "排放因子版本", "碳普惠凭证", "核验减排"],
+  "skills": [
+    {"id": "energy-saving-verification", "name_cn": "家庭节能账单复盘与基线核验", "role": "critical", "version": "1.0.0"},
+    {"id": "personal-carbon-account", "name_cn": "个人碳账户与不可变证据账本", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "carbon-evidence-reconciler", "name_cn": "地方碳普惠凭证与方法学对账", "role": "critical", "version": "1.0.0"},
+    {"id": "carbon-accounting", "name_cn": "版本化碳排放核算引擎", "role": "critical", "mandatory": true, "version": "1.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "PersonalCarbonAccountPipeline",
+    "max_repair_passes": 1,
+    "nodes": [
+      {"id": "energy-saving-verification", "label": "1.账单OCR校对与期数归一化", "role": "critical", "stage": "intake"},
+      {"id": "carbon-accounting", "label": "2.版本化因子锁定与核算", "role": "critical", "stage": "audit", "locked": true},
+      {"id": "personal-carbon-account", "label": "3.强幂等入账与EV防双算", "role": "critical", "stage": "ledger", "locked": true},
+      {"id": "carbon-evidence-reconciler", "label": "4.地方碳普惠凭证对账", "role": "enrichment", "stage": "reconcile"}
+    ],
+    "edges": [
+      {"from": "energy-saving-verification", "to": "carbon-accounting"},
+      {"from": "carbon-accounting", "to": "personal-carbon-account"},
+      {"from": "personal-carbon-account", "to": "carbon-evidence-reconciler"}
+    ],
+    "gates": [
+      {"id": "C1_factor_version_pin", "label": "不可变因子版本锁定与CO2/CO2e分列"},
+      {"id": "C2_verified_vs_self_reported", "label": "实测核验与自报减排物理隔离"},
+      {"id": "C3_ev_master_dedup", "label": "家庭总表与居家EV充电防双算守卫"}
+    ],
+    "locked_gates": ["carbon-accounting", "personal-carbon-account", "C1_factor_version_pin", "C2_verified_vs_self_reported", "C3_ev_master_dedup"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": [
+      "curated_v2/electricity_emission_factors_2023_2024.md",
+      "curated_v2/carbon_inclusive_platforms_china.md"
+    ],
+    "neo4j_ontology_domains": ["energy", "policy", "travel"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [
+    {"server": "green_domain_server", "tools": ["carbon_inclusive_estimator", "ontology_reasoner"], "fallback": "local_deterministic"}
+  ],
+  "report_capability": {
+    "enabled": true,
+    "sandbox_audited": true,
+    "template": "energy_plan_report.html",
+    "route_prefix": "/api/reports/by-user/",
+    "interactive_widgets": [
+      "factor_version_trace_badge",
+      "verified_vs_self_reported_split",
+      "ev_dedup_reconciliation_table"
+    ]
+  },
+  "theory_highlights": [
+    "生态环境部不可变电力因子版本链（0.5306 -> 0.5302 -> 0.5089）",
+    "实测核验 verified_co2e_kg 与自报 self_reported_co2e_kg 物理隔离",
+    "家庭总表 + 分日读数 + 居家EV充电跨源防双算与强幂等入账"
+  ],
+  "permissions": ["fs:write"]
+}

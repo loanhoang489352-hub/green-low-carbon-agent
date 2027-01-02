@@ -145,6 +145,27 @@ def build_global_plan(
 
     gather_ids: List[str] = []
 
+    from agent.routing.router import lifestyle_calculators
+    from agent.skill_router import standalone_mobility
+    lookups = standalone_mobility(text)
+    if lookups:
+        return GlobalPlan(text[:90], "react_reflexion", domain, [
+            PlanStep(f"S{i}", "按指定地点核对当前数据，缺项先询问，失败时明确标记未知",
+                     tool_hint=_pick((name,))) for i, name in enumerate(lookups, 1)])
+    calculations = lifestyle_calculators(text)
+    if calculations and not _COMPOUND_PAT.search(text):
+        labels = {"diet_consumption_lca": "核实数量和生命周期因子边界，比较替代清单",
+                  "ev_and_smart_home_scheduler": "核对电价、设备时段与总功率余量后排程",
+                  "carbon_inclusive_ledger": "核对地方口径、已确认行为和凭证差额",
+                  "household_energy_budget": "核对匿名增量和月度目标，标记缺报及超支"}
+        for name in calculations:
+            sid = f"S{len(steps)+1}"
+            steps.append(PlanStep(sid, labels[name], tool_hint=_pick((name,))))
+            gather_ids.append(sid)
+        steps.append(PlanStep(f"S{len(steps)+1}", "缺失输入先请用户补全，区分估算和已核验信息",
+                              depends_on=gather_ids))
+        return GlobalPlan(text[:90], "react_reflexion", domain, steps)
+
     # 1. Domain evidence & MCP specialized calculators (can run in parallel!)
     if re.search(r"电价|峰谷|阶梯|电费|谷电", text):
         t = _pick(("mcp_green_domain_server_tariff_calculator", "knowledge_retrieval"), "knowledge_retrieval")

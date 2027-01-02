@@ -22,6 +22,9 @@ from paths import PROJECT_ROOT
 PACKS_ROOT = PROJECT_ROOT / "packs"
 PACK_SCHEMA_VERSION = "1.0.0"
 
+PLANNED_ROADMAP_PACKS: Tuple[Dict[str, Any], ...] = ()
+PLANNED_PACK_IDS: Set[str] = {p["pack_id"] for p in PLANNED_ROADMAP_PACKS}
+
 
 @dataclass
 class DomainPackManifest:
@@ -151,6 +154,8 @@ class DomainPackManifest:
             "enabled": True,
             "installable": False,
             "status": "active",
+            "release_status": "active",
+            "editable": True,
             "skill_count": len(self.skills),
             "skills": self.skills,
             "dag_node_count": len(dag.get("nodes") or []),
@@ -174,11 +179,48 @@ class DomainPackCatalog:
     def __init__(self, packs_root: Optional[Path] = None) -> None:
         self.packs_root = Path(packs_root or PACKS_ROOT)
 
-    def list_packs(self, *, domain: Optional[str] = None, query: str = "") -> List[Dict[str, Any]]:
-        if not self.packs_root.is_dir():
-            return []
+    def list_planned_packs(self, *, domain: Optional[str] = None, query: str = "") -> List[Dict[str, Any]]:
+        """Return upcoming roadmap packs (read-only preview, never installable or editable)."""
         q = (query or "").strip().lower()
         out: List[Dict[str, Any]] = []
+        for item in PLANNED_ROADMAP_PACKS:
+            if domain and domain != "all" and item["domain"] != domain:
+                continue
+            entry = {
+                "pack_id": item["pack_id"],
+                "entry_id": "pack-planned-" + hashlib.sha256(item["pack_id"].encode("utf-8")).hexdigest()[:16],
+                "kind": "domain_pack",
+                "name": item["pack_id"],
+                "name_cn": item["name_cn"],
+                "version": item["version"],
+                "domain": item["domain"],
+                "category": item["domain"],
+                "description": item["description"],
+                "scope": "pack",
+                "installed": False,
+                "enabled": False,
+                "installable": False,
+                "editable": False,
+                "healthy": True,
+                "status": "planned",
+                "release_status": "planned",
+                "planned_milestone": item["planned_milestone"],
+                "planned_badge": f"建设中 · 预计 {item['planned_milestone']}",
+                "skill_count": 0,
+                "skills": [],
+                "gate_count": 0,
+            }
+            if q and q not in json.dumps(entry, ensure_ascii=False).lower():
+                continue
+            out.append(entry)
+        return out
+
+    def list_packs(self, *, domain: Optional[str] = None, query: str = "", include_planned: bool = False) -> List[Dict[str, Any]]:
+        if not self.packs_root.is_dir():
+            return self.list_planned_packs(domain=domain, query=query) if include_planned else []
+        q = (query or "").strip().lower()
+        out: List[Dict[str, Any]] = []
+        seen_ids: Set[str] = set()
         for pack_file in sorted(self.packs_root.glob("*/pack.json")):
             try:
                 manifest = DomainPackManifest.from_file(pack_file)
@@ -190,6 +232,7 @@ class DomainPackCatalog:
                     from .pack_workflow import load_pack_four_tabs
                     tabs = load_pack_four_tabs(pack_file.parent)
                     summary.update(tabs)
+                    summary["four_tabs"] = tabs
                 if domain and domain != "all" and manifest.domain != domain:
                     continue
                 if q:
@@ -197,8 +240,13 @@ class DomainPackCatalog:
                     if q not in blob:
                         continue
                 out.append(summary)
+                seen_ids.add(manifest.pack_id)
             except Exception:
                 continue
+        if include_planned:
+            for planned in self.list_planned_packs(domain=domain, query=query):
+                if planned["pack_id"] not in seen_ids:
+                    out.append(planned)
         return out
 
     def get_pack(self, pack_id: str) -> Optional[Dict[str, Any]]:

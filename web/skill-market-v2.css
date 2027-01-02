@@ -1210,3 +1210,244 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Pack 4-Tab Direct Editing & Atomic Skill Picker (2027-01-01) ===== */
+.sm-pack-primary-btn {
+  background-color: #0f6950 !important;
+  color: #ffffff !important;
+  border: 1px solid #0f6950 !important;
+  border-radius: 9px !important;
+  padding: 6px 12px !important;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sm-pack-primary-btn:hover:not(:disabled) {
+  background-color: #0b523e !important;
+}
+.sm-pack-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.sm-pack-mini-btn {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  border-radius: 8px !important;
+}
+.sm-pack-reset-btn {
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  border-radius: 9px !important;
+  background-color: #fff7ed !important;
+  color: #b45309 !important;
+  border: 1px solid #fed7aa !important;
+  white-space: nowrap;
+}
+.sm-pack-reset-btn:hover {
+  background-color: #ffedd5 !important;
+}
+.pack-edit-notice {
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pack-editor-status {
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid #e2ece6;
+}
+.pack-editor-status.is-ok {
+  background: #ecfdf5;
+  color: #065f46;
+}
+.pack-editor-status.is-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.pack-code-editor,
+.pack-md-editor {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #cfe0d6;
+  border-radius: 10px;
+  background: #f8fbf9;
+  color: #0f2920;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+.pack-code-editor {
+  border: 0;
+  border-radius: 0;
+  min-height: 320px;
+}
+.pack-req-actions,
+.pack-tree-head-btns,
+.pack-stage-create-actions,
+.pack-mounted-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pack-mounted-actions {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.pack-stage-create-form {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #cfe0d6;
+  border-radius: 12px;
+  background: #f4faf6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pack-stage-create-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pack-stage-create-row input {
+  padding: 7px 10px;
+  border: 1px solid #cfe0d6;
+  border-radius: 8px;
+  font-size: 13px;
+  background: #ffffff;
+}
+.pack-skills-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.pack-skills-summary {
+  font-size: 13px;
+  color: #35584b;
+}
+.pack-skill-picker {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid #cfe0d6;
+  border-radius: 12px;
+  background: #f8fbf9;
+}
+.pack-picker-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.pack-picker-head .ide-tree-search {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.pack-picker-list {
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pack-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #e2ece6;
+}
+.pack-picker-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f2920;
+}
+.pack-picker-desc {
+  font-size: 12px;
+  color: #516a60;
+  margin-top: 2px;
+}
+@media (max-width: 560px) {
+  .pack-stage-create-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ===== Wave 2: 8-Pack Progressive Roadmap & M0-M2 Governance Display Strips ===== */
+.skill-card.is-planned-pack {
+  opacity: 0.86;
+  background: #f8faf9;
+  border-style: dashed;
+  border-color: #cbd5d1;
+  cursor: default;
+}
+.skill-card.is-planned-pack:hover {
+  transform: none;
+  box-shadow: none;
+}
+.pack-planned-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px dashed #dce6e1;
+}
+.pack-planned-note {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 500;
+}
+.pack-gov-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.pack-gov-card {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f6fbf8;
+  border: 1px solid #d5e6dd;
+  font-size: 12.5px;
+}
+.pack-gov-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pack-gov-history,
+.pack-gov-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #35584b;
+  line-height: 1.5;
+}
+.gov-state-pill,
+.adh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.gov-state-pill.is-pending { background: #fef3c7; color: #92400e; }
+.gov-state-pill.is-expired { background: #fee2e2; color: #991b1b; }
+.gov-state-pill.is-regional { background: #e0f2fe; color: #075985; }
+.adh-pill.is-full { background: #dcfce7; color: #166534; }
+.adh-pill.is-partial { background: #fef3c7; color: #92400e; }
+.adh-pill.is-noreply { background: #f1f5f9; color: #475569; }

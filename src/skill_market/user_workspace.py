@@ -266,32 +266,93 @@ def delete_user_skill(user_id: str, slug: str) -> Dict[str, Any]:
     return {"deleted": clean_slug}
 
 
-# ==================== Personal Packs (4-Tab Editable) ====================
+def _skill_state_path(user_id: str) -> Path:
+    return _safe_user_dir(user_id) / "skill_state.json"
+
+
+def get_user_skill_state(user_id: str) -> Dict[str, Dict[str, Any]]:
+    path = _skill_state_path(user_id)
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def set_user_skill_installed(user_id: str, slug: str, installed: bool) -> Dict[str, Any]:
+    """Per-user uninstall/disable or re-add/enable for market/atomic skills (isolated, never mutates repo)."""
+    clean_slug = _validate_slug(slug)
+    state = get_user_skill_state(user_id)
+    state[clean_slug] = {"installed": bool(installed), "enabled": bool(installed)}
+    _skill_state_path(user_id).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"slug": clean_slug, "installed": bool(installed), "enabled": bool(installed)}
+
+
+# ==================== Personal & CoW Packs (4-Tab Editable) ====================
+
+def resolve_pack_dir_for_user(user_id: str, pack_id: str) -> tuple[Path, bool]:
+    """Return (pack_dir, has_user_override) preferring the user's CoW overlay over official packs/."""
+    from skill_market.packs import PLANNED_PACK_IDS
+    clean_id = _validate_slug(pack_id)
+    if clean_id in PLANNED_PACK_IDS:
+        raise UserWorkspaceError("PACK_NOT_LAUNCHED", f"技能包 {clean_id} 正在建设中，暂不可安装、启用或编辑", 403)
+    user_dir = _safe_user_dir(user_id) / "packs" / clean_id
+    if user_dir.is_dir() and (user_dir / "pack.json").is_file():
+        return user_dir, True
+    official_dir = paths.PROJECT_ROOT / "packs" / clean_id
+    if official_dir.is_dir() and (official_dir / "pack.json").is_file():
+        return official_dir, False
+    raise UserWorkspaceError("NOT_FOUND", f"技能包 {clean_id} 不存在", 404)
+
+
+def ensure_user_pack_cow(user_id: str, pack_id: str) -> Path:
+    """Materialize a user-isolated Copy-on-Write overlay for a builtin pack on first edit."""
+    from skill_market.packs import PLANNED_PACK_IDS
+    clean_id = _validate_slug(pack_id)
+    if clean_id in PLANNED_PACK_IDS:
+        raise UserWorkspaceError("PACK_NOT_LAUNCHED", f"技能包 {clean_id} 正在建设中，禁止写入或启用", 403)
+    user_dir = _safe_user_dir(user_id) / "packs" / clean_id
+    if user_dir.is_dir() and (user_dir / "pack.json").is_file():
+        return user_dir
+    official_dir = paths.PROJECT_ROOT / "packs" / clean_id
+    if not official_dir.is_dir() or not (official_dir / "pack.json").is_file():
+        raise UserWorkspaceError("NOT_FOUND", f"技能包 {clean_id} 不存在", 404)
+    user_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(official_dir, user_dir)
+    return user_dir
+
 
 def list_user_packs(user_id: str) -> List[Dict[str, Any]]:
     root = _safe_user_dir(user_id) / "packs"
     if not root.is_dir():
         return []
+    user_skills_root = _safe_user_dir(user_id) / "skills"
     packs = []
     for d in sorted(root.iterdir()):
         if not d.is_dir() or not (d / "pack.json").is_file():
             continue
         meta = json.loads((d / "pack.json").read_text(encoding="utf-8"))
-        four_tabs = load_pack_four_tabs(d)
+        four_tabs = load_pack_four_tabs(d, user_skills_root=user_skills_root)
+        is_official_override = (paths.PROJECT_ROOT / "packs" / d.name / "pack.json").is_file()
         packs.append({
             **meta,
+            **four_tabs,
             "pack_id": d.name,
             "name": d.name,
             "scope": "pack",
             "kind": "domain_pack",
-            "user_owned": True,
+            "user_owned": not is_official_override,
+            "has_user_override": True,
+            "is_builtin_override": is_official_override,
             "editable": True,
             "healthy": True,
             "enabled": True,
             "status": "active",
             "installed": True,
-            "entry_id": "user-pack-" + hashlib.sha256(f"{user_id}:{d.name}".encode("utf-8")).hexdigest()[:20],
-            "skill_count": len(meta.get("skills") or []),
+            "entry_id": ("pack-" if is_official_override else "user-pack-") + hashlib.sha256((d.name if is_official_override else f"{user_id}:{d.name}").encode("utf-8")).hexdigest()[:20],
+            "skill_count": len(four_tabs.get("mounted_skills") or meta.get("skills") or []),
             "gate_count": len((meta.get("orchestration_dag") or {}).get("gates") or []),
             "four_tabs": four_tabs,
         })
@@ -364,33 +425,27 @@ def create_user_pack(
 
 def update_user_pack_workflow(user_id: str, pack_id: str, workflow: Dict[str, Any]) -> Dict[str, Any]:
     clean_id = _validate_slug(pack_id)
-    target = _safe_user_dir(user_id) / "packs" / clean_id
-    if not target.is_dir():
-        raise UserWorkspaceError("NOT_FOUND", "个人技能包不存在", 404)
+    target = ensure_user_pack_cow(user_id, clean_id)
     if not isinstance(workflow, dict) or not isinstance(workflow.get("steps"), list) or not workflow["steps"]:
         raise UserWorkspaceError("INVALID_WORKFLOW", "workflow.json 必须包含非空 steps 数组", 400)
     workflow = dict(workflow)
     workflow["pack_id"] = clean_id
     (target / "workflow.json").write_text(json.dumps(workflow, ensure_ascii=False, indent=2), encoding="utf-8")
-    return load_pack_four_tabs(target)
+    return load_pack_four_tabs(target, user_skills_root=_safe_user_dir(user_id) / "skills")
 
 
 def update_user_pack_business(user_id: str, pack_id: str, content: str) -> Dict[str, Any]:
     clean_id = _validate_slug(pack_id)
-    target = _safe_user_dir(user_id) / "packs" / clean_id
-    if not target.is_dir():
-        raise UserWorkspaceError("NOT_FOUND", "个人技能包不存在", 404)
+    target = ensure_user_pack_cow(user_id, clean_id)
     gr = target / "global_requirements"
     gr.mkdir(exist_ok=True)
     (gr / "business.md").write_text(str(content or ""), encoding="utf-8")
-    return load_pack_four_tabs(target)
+    return load_pack_four_tabs(target, user_skills_root=_safe_user_dir(user_id) / "skills")
 
 
 def save_user_pack_stage_file(user_id: str, pack_id: str, stage_dir: str, filename: str, content: str) -> Dict[str, Any]:
     clean_id = _validate_slug(pack_id)
-    target = _safe_user_dir(user_id) / "packs" / clean_id
-    if not target.is_dir():
-        raise UserWorkspaceError("NOT_FOUND", "个人技能包不存在", 404)
+    target = ensure_user_pack_cow(user_id, clean_id)
     stage_clean = str(stage_dir or "").strip().replace("\\", "/").strip("/")
     fname = str(filename or "spec.md").strip().replace("\\", "/").strip("/")
     if not fname.endswith(".md"):
@@ -398,20 +453,70 @@ def save_user_pack_stage_file(user_id: str, pack_id: str, stage_dir: str, filena
     dest = _safe_rel_path(target / "stage_specs", f"{stage_clean}/{fname}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(str(content or ""), encoding="utf-8")
-    return load_pack_four_tabs(target)
+    return load_pack_four_tabs(target, user_skills_root=_safe_user_dir(user_id) / "skills")
+
+
+def delete_user_pack_stage_file(user_id: str, pack_id: str, rel_path: str) -> Dict[str, Any]:
+    clean_id = _validate_slug(pack_id)
+    target = ensure_user_pack_cow(user_id, clean_id)
+    raw_rel = str(rel_path or "").strip().replace("\\", "/").lstrip("/")
+    if raw_rel.startswith("stage_specs/"):
+        raw_rel = raw_rel[len("stage_specs/"):]
+    dest = _safe_rel_path(target / "stage_specs", raw_rel)
+    if not dest.is_file():
+        raise UserWorkspaceError("NOT_FOUND", "阶段规范文件不存在", 404)
+    dest.unlink()
+    return load_pack_four_tabs(target, user_skills_root=_safe_user_dir(user_id) / "skills")
 
 
 def update_user_pack_skills(user_id: str, pack_id: str, skills: List[Dict[str, Any]]) -> Dict[str, Any]:
     clean_id = _validate_slug(pack_id)
-    target = _safe_user_dir(user_id) / "packs" / clean_id
-    if not target.is_dir():
-        raise UserWorkspaceError("NOT_FOUND", "个人技能包不存在", 404)
+    target = ensure_user_pack_cow(user_id, clean_id)
     if not isinstance(skills, list):
         raise UserWorkspaceError("INVALID_SKILLS", "skills 必须为数组", 400)
     meta = json.loads((target / "pack.json").read_text(encoding="utf-8"))
-    meta["skills"] = skills
+    norm_skills: List[Dict[str, Any]] = []
+    mounted_slugs: List[str] = []
+    for item in skills:
+        if isinstance(item, str):
+            sid = item.strip().replace("_", "-")
+            if sid and sid not in mounted_slugs:
+                mounted_slugs.append(sid)
+                norm_skills.append({"id": sid, "name_cn": sid, "role": "critical", "version": "1.0.0"})
+        elif isinstance(item, dict):
+            sid = str(item.get("id") or item.get("slug") or item.get("name") or "").strip().replace("_", "-")
+            if sid and sid not in mounted_slugs:
+                mounted_slugs.append(sid)
+                norm_skills.append({
+                    "id": sid,
+                    "name_cn": str(item.get("name_cn") or item.get("name") or sid),
+                    "role": str(item.get("role") or "critical"),
+                    "version": str(item.get("version") or "1.0.0"),
+                })
+    meta["skills"] = norm_skills
     (target / "pack.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    return load_pack_four_tabs(target)
+    wf_path = target / "workflow.json"
+    if wf_path.is_file():
+        wf = json.loads(wf_path.read_text(encoding="utf-8"))
+        wf["mounted_skills"] = mounted_slugs
+        wf_path.write_text(json.dumps(wf, ensure_ascii=False, indent=2), encoding="utf-8")
+    return load_pack_four_tabs(target, user_skills_root=_safe_user_dir(user_id) / "skills")
+
+
+def reset_user_pack(user_id: str, pack_id: str) -> Dict[str, Any]:
+    """Delete a user's CoW overlay for an official builtin pack and restore official defaults."""
+    clean_id = _validate_slug(pack_id)
+    official_dir = paths.PROJECT_ROOT / "packs" / clean_id
+    if not official_dir.is_dir() or not (official_dir / "pack.json").is_file():
+        raise UserWorkspaceError("NOT_FOUND", "仅官方内置技能包支持恢复官方默认", 404)
+    overlay_dir = _safe_user_dir(user_id) / "packs" / clean_id
+    if overlay_dir.is_dir():
+        shutil.rmtree(overlay_dir)
+    return {
+        "pack_id": clean_id,
+        "has_user_override": False,
+        "four_tabs": load_pack_four_tabs(official_dir, user_skills_root=_safe_user_dir(user_id) / "skills"),
+    }
 
 
 def delete_user_pack(user_id: str, pack_id: str) -> Dict[str, Any]:

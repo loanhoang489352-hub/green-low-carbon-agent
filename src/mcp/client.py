@@ -40,6 +40,10 @@ class MCPClientConfig:
     enabled: bool = True  # 是否启用
     connect_timeout_s: float = 10.0  # 启动超时
     request_timeout_s: float = 30.0  # 单次请求超时
+    url: Optional[str] = None  # 可选 HTTP/SSE 传输或远程端点 URL（启动前强制 egress_guard 校验）
+    allowed_hosts: Optional[List[str]] = None  # 可选出站域名白名单
+    max_memory_bytes: int = 512 * 1024 * 1024  # 子进程内存上限（默认 512MiB）
+    max_active_processes: int = 16  # Win32 Job Object 活动进程数上限（防 fork 炸弹）
 
 
 @dataclass
@@ -81,6 +85,7 @@ class MCPClient:
     def __init__(self, config: MCPClientConfig):
         self.config = config
         self._process: Optional[subprocess.Popen] = None
+        self._job_object: Optional[Any] = None
         self._request_id = 0
         self._connected = False
         self._server_info: Optional[Dict[str, Any]] = None
@@ -103,6 +108,37 @@ class MCPClient:
     def error(self) -> Optional[str]:
         return self._error
 
+    def _validate_config_urls(self, *, resolver: Any = None) -> None:
+        """校验 MCPClientConfig 中的 URL 字段及参数里的 URL 目标，阻断 SSRF / 私网直连。"""
+        from utils.egress_guard import validate_egress_url
+
+        targets: List[str] = []
+        if self.config.url:
+            targets.append(str(self.config.url))
+
+        url_prefixes = ("http://", "https://", "file://", "ftp://", "gopher://", "data:", "dict://", "ldap://")
+        for arg in (self.config.args or []):
+            s = str(arg or "").strip()
+            if not s:
+                continue
+            low = s.lower()
+            if low.startswith(url_prefixes):
+                targets.append(s)
+            elif "=" in s:
+                key, val = s.split("=", 1)
+                if key.lower().lstrip("-") in ("url", "endpoint", "server", "target", "base-url", "base_url"):
+                    if val.strip():
+                        targets.append(val.strip())
+                elif val.strip().lower().startswith(url_prefixes):
+                    targets.append(val.strip())
+
+        for url in targets:
+            validate_egress_url(
+                url,
+                allowed_hosts=self.config.allowed_hosts,
+                resolver=resolver,
+            )
+
     def connect(self) -> bool:
         """
         启动 MCP server 进程 + 握手(initialize)
@@ -113,10 +149,13 @@ class MCPClient:
             self._error = "disabled by config"
             return False
         try:
+            # 0. 零信任出站 URL 校验（若配置含 URL 传输/端点参数，启动子进程前即拦截 SSRF）
+            self._validate_config_urls()
+
             # 1. 启动子进程(stdio)
-            # P17 沙箱:环境净化(不透传完整父环境 → 防 LLM key/DB 凭据泄漏给 MCP 子进程)
-            #          + 资源限制(POSIX preexec_fn)
-            from utils.sandbox import sandbox_env, sandbox_popen_kwargs
+            # P17 + P0-2 沙箱:环境净化(不透传完整父环境 → 防 LLM key/DB 凭据泄漏给 MCP 子进程)
+            #                 + Win32 Job Object (内存 + ActiveProcessLimit + KILL_ON_JOB_CLOSE) / POSIX rlimit
+            from utils.sandbox import Win32JobObject, sandbox_env, sandbox_popen_kwargs
 
             env = sandbox_env(extra_keys=list((self.config.env or {}).keys()))
             env.update(self.config.env or {})
@@ -133,8 +172,18 @@ class MCPClient:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,  # 行缓冲
-                **sandbox_popen_kwargs(env=env),
+                **sandbox_popen_kwargs(env=env, max_memory_bytes=self.config.max_memory_bytes),
             )
+            if os.name == "nt":
+                # 长驻 MCP 子进程不设 PerJobUserTimeLimit (max_cpu_seconds=None)，避免正常长驻被误杀
+                job = Win32JobObject(
+                    max_memory_bytes=self.config.max_memory_bytes,
+                    max_active_processes=self.config.max_active_processes,
+                    max_cpu_seconds=None,
+                )
+                if job.active:
+                    job.assign(self._process.pid)
+                self._job_object = job
             # 2. 启动 read 与 stderr 排空后台线程(防 stderr 64KB 管道死锁)
             self._stop_read.clear()
             self._read_thread = threading.Thread(
@@ -194,9 +243,17 @@ class MCPClient:
         self._stop_read.set()
         if self._process:
             try:
-                self._process.stdin.close()
+                if self._process.stdin:
+                    self._process.stdin.close()
             except Exception:
                 pass
+        if self._job_object is not None:
+            try:
+                self._job_object.terminate_and_close()
+            except Exception:
+                pass
+            self._job_object = None
+        if self._process:
             try:
                 self._process.terminate()
             except Exception:
@@ -206,6 +263,7 @@ class MCPClient:
             except Exception:
                 try:
                     self._process.kill()
+                    self._process.wait(timeout=1)
                 except Exception:
                     pass
             self._process = None

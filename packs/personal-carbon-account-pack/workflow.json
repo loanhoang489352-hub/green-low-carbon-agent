@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "personal-carbon-account-pack",
+  "name": "个人碳账户与不可变账本编排包",
+  "simple_request_policy": {
+    "description": "只读查询当前账户余额与因子版本历史可直接响应；涉及账单入账、重算或撤销必须经过强幂等键校验与人工确认卡点。",
+    "allow_short_circuit_for_simple_query": true,
+    "unexec_boundary": "低置信 OCR 字段、缺起止日期或未连接地方平台验真时保持未核验态，禁止脑补读数或伪造官方验真。"
+  },
+  "global_instructions": {
+    "scope": "覆盖电费账单 OCR 校对、版本化电力因子锁定、跨来源防双算入账与地方碳普惠凭证对账。",
+    "execution_loop": "按 steps[] 顺序推进；每步仅加载当前阶段规范与选中原子技能，输出结构化回执。",
+    "anti_forgetting_rules": [
+      "历史账单永久锁定入账时的 factor_version，显式回算仅新增关联记录，绝不覆写原单。",
+      "自报减排与打卡记录严禁混入 verified_co2e_kg。"
+    ],
+    "artifact_paths": [],
+    "sub_skill_boundary": "运行期强制 scripts_enabled=false，跨用户账本严格按服务端 user_id 隔离。"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "step_name": "账单 OCR 校对与账期归一化",
+      "goal": "识别电费账单/表计读数并标注置信度；低于 0.90 或缺起止日期字段置空并交用户人工校对。",
+      "skills": ["energy-saving-verification"],
+      "stage_spec_dir": "01-账单校对与期数归一化",
+      "human_checkpoint": {
+        "required": true,
+        "message": "请核对抄表起止日期、电量读数与表计代号，确认无误后再入账。"
+      }
+    },
+    {
+      "step": 2,
+      "step_name": "不可变排放因子锁定与多源防双算",
+      "goal": "绑定生态环境部版本化电力因子，执行强幂等校验、家庭总表与居家 EV 充电去重及实测/自报分列。",
+      "skills": ["carbon-accounting", "personal-carbon-account"],
+      "stage_spec_dir": "02-因子锁定与防双算入账",
+      "human_checkpoint": {
+        "required": false,
+        "message": "核对因子版本与防双算对账明细。"
+      }
+    },
+    {
+      "step": 3,
+      "step_name": "地方碳普惠凭证对账与账户回执",
+      "goal": "核对地方平台骑行/出行凭证与方法学精度差额，输出带因子版本追溯入口的账户回执。",
+      "skills": ["carbon-evidence-reconciler", "personal-carbon-account"],
+      "stage_spec_dir": "03-地方凭证对账与交付",
+      "human_checkpoint": {
+        "required": false,
+        "message": "查看本次碳账户入账与凭证对账回执。"
+      }
+    }
+  ],
+  "skill_routing_rule": {
+    "multi_candidate_policy": "confirm_before_load",
+    "load_mode": "selected_only",
+    "forbid_bulk_preload": true,
+    "description": "按需加载当前步选中的碳核算原子技能，严禁全量预加载或越权写入。"
+  },
+  "mounted_skills": [
+    "energy-saving-verification",
+    "personal-carbon-account",
+    "carbon-evidence-reconciler",
+    "carbon-accounting"
+  ]
+}

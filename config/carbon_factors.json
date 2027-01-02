@@ -97,6 +97,96 @@
       "values": {"全国": 0.5777}
     }
   },
+  "electricity_versions": {
+    "2023_v1_orig": {
+      "factor_id": "mee_nbs_electricity_co2_2023_v1_orig",
+      "version": "2023_v1_orig",
+      "legacy_version": "2023-published-2025-12-31",
+      "published_at": "2025-12-31",
+      "reference_year": 2023,
+      "value": 0.5306,
+      "unit": "kg_co2_per_kwh",
+      "gas": "CO2",
+      "boundary": "electricity_generation_co2",
+      "source": "生态环境部",
+      "publisher": "生态环境部、国家统计局",
+      "source_doc": "生态环境部、国家统计局《2023年电力二氧化碳排放因子》（2023年原版）",
+      "source_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/W020251231726284332528.pdf",
+      "source_page": 1,
+      "version_history_note": "0.5306 -> 0.5302 -> 0.5089",
+      "values": {
+        "全国": 0.5306, "北京": 0.5554, "天津": 0.6796, "河北": 0.6516,
+        "山西": 0.6634, "内蒙古": 0.6479, "辽宁": 0.4878, "吉林": 0.4671,
+        "黑龙江": 0.5229, "上海": 0.5737, "江苏": 0.5827, "浙江": 0.4974,
+        "安徽": 0.6553, "福建": 0.4211, "江西": 0.5836, "山东": 0.6191,
+        "河南": 0.5897, "湖北": 0.4044, "湖南": 0.4976, "广东": 0.4419,
+        "广西": 0.4476, "海南": 0.3648, "重庆": 0.5581, "四川": 0.1564,
+        "贵州": 0.5683, "云南": 0.1333, "陕西": 0.6335, "甘肃": 0.4471,
+        "青海": 0.1796, "宁夏": 0.6187, "新疆": 0.6021
+      }
+    },
+    "2023_v2_revised": {
+      "factor_id": "mee_nbs_electricity_co2_2023_v2_revised",
+      "version": "2023_v2_revised",
+      "published_at": "2026-12-31",
+      "reference_year": 2023,
+      "value": 0.5302,
+      "unit": "kg_co2_per_kwh",
+      "gas": "CO2",
+      "boundary": "electricity_generation_co2",
+      "source": "生态环境部",
+      "publisher": "生态环境部、国家统计局",
+      "source_doc": "生态环境部公告（2026-12-31）《2023年电力二氧化碳排放因子》（2023年回算修订版）",
+      "source_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202612/W020261231790307950296.pdf#page=1",
+      "announcement_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202612/t20261231_1192763.html",
+      "source_page": 1,
+      "version_history_note": "0.5306 -> 0.5302 -> 0.5089",
+      "values": {
+        "全国": 0.5302
+      }
+    },
+    "2024_v1": {
+      "factor_id": "mee_nbs_electricity_co2_2024_v1",
+      "version": "2024_v1",
+      "published_at": "2026-12-31",
+      "reference_year": 2024,
+      "value": 0.5089,
+      "unit": "kg_co2_per_kwh",
+      "gas": "CO2",
+      "boundary": "electricity_generation_co2",
+      "source": "生态环境部",
+      "publisher": "生态环境部、国家统计局",
+      "source_doc": "生态环境部公告（2026-12-31）《2024年电力二氧化碳排放因子》（2024年公布版）",
+      "source_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202612/W020261231790307950296.pdf#page=1",
+      "announcement_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202612/t20261231_1192763.html",
+      "source_page": 1,
+      "version_history_note": "0.5306 -> 0.5302 -> 0.5089",
+      "values": {
+        "全国": 0.5089
+      }
+    },
+    "2024_lifecycle_v1": {
+      "factor_id": "mee_nbs_nea_electricity_footprint_2024_v1",
+      "version": "2024_lifecycle_v1",
+      "legacy_version": "2024-published-2025-10-24",
+      "published_at": "2025-10-24",
+      "reference_year": 2024,
+      "value": 0.5777,
+      "unit": "kg_co2e_per_kwh",
+      "gas": "CO2e",
+      "boundary": "electricity_lifecycle",
+      "source": "生态环境部",
+      "publisher": "生态环境部、国家统计局、国家能源局",
+      "source_doc": "生态环境部、国家统计局、国家能源局《2024年全国电力碳足迹因子》",
+      "source_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202510/W020251024569470952545.pdf#page=1",
+      "announcement_url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202510/t20251024_1130734.html",
+      "source_page": 1,
+      "version_history_note": "CO2e lifecycle boundary (separate from CO2 0.5306 -> 0.5302 -> 0.5089)",
+      "values": {
+        "全国": 0.5777
+      }
+    }
+  },
   "city_to_province": {
     "北京": "北京", "beijing": "北京", "上海": "上海", "shanghai": "上海",
     "广州": "广东", "guangzhou": "广东", "深圳": "广东", "shenzhen": "广东",

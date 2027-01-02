@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "behavior-change-review-pack",
+  "name_cn": "行为干预与三态复盘包",
+  "version": "1.0.0",
+  "domain": "behavior",
+  "description": "面向家庭低碳习惯养成的三态复盘（完整执行/部分执行/未回复）、TTM 自适应排障、连续未回复免打扰冷却与家庭级随机对照分组能力包。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["行为复盘", "坚持率", "打卡复盘", "免打扰", "暂停提醒", "习惯养成", "对照组"],
+  "skills": [
+    {"id": "behavior-change-review", "name_cn": "行为干预自适应与三态复盘", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "daily-behavior-coaching", "name_cn": "日常低碳行为微建议与障碍自救", "role": "critical", "version": "1.0.0"},
+    {"id": "energy-behavior-closure", "name_cn": "五阶段脚手架/If-Then/六类障碍闭环", "role": "enrichment", "version": "1.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "BehaviorInterventionPipeline",
+    "max_repair_passes": 1,
+    "nodes": [
+      {"id": "behavior-change-review", "label": "1.三态坚持率与免打扰冷却判定", "role": "critical", "stage": "review", "locked": true},
+      {"id": "daily-behavior-coaching", "label": "2.障碍排障与降阶替代建议", "role": "critical", "stage": "coach"},
+      {"id": "energy-behavior-closure", "label": "3.If-Then 触发点与退订零打扰门禁", "role": "enrichment", "stage": "closure"}
+    ],
+    "edges": [
+      {"from": "behavior-change-review", "to": "daily-behavior-coaching"},
+      {"from": "daily-behavior-coaching", "to": "energy-behavior-closure"}
+    ],
+    "gates": [
+      {"id": "B1_three_state_denominator", "label": "未回复单列不入坚持率分母且沉默不扣能力分"},
+      {"id": "B2_cooldown_and_unsubscribe", "label": "连续未回复48h冷却与退订零新提醒守卫"},
+      {"id": "B3_rct_consent_isolation", "label": "未授权禁分组与家庭级幂等分层对照"}
+    ],
+    "locked_gates": ["behavior-change-review", "B1_three_state_denominator", "B2_cooldown_and_unsubscribe", "B3_rct_consent_isolation"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": ["curated_v2/behavior_science_intention_gap.md"],
+    "neo4j_ontology_domains": ["behavior"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [
+    {"server": "green_domain_server", "tools": ["ics_action_reminder"], "fallback": "local_deterministic"}
+  ],
+  "report_capability": {
+    "enabled": false,
+    "sandbox_audited": true,
+    "template": "none",
+    "interactive_widgets": ["adherence_3state_pills", "cooldown_status_badge"]
+  },
+  "theory_highlights": [
+    "三态双编码复盘（✓ 完整执行 / ◐ 部分执行 / ○ 未回复）",
+    "连续未回复 48h 免打扰冷却 + 退订零新提醒",
+    "家庭级分层幂等 RCT 对照隔离"
+  ],
+  "permissions": ["fs:write"]
+}

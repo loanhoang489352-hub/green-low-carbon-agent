@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "low-carbon-diet-pack",
+  "name_cn": "低碳饮食与食物损耗指南包",
+  "version": "1.0.0",
+  "domain": "diet",
+  "description": "面向中国家庭的低碳饮食 LCA 估算与温和替换能力包：支持 7 大类食材区间估算、每周 1–2 餐温和替换（禁强制全素）、过敏原硬排除、蛋白均衡下限与不可覆盖非医学声明，全程无责备焦虑文案。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["低碳饮食", "食物碳足迹", "减碳食谱", "牛肉替换", "食物损耗", "温和替换"],
+  "skills": [
+    {"id": "low-carbon-diet-swap", "name_cn": "低碳饮食温和替换与营养边界", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "daily-behavior-coaching", "name_cn": "日常低碳行为微建议与障碍自救", "role": "enrichment", "version": "1.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "LowCarbonDietPipeline",
+    "max_repair_passes": 1,
+    "nodes": [
+      {"id": "low-carbon-diet-swap", "label": "1.7大类食材LCA与每周1-2餐温和替换", "role": "critical", "stage": "swap", "locked": true},
+      {"id": "daily-behavior-coaching", "label": "2.无责备饮食习惯与减损微建议", "role": "enrichment", "stage": "coach"}
+    ],
+    "edges": [
+      {"from": "low-carbon-diet-swap", "to": "daily-behavior-coaching"}
+    ],
+    "gates": [
+      {"id": "D1_gentle_swap_cap", "label": "每周严格 1<=K<=2 餐温和替换（禁全周强制全素）"},
+      {"id": "D2_allergen_and_protein_floor", "label": "过敏原硬排除与蛋白均衡下限 P_swap>=max(20g,0.85*P_orig)"},
+      {"id": "D3_immutable_medical_disclaimer", "label": "不可覆盖非医学声明与零责备焦虑文案守卫"}
+    ],
+    "locked_gates": ["low-carbon-diet-swap", "D1_gentle_swap_cap", "D2_allergen_and_protein_floor", "D3_immutable_medical_disclaimer"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": ["curated_v2/behavior_science_intention_gap.md"],
+    "neo4j_ontology_domains": ["behavior"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [],
+  "report_capability": {
+    "enabled": false,
+    "sandbox_audited": true,
+    "template": "none",
+    "interactive_widgets": ["plate_carbon_breakdown", "non_medical_disclaimer_footer"]
+  },
+  "theory_highlights": [
+    "中国家庭 7 大类食材 LCA 区间 + 每周 1–2 餐温和替换",
+    "过敏原硬排除 + 蛋白下限守卫 + 严格减碳过滤",
+    "不可覆盖非医学/非临床营养声明 + 全程无责备焦虑文案"
+  ],
+  "permissions": []
+}

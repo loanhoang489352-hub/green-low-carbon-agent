@@ -33,7 +33,71 @@ _BASE_ENV_KEYS = (
 _DEFAULT_MAX_MEMORY_BYTES = 1024 * 1024 * 1024  # 1GB
 _DEFAULT_MAX_CPU_SECONDS = 60
 _DEFAULT_MAX_OPEN_FILES = 256
+_DEFAULT_MAX_ACTIVE_PROCESSES = 16
+_DEFAULT_MAX_POSIX_NPROC = 64
+_DEFAULT_MAX_FILE_SIZE_BYTES = 64 * 1024 * 1024  # 64 MiB
 _DEFAULT_MAX_OUTPUT_BYTES = 1 * 1024 * 1024  # 1MB
+
+
+_SENSITIVE_FILE_NAMES = frozenset({
+    ".env",
+    "secrets.json",
+    "secrets.yaml",
+    "secrets.yml",
+    "secrets.toml",
+    "secrets.ini",
+    "credentials.json",
+    "token.json",
+    "id_rsa",
+    "id_ed25519",
+    ".npmrc",
+    ".pypirc",
+})
+
+_SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".env")
+
+
+def check_sensitive_path_access(path_str: str) -> Optional[str]:
+    """检测路径是否指向敏感凭据或生产数据（.env / data-prod / .git/config / secrets）。
+
+    Returns:
+        命中时返回拦截原因字符串；安全时返回 None。
+    """
+    if not path_str:
+        return None
+    raw = str(path_str).strip().strip("\"'")
+    if not raw:
+        return None
+    norm = raw.replace("\\", "/").lower()
+    parts = [p for p in norm.split("/") if p and p != "."]
+    if not parts:
+        return None
+
+    joined = "/".join(parts)
+    if ".git/config" in joined:
+        return "sensitive_path:.git/config"
+    if ".git/credentials" in joined:
+        return "sensitive_path:.git/credentials"
+    if ".aws/credentials" in joined:
+        return "sensitive_path:.aws/credentials"
+
+    for part in parts:
+        if part == "data-prod" or part.startswith("data-prod-"):
+            return f"sensitive_path:{part}"
+        if part == ".env" or part.startswith(".env.") or part.endswith(".env"):
+            return f"sensitive_path:{part}"
+        if part in ("secrets", ".secrets"):
+            return f"sensitive_path:{part}"
+        if part in _SENSITIVE_FILE_NAMES:
+            return f"sensitive_path:{part}"
+
+    basename = parts[-1]
+    if any(basename.endswith(suf) for suf in _SENSITIVE_SUFFIXES):
+        return f"sensitive_path:{basename}"
+    if "secret" in basename and basename.endswith((".json", ".yaml", ".yml", ".toml", ".ini", ".txt", ".env")):
+        return f"sensitive_path:{basename}"
+
+    return None
 
 
 class SandboxPolicy(str, Enum):
@@ -57,6 +121,8 @@ class SandboxProfile:
     timeout_seconds: float = 10.0
     max_output_bytes: int = _DEFAULT_MAX_OUTPUT_BYTES
     allowed_write_root: Optional[str] = None
+    max_active_processes: int = _DEFAULT_MAX_ACTIVE_PROCESSES
+    max_cpu_seconds: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -110,27 +176,63 @@ def sandbox_env(
     return env
 
 
-def _posix_preexec(max_mem: int = _DEFAULT_MAX_MEMORY_BYTES, max_cpu: int = _DEFAULT_MAX_CPU_SECONDS):
+def _posix_preexec(
+    max_mem: int = _DEFAULT_MAX_MEMORY_BYTES,
+    max_cpu: int = _DEFAULT_MAX_CPU_SECONDS,
+    max_nproc: int = _DEFAULT_MAX_POSIX_NPROC,
+    max_fsize: int = _DEFAULT_MAX_FILE_SIZE_BYTES,
+):
     def _apply():
         try:
             import resource
-
-            resource.setrlimit(resource.RLIMIT_AS, (max_mem, max_mem))
-            resource.setrlimit(resource.RLIMIT_CPU, (max_cpu, max_cpu))
-            resource.setrlimit(resource.RLIMIT_NOFILE, (_DEFAULT_MAX_OPEN_FILES, _DEFAULT_MAX_OPEN_FILES))
         except Exception:
-            pass
+            return
+        limits = [
+            ("RLIMIT_AS", (max_mem, max_mem)),
+            ("RLIMIT_CPU", (max_cpu, max_cpu)),
+            ("RLIMIT_NOFILE", (_DEFAULT_MAX_OPEN_FILES, _DEFAULT_MAX_OPEN_FILES)),
+            ("RLIMIT_NPROC", (max_nproc, max_nproc)),
+            ("RLIMIT_FSIZE", (max_fsize, max_fsize)),
+        ]
+        for attr, val in limits:
+            res_id = getattr(resource, attr, None)
+            if res_id is None:
+                continue
+            try:
+                resource.setrlimit(res_id, val)
+            except Exception:
+                pass
     return _apply
 
 
 # ---------- Windows Win32 Job Object Enforcement ----------
 
-class _Win32JobObject:
-    """Binds a Windows child process into a Win32 Job Object with kill-on-close & memory cap."""
+JOB_OBJECT_LIMIT_JOB_TIME = 0x00000004
+JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
+JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x00000100
+JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 
-    def __init__(self, *, max_memory_bytes: int = 512 * 1024 * 1024) -> None:
+
+class _Win32JobObject:
+    """Binds a Windows child process into a Win32 Job Object with kill-on-close, memory, process-count & CPU caps."""
+
+    def __init__(
+        self,
+        *,
+        max_memory_bytes: int = 512 * 1024 * 1024,
+        max_active_processes: Optional[int] = _DEFAULT_MAX_ACTIVE_PROCESSES,
+        max_cpu_seconds: Optional[float] = None,
+    ) -> None:
         self.handle = None
         self.active = False
+        self.max_memory_bytes = max(64 * 1024 * 1024, int(max_memory_bytes))
+        self.max_active_processes = (
+            int(max_active_processes) if max_active_processes is not None and int(max_active_processes) > 0 else None
+        )
+        self.max_cpu_seconds = (
+            float(max_cpu_seconds) if max_cpu_seconds is not None and float(max_cpu_seconds) > 0 else None
+        )
+        self.limit_flags = 0
         if os.name != "nt":
             return
         try:
@@ -174,15 +276,20 @@ class _Win32JobObject:
                     ("PeakJobMemoryUsed", ctypes.c_size_t),
                 ]
 
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
-            JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x00000100
             JobObjectExtendedLimitInformation = 9
 
             info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-            info.BasicLimitInformation.LimitFlags = (
-                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY
-            )
-            info.ProcessMemoryLimit = max(64 * 1024 * 1024, int(max_memory_bytes))
+            flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            if self.max_active_processes is not None:
+                flags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+                info.BasicLimitInformation.ActiveProcessLimit = self.max_active_processes
+            if self.max_cpu_seconds is not None:
+                flags |= JOB_OBJECT_LIMIT_JOB_TIME
+                # PerJobUserTimeLimit is expressed in 100-nanosecond ticks
+                info.BasicLimitInformation.PerJobUserTimeLimit = max(1, int(self.max_cpu_seconds * 10_000_000))
+
+            info.BasicLimitInformation.LimitFlags = flags
+            info.ProcessMemoryLimit = self.max_memory_bytes
 
             kernel32.SetInformationJobObject.argtypes = [
                 wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD
@@ -194,6 +301,7 @@ class _Win32JobObject:
             if ok:
                 self.handle = hjob
                 self.active = True
+                self.limit_flags = flags
             else:
                 kernel32.CloseHandle(hjob)
         except Exception:
@@ -239,6 +347,9 @@ class _Win32JobObject:
         self.active = False
 
 
+Win32JobObject = _Win32JobObject
+
+
 def sandbox_popen_kwargs(
     env_extra_keys: Optional[List[str]] = None,
     cwd: Optional[str] = None,
@@ -282,7 +393,20 @@ def run_sandboxed(
         env["HTTPS_PROXY"] = "http://127.0.0.1:9"
 
     cmd = [command] + list(args or [])
-    job = _Win32JobObject(max_memory_bytes=prof.max_memory_bytes) if os.name == "nt" else None
+    effective_cpu_seconds = (
+        prof.max_cpu_seconds
+        if prof.max_cpu_seconds is not None
+        else max(effective_timeout * 2.0, 5.0)
+    )
+    job = (
+        Win32JobObject(
+            max_memory_bytes=prof.max_memory_bytes,
+            max_active_processes=prof.max_active_processes,
+            max_cpu_seconds=effective_cpu_seconds,
+        )
+        if os.name == "nt"
+        else None
+    )
     job_enforced = os.name == "posix"
 
     try:
@@ -321,11 +445,8 @@ def run_sandboxed(
         return SandboxResult(stderr=f"沙箱执行失败: {e}", exit_code=126, policy=prof.policy.value)
     finally:
         if job is not None and job.handle:
-            # Close handle cleanly after process exits
-            try:
-                ctypes.WinDLL("kernel32").CloseHandle(job.handle)
-            except Exception:
-                pass
+            # Terminate any lingering grandchild processes and close handle cleanly
+            job.terminate_and_close()
 
 
 def _kill(proc: subprocess.Popen) -> None:
@@ -347,6 +468,12 @@ __all__ = [
     "ApprovalPolicy",
     "SandboxProfile",
     "SandboxResult",
+    "Win32JobObject",
+    "JOB_OBJECT_LIMIT_JOB_TIME",
+    "JOB_OBJECT_LIMIT_ACTIVE_PROCESS",
+    "JOB_OBJECT_LIMIT_PROCESS_MEMORY",
+    "JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE",
+    "check_sensitive_path_access",
     "sandbox_env",
     "sandbox_popen_kwargs",
     "run_sandboxed",

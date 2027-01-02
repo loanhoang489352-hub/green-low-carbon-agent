@@ -262,3 +262,36 @@
   3. 关键截图已保存于 `D:/green-agent/.dev-run/skill-ui-verify-20270101/`：`market-list-1280.png`、`skill-detail-tree-1280.png`、`pack-workflow-1280.png`、`pack-global-1280.png`、`pack-stage-specs-1280.png`、`pack-skills-1280.png`、`market-mobile-360.png`、`pack-mobile-360.png`。
 
 
+
+
+---
+
+## 十、技能包全 4-Tab 可编辑化（CoW 用户隔离）、13 个真实 3 层原子 Skill 落地与沙箱成熟度只读核查（`task_a0f4a8e1ac15` · 本地验收）
+
+- **日期**：2027-01-02
+- **状态**：**本地已实现并全部通过隔离自动化验证与 4 视口 Playwright 验收**（按要求未做生产部署、未执行 `git commit/push`）。
+- **设计依据**：[pack-editable-atomic-skills-20270101.md](../design/pack-editable-atomic-skills-20270101.md)
+- **沙箱只读核查报告**：[sandbox-audit-20270102.md](sandbox-audit-20270102.md)
+
+### 1. 改动清单
+1. **新增 13 个真实 3 层原子 Skill 目录（`skills/<slug>/SKILL.md` + `references/*.md`）**：
+   - 低碳出行全能包（7 个）：`travel-intent-intake`、`travel-route-acquisition`、`travel-itinerary-orchestrator`、`travel-carbon-audit`、`travel-preference-ranker`、`travel-behavior-closure`、`travel-delivery-presenter`；
+   - 家庭节能全能包（6 个）：`energy-profile-belief-sync`、`energy-tariff-subsidy-lookup`、`energy-feasibility-filter`、`energy-utility-v2-ranker`、`energy-behavior-closure`、`energy-interactive-reporter`；
+   - 全部 13 份 100% 通过 `standard.validate_package`、`validate_skill_package_three_tier` 与 `safety.scan_package`（`unauthorized == []`）。
+2. **市场注册、按用户卸载/重加与全部技能包 4-Tab 用户隔离 CoW 覆盖层**：
+   - `src/skill_market/catalog.py`：新增 `PACK_ATOMIC_SKILL_SLUGS` 与 `atomic_pack_entries()`（不改动 `quality.py` 与既有 `local_entries()`）；
+   - `src/skill_market/files.py`：显式映射 13 个原子 Skill 目录以支持 IDE 目录树浏览（同时保持 `test_skill_files_20261115.py` 零回归）；
+   - `src/skill_market/pack_workflow.py`：升级 `load_pack_four_tabs()` 合并真实 `SKILL.md` 中文名与描述（彻底消除「该技能包挂载的原子能力」占位文案），新增 `PackWorkflowEngine.for_user(user_id, pack_id)` 运行时优先加载用户 CoW 覆盖层；
+   - `src/skill_market/user_workspace.py`：新增 `get_user_skill_state`/`set_user_skill_installed`（按用户隔离卸载/重新加入）、`resolve_pack_dir_for_user`/`ensure_user_pack_cow`/`delete_user_pack_stage_file`/`reset_user_pack`（官方内置包首次编辑自动 CoW 克隆到用户隔离目录，支持一键恢复官方默认，同步更新 `workflow.json` `mounted_skills`）；
+   - `src/server/routers/skills.py` & `src/server/app.py`：合并用户级原子技能状态与 CoW 技能包覆盖层，新增 `POST /api/packs/user/stage-delete`、`POST /api/packs/user/reset`、`POST /api/skills/user/visibility`，并放行公网鉴权用户隔离 `/api/skills/user/*` 路由。
+3. **前端全 4-Tab 直接编辑与一键恢复默认**：
+   - `web/skills.js` & `web/skill-market-v2.css`：修复 `/api/packs/detail` 水合契约与 `loadSkillMarket({ keepDetail: true })` 防保存后关闭弹窗；为所有技能包（含官方内置包）开放 Tab 1 JSON 实时语法校验编辑与 `+ 添加步骤`、Tab 2 业务要求编辑保存、Tab 3 新建目录/新建规范/编辑/删除、Tab 4 真实描述展示 + 查看详情 + 移除 + `+ 添加技能` 选择器，以及顶部「个人已定制」徽章与「恢复官方默认」按钮；原子 Skill 卡片支持单用户「卸载 / 重新加入」。
+4. **新增自动化测试与沙箱只读核查**：
+   - `tests/test_pack_editable_atomic_skills_20270101.py`（5 项全覆盖）；
+   - `tests/pack_editable_verify_20270101.cjs`（4 视口 Playwright E2E + 关键验收截图留档于 `.dev-run/pack-editable-verify-20270101/`）；
+   - `docs/operations/sandbox-audit-20270102.md`（代码侧 6 链路实测 + 本机 Docker 29.5.2 / WSL2 只读探测 + P0/P1/P2 三阶段沙箱蓝图）。
+
+### 2. 验证结果
+- **31 组隔离 Python 回归套件**：`460 passed, 0 failed in 66.87s`；
+- **4 视口 Playwright 端到端验收**：`1280×800`、`360×740`、`1440×900`、`390×844` **4/4 全过**，9/9 交互与反回退断言全过，零横向溢出；截图保存于 `D:/green-agent/.dev-run/pack-editable-verify-20270101/`；
+- **沙箱成熟度实测**：`run_isolated_python_calc` 的 AST 门禁与 Win32 Job Object (`job_enforced=True`) 及 `sandbox_env()` 环境变量净化生效，但 `run_sandboxed` 缺少 OS 级 FS 隔离（可读取 `.env`）与 OS 级 Egress/SSRF 拦截（raw socket 可直连 `127.0.0.1:8001`）；宿主机已装 Docker 29.5.2 与 WSL2（当前未启动），已输出 P0/P1/P2 三阶段建设方案。

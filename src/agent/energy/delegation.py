@@ -21,8 +21,16 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Any, Optional, Sequence
 
+from agent.confirmation import (
+    ActionRisk,
+    ConfirmationContract,
+    PermissionMode,
+    WriteAuthorizationDecision,
+    evaluate_write_authorization,
+    intersect_permission_modes,
+)
 from paths import HOUSEHOLDS_DB
 
 logger = logging.getLogger(__name__)
@@ -62,19 +70,50 @@ class DelegationDecision:
     echo_only: bool                # 是否只 echo 不存(3 档)
 
 
-def should_ask_confirmation(level: int) -> bool:
-    """Level 2/3 需要确认(API 拦截写操作)
+def permission_mode_from_delegation(level: Any) -> PermissionMode:
+    """Translate household DelegationLevel (or stored 0..3 value) into named PermissionMode.
 
-    Args:
-        level: 委托级别(0/1/2/3)
-
-    Returns:
-        True = 需要 confirmation,False = 直接做
+    Mapping (never conflated with generic confirmation raw integer 3):
+      0 (FULL_AUTO)    -> PermissionMode.AUTO_WRITE
+      1 (ASSUMED_AUTO) -> PermissionMode.AUTO_WRITE
+      2 (MULTI_CHOICE) -> PermissionMode.CONFIRM_BEFORE_WRITE
+      3 (ECHO_ONLY)    -> PermissionMode.ECHO_ONLY
+    Any None, bool, invalid value, or unrecognized input FAILS CLOSED to ECHO_ONLY.
     """
-    return int(level) >= DelegationLevel.MULTI_CHOICE.value
+    if isinstance(level, PermissionMode):
+        return level
+    if level is None or isinstance(level, bool):
+        return PermissionMode.ECHO_ONLY
+    if isinstance(level, DelegationLevel):
+        raw = level.value
+    elif isinstance(level, int):
+        raw = level
+    else:
+        try:
+            if isinstance(level, float) and not level.is_integer():
+                return PermissionMode.ECHO_ONLY
+            raw = int(level)
+        except (TypeError, ValueError):
+            return PermissionMode.ECHO_ONLY
+    if raw in (DelegationLevel.FULL_AUTO.value, DelegationLevel.ASSUMED_AUTO.value):
+        return PermissionMode.AUTO_WRITE
+    if raw == DelegationLevel.MULTI_CHOICE.value:
+        return PermissionMode.CONFIRM_BEFORE_WRITE
+    return PermissionMode.ECHO_ONLY
 
 
-def decide_for_write(level: int) -> DelegationDecision:
+def is_echo_only_delegation(level: Any) -> bool:
+    """Return True if the household delegation level/mode forbids persistence (fail-closed)."""
+    return permission_mode_from_delegation(level) == PermissionMode.ECHO_ONLY
+
+
+def should_ask_confirmation(level: Any) -> bool:
+    """Level 2/3 (or PermissionMode != AUTO_WRITE) requires confirmation."""
+    mode = permission_mode_from_delegation(level)
+    return mode != PermissionMode.AUTO_WRITE
+
+
+def decide_for_write(level: Any, *, confirmed: bool = False) -> DelegationDecision:
     """根据委托级别,返回写操作策略
 
     行为对照:
@@ -83,14 +122,60 @@ def decide_for_write(level: int) -> DelegationDecision:
          (激活交给调用方,这里只是 write 策略)
       1: persist=True,  confirmation_required=False,
          variant_mode=False, echo_only=False
-      2: persist=False, confirmation_required=True,
+      2: persist=False (until confirmed), confirmation_required=True,
          variant_mode=True,  echo_only=False
-         (用户选完 variant 后会再调一次 level=0/1 路径持久化)
-      3: persist=False, confirmation_required=True,
-         variant_mode=False, echo_only=True
+      3 (or invalid/None): persist=False ALWAYS EVEN IF confirmed=True,
+         confirmation_required=True, variant_mode=False, echo_only=True
     """
-    level = int(level)
-    if level == 0:
+    if isinstance(level, PermissionMode):
+        if level == PermissionMode.AUTO_WRITE:
+            return DelegationDecision(
+                level=DelegationLevel.ASSUMED_AUTO.value,
+                should_persist=True,
+                should_activate=False,
+                confirmation_required=False,
+                variant_mode=False,
+                echo_only=False,
+            )
+        if level in (PermissionMode.CONFIRM_BEFORE_WRITE, PermissionMode.SUGGEST_ONLY):
+            return DelegationDecision(
+                level=DelegationLevel.MULTI_CHOICE.value,
+                should_persist=bool(confirmed),
+                should_activate=False,
+                confirmation_required=True,
+                variant_mode=True,
+                echo_only=False,
+            )
+        return DelegationDecision(
+            level=DelegationLevel.ECHO_ONLY.value,
+            should_persist=False,
+            should_activate=False,
+            confirmation_required=True,
+            variant_mode=False,
+            echo_only=True,
+        )
+
+    if level is None or isinstance(level, bool):
+        return DelegationDecision(
+            level=DelegationLevel.ECHO_ONLY.value,
+            should_persist=False,
+            should_activate=False,
+            confirmation_required=True,
+            variant_mode=False,
+            echo_only=True,
+        )
+    try:
+        lvl = int(level)
+    except (TypeError, ValueError):
+        return DelegationDecision(
+            level=DelegationLevel.ECHO_ONLY.value,
+            should_persist=False,
+            should_activate=False,
+            confirmation_required=True,
+            variant_mode=False,
+            echo_only=True,
+        )
+    if lvl == 0:
         return DelegationDecision(
             level=0,
             should_persist=True,
@@ -99,7 +184,7 @@ def decide_for_write(level: int) -> DelegationDecision:
             variant_mode=False,
             echo_only=False,
         )
-    if level == 1:
+    if lvl == 1:
         return DelegationDecision(
             level=1,
             should_persist=True,
@@ -108,16 +193,16 @@ def decide_for_write(level: int) -> DelegationDecision:
             variant_mode=False,
             echo_only=False,
         )
-    if level == 2:
+    if lvl == 2:
         return DelegationDecision(
             level=2,
-            should_persist=False,
+            should_persist=bool(confirmed),
             should_activate=False,
             confirmation_required=True,
             variant_mode=True,
             echo_only=False,
         )
-    # level == 3
+    # level == 3 or unknown -> FAIL-CLOSED: ECHO_ONLY ALWAYS forbids persistence even if confirmed=True
     return DelegationDecision(
         level=3,
         should_persist=False,
@@ -125,6 +210,96 @@ def decide_for_write(level: int) -> DelegationDecision:
         confirmation_required=True,
         variant_mode=False,
         echo_only=True,
+    )
+
+
+def get_permission_mode_for_user(user_id: str) -> PermissionMode:
+    """Read user's household delegation strictly and return a named PermissionMode.
+
+    Any lookup failure or corrupted DB value FAILS CLOSED to PermissionMode.ECHO_ONLY.
+    """
+    try:
+        level = get_delegation_level(user_id, strict=True)
+    except Exception:
+        return PermissionMode.ECHO_ONLY
+    return permission_mode_from_delegation(level)
+
+
+def authorize_household_write(
+    *,
+    user_id: Optional[str] = None,
+    household_level: Any = None,
+    extra_modes: Sequence[PermissionMode] = (),
+    risk: Any = ActionRisk.MEDIUM,
+    confirmed: bool = False,
+    contract: Optional[ConfirmationContract] = None,
+    session_id: Optional[str] = None,
+    purpose: Optional[str] = None,
+    action: Optional[str] = None,
+    payload: Any = None,
+    payload_digest: Optional[str] = None,
+    object_version: Any = None,
+    idempotency_key: Optional[str] = None,
+    now: Optional[datetime] = None,
+    require_contract: Optional[bool] = None,
+) -> WriteAuthorizationDecision:
+    """Authorize a household write by intersecting household delegation with any extra layers.
+
+    - If household_level is omitted, looks up user_id strictly; lookup failures fail closed
+      to ECHO_ONLY and forbid persistence EVEN IF confirmed=True.
+    - If household_level is ECHO_ONLY (3), ALWAYS forbids persistence EVEN IF confirmed=True
+      or a valid ConfirmationContract is supplied.
+    - Takes strict intersection across household mode and all extra_modes.
+    """
+    if household_level is not None:
+        hh_mode = permission_mode_from_delegation(household_level)
+    elif user_id:
+        try:
+            lvl = get_delegation_level(user_id, strict=True)
+            hh_mode = permission_mode_from_delegation(lvl)
+        except Exception:
+            return WriteAuthorizationDecision(
+                allowed=False,
+                requires_confirmation=False,
+                echo_only=True,
+                effective_mode=PermissionMode.ECHO_ONLY,
+                reason="permission_read_failed",
+            )
+    else:
+        return WriteAuthorizationDecision(
+            allowed=False,
+            requires_confirmation=False,
+            echo_only=True,
+            effective_mode=PermissionMode.ECHO_ONLY,
+            reason="permission_context_missing",
+        )
+
+    all_modes = [hh_mode, *list(extra_modes)]
+    effective = intersect_permission_modes(*all_modes)
+    if effective == PermissionMode.ECHO_ONLY:
+        return WriteAuthorizationDecision(
+            allowed=False,
+            requires_confirmation=False,
+            echo_only=True,
+            effective_mode=PermissionMode.ECHO_ONLY,
+            reason="echo_only_forbidden",
+        )
+
+    return evaluate_write_authorization(
+        risk=risk,
+        permission_modes=all_modes,
+        confirmed=confirmed,
+        contract=contract,
+        session_id=session_id,
+        user_id=user_id,
+        purpose=purpose,
+        action=action,
+        payload=payload,
+        payload_digest=payload_digest,
+        object_version=object_version,
+        idempotency_key=idempotency_key,
+        now=now,
+        require_contract=require_contract,
     )
 
 
@@ -270,7 +445,12 @@ __all__ = [
     "DelegationLevel",
     "DelegationReadError",
     "DelegationDecision",
+    "PermissionMode",
     "LEVEL_LABELS",
+    "permission_mode_from_delegation",
+    "is_echo_only_delegation",
+    "get_permission_mode_for_user",
+    "authorize_household_write",
     "should_ask_confirmation",
     "decide_for_write",
     "get_delegation_level",

@@ -29,6 +29,10 @@ def evaluate_cycling_weather(
     """
     if not isinstance(weather, dict) or not weather:
         return None, ''
+    from .outdoor import restriction
+    reason = restriction(weather.get('outdoor'))
+    if reason:
+        return False, reason
     if weather.get('cycling_ok') is False:
         return False, str(weather.get('note') or '当前天气不适宜骑行')
     code = weather.get('weathercode')

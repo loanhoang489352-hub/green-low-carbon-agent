@@ -18,7 +18,15 @@ import sys
 import tempfile
 from typing import Any, Dict, List, Optional
 
-from utils.sandbox import ApprovalPolicy, SandboxPolicy, SandboxProfile, run_sandboxed
+from utils.egress_guard import EgressBlockedError, validate_egress_url
+from utils.sandbox import (
+    ApprovalPolicy,
+    SandboxPolicy,
+    SandboxProfile,
+    check_sensitive_path_access,
+    run_sandboxed,
+)
+from utils.sandbox_docker import DockerContainerExecutor, get_sandbox_executor
 
 MAX_HTML_REPORT_BYTES = 512 * 1024  # 512 KiB clean self-contained HTML ceiling
 
@@ -34,6 +42,7 @@ _FORBIDDEN_HTML_PATTERNS = (
 _FORBIDDEN_CALC_TOKENS = (
     "__import__", "importlib", "subprocess", "socket", "urllib", "http.client",
     "ctypes", "os.system", "os.popen", "shutil", "pathlib", "open(", "eval(", "exec(",
+    ".env", "data-prod", ".git/config",
 )
 
 
@@ -108,6 +117,10 @@ def _audit_calc_ast(code: str) -> Optional[str]:
         elif isinstance(node, _ast.Name):
             if str(node.id) in _FORBIDDEN_AST_CALLS or (str(node.id).startswith("__") and str(node.id).endswith("__")):
                 return f"forbidden_name:{node.id}"
+        elif isinstance(node, _ast.Constant) and isinstance(node.value, str):
+            sensitive_reason = check_sensitive_path_access(node.value)
+            if sensitive_reason:
+                return sensitive_reason
     return None
 
 
@@ -149,36 +162,46 @@ def run_isolated_python_calc(
         timeout_seconds=timeout_seconds,
         max_output_bytes=256 * 1024,
     )
+    executor = get_sandbox_executor()
     with tempfile.TemporaryDirectory(prefix="green_sandbox_") as tmpdir:
         script_path = Path(tmpdir) / "calc.py"
         script_path.write_text(wrapper, encoding="utf-8")
-        res = run_sandboxed(
-            sys.executable,
-            ["-I", str(script_path), json.dumps(payload, ensure_ascii=False)],
-            timeout=timeout_seconds,
-            cwd=tmpdir,
+        if isinstance(executor, DockerContainerExecutor):
+            cmd_bin = "python3"
+            cmd_args = ["-I", "/workspace/calc.py", json.dumps(payload, ensure_ascii=False)]
+        else:
+            cmd_bin = sys.executable
+            cmd_args = ["-I", str(script_path), json.dumps(payload, ensure_ascii=False)]
+        res = executor.run(
+            cmd_bin,
+            cmd_args,
             profile=profile,
+            cwd=tmpdir,
         )
+    sandbox_meta = res.to_dict()
+    sandbox_meta["backend"] = executor.backend_name
+    if executor.fallback_reason:
+        sandbox_meta["fallback_reason"] = executor.fallback_reason
     if not res.ok:
         return {
             "ok": False,
             "error": res.stderr.strip() or f"exit_code={res.exit_code}",
             "timed_out": res.timed_out,
-            "sandbox": res.to_dict(),
+            "sandbox": sandbox_meta,
         }
     try:
         parsed = json.loads(res.stdout.strip().splitlines()[-1])
         return {
             "ok": bool(parsed.get("ok")),
             "result": parsed.get("result"),
-            "sandbox": res.to_dict(),
+            "sandbox": sandbox_meta,
         }
     except Exception as exc:
         return {
             "ok": False,
             "error": f"invalid_sandbox_json:{exc}",
             "stdout": res.stdout[:400],
-            "sandbox": res.to_dict(),
+            "sandbox": sandbox_meta,
         }
 
 
@@ -187,4 +210,8 @@ __all__ = [
     "HtmlSandboxAudit",
     "audit_html_artifact",
     "run_isolated_python_calc",
+    "validate_egress_url",
+    "EgressBlockedError",
+    "check_sensitive_path_access",
+    "get_sandbox_executor",
 ]

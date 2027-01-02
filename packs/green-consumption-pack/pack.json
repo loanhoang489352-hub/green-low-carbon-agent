@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "green-consumption-pack",
+  "name_cn": "绿色消费与生命周期决策包",
+  "version": "1.0.0",
+  "domain": "consumption",
+  "description": "面向数码产品与家电的绿色消费全生命周期（LCA/LCC）决策包：并行评估维修、二手（隐含碳按20%-30%计提不记0）与新品年化碳排区间，缺品牌实测显式标注品类均值估算并执行反漂绿硬护栏。",
+  "author": "Green Agent Core",
+  "license": "MIT",
+  "triggers": ["绿色消费", "二手", "笔记本维修", "换新碳排", "反漂绿", "产品碳足迹", "PCF"],
+  "skills": [
+    {"id": "green-consumption-lca", "name_cn": "绿色消费全生命周期与反漂绿评估", "role": "critical", "mandatory": true, "version": "1.0.0"},
+    {"id": "appliance-lifecycle-cost", "name_cn": "家电全生命周期LCC与光储谷电调度", "role": "critical", "version": "1.0.0"},
+    {"id": "policy-boundary-evidence-gate", "name_cn": "口径边界核验与反混淆拒答门禁", "role": "critical", "version": "1.0.0"}
+  ],
+  "orchestration_dag": {
+    "engine": "GreenConsumptionPipeline",
+    "max_repair_passes": 1,
+    "nodes": [
+      {"id": "green-consumption-lca", "label": "1.维修/二手/新品年化LCA区间评估", "role": "critical", "stage": "audit", "locked": true},
+      {"id": "appliance-lifecycle-cost", "label": "2.NIST全生命周期成本与回本期核验", "role": "critical", "stage": "cost"},
+      {"id": "policy-boundary-evidence-gate", "label": "3.反漂绿与用电重叠边界门禁", "role": "critical", "stage": "gate", "locked": true}
+    ],
+    "edges": [
+      {"from": "green-consumption-lca", "to": "appliance-lifecycle-cost"},
+      {"from": "appliance-lifecycle-cost", "to": "policy-boundary-evidence-gate"}
+    ],
+    "gates": [
+      {"id": "G1_anti_greenwashing", "label": "反漂绿硬护栏（禁绝对零碳/100%环保）"},
+      {"id": "G2_secondhand_embodied_nonzero", "label": "二手制造隐含碳按20%-30%计提禁记0"},
+      {"id": "G3_category_avg_disclosure", "label": "缺品牌PCF强制标按品类均值估算"}
+    ],
+    "locked_gates": ["green-consumption-lca", "policy-boundary-evidence-gate", "G1_anti_greenwashing", "G2_secondhand_embodied_nonzero"]
+  },
+  "knowledge_bindings": {
+    "vector_collections": ["green_agent_knowledge"],
+    "curated_docs": ["curated_v2/appliance_efficiency_standards_gb2025.md"],
+    "neo4j_ontology_domains": ["policy", "energy"],
+    "retrieval_mode": "3way_rrf_plus_ontology"
+  },
+  "mcp_bindings": [],
+  "report_capability": {
+    "enabled": false,
+    "sandbox_audited": true,
+    "template": "none",
+    "interactive_widgets": ["lca_interval_compare", "anti_greenwashing_seal"]
+  },
+  "theory_highlights": [
+    "维修/二手/新品三路径年化 LCA 区间与严格支配判定",
+    "二手隐含碳 20%-30% 计提 + 品类均值诚实披露",
+    "反漂绿硬护栏与家庭电费使用期重叠防双算"
+  ],
+  "permissions": []
+}

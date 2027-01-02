@@ -17,6 +17,35 @@ from .state_machine import DialogStateMachine
 _FAST_CLASSIFIER = None
 
 
+_CALCULATOR_TASKS = {
+    "diet_consumption_lca": r"碳足迹|碳排|排放|减排|生命周期|LCA|食品替代",
+    "ev_and_smart_home_scheduler": r"定时|排程|调度|充电计划|几点充电|何时充电|谷电充电|充电时段",
+    "household_energy_budget": r"水电气|电水气|用电|用水|用气|燃气|用能|能源|家庭用量|家庭协作打卡",
+    "carbon_inclusive_ledger": r"(?:碳普惠|碳积分|减排凭证).{0,24}(?:对账|核对|核验|凭证|差额|到账)"
+                               r"|(?:对账|核对|核验|查账).{0,24}(?:碳普惠|碳积分|减排凭证)",
+}
+
+
+def lifestyle_calculators(text):
+    """Narrow explicit calculations to tools the progressive router also offers."""
+    from agent.skill_router import DEFAULT_SKILL_SPECS
+    from agent.turn_memory import personal_history_only
+
+    if (not text or personal_history_only(text) or
+            re.search(r"撤回|忘掉|删除|清除|记住|记一下|别忘|取消|停止|不要|不想|不需要|不用|"
+                      r"反馈|不对|有误|错了|不准|不满意|已完成|已打卡|已经打卡|"
+                      r"什么是|是什么|为何|为什么|原理|科普|解释|定义|政策|方法学|"
+                      r"怎么走|怎么去|出行规划|旅行计划|节能方案|家庭节能规划", text)):
+        return ()
+    return tuple(
+        tool for spec in DEFAULT_SKILL_SPECS
+        if spec.domain == "lifestyle" or spec.name == "carbon_accounting"
+        if spec.allow_implicit_invocation and re.search(spec.trigger_pattern, text, re.I)
+        for tool in spec.tool_names
+        if tool in _CALCULATOR_TASKS and re.search(_CALCULATOR_TASKS[tool], text, re.I)
+    )
+
+
 def _fast_classifier():
     """Resolve the current account on every request; factory owns its cache.
 
@@ -137,6 +166,17 @@ class Router:
         if is_location_question(text):
             self._skip_jev('deterministic_control')
             return result('explain', 'location_query', 'interrupt' if active else 'new', domain='general')
+        # Keep slot answers and controls above this branch. A budget review or
+        # a timed appliance run should not initiate the general energy survey.
+        from agent.skill_router import standalone_mobility
+        if standalone_mobility(text):
+            self._skip_jev('deterministic_control')
+            return result('advise', 'advice_request', 'interrupt' if active else 'new',
+                          domain='general', rule='mobility_query')
+        if lifestyle_calculators(text):
+            self._skip_jev('deterministic_control')
+            return result('advise', 'advice_request', 'interrupt' if active else 'new',
+                          domain='general', rule='lifestyle_calculation')
         if is_green_knowledge_query(text):
             expected = result('explain', 'knowledge_query', 'interrupt' if active else 'new', domain='general', rule='green_knowledge')
             _skip_det_jev = os.getenv('GREEN_AGENT_DETERMINISTIC_SKIP_JEV', '1').strip().lower() not in ('0', 'false', 'off')

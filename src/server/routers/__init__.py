@@ -66,6 +66,10 @@ def register_all_routes(registry) -> None:
     if os.environ.get("ENABLE_ENERGY", "true").lower() in ("1", "true", "yes", "on"):
         from .energy import register_energy_routes
         register_energy_routes(registry)
+        from .bill_ocr import register_bill_ocr_routes
+        register_bill_ocr_routes(registry)
+        from .private_sync import register_private_sync_routes
+        register_private_sync_routes(registry)
         import logging
         logging.getLogger("server.routers").info(
             "[energy] 8 路由已注册(profile读写/plan/today/complete/stats/actions/delegation)"

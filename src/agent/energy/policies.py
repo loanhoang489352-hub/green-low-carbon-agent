@@ -16,8 +16,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+import math
+from numbers import Real
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
@@ -562,3 +565,537 @@ GAS_STANDARDS: List[GasSavingStandard] = [
         source="GB 20665-2015",
     ),
 ]
+
+
+# ========== A02: 版本化家电补贴政策与跨年有效期校验 ==========
+
+_SHANGHAI_TZ = timezone(timedelta(hours=8))
+
+POLICY_STATE_LABELS: Dict[str, str] = {
+    "pending_verification": "待核验",
+    "expired": "已过期",
+    "regional_conditions_required": "需满足地区条件",
+}
+
+REQUIRED_ELIGIBILITY_MATERIALS: Tuple[str, ...] = (
+    "invoice_or_label_verified",
+    "quota_verified",
+    "local_implementation_verified",
+    "claim_channel_verified",
+)
+
+SUBSIDY_POLICY_RULES: Dict[str, Dict[str, Any]] = {
+    "2026": {
+        "rule_version": "2026",
+        "valid_from": "2026-01-01",
+        "valid_until": "2026-12-31",
+        "updated_at": "2025-12-31",
+        "source": "国家发改委、财政部《关于2026年实施大规模设备更新和消费品以旧换新政策的通知》（发改环资〔2025〕1745号）",
+        "source_url": "https://www.mofcom.gov.cn/zwgk/zcfb/art/2025/art_fca1a108eea64d0a858c6d6136455d45.html",
+        "covered_categories": (
+            "冰箱", "冰柜", "洗衣机", "洗烘", "电视", "空调", "电脑", "热水器", "壁挂炉",
+        ),
+        "rate": 0.15,
+        "cap_cny": 1500.0,
+        "required_grade": "1级",
+    },
+    "2027": {
+        "rule_version": "2027",
+        "valid_from": "2027-01-01",
+        "valid_until": "2027-12-31",
+        "updated_at": "2026-12-29",
+        "source": "国家发展改革委、财政部2027年消费品以旧换新政策通知及补助标准附件",
+        "source_url": "https://zfxxgk.ndrc.gov.cn/web/iteminfo.jsp?id=20692",
+        "annex_url": "https://www.ndrc.gov.cn/xwdt/tzgg/202612/P020261229674372709351.pdf#page=1",
+        "verified_annex_categories": {
+            "燃气热水器": {
+                "rate": 0.15,
+                "cap_cny": 500.0,
+                "required_grade": "1级",
+                "program": "2027年国家附件1级能效燃气热水器以旧换新试算",
+            },
+        },
+        "default_review_status": "pending_review",
+    },
+}
+
+# 缓存按规则参数保存最近一次命中记录，但每次查询均强制用 purchase_date 对 valid_until 做实时失效校验，
+# 严禁 2026-12-31 命中缓存被 2027-01-01+ 复用。
+_POLICY_HIT_CACHE: Dict[Tuple[str, str, str, str, float], Dict[str, Any]] = {}
+
+
+def clear_policy_validity_cache() -> None:
+    """清空政策校验缓存（供隔离测试与复现使用）。"""
+    _POLICY_HIT_CACHE.clear()
+
+
+def _parse_shanghai_date(purchase_date: Union[str, date, datetime, None]) -> Optional[date]:
+    """解析交易日期，带时区时间戳统一折算到 Asia/Shanghai (+08:00) 日历日。"""
+    if purchase_date is None:
+        return None
+    if isinstance(purchase_date, datetime):
+        dt = purchase_date.astimezone(_SHANGHAI_TZ) if purchase_date.tzinfo else purchase_date
+        return dt.date()
+    if isinstance(purchase_date, date):
+        return purchase_date
+    if not isinstance(purchase_date, str):
+        return None
+    raw = purchase_date.strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        if "T" in raw or " " in raw:
+            dt = datetime.fromisoformat(raw)
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(_SHANGHAI_TZ)
+            return dt.date()
+        return date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _validate_price(price: Any) -> float:
+    if isinstance(price, bool) or not isinstance(price, Real):
+        raise ValueError("price must be a finite nonnegative number")
+    val = float(price)
+    if not math.isfinite(val) or val < 0:
+        raise ValueError("price must be a finite nonnegative number")
+    return val
+
+
+def _extract_verified_materials(eligibility_materials: Any) -> set[str]:
+    if eligibility_materials is None:
+        return set()
+    if isinstance(eligibility_materials, dict):
+        return {str(k).strip() for k, v in eligibility_materials.items() if bool(v)}
+    if isinstance(eligibility_materials, (list, tuple, set, frozenset)):
+        return {str(item).strip() for item in eligibility_materials if str(item).strip()}
+    return set()
+
+
+def _is_tier_1_grade(grade: str) -> bool:
+    txt = str(grade or "").strip()
+    return ("1" in txt or "一" in txt) and ("2" not in txt and "二" not in txt and "3" not in txt and "三" not in txt)
+
+
+def policy_validity_checker(
+    purchase_date: Union[str, date, datetime, None],
+    jurisdiction: str = "全国",
+    category: str = "",
+    grade: str = "",
+    price: float = 0.0,
+    rule_version: Optional[str] = None,
+    eligibility_materials: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """按交易日期、地区、品类、能效等级与资格材料校验补贴规则有效性。
+
+    红线约束:
+      - 2026 规则仅在 2026-01-01 至 2026-12-31 历史回放有效，绝不静默沿用到 2027 年；
+      - 已过期规则或未核验资格材料绝不计入 certain_subsidy_cny（确定可扣除补贴为 0）；
+      - 输出三态标签严格使用: 待核验 / 已过期 / 需满足地区条件，禁止「必得」「必领」等承诺表述；
+      - 实际申领状态单独列示（actual_claim_status），不与规则试算混淆。
+    """
+    numeric_price = _validate_price(price)
+    parsed_date = _parse_shanghai_date(purchase_date)
+    jur = str(jurisdiction or "").strip()
+    cat = str(category or "").strip()
+    grd = str(grade or "").strip()
+    req_version = str(rule_version).strip() if rule_version is not None and str(rule_version).strip() else None
+
+    if parsed_date is None:
+        return {
+            "status": "unverified",
+            "rule_status": "unverified",
+            "policy_state_code": "pending_verification",
+            "policy_state_label": POLICY_STATE_LABELS["pending_verification"],
+            "rule_version": req_version,
+            "purchase_date": str(purchase_date) if purchase_date is not None else None,
+            "jurisdiction": jur or None,
+            "category": cat,
+            "grade": grd,
+            "price_cny": numeric_price,
+            "validity_window": None,
+            "eligible": None,
+            "excluded_from_eligible_list": False,
+            "new_policy_eligibility": "UNKNOWN",
+            "rule_estimate_cny": None,
+            "certain_subsidy_cny": 0.0,
+            "rate_pct": None,
+            "cap_cny": None,
+            "missing_reasons": ["missing_or_invalid_purchase_date"],
+            "actual_claim_status": "not_submitted",
+            "source": None,
+            "source_ref": None,
+            "source_url": None,
+            "updated_at": None,
+            "note": "缺少有效交易日期，无法判定适用年度补贴规则，请补充交易日期后核验。",
+        }
+
+    iso_date = parsed_date.isoformat()
+    verified_materials = _extract_verified_materials(eligibility_materials)
+    missing_materials = [m for m in REQUIRED_ELIGIBILITY_MATERIALS if m not in verified_materials]
+    if not jur:
+        missing_materials.append("missing_jurisdiction")
+
+    # 确定目标规则版本：显式指定优先，否则按交易年份选择（绝不把 2027 路由到 2026）
+    effective_version = req_version or str(parsed_date.year)
+
+    # 1. 显式查询 2026 规则，但交易日期已跨入 2027（或不在 2026 窗口内）
+    if effective_version == "2026":
+        rule_2026 = SUBSIDY_POLICY_RULES["2026"]
+        valid_from = date.fromisoformat(rule_2026["valid_from"])
+        valid_until = date.fromisoformat(rule_2026["valid_until"])
+        cache_key = ("2026", jur or "全国", cat, grd, numeric_price)
+        if parsed_date < valid_from or parsed_date > valid_until:
+            # 即使缓存里曾有 2026-12-31 命中记录，也必须强制返回 EXPIRED 且不可复用
+            _POLICY_HIT_CACHE.pop(cache_key, None)
+            return {
+                "status": "expired",
+                "rule_status": "EXPIRED",
+                "policy_state_code": "expired",
+                "policy_state_label": POLICY_STATE_LABELS["expired"],
+                "rule_version": "2026",
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2026["valid_from"], "end": rule_2026["valid_until"]},
+                "eligible": False,
+                "excluded_from_eligible_list": True,
+                "new_policy_eligibility": "UNKNOWN",
+                "rule_estimate_cny": None,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": None,
+                "cap_cny": None,
+                "missing_reasons": ["rule_2026_expired_for_purchase_date", "new_policy_eligibility_unknown"],
+                "actual_claim_status": "not_eligible_expired_rule",
+                "source": rule_2026["source"],
+                "source_ref": rule_2026["source"],
+                "source_url": rule_2026["source_url"],
+                "updated_at": rule_2026["updated_at"],
+                "note": "2026年补贴规则已于2026-12-31到期，不适用于当前交易日期，已从可享列表排除；新年度政策资格待核验。",
+            }
+
+        # 2026 历史回放（2026-01-01 ~ 2026-12-31）
+        in_scope = any(k in cat for k in rule_2026["covered_categories"])
+        grade_ok = _is_tier_1_grade(grd)
+        if not in_scope:
+            return {
+                "status": "ineligible",
+                "rule_status": "active",
+                "policy_state_code": "pending_verification",
+                "policy_state_label": POLICY_STATE_LABELS["pending_verification"],
+                "rule_version": "2026",
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2026["valid_from"], "end": rule_2026["valid_until"]},
+                "eligible": False,
+                "excluded_from_eligible_list": True,
+                "new_policy_eligibility": "UNKNOWN",
+                "rule_estimate_cny": 0.0,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": 0,
+                "cap_cny": 0.0,
+                "missing_reasons": ["category_not_in_2026_national_scope"],
+                "actual_claim_status": "not_submitted",
+                "source": rule_2026["source"],
+                "source_ref": rule_2026["source"],
+                "source_url": rule_2026["source_url"],
+                "updated_at": rule_2026["updated_at"],
+                "note": f"「{cat}」不在2026年全国统一6大类家电补贴清单内，请查阅地方自主拓展细则。",
+            }
+        if not grade_ok:
+            return {
+                "status": "ineligible",
+                "rule_status": "active",
+                "policy_state_code": "pending_verification",
+                "policy_state_label": POLICY_STATE_LABELS["pending_verification"],
+                "rule_version": "2026",
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2026["valid_from"], "end": rule_2026["valid_until"]},
+                "eligible": False,
+                "excluded_from_eligible_list": True,
+                "new_policy_eligibility": "UNKNOWN",
+                "rule_estimate_cny": 0.0,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": 0,
+                "cap_cny": 0.0,
+                "missing_reasons": ["energy_grade_not_tier_1"],
+                "actual_claim_status": "not_submitted",
+                "source": rule_2026["source"],
+                "source_ref": rule_2026["source"],
+                "source_url": rule_2026["source_url"],
+                "updated_at": rule_2026["updated_at"],
+                "note": "2026年全国统一政策限定补贴1级能效或1级水效产品。",
+            }
+
+        estimate = round(min(numeric_price * rule_2026["rate"], rule_2026["cap_cny"]), 2)
+        if missing_materials:
+            result = {
+                "status": "needs_eligibility_check",
+                "rule_status": "active",
+                "policy_state_code": "pending_verification",
+                "policy_state_label": POLICY_STATE_LABELS["pending_verification"],
+                "rule_version": "2026",
+                "is_historical_replay": True,
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2026["valid_from"], "end": rule_2026["valid_until"]},
+                "eligible": True,
+                "excluded_from_eligible_list": False,
+                "new_policy_eligibility": "NOT_APPLICABLE_HISTORICAL_2026",
+                "rule_estimate_cny": estimate,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": int(rule_2026["rate"] * 100),
+                "cap_cny": rule_2026["cap_cny"],
+                "missing_reasons": missing_materials,
+                "actual_claim_status": "not_submitted",
+                "source": rule_2026["source"],
+                "source_ref": rule_2026["source"],
+                "source_url": rule_2026["source_url"],
+                "updated_at": rule_2026["updated_at"],
+                "note": "按2026年历史规则试算，尚缺资格核验材料，暂不计入确定节省金额。",
+            }
+        else:
+            result = {
+                "status": "active",
+                "rule_status": "active",
+                "policy_state_code": "regional_conditions_required",
+                "policy_state_label": POLICY_STATE_LABELS["regional_conditions_required"],
+                "rule_version": "2026",
+                "is_historical_replay": True,
+                "purchase_date": iso_date,
+                "jurisdiction": jur,
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2026["valid_from"], "end": rule_2026["valid_until"]},
+                "eligible": True,
+                "excluded_from_eligible_list": False,
+                "new_policy_eligibility": "NOT_APPLICABLE_HISTORICAL_2026",
+                "rule_estimate_cny": estimate,
+                "certain_subsidy_cny": estimate,
+                "rate_pct": int(rule_2026["rate"] * 100),
+                "cap_cny": rule_2026["cap_cny"],
+                "missing_reasons": [],
+                "actual_claim_status": "not_submitted",
+                "source": rule_2026["source"],
+                "source_ref": rule_2026["source"],
+                "source_url": rule_2026["source_url"],
+                "updated_at": rule_2026["updated_at"],
+                "note": "按2026年历史规则回放测算，需满足地方实施细则与申领资金额度条件，实际以申领核发为准。",
+            }
+        _POLICY_HIT_CACHE[cache_key] = dict(result)
+        return result
+
+    # 2. 2027 规则
+    if effective_version == "2027":
+        rule_2027 = SUBSIDY_POLICY_RULES["2027"]
+        valid_from = date.fromisoformat(rule_2027["valid_from"])
+        valid_until = date.fromisoformat(rule_2027["valid_until"])
+        if parsed_date < valid_from or parsed_date > valid_until:
+            return {
+                "status": "expired" if parsed_date > valid_until else "unverified",
+                "rule_status": "EXPIRED" if parsed_date > valid_until else "unverified",
+                "policy_state_code": "expired" if parsed_date > valid_until else "pending_verification",
+                "policy_state_label": POLICY_STATE_LABELS["expired" if parsed_date > valid_until else "pending_verification"],
+                "rule_version": "2027",
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2027["valid_from"], "end": rule_2027["valid_until"]},
+                "eligible": False,
+                "excluded_from_eligible_list": True,
+                "new_policy_eligibility": "UNKNOWN",
+                "rule_estimate_cny": None,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": None,
+                "cap_cny": None,
+                "missing_reasons": ["purchase_date_outside_2027_window"],
+                "actual_claim_status": "not_submitted",
+                "source": rule_2027["source"],
+                "source_ref": rule_2027["source"],
+                "source_url": rule_2027["source_url"],
+                "updated_at": rule_2027["updated_at"],
+                "note": "交易日期不在2027年规则有效窗口内，不套用2027年条款。",
+            }
+
+        # 检查是否命中 2027 国家附件已核条目（如：燃气热水器）
+        matched_annex = None
+        for annex_cat, cfg in rule_2027["verified_annex_categories"].items():
+            if annex_cat in cat:
+                matched_annex = (annex_cat, cfg)
+                break
+
+        if matched_annex is None:
+            # 2027 年查询非已核国家附件品类（如普通空调）：
+            # 绝不静默复用 2026 规则，也不得断言地方无补贴；若属于旧版 2026 品类则显式标明旧规则已过期。
+            was_2026_cat = any(k in cat for k in SUBSIDY_POLICY_RULES["2026"]["covered_categories"])
+            cache_key_2026 = ("2026", jur or "全国", cat, grd, numeric_price)
+            _POLICY_HIT_CACHE.pop(cache_key_2026, None)
+            reasons = ["2027_category_not_in_verified_national_annex", "local_implementation_pending_review"]
+            if was_2026_cat:
+                reasons.insert(0, "rule_2026_expired_for_purchase_date")
+            return {
+                "status": "expired" if was_2026_cat else "pending_review",
+                "rule_status": "EXPIRED" if was_2026_cat else "pending_review",
+                "policy_state_code": "expired" if was_2026_cat else "pending_verification",
+                "policy_state_label": POLICY_STATE_LABELS["expired" if was_2026_cat else "pending_verification"],
+                "rule_version": "2027",
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2027["valid_from"], "end": rule_2027["valid_until"]},
+                "eligible": False if was_2026_cat else None,
+                "excluded_from_eligible_list": bool(was_2026_cat),
+                "new_policy_eligibility": "UNKNOWN",
+                "rule_estimate_cny": None,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": None,
+                "cap_cny": None,
+                "missing_reasons": reasons,
+                "actual_claim_status": "not_submitted",
+                "source": rule_2027["source"],
+                "source_ref": rule_2027["source"],
+                "source_url": rule_2027["source_url"],
+                "annex_url": rule_2027["annex_url"],
+                "updated_at": rule_2027["updated_at"],
+                "note": "2026年全国补贴规则已过期且不可沿用到2027年；该品类在2027年全国及地方适用资格待核验，不计入确定节省。",
+            }
+
+        _, annex_cfg = matched_annex
+        if not _is_tier_1_grade(grd):
+            return {
+                "status": "ineligible",
+                "rule_status": "pending_review",
+                "policy_state_code": "pending_verification",
+                "policy_state_label": POLICY_STATE_LABELS["pending_verification"],
+                "rule_version": "2027",
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2027["valid_from"], "end": rule_2027["valid_until"]},
+                "eligible": False,
+                "excluded_from_eligible_list": True,
+                "new_policy_eligibility": "INELIGIBLE_GRADE",
+                "rule_estimate_cny": 0.0,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": 0,
+                "cap_cny": 0.0,
+                "missing_reasons": ["energy_grade_not_tier_1"],
+                "actual_claim_status": "not_submitted",
+                "source": rule_2027["source"],
+                "source_ref": rule_2027["source"],
+                "source_url": rule_2027["source_url"],
+                "annex_url": rule_2027["annex_url"],
+                "updated_at": rule_2027["updated_at"],
+                "note": "2027年国家附件该品类补贴要求1级能效，当前能效等级不符。",
+            }
+
+        estimate = round(min(numeric_price * annex_cfg["rate"], annex_cfg["cap_cny"]), 2)
+        if missing_materials:
+            return {
+                "status": "needs_eligibility_check",
+                "rule_status": "pending_review",
+                "policy_state_code": "pending_verification",
+                "policy_state_label": POLICY_STATE_LABELS["pending_verification"],
+                "rule_version": "2027",
+                "purchase_date": iso_date,
+                "jurisdiction": jur or "全国",
+                "category": cat,
+                "grade": grd,
+                "price_cny": numeric_price,
+                "validity_window": {"start": rule_2027["valid_from"], "end": rule_2027["valid_until"]},
+                "eligible": True,
+                "excluded_from_eligible_list": False,
+                "new_policy_eligibility": "PENDING_VERIFICATION",
+                "rule_estimate_cny": estimate,
+                "certain_subsidy_cny": 0.0,
+                "rate_pct": int(annex_cfg["rate"] * 100),
+                "cap_cny": annex_cfg["cap_cny"],
+                "missing_reasons": missing_materials,
+                "actual_claim_status": "not_submitted",
+                "source": rule_2027["source"],
+                "source_ref": rule_2027["source"],
+                "source_url": rule_2027["source_url"],
+                "annex_url": rule_2027["annex_url"],
+                "updated_at": rule_2027["updated_at"],
+                "note": "按2027年国家附件条款试算，但尚缺资格与地方实施核验材料，暂不从成本扣除确定补贴。",
+            }
+
+        return {
+            "status": "active",
+            "rule_status": "active",
+            "policy_state_code": "regional_conditions_required",
+            "policy_state_label": POLICY_STATE_LABELS["regional_conditions_required"],
+            "rule_version": "2027",
+            "purchase_date": iso_date,
+            "jurisdiction": jur,
+            "category": cat,
+            "grade": grd,
+            "price_cny": numeric_price,
+            "validity_window": {"start": rule_2027["valid_from"], "end": rule_2027["valid_until"]},
+            "eligible": True,
+            "excluded_from_eligible_list": False,
+            "new_policy_eligibility": "ELIGIBLE_WITH_REGIONAL_CONDITIONS",
+            "rule_estimate_cny": estimate,
+            "certain_subsidy_cny": estimate,
+            "rate_pct": int(annex_cfg["rate"] * 100),
+            "cap_cny": annex_cfg["cap_cny"],
+            "missing_reasons": [],
+            "actual_claim_status": "not_submitted",
+            "source": rule_2027["source"],
+            "source_ref": rule_2027["source"],
+            "source_url": rule_2027["source_url"],
+            "annex_url": rule_2027["annex_url"],
+            "updated_at": rule_2027["updated_at"],
+            "note": "符合2027年国家附件试算条件，需满足地区实施细则与申领资金额度要求，实际以官方平台核发为准。",
+        }
+
+    # 3. 其他未知规则版本或年份
+    return {
+        "status": "unverified",
+        "rule_status": "unverified",
+        "policy_state_code": "pending_verification",
+        "policy_state_label": POLICY_STATE_LABELS["pending_verification"],
+        "rule_version": effective_version,
+        "purchase_date": iso_date,
+        "jurisdiction": jur or "全国",
+        "category": cat,
+        "grade": grd,
+        "price_cny": numeric_price,
+        "validity_window": None,
+        "eligible": None,
+        "excluded_from_eligible_list": False,
+        "new_policy_eligibility": "UNKNOWN",
+        "rule_estimate_cny": None,
+        "certain_subsidy_cny": 0.0,
+        "rate_pct": None,
+        "cap_cny": None,
+        "missing_reasons": ["no_verified_rule_for_version_or_year"],
+        "actual_claim_status": "not_submitted",
+        "source": None,
+        "source_ref": None,
+        "source_url": None,
+        "updated_at": None,
+        "note": f"未收录 {effective_version} 版本已核验补贴规则，不计入确定节省金额。",
+    }

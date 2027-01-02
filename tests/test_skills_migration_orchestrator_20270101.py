@@ -8,11 +8,13 @@ from agent.skill_router import DEFAULT_SKILL_SPECS, ProgressiveSkillRouter
 from skill_market.manifest import compute_checksum
 
 
-def test_all_six_product_skills_have_three_tier_structure_and_unreviewed_gate():
-    """All 6 product skills map to SKILL.md + Tier 3 references and stay blocked until reviewed."""
+def test_product_skills_have_three_tier_structure_and_unreviewed_gate():
+    """All product skills map to SKILL.md + Tier 3 references and stay blocked until reviewed."""
     router = ProgressiveSkillRouter()
     meta = router.metadata_index()
-    assert len(meta) == 6
+    assert len(meta) == 9
+    assert {s.name for s in DEFAULT_SKILL_SPECS if s.domain == "lifestyle"} == {
+        "low_carbon_diet_consumption", "ev_and_smart_home_scheduler", "household_energy_budget"}
     for spec in DEFAULT_SKILL_SPECS:
         assert spec.skill_md_path, f"{spec.name} missing skill_md_path"
         md_path = Path(spec.skill_md_path)

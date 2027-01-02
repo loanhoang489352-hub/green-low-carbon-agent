@@ -28,6 +28,35 @@ from .manifest import SkillManifest
 _log = logging.getLogger("skill_market")
 
 SCOPES = ("builtin", "system", "local", "installed", "remote")
+PACK_ATOMIC_SKILL_SLUGS = (
+    "travel-intent-intake",
+    "travel-route-acquisition",
+    "travel-itinerary-orchestrator",
+    "travel-carbon-audit",
+    "travel-preference-ranker",
+    "travel-behavior-closure",
+    "travel-delivery-presenter",
+    "energy-profile-belief-sync",
+    "energy-tariff-subsidy-lookup",
+    "energy-feasibility-filter",
+    "energy-utility-v2-ranker",
+    "energy-behavior-closure",
+    "energy-interactive-reporter",
+    "policy-query-rewriter",
+    "policy-3way-rrf-retriever",
+    "policy-neo4j-ontology-reasoner",
+    "policy-boundary-evidence-gate",
+    "energy-saving-verification",
+    "personal-carbon-account",
+    "regional-policy-matching",
+    "carbon-evidence-reconciler",
+    "door-to-door-travel",
+    "behavior-change-review",
+    "home-energy-read",
+    "appliance-lifecycle-cost",
+    "green-consumption-lca",
+    "low-carbon-diet-swap",
+)
 _REMOTE_CACHE_FILE = SKILL_MARKET_CACHE / "catalog.json"
 _REMOTE_CACHE_TTL = 3600  # 1 小时
 
@@ -106,6 +135,67 @@ class SkillCatalog:
                     "admission_status": "approved",
                     "error_reason": [],
                     "action_target": {"type": "builtin", "scope": "builtin", "name": name, "mutable": False},
+                    "installable": False,
+                    "status": "active",
+                }
+            )
+        existing_names = {e["name"] for e in entries}
+        for atomic in self.atomic_pack_entries():
+            if atomic["name"] not in existing_names:
+                entries.append(atomic)
+        return entries
+
+    def atomic_pack_entries(self) -> List[Dict[str, Any]]:
+        """Real 3-tier atomic skills mounted by official Domain Packs."""
+        from agent.skill_router import _parse_frontmatter
+        entries: List[Dict[str, Any]] = []
+        skills_root = PROJECT_ROOT / "skills"
+        for slug in PACK_ATOMIC_SKILL_SLUGS:
+            pkg = skills_root / slug
+            skill_md = pkg / "SKILL.md"
+            if not skill_md.is_file():
+                continue
+            try:
+                raw = skill_md.read_text(encoding="utf-8", errors="replace")
+                fm, _ = _parse_frontmatter(raw)
+            except OSError:
+                continue
+            meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+            raw_tools = str(fm.get("allowed-tools") or "").strip()
+            tools = [t.strip() for t in raw_tools.replace(",", " ").split() if t.strip()]
+            name_cn = str(meta.get("name-cn") or fm.get("name") or slug).strip()
+            desc = str(fm.get("description") or "").strip()
+            version = str(meta.get("version") or "1.0.0").strip()
+            category = str(meta.get("category") or "general").strip()
+            pack_id = str(meta.get("pack-id") or "").strip()
+            entries.append(
+                {
+                    "scope": "builtin",
+                    "atomic_pack": True,
+                    "pack_id": pack_id,
+                    "name": slug,
+                    "name_cn": name_cn,
+                    "version": version,
+                    "description": desc,
+                    "category": category,
+                    "when_to_use": desc,
+                    "tools": tools,
+                    "source": f"builtin:skills/{slug}",
+                    "gate": "approved",
+                    "execution_mode": "readonly_guidance",
+                    "installed": True,
+                    "enabled": True,
+                    "effective_active": True,
+                    "context_eligible": True,
+                    "tool_callable": False,
+                    "admission_status": "approved",
+                    "error_reason": [],
+                    "action_target": {
+                        "type": "atomic_pack",
+                        "scope": "builtin",
+                        "name": slug,
+                        "mutable": True,
+                    },
                     "installable": False,
                     "status": "active",
                 }

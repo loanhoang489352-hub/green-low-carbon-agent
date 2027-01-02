@@ -1,0 +1,20 @@
+# Per-request clients only. Do not merge into the public ToolRegistry.
+mcp_servers:
+  - name: caldav
+    enabled: true
+    transport: stdio
+    command: python
+    args: [scripts/mcp_private_server.py, caldav]
+    request_timeout_s: 16
+    env:
+      CALDAV_URL: ${CALDAV_URL}
+      CALDAV_USERNAME: ${CALDAV_USERNAME}
+      CALDAV_PASSWORD: ${CALDAV_PASSWORD}
+  - name: obsidian
+    enabled: true
+    transport: stdio
+    command: python
+    args: [scripts/mcp_private_server.py, obsidian]
+    request_timeout_s: 6
+    env:
+      OBSIDIAN_VAULT_PATH: ${OBSIDIAN_VAULT_PATH}

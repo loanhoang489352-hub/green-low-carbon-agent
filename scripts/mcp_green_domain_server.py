@@ -26,6 +26,7 @@ from knowledge.enterprise_ontology import (
     lookup_provincial_grid_factor,
     query_ontology_reasoning,
 )
+from agent.energy.policies import policy_validity_checker
 
 
 def _resolve_province(city_or_province: str) -> str:
@@ -100,11 +101,35 @@ def _subsidy_matcher(
     price_cny: float = 4000.0,
     energy_grade: str = "1级",
     trade_in_mode: str = "appliance",
+    purchase_date: str | None = None,
+    jurisdiction: str = "全国",
+    rule_version: str | None = None,
+    eligibility_materials: Any = None,
 ) -> Dict[str, Any]:
     price = max(0.0, float(price_cny))
     cat = str(category or "").strip()
     mode = str(trade_in_mode or "appliance").strip().lower()
     src = "国家发改委、财政部《关于2026年实施大规模设备更新和消费品以旧换新政策的通知》（发改环资〔2025〕1745号）"
+
+    if mode not in ("ev_scrap", "car_scrap", "scrap", "ev_replace", "car_replace", "replace"):
+        if purchase_date is not None or rule_version is not None:
+            checked = policy_validity_checker(
+                purchase_date=purchase_date,
+                jurisdiction=jurisdiction,
+                category=cat,
+                grade=energy_grade,
+                price=price,
+                rule_version=rule_version,
+                eligibility_materials=eligibility_materials,
+            )
+            est = checked.get("rule_estimate_cny")
+            checked["estimated_subsidy_cny"] = est if est is not None else 0.0
+            checked["net_price_cny"] = (
+                round(max(0.0, price - checked["certain_subsidy_cny"]), 2)
+                if checked.get("certain_subsidy_cny")
+                else round(price, 2)
+            )
+            return checked
 
     if mode in ("ev_scrap", "car_scrap", "scrap"):
         is_ev = any(k in cat for k in ("新能源", "纯电", "插混", "EV", "ev"))
@@ -118,8 +143,13 @@ def _subsidy_matcher(
             "rate_pct": int(rate * 100),
             "cap_cny": cap,
             "estimated_subsidy_cny": subsidy,
+            "certain_subsidy_cny": 0.0,
+            "policy_state_code": "pending_verification",
+            "policy_state_label": "待核验",
+            "missing_reasons": ["missing_purchase_date", "unverified_eligibility_materials"],
             "net_price_cny": round(max(0.0, price - subsidy), 2),
             "source_ref": src,
+            "updated_at": "2025-12-31",
         }
     if mode in ("ev_replace", "car_replace", "replace"):
         is_ev = any(k in cat for k in ("新能源", "纯电", "插混", "EV", "ev"))
@@ -133,8 +163,13 @@ def _subsidy_matcher(
             "rate_pct": int(rate * 100),
             "cap_cny": cap,
             "estimated_subsidy_cny": subsidy,
+            "certain_subsidy_cny": 0.0,
+            "policy_state_code": "pending_verification",
+            "policy_state_label": "待核验",
+            "missing_reasons": ["missing_purchase_date", "unverified_eligibility_materials"],
             "net_price_cny": round(max(0.0, price - subsidy), 2),
             "source_ref": src,
+            "updated_at": "2025-12-31",
         }
 
     covered = ("冰箱", "冰柜", "洗衣机", "洗烘", "电视", "空调", "电脑", "热水器", "壁挂炉")
@@ -143,29 +178,68 @@ def _subsidy_matcher(
     if not in_scope:
         return {
             "eligible": False,
-            "reason": f"「{cat}」不在全国统一6大类家电补贴清单（冰箱/洗衣机/电视/空调/电脑/热水器）内，请查阅地方自主拓展补贴。",
+            "reason": f"「{cat}」不在2026年全国统一6大类家电补贴清单（冰箱/洗衣机/电视/空调/电脑/热水器）内，请查阅地方自主拓展补贴。",
             "estimated_subsidy_cny": 0.0,
+            "certain_subsidy_cny": 0.0,
+            "rule_version": "2026",
+            "policy_state_code": "pending_verification",
+            "policy_state_label": "待核验",
+            "missing_reasons": ["missing_purchase_date", "category_not_in_2026_national_scope"],
             "source_ref": src,
+            "updated_at": "2025-12-31",
         }
     if not grade_ok:
         return {
             "eligible": False,
             "reason": "2026年全国统一政策限定补贴1级能效或1级水效绿色智能产品。",
             "estimated_subsidy_cny": 0.0,
+            "certain_subsidy_cny": 0.0,
+            "rule_version": "2026",
+            "policy_state_code": "pending_verification",
+            "policy_state_label": "待核验",
+            "missing_reasons": ["missing_purchase_date", "energy_grade_not_tier_1"],
             "source_ref": src,
+            "updated_at": "2025-12-31",
         }
     subsidy = round(min(price * 0.15, 1500.0), 2)
     return {
         "eligible": True,
-        "program": "家电以旧换新1级能效国补",
+        "program": "家电以旧换新1级能效国补（2026历史参考）",
+        "rule_version": "2026",
         "category": cat,
         "energy_grade": "1级能效/水效",
         "rate_pct": 15,
         "cap_cny": 1500.0,
         "estimated_subsidy_cny": subsidy,
+        "certain_subsidy_cny": 0.0,
+        "policy_state_code": "pending_verification",
+        "policy_state_label": "待核验",
+        "missing_reasons": ["missing_purchase_date", "unverified_eligibility_materials"],
         "net_price_cny": round(max(0.0, price - subsidy), 2),
         "source_ref": src,
+        "updated_at": "2025-12-31",
+        "note": "未提供交易日期，按2026年规则作历史参考试算；跨年交易请使用 policy_validity_checker 核验有效年度与地区条件。",
     }
+
+
+def _policy_validity_checker(
+    purchase_date: str | None = None,
+    jurisdiction: str = "全国",
+    category: str = "",
+    grade: str = "",
+    price: float = 0.0,
+    rule_version: str | None = None,
+    eligibility_materials: Any = None,
+) -> Dict[str, Any]:
+    return policy_validity_checker(
+        purchase_date=purchase_date,
+        jurisdiction=jurisdiction,
+        category=category,
+        grade=grade,
+        price=price,
+        rule_version=rule_version,
+        eligibility_materials=eligibility_materials,
+    )
 
 
 def _carbon_inclusive_estimator(
@@ -271,7 +345,7 @@ def handle_request(request: Dict[str, Any]) -> Dict[str, Any] | None:
                     },
                     {
                         "name": "subsidy_matcher",
-                        "description": "匹配2025-2026国家家电/汽车以旧换新绿色补贴比例与金额上限（发改环资〔2025〕1745号）",
+                        "description": "按年度规则匹配国家家电/汽车以旧换新补贴比例与上限；传入 purchase_date 时自动按版本化政策防跨年误用",
                         "inputSchema": {
                             "type": "object",
                             "properties": {
@@ -279,8 +353,29 @@ def handle_request(request: Dict[str, Any]) -> Dict[str, Any] | None:
                                 "price_cny": {"type": "number", "minimum": 0},
                                 "energy_grade": {"type": "string", "default": "1级"},
                                 "trade_in_mode": {"type": "string", "default": "appliance"},
+                                "purchase_date": {"type": "string"},
+                                "jurisdiction": {"type": "string", "default": "全国"},
+                                "rule_version": {"type": "string"},
+                                "eligibility_materials": {"type": ["object", "array"]},
                             },
                             "required": ["category", "price_cny"],
+                        },
+                    },
+                    {
+                        "name": "policy_validity_checker",
+                        "description": "按交易日期、地区、品类、能效与资格材料校验2026/2027家电补贴规则有效性，阻断跨年过期规则误用",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "purchase_date": {"type": "string"},
+                                "jurisdiction": {"type": "string", "default": "全国"},
+                                "category": {"type": "string"},
+                                "grade": {"type": "string"},
+                                "price": {"type": "number", "minimum": 0},
+                                "rule_version": {"type": "string"},
+                                "eligibility_materials": {"type": ["object", "array"]},
+                            },
+                            "required": ["purchase_date", "category", "grade", "price"],
                         },
                     },
                     {
@@ -338,6 +433,8 @@ def handle_request(request: Dict[str, Any]) -> Dict[str, Any] | None:
                 data = _tariff_calculator(**args)
             elif name == "subsidy_matcher":
                 data = _subsidy_matcher(**args)
+            elif name == "policy_validity_checker":
+                data = _policy_validity_checker(**args)
             elif name == "carbon_inclusive_estimator":
                 data = _carbon_inclusive_estimator(**args)
             elif name == "ics_action_reminder":
