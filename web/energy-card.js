@@ -28,7 +28,64 @@
         );
         headRow.appendChild(stagePill);
         host.appendChild(headRow);
-        host.appendChild(el('p', plan.basis, 'energy-card-basis'));
+
+        // P0-3: Wallet-first hero benefit + collapsible '核算依据'
+        var hb = plan.headline_benefit || {};
+        var estMoney = Number(hb.monthly_saving_cny || 0);
+        var estCo2 = Number(hb.monthly_co2_kg || 0);
+        var heroText = estMoney > 0
+            ? ('本月预计省 ¥' + estMoney.toFixed(0) + (estCo2 > 0 ? (' · 顺便减碳 ' + estCo2.toFixed(1) + ' kg（≈ 少烧 ' + (hb.fuel_liters_equiv || (estCo2 / 2.31).toFixed(1)) + ' 升油）') : ''))
+            : '今晚就能做的 2 个省钱微动作，做完即省电费';
+        var heroBox = el('div', '', 'pm-hero-benefit');
+        heroBox.appendChild(el('strong', heroText, 'pm-hero-headline'));
+        if (hb.framing_label) {
+            heroBox.appendChild(el('span', hb.framing_label, 'pm-hero-tag'));
+        }
+        host.appendChild(heroBox);
+
+        var basisFold = el('details', '', 'ga-evidence-fold');
+        basisFold.appendChild(el('summary', '核算依据与适用边界'));
+        basisFold.appendChild(el('p', plan.basis || '按当前家庭画像与地方阶梯电价估算。', 'energy-card-basis'));
+        host.appendChild(basisFold);
+
+        // P0-1: 3-scenario instant re-ranking chips + ScopedBeliefStore toggle
+        var scenarioBar = el('div', '', 'pm-scenario-bar');
+        scenarioBar.setAttribute('role', 'group');
+        scenarioBar.setAttribute('aria-label', '节能场景一键重排');
+        var scenarioNote = el('span', '', 'pm-scenario-note');
+        var energyPresets = (global.PMTheoryUX && global.PMTheoryUX.ENERGY_PRESETS) || [
+            { id: 'comfort', variant: 'easy', label: '❄️ 保舒适', weights: { comfort: 0.55, money: 0.20, carbon: 0.15, effort: 0.10 } },
+            { id: 'money', variant: 'money', label: '💰 猛省钱', weights: { money: 0.60, carbon: 0.15, comfort: 0.15, effort: 0.10 } },
+            { id: 'easy', variant: 'easy', label: '⚡ 零折腾', weights: { effort: 0.55, comfort: 0.25, money: 0.10, carbon: 0.10 } },
+        ];
+        energyPresets.forEach(function (preset) {
+            var sBtn = el('button', preset.label, 'pm-scenario-chip');
+            sBtn.type = 'button';
+            sBtn.dataset.scenarioId = preset.id;
+            sBtn.addEventListener('click', function () {
+                scenarioBar.querySelectorAll('.pm-scenario-chip').forEach(function (b) {
+                    b.classList.toggle('active', b === sBtn);
+                });
+                var targetKey = variants[preset.variant] ? preset.variant : keys[0];
+                draw(targetKey);
+                scenarioNote.textContent = '已按「' + preset.label.replace(/^[^\s]+\s/, '') + '」实时重排';
+                if (global.PMTheoryUX && global.PMTheoryUX.postJson) {
+                    global.PMTheoryUX.postJson('/api/utility-weights', {
+                        domain: 'energy',
+                        weights: preset.weights,
+                        preset: preset.id,
+                        selected_id: preset.id,
+                        candidates: Object.keys(actionIndex),
+                    });
+                }
+            });
+            scenarioBar.appendChild(sBtn);
+        });
+        scenarioBar.appendChild(scenarioNote);
+        host.appendChild(scenarioBar);
+        if (global.PMTheoryUX && global.PMTheoryUX.buildScopeTogglePill) {
+            host.appendChild(global.PMTheoryUX.buildScopeTogglePill(doc, 'energy', '本次节能偏好', 'energy_priority_preference'));
+        }
 
         var tabs = el('div', '', 'energy-card-tabs');
         tabs.setAttribute('role', 'tablist');
@@ -69,8 +126,56 @@
             item.appendChild(topLine);
             if (a.description) item.appendChild(el('p', a.description));
             if (a.estimate_label) item.appendChild(el('p', a.estimate_label, 'energy-card-estimate'));
+
+            // P0-2: Surfaced '今晚试试 (If-Then)' + '做不到换一个 (TTM step-down)'
+            var ctaRow = el('div', '', 'pm-action-cta-row');
+            var commitBtn = el('button', '✅ 今晚试试', 'pm-cta-commit');
+            commitBtn.type = 'button';
+            var rescueBtn = el('button', '😅 做不到换一个', 'pm-cta-rescue');
+            rescueBtn.type = 'button';
+            var ctaFeedback = el('div', '', 'pm-cta-feedback');
+            ctaFeedback.hidden = true;
+            commitBtn.addEventListener('click', function () {
+                commitBtn.disabled = true;
+                commitBtn.textContent = '✓ 已约好今晚试试';
+                ctaFeedback.hidden = false;
+                ctaFeedback.textContent = '如果今晚睡前/回家看到设备，我就先完成「' + (a.title || '这项微行动') + '」。';
+                if (global.PMTheoryUX && global.PMTheoryUX.postJson) {
+                    global.PMTheoryUX.postJson('/api/behavior/commit-intention', {
+                        action_id: a.id || 'general_action',
+                        action_title: a.title || '',
+                        framing_arm: (plan.framing_arm && plan.framing_arm.arm_id) || '',
+                    }).then(function (resp) {
+                        if (resp && resp.summary_sentence) {
+                            ctaFeedback.textContent = '已生成触发提醒：' + resp.summary_sentence;
+                        }
+                    });
+                }
+            });
+            rescueBtn.addEventListener('click', function () {
+                rescueBtn.disabled = true;
+                ctaFeedback.hidden = false;
+                ctaFeedback.textContent = '已为你切换为更低门槛替代动作：先挑 1 件 2 分钟内能完成的微步（如仅调高空调 1℃ 或顺手拔待机插头）。';
+                if (global.PMTheoryUX && global.PMTheoryUX.postJson) {
+                    global.PMTheoryUX.postJson('/api/behavior/barrier-rescue', {
+                        barrier: 'comfort',
+                        action_id: a.id || 'general_action',
+                        action_title: a.title || '',
+                        behavior_key: 'home_reduce_electricity',
+                    }).then(function (resp) {
+                        if (resp && resp.if_then_plan && resp.if_then_plan.fallback) {
+                            ctaFeedback.textContent = '已降级替换为更轻松版本：' + resp.if_then_plan.fallback;
+                        }
+                    });
+                }
+            });
+            ctaRow.appendChild(commitBtn);
+            ctaRow.appendChild(rescueBtn);
+            item.appendChild(ctaRow);
+            item.appendChild(ctaFeedback);
+
             var detail = el('details');
-            detail.appendChild(el('summary', '适合我的原因与依据'));
+            detail.appendChild(el('summary', '核算依据与适合原因'));
             if (a.fit_reason) detail.appendChild(el('p', a.fit_reason));
             if (a.source_ref) detail.appendChild(el('p', '来源：' + a.source_ref, 'energy-card-source'));
             if (Array.isArray(a.missing_information) && a.missing_information.length) {
@@ -266,7 +371,14 @@
                 hint.textContent = plan.confirmation_status === 'empty' ? '暂无符合当前条件的行动。请先补充资料。'
                     : '这份预览暂不能生效。请核对家庭信息并重新生成草稿。';
             }
-            ctaBar.append(intakeBtn, hint);
+            var billVerifyBtn = el('button', '📸 拍两期电费单，算真实省了多少', 'energy-secondary-btn pm-bill-cta');
+            billVerifyBtn.type = 'button';
+            billVerifyBtn.addEventListener('click', function () {
+                if (global.PMTheoryUX && global.PMTheoryUX.openBillVerifyModal) {
+                    global.PMTheoryUX.openBillVerifyModal();
+                }
+            });
+            ctaBar.append(intakeBtn, billVerifyBtn, hint);
             host.appendChild(ctaBar);
             host.appendChild(microForm);
         } else {

@@ -725,6 +725,36 @@ class EnergyHandler:
             lines.append('想细化估算，可选填「补充精算信息」。')
         recs = [{'action': action.title, 'category': action.category, 'action_id': action.id, 'reason': action.description, 'carbon_saving': '未实测', 'difficulty': action.difficulty, 'source_ref': action.source_ref, 'estimate': action_estimate(action)} for action in work.plan.actions[:3]]
         plan_dict, card_dict = (work.plan.to_dict(), card.to_dict())
+        # Wire ContextualFramingBandit + AdaptiveInterventionEngine into live energy card payload
+        try:
+            from agent.behavior_closure import ContextualFramingBandit
+            from agent.energy.intervention_review import AdaptiveInterventionEngine
+            ttm_stage_key = str((work.behavior_scaffold or {}).get('stage') or 'preparation')
+            framing_arm = ContextualFramingBandit().select_arm(
+                work.invocation.user_id, ttm_stage_key, enabled=True
+            )
+            ttm_eval = AdaptiveInterventionEngine().evaluate(
+                [], ttm_stage=ttm_stage_key, require_intervention_arm=False
+            )
+            top_savings_cny = round(sum(
+                float(getattr(a, 'monthly_saving_cny', 0.0) or 0.0)
+                for a in work.plan.actions[:3]
+            ), 1)
+            top_co2_kg = round(sum(
+                float(getattr(a, 'monthly_co2_saving_kg', 0.0) or 0.0)
+                for a in work.plan.actions[:3]
+            ), 2)
+            if isinstance(card_dict.get('energy'), dict):
+                card_dict['energy']['framing_arm'] = framing_arm
+                card_dict['energy']['ttm_intervention'] = ttm_eval
+                card_dict['energy']['headline_benefit'] = {
+                    'monthly_saving_cny': top_savings_cny,
+                    'monthly_co2_kg': top_co2_kg,
+                    'fuel_liters_equiv': round(top_co2_kg / 2.31, 1) if top_co2_kg > 0 else 0.0,
+                    'framing_label': framing_arm.get('label') if isinstance(framing_arm, dict) else '省钱优先',
+                }
+        except Exception:
+            pass
         report_started = perf_counter()
         html_report_path: Optional[str] = None
         html_report_url: Optional[str] = None

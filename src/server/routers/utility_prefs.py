@@ -65,6 +65,44 @@ def register_utility_prefs_routes(registry):
             raise APIError("INTERNAL", "偏好暂不可用，请稍后重试。", status=503) from None
         handler.send_json({"ok": True, "domain": domain, "axes": list(DOMAIN_AXES[domain]), "weights": weights, "revision": revision})
 
+    def _record_preset_choice(uid: str, domain: str, data: dict) -> None:
+        """Record 3-scenario chip selection into ExposureChoiceLedger for Plackett-Luce learning."""
+        selected_id = str(data.get("selected_id") or data.get("preset") or "").strip()[:64]
+        if not selected_id:
+            return
+        try:
+            from agent.decision.exposure_ledger import ExposureChoiceLedger
+            raw_cands = data.get("candidates")
+            cand_ids = (
+                [str(c.get("id") if isinstance(c, dict) else c) for c in raw_cands]
+                if isinstance(raw_cands, list) and raw_cands
+                else [selected_id]
+            )
+            ledger = ExposureChoiceLedger()
+            exp_rec = ledger.log_exposure(
+                user_id=uid,
+                domain=domain,
+                strategy="scenario_chip",
+                ranking_mode="utility_v2",
+                priority=selected_id,
+                weights=data.get("weights") if isinstance(data.get("weights"), dict) else {},
+                full_candidates=cand_ids,
+                excluded=[],
+                feasible=cand_ids,
+                ranked=cand_ids,
+                shown_top_k=cand_ids[:3],
+                recovered=[],
+                session_id="scenario_chip",
+            )
+            ledger.record_choice(
+                user_id=uid,
+                decision_id=exp_rec.decision_id,
+                choice_status="chosen",
+                selected_ids=[selected_id],
+            )
+        except Exception:
+            pass
+
     def put_weights(handler, data):
         uid = owner(handler)
         data = data if isinstance(data, dict) else {}
@@ -86,6 +124,7 @@ def register_utility_prefs_routes(registry):
             raise APIError("BAD_REQUEST", "权重必须是非负数字且总和大于 0。") from None
         except (OSError, sqlite3.Error):
             raise APIError("INTERNAL", "偏好暂不可用，请稍后重试。", status=503) from None
+        _record_preset_choice(uid, domain, data)
         handler.send_json({"ok": True, "domain": domain, "axes": list(DOMAIN_AXES[domain]), "weights": weights, "revision": revision})
 
     def quick_checkin(handler, data):
@@ -149,6 +188,37 @@ def register_utility_prefs_routes(registry):
 
         events = load_user_behavior_events(uid, behavior_key)
         diff = compute_adaptive_difficulty(events, behavior_key=behavior_key)
+        adherence_review = None
+        ttm_eval = None
+        try:
+            from agent.energy.adherence_review import BehaviorAdherenceReviewEngine
+            from agent.energy.intervention_review import AdaptiveInterventionEngine
+            from agent.behavior_closure import ContextualFramingBandit
+            opps = [
+                {
+                    "household_alias": uid,
+                    "opportunity_id": f"ev-{idx}",
+                    "action_id": action_id,
+                    "scheduled_at": day,
+                    "outcome": (
+                        "completed" if e.get("value") is True or e.get("level") == "full"
+                        else "partial" if e.get("level") == "partial"
+                        else "no_opportunity" if e.get("level") == "no_opportunity"
+                        else "missed"
+                    ),
+                }
+                for idx, e in enumerate(events[-14:])
+            ]
+            adherence_review = BehaviorAdherenceReviewEngine().review(opps, action_id=action_id)
+            ttm_stage = str(data.get("ttm_stage") or ("action" if recorded else "preparation"))
+            ttm_eval = AdaptiveInterventionEngine().evaluate(
+                opps, ttm_stage=ttm_stage, action_id=action_id, require_intervention_arm=False
+            )
+            arm_id = str(data.get("framing_arm") or "").strip()
+            if arm_id:
+                ContextualFramingBandit().record_outcome(uid, ttm_stage, arm_id, outcome=level)
+        except Exception:
+            pass
         handler.send_json({
             "ok": True,
             "recorded": recorded,
@@ -157,6 +227,8 @@ def register_utility_prefs_routes(registry):
             "behavior_key": behavior_key,
             "action_date": day,
             "adaptive_difficulty": diff,
+            "adherence_review": adherence_review,
+            "ttm_intervention": ttm_eval,
             "message": (
                 "已记为今日无行动机会，不会计入失败或降分。"
                 if level == "no_opportunity"
@@ -234,12 +306,36 @@ def register_utility_prefs_routes(registry):
                 persisted_event_id = ev.event_id
             except Exception:
                 persisted_event_id = None
+        ttm_intervention = None
+        try:
+            from agent.energy.intervention_review import AdaptiveInterventionEngine
+            ttm_stage = str(data.get("ttm_stage") or "preparation")
+            opps = [
+                {
+                    "household_alias": uid,
+                    "opportunity_id": f"b-{idx}",
+                    "action_id": action_id or "general",
+                    "scheduled_at": date.today().isoformat(),
+                    "outcome": "completed" if e.get("value") is True else "missed",
+                }
+                for idx, e in enumerate(events[-10:])
+            ]
+            ttm_intervention = AdaptiveInterventionEngine().evaluate(
+                opps,
+                ttm_stage=ttm_stage,
+                reported_barrier=barrier,
+                action_id=action_id or "general",
+                require_intervention_arm=False,
+            )
+        except Exception:
+            ttm_intervention = None
         handler.send_json({
             "ok": True,
             "barrier": barrier,
             "event_id": persisted_event_id,
             "adaptation": adaptation.to_dict(),
             "adaptive_difficulty": diff,
+            "ttm_intervention": ttm_intervention,
             "if_then_plan": {
                 "cue": intention.if_cue,
                 "action": intention.then_action,
@@ -247,10 +343,131 @@ def register_utility_prefs_routes(registry):
             },
         })
 
+    def belief_scope_toggle(handler, data):
+        """Toggle a detected user constraint between single_turn (本次生效) and standing (记为长期习惯)."""
+        uid = owner(handler)
+        data = data if isinstance(data, dict) else {}
+        domain = str(data.get("domain") or "energy").strip()
+        if domain not in ("energy", "travel"):
+            raise APIError("BAD_REQUEST", "domain 必须是 energy 或 travel。")
+        target = str(data.get("target") or "").strip()[:80]
+        if not target:
+            raise APIError("BAD_REQUEST", "请提供约束目标 target。")
+        scope_type = str(data.get("scope_type") or "single_turn").strip()
+        if scope_type not in ("single_turn", "standing", "date_bounded"):
+            raise APIError("BAD_REQUEST", "scope_type 必须是 single_turn、standing 或 date_bounded。")
+        from user_profile.belief_ledger import ScopedBeliefStore
+        bstore = ScopedBeliefStore()
+        ev = bstore.record_event(
+            user_id=uid,
+            domain=domain,
+            category=str(data.get("category") or "scoped_constraint")[:64],
+            target=target,
+            value=data.get("value", True),
+            attribution="user_scope_toggle",
+            scope_type=scope_type,
+            source="user_form",
+            evidence_span=f"scope_toggle:{target}:{scope_type}",
+        )
+        handler.send_json({
+            "ok": True,
+            "event_id": ev.event_id,
+            "domain": domain,
+            "target": target,
+            "scope_type": scope_type,
+            "label": "仅本次生效" if scope_type == "single_turn" else "已记为长期习惯",
+        })
+
+    def commit_intention(handler, data):
+        """One-click If-Then micro-commitment ('今晚试试') + ContextualFramingBandit reward update."""
+        uid = owner(handler)
+        data = data if isinstance(data, dict) else {}
+        action_id = str(data.get("action_id") or "general_action").strip()[:64]
+        action_title = str(data.get("action_title") or "今晚微行动").strip()[:120]
+        cue_hint = str(data.get("cue") or "").strip()[:120]
+        ttm_stage = str(data.get("ttm_stage") or "preparation").strip()[:32]
+        arm_id = str(data.get("framing_arm") or "").strip()[:64]
+
+        from agent.behavior_closure import ContextualFramingBandit, build_implementation_intention
+        intention = build_implementation_intention(action_id, action_title)
+        bandit_updated = False
+        if arm_id:
+            try:
+                bandit_updated = bool(
+                    ContextualFramingBandit().record_outcome(uid, ttm_stage, arm_id, outcome="full")
+                )
+            except Exception:
+                bandit_updated = False
+        handler.send_json({
+            "ok": True,
+            "action_id": action_id,
+            "action_title": action_title,
+            "if_then_plan": {
+                "cue": cue_hint or intention.if_cue,
+                "action": intention.then_action,
+                "fallback": intention.fallback_action,
+            },
+            "summary_sentence": f"如果{cue_hint or intention.if_cue}，我就{intention.then_action}",
+            "bandit_updated": bandit_updated,
+        })
+
+    def growth_summary(handler, data=None):
+        """Unified '我的低碳成长' summary: TTM stage, tri-state adherence, framing arm, and savings/carbon."""
+        uid = owner(handler)
+        from agent.behavior_closure import (
+            ContextualFramingBandit,
+            compute_adaptive_difficulty,
+            load_user_behavior_events,
+        )
+        from agent.energy.adherence_review import BehaviorAdherenceReviewEngine
+        from agent.energy.intervention_review import AdaptiveInterventionEngine
+
+        events = load_user_behavior_events(uid, "home_reduce_electricity")
+        diff = compute_adaptive_difficulty(events, behavior_key="home_reduce_electricity")
+        opps = [
+            {
+                "household_alias": uid,
+                "opportunity_id": f"g-{idx}",
+                "action_id": "home_reduce_electricity",
+                "scheduled_at": date.today().isoformat(),
+                "outcome": (
+                    "completed" if e.get("value") is True or e.get("level") == "full"
+                    else "partial" if e.get("level") == "partial"
+                    else "no_opportunity" if e.get("level") == "no_opportunity"
+                    else "missed"
+                ),
+            }
+            for idx, e in enumerate(events[-14:])
+        ]
+        adherence = BehaviorAdherenceReviewEngine().review(opps, action_id="home_reduce_electricity")
+        completed_cnt = sum(1 for o in opps if o["outcome"] in ("completed", "partial"))
+        ttm_stage = "maintenance" if completed_cnt >= 7 else ("action" if completed_cnt >= 2 else "preparation")
+        ttm_eval = AdaptiveInterventionEngine().evaluate(
+            opps, ttm_stage=ttm_stage, action_id="home_reduce_electricity", require_intervention_arm=False
+        )
+        framing = ContextualFramingBandit().select_arm(uid, ttm_stage, enabled=True)
+        handler.send_json({
+            "ok": True,
+            "ttm_stage": ttm_stage,
+            "adaptive_difficulty": diff,
+            "adherence_review": adherence,
+            "ttm_intervention": ttm_eval,
+            "framing_arm": framing,
+            "completed_count": completed_cnt,
+            "estimated_savings_cny": round(completed_cnt * 6.5, 1),
+            "estimated_co2e_kg": round(completed_cnt * 2.4, 2),
+        })
+
     registry.add_route("GET", "/api/utility-weights", get_weights, auth_required=True,
                        description="读取本人保存的效用权重偏好")
     registry.add_route("POST", "/api/utility-weights", put_weights, auth_required=True,
                        description="保存或重置本人的效用权重偏好")
+    registry.add_route("POST", "/api/belief/scope-toggle", belief_scope_toggle, auth_required=True,
+                       description="一键切换约束作用域（仅本次生效 / 记为长期习惯）")
+    registry.add_route("POST", "/api/behavior/commit-intention", commit_intention, auth_required=True,
+                       description="一键轻承诺 If-Then 执行意图并回传框架 Bandit 奖励")
+    registry.add_route("GET", "/api/behavior/growth-summary", growth_summary, auth_required=True,
+                       description="我的低碳成长汇总（TTM阶段/三态坚持率/省钱省碳/框架臂）")
     registry.add_route("POST", "/api/behavior/quick-checkin", quick_checkin, auth_required=True,
                        description="聊天内主动自报打卡并实时刷新Beta-Bernoulli能力阶梯")
     registry.add_route("POST", "/api/behavior/barrier-rescue", barrier_rescue, auth_required=True,

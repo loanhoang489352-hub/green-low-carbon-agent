@@ -6,6 +6,7 @@ persistence layers.
 
 from typing import Any, Dict
 
+from agent.energy.ipmvp_baseline import energy_baseline_estimator
 from agent.tools.bill_and_label_ocr import (
     BillAndLabelOCRTool,
     DEFAULT_CONFIDENCE_THRESHOLD,
@@ -103,6 +104,12 @@ def register_bill_ocr_routes(registry) -> None:
         except (TypeError, ValueError) as exc:
             raise APIError("VALIDATION", str(exc))
 
+        baseline_periods = data.get("baseline_periods") if isinstance(data.get("baseline_periods"), list) else []
+        reporting_periods = data.get("reporting_periods") if isinstance(data.get("reporting_periods"), list) else []
+        ipmvp_result = None
+        if baseline_periods or reporting_periods or data.get("include_ipmvp"):
+            ipmvp_result = energy_baseline_estimator(baseline_periods, reporting_periods)
+
         handler.send_json({
             "preview_only": True,
             "persisted": False,
@@ -111,6 +118,62 @@ def register_bill_ocr_routes(registry) -> None:
             "overlap_detected": overlap_detected,
             "requires_manual_review": requires_manual_review,
             "comparison": comparison,
+            "ipmvp_verification": ipmvp_result,
+        })
+
+    def bill_verify_pipeline(handler, data):
+        """End-to-end two-period bill verification: optional OCR -> daily compare -> IPMVP baseline gate."""
+        _require_authenticated_user(handler)
+        if not isinstance(data, dict):
+            raise APIError("BAD_REQUEST", "请求体必须为 JSON 对象。")
+
+        previous = data.get("previous") if isinstance(data.get("previous"), dict) else {}
+        current = data.get("current") if isinstance(data.get("current"), dict) else {}
+        if not previous and data.get("previous_image_base64"):
+            ocr_prev = BillAndLabelOCRTool().execute(image_base64=data["previous_image_base64"])
+            if ocr_prev.success:
+                previous = dict(ocr_prev.data.get("fields") or {})
+        if not current and data.get("current_image_base64"):
+            ocr_curr = BillAndLabelOCRTool().execute(image_base64=data["current_image_base64"])
+            if ocr_curr.success:
+                current = dict(ocr_curr.data.get("fields") or {})
+
+        if not previous or not current:
+            raise APIError("BAD_REQUEST", "请提供两期电费单数据或上传两张电费单图片。")
+
+        try:
+            comparison = compare_energy_bills(
+                previous,
+                current,
+                tariff_ref=data.get("tariff_ref"),
+                region=data.get("region", "national"),
+                reference_year=int(data.get("reference_year", 2024)),
+            )
+        except (TypeError, ValueError) as exc:
+            raise APIError("VALIDATION", str(exc))
+
+        baseline_periods = data.get("baseline_periods") if isinstance(data.get("baseline_periods"), list) else []
+        reporting_periods = data.get("reporting_periods") if isinstance(data.get("reporting_periods"), list) else [
+            {
+                "period": str(current.get("start") or "current")[:7],
+                "kwh": current.get("energy_kwh"),
+                "days": current.get("days") or 30,
+                "hdd": current.get("hdd"),
+                "cdd": current.get("cdd"),
+            }
+        ]
+        ipmvp_result = energy_baseline_estimator(baseline_periods, reporting_periods)
+        honest_badge = (
+            "已核证真实节电"
+            if ipmvp_result.get("status") == "verified"
+            else "未核证 · 样本不足待累积（仅展示日均对比）"
+        )
+        handler.send_json({
+            "ok": True,
+            "comparison": comparison,
+            "ipmvp_verification": ipmvp_result,
+            "honest_status_badge": honest_badge,
+            "verified_savings_kwh": ipmvp_result.get("verified_savings_kwh"),
         })
 
     registry.add_route(
@@ -126,4 +189,11 @@ def register_bill_ocr_routes(registry) -> None:
         bill_ocr_compare_preview,
         auth_required=True,
         description="无持久化两期账单预览：合并人工更正、执行校对守卫并输出两期对照与碳排回执",
+    )
+    registry.add_route(
+        "POST",
+        "/api/energy/bill-verify",
+        bill_verify_pipeline,
+        auth_required=True,
+        description="两期电费单日均对比与 IPMVP 真实节电核验（短样本/缺气象诚实标未核证）",
     )

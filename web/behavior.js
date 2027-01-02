@@ -1,5 +1,6 @@
 (function(){'use strict';
 const $=id=>document.getElementById(id),token=()=>localStorage.getItem('green_agent_session_id')||'';let sequence=0,pending=null;
+if (!$('scope') || !$('kind')) return;
 const choices={outcome:[['true','明确完成'],['false','明确未完成']],stage:['无意向','意向','准备','行动','维持'],explanation_preference:[['brief','简短'],['detailed','详细'],['layered','先结论，再展开依据']],support_preference:[['social_influence','社会支持（不编造群体数据）'],['habit_formation','习惯提示'],['individual_self','符合我的目标'],['feelings_cognition','感受与理由'],['tangibility','可核验的具体反馈']]};
 $('scope').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date());
 function configure(){const kind=$('kind').value,rows=choices[kind];$('choice').replaceChildren();$('choice').hidden=!rows;$('value-text').hidden=!!rows;$('opportunity-label').hidden=kind!=='outcome';$('opportunity').required=kind==='outcome';if(rows)for(const row of rows){const pair=Array.isArray(row)?row:[row,row],option=document.createElement('option');option.value=pair[0];option.textContent=pair[1];$('choice').appendChild(option);}}
@@ -14,6 +15,18 @@ window.addEventListener('storage',e=>{if(e.key==='green_agent_session_id'||e.key
 
 (function(){'use strict';
 const $=id=>document.getElementById(id),token=()=>localStorage.getItem('green_agent_session_id')||'';
+window.BehaviorTheoryView = {
+    mount(host) {
+        if (!host) return;
+        const box = document.createElement('div');
+        box.className = 'pm-theory-summary';
+        const p = document.createElement('p');
+        p.textContent = '理论画像复核（COM-B / TTM / TPB）：明确自述入档，推测支持一键纠偏。';
+        box.appendChild(p);
+        host.replaceChildren(box);
+    }
+};
+if (!$('theory-load') || !$('theory-target')) return;
 let sequence=0,view=null,identity='',controller=null,busy=false;
 const kinds={stage:'TTM 自报阶段',attitude:'TPB 态度',subjective_norm:'TPB 感受到的他人期望',perceived_control:'TPB 控制感',intention:'TPB 意向',explanation_preference:'ELM 解释偏好',outcome_report:'行动自报（尚未计入 B1）','shift.social_influence':'SHIFT 社交支持','shift.habit_formation':'SHIFT 习惯提示','shift.individual_self':'SHIFT 自主选择','shift.feelings_cognition':'SHIFT 感受与认知','shift.tangibility':'SHIFT 可复算反馈'};
 const values={positive:'正向',negative:'负向',mixed:'并存',supportive:'支持',discouraging:'不支持',capable:'有把握',constrained:'有障碍',intend:'有意向',not_intend:'暂无意向',brief:'简短',detailed:'详细',layered:'先结论再展开',completed:'自报完成',not_completed:'自报未完成',wanted:'希望获得',declined:'不希望获得'};
