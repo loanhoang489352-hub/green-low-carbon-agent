@@ -284,8 +284,11 @@
     function injectLifeScenarioBar() {
         var doc = global.document;
         if (!doc || doc.getElementById('pm-life-entry-bar')) return;
-        var anchor = doc.querySelector('.empty-cards') || doc.querySelector('#welcome-screen') || doc.querySelector('.chat-messages');
-        if (!anchor || !anchor.parentNode) return;
+        var welcome = doc.getElementById('welcome');
+        var anchor = (welcome && (welcome.querySelector('.welcome-cards') || welcome))
+            || doc.querySelector('.empty-cards')
+            || doc.querySelector('.chat-container');
+        if (!anchor) return;
         var bar = el(doc, 'div', '', 'pm-life-entry-bar');
         bar.id = 'pm-life-entry-bar';
         var billBtn = el(doc, 'button', '📸 拍两期电费单，算真实省了多少', 'pm-life-chip');
@@ -298,14 +301,22 @@
         growthBtn.addEventListener('click', openGrowthDrawer);
         bar.appendChild(billBtn);
         bar.appendChild(growthBtn);
-        anchor.parentNode.insertBefore(bar, anchor.nextSibling);
+        if (welcome && anchor === welcome) {
+            welcome.appendChild(bar);
+        } else if (anchor.parentNode) {
+            anchor.parentNode.insertBefore(bar, anchor.nextSibling);
+        }
     }
 
     if (global.document) {
-        if (global.document.readyState === 'loading') {
-            global.document.addEventListener('DOMContentLoaded', injectLifeScenarioBar);
-        } else {
+        var scheduleInject = function () {
             injectLifeScenarioBar();
+            global.setTimeout(injectLifeScenarioBar, 120);
+        };
+        if (global.document.readyState === 'loading') {
+            global.document.addEventListener('DOMContentLoaded', scheduleInject);
+        } else {
+            scheduleInject();
         }
     }
 

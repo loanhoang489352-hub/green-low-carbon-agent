@@ -780,9 +780,13 @@
         }
     }
 
-    function preview(promptText) {
+    function preview(promptText, opts) {
         const sample = String(promptText || '').trim();
         if (!sample) return;
+        const options = (opts && typeof opts === 'object') ? opts : {};
+        const fromPolicy = options.source === 'policy'
+            || Boolean(document.querySelector('#policy-tab.active, .tab.active[data-tab="policy"]'));
+        const closeLabel = options.closeLabel || (fromPolicy ? '返回资讯' : '返回市场');
         const trigger = detailTrigger || document.activeElement;
         closeDetail();
         detailTrigger = trigger;
@@ -793,16 +797,36 @@
             '<div class="auth-modal-content skill-detail" role="dialog" aria-modal="true" aria-labelledby="skill-detail-title">' +
             '<h2 id="skill-detail-title">提问示例</h2>' +
             '<p class="skill-desc" data-role="sample"></p>' +
-            '<p class="skill-meta">仅供参考，不会发送或记入你的资料。去对话后，请自行输入真实需求。</p>' +
-            '<div class="skill-actions"><button type="button" class="ghost" data-role="close">返回市场</button>' +
-            '<button type="button" data-role="ask" title="▶ 立即在对话中试用（手动输入）">去对话提问</button></div></div>';
+            '<p class="skill-meta">仅供参考，不会自动发送或记入你的资料。点击「去对话提问」将为你预填到输入框，确认后再发送。</p>' +
+            '<div class="skill-actions"><button type="button" class="ghost" data-role="close"></button>' +
+            '<button type="button" data-role="ask" title="▶ 立即在对话中试用（预填至输入框）">去对话提问</button></div></div>';
         overlay.querySelector('[data-role="sample"]').textContent = sample;
+        overlay.querySelector('[data-role="close"]').textContent = closeLabel;
         overlay.onclick = event => { if (event.target === overlay) closeDetail(); };
         overlay.querySelector('[data-role="close"]').addEventListener('click', closeDetail);
         overlay.querySelector('[data-role="ask"]').addEventListener('click', () => {
+            detailTrigger = null;
             closeDetail();
-            document.querySelector('.tab[data-tab="chat"]')?.click();
-            document.getElementById('message-input')?.focus();
+            if (typeof window.switchTab === 'function') {
+                window.switchTab('chat');
+            } else {
+                document.querySelector('.tab[data-tab="chat"]')?.click();
+            }
+            const applyPrefill = () => {
+                const input = document.getElementById('message-input');
+                if (!input) return;
+                input.value = sample;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.focus();
+                if (typeof input.setSelectionRange === 'function') {
+                    input.setSelectionRange(sample.length, sample.length);
+                }
+            };
+            if (typeof window.requestAnimationFrame === 'function') {
+                window.requestAnimationFrame(applyPrefill);
+            } else {
+                applyPrefill();
+            }
         });
         document.body.appendChild(overlay);
         document.addEventListener('keydown', detailKeydown);

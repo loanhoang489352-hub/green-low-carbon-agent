@@ -2496,6 +2496,7 @@
                     <button class="tool-btn" id="new-chat-btn" type="button" onclick="startNewConversation()">＋ 新对话</button>
                     <button class="tool-btn" id="history-toggle-btn" type="button" onclick="toggleHistoryPanel()">🗂 历史对话</button>
                     <button class="tool-btn" id="notes-open-btn" type="button" onclick="openChatNotes()">▤ 笔记</button>
+                    <button class="tool-btn" id="growth-open-btn" type="button" onclick="window.PMTheoryUX?.openGrowthDrawer?.()">🌱 低碳成长</button>
                     <span class="tool-spacer"></span>
                     <button class="tool-btn" id="artifact-toggle-btn" type="button" onclick="window.ArtifactCanvas?.toggle?.()" hidden>◫ 画布</button>
                     <button class="tool-btn" id="memory-open-btn" type="button" onclick="window.MemoryHub.open()" hidden>记忆</button>
@@ -4314,8 +4315,8 @@ hideOnboardingModal();
             });
             return { open, close, toggle, reset, syncFromMessage, setTabVisible };
         })();
-        window.launchSkillPack = function (promptText) {
-            window.SkillMarket?.preview?.(promptText);
+        window.launchSkillPack = function (promptText, opts) {
+            window.SkillMarket?.preview?.(promptText, opts);
         };
         /* Wave 14: Perplexity Inline Citations [1] + Magentic-UI Co-Planning Chips + CHI 2026 Green-AI Eco Badge */
         window.FrontierUX = (function () {
@@ -5997,6 +5998,9 @@ hideOnboardingModal();
                                      data-mode="${escapeHtml(r.type || '')}"
                                      data-route-index="${i}"
                                      data-message-id="${messageId}"
+                                     data-duration-min="${Number.isFinite(Number(r.duration_min)) ? Number(r.duration_min) : 999}"
+                                     data-cost-cny="${Number.isFinite(Number(r.cost_yuan)) ? Number(r.cost_yuan) : 999}"
+                                     data-carbon-kg="${Number.isFinite(Number(r.carbon_kg)) ? Number(r.carbon_kg) : 999}"
                                      role="button"
                                      tabindex="0"
                                      aria-label="查看 ${escapeHtml(routeName(i) || '')} 方案">
@@ -6113,7 +6117,10 @@ hideOnboardingModal();
             messageDiv.dataset.messageId = messageId;
             messageDiv.dataset.conversationId = conversationId || '';
             const travelCard = messageDiv.querySelector('.travel-card');
-            if (travelCard && toolResult) travelCard._toolResult = toolResult;
+            if (travelCard && toolResult) {
+                travelCard._toolResult = toolResult;
+                window.PMTheoryUX?.attachTravelScenarioBar?.(travelCard, toolResult.routes || []);
+            }
             messageDiv._answerText = String(content || '');
             messageDiv._knowledgeRefs = Array.isArray(knowledgeRefs) ? knowledgeRefs : [];
             container.appendChild(messageDiv);

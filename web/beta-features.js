@@ -420,7 +420,10 @@
                     if (moreBtn) moreBtn.onclick = () => { curLimit += 12; render(); };
                 }
                 container.querySelectorAll('[data-ask-policy]').forEach(btn => {
-                    btn.onclick = () => window.launchSkillPack?.(btn.getAttribute('data-ask-policy') || '');
+                    btn.onclick = () => window.launchSkillPack?.(
+                        btn.getAttribute('data-ask-policy') || '',
+                        { source: 'policy', closeLabel: '返回资讯' }
+                    );
                 });
             }
             render();

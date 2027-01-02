@@ -164,6 +164,8 @@ def register_system_routes(registry) -> None:
             "/behavior.js": ("behavior.js", "application/javascript; charset=utf-8"),
             "/behavior.html": ("behavior.html", "text/html; charset=utf-8"),
             "/pm-theory-ux.js": ("pm-theory-ux.js", "application/javascript; charset=utf-8"),
+            "/pack-tree.css": ("pack-tree.css", "text/css; charset=utf-8"),
+            "/pack-tree.js": ("pack-tree.js", "application/javascript; charset=utf-8"),
             "/amap-init-worker.js": ("amap-init-worker.js", "application/javascript; charset=utf-8"),
             "/travel-report.js": ("travel-report.js", "application/javascript; charset=utf-8"),
             "/profile-wiki.js": ("profile-wiki.js", "application/javascript; charset=utf-8"),
@@ -385,11 +387,41 @@ def register_system_routes(registry) -> None:
         "/pet-companion.js", "/pet-companion.css", "/chat-commands.js", "/joint-water.js",
         "/stream-client.js", "/company-panel.js", "/company-panel.css", "/skills.js", "/skill-market-v2.css", "/chat-composer-v2.css", "/chat-composer-v2.js", "/turn-guide.css", "/turn-guide.js",
         "/behavior.js", "/behavior.html", "/pm-theory-ux.js",
+        "/pack-tree.css", "/pack-tree.js",
         "/amap-init-worker.js",
         "/travel-report.js",
         "/memory-continuity.js",
     ):
         registry.add_route("GET", asset_path, beta_asset, auth_required=False, description="智能体界面资源")
+    def models_info(handler):
+        """Public read-only active LLM model summary (real configured model, never fabricated)."""
+        current_model = None
+        provider = None
+        try:
+            from llm.client import get_llm_client
+            client = get_llm_client()
+            current_model = getattr(client, "model", None) or getattr(client, "model_name", None)
+            provider = getattr(client, "provider", None) or type(client).__name__
+        except Exception:
+            current_model = None
+        if not current_model:
+            for env_key in ("LLM_MODEL", "OPENAI_MODEL", "DEEPSEEK_MODEL", "MINIMAX_MODEL", "MODEL_NAME"):
+                val = (os.getenv(env_key) or "").strip()
+                if val:
+                    current_model = val
+                    break
+        handler.send_json({
+            "ok": True,
+            "current": current_model,
+            "default_model": current_model,
+            "provider": provider,
+            "configured": bool(current_model),
+        })
+
+    registry.add_route(
+        "GET", "/api/models", models_info, auth_required=False,
+        description="公开只读：返回当前真实配置的默认主模型名"
+    )
     registry.add_route(
         "GET", "/api/health", health, auth_required=False, description="健康检查(P5-E 真探活)"
     )

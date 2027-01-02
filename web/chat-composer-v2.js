@@ -868,7 +868,7 @@
             state.attached=[];
             updateContextUsage({used_tokens:0,source:'draft'});
             const model = document.querySelector('#composer-model-pill [data-role="model-name"]');
-            if (model) model.textContent='模型未上报';
+            if (model) model.textContent = state.modelName || '模型未上报';
             state.ctxSources=CTX_SOURCE_DEFAULTS.map(x=>({...x}));
             setRoutingMode('smart');
             renderAttachedChips();
