@@ -15,12 +15,24 @@
 from __future__ import annotations
 
 import ctypes
+from contextvars import ContextVar
 from ctypes import wintypes
 from dataclasses import dataclass, field, asdict
 from enum import Enum
 import os
 import subprocess
+import threading
 from typing import Any, Dict, List, Optional
+
+# Scoped to an individual calculation. No global command capture or environment logging.
+calc_observer = ContextVar("calc_observer", default=None)
+
+
+def notify_calc_started():
+    observer = calc_observer.get()
+    if observer is not None:
+        observer.started()
+
 
 _BASE_ENV_KEYS = (
     "PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE",
@@ -210,6 +222,7 @@ def _posix_preexec(
 JOB_OBJECT_LIMIT_JOB_TIME = 0x00000004
 JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
 JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x00000100
+JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 
 
@@ -279,7 +292,11 @@ class _Win32JobObject:
             JobObjectExtendedLimitInformation = 9
 
             info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-            flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            flags = (
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                | JOB_OBJECT_LIMIT_PROCESS_MEMORY
+                | JOB_OBJECT_LIMIT_JOB_MEMORY
+            )
             if self.max_active_processes is not None:
                 flags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS
                 info.BasicLimitInformation.ActiveProcessLimit = self.max_active_processes
@@ -290,6 +307,7 @@ class _Win32JobObject:
 
             info.BasicLimitInformation.LimitFlags = flags
             info.ProcessMemoryLimit = self.max_memory_bytes
+            info.JobMemoryLimit = self.max_memory_bytes
 
             kernel32.SetInformationJobObject.argtypes = [
                 wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD
@@ -368,6 +386,32 @@ def sandbox_popen_kwargs(
     return kwargs
 
 
+def _read_bounded_stream(stream: Any, limit_bytes: int, sink: List[bytes]) -> None:
+    """Read at most limit_bytes + 1 bytes from stream into sink; drain overflow safely."""
+    if stream is None:
+        sink.append(b"")
+        return
+    cap = max(0, int(limit_bytes)) + 1
+    collected = bytearray()
+    chunk_size = 8192
+    try:
+        while True:
+            chunk = stream.read(chunk_size)
+            if not chunk:
+                break
+            if len(collected) < cap:
+                need = cap - len(collected)
+                collected.extend(chunk[:need])
+    except Exception:
+        pass
+    finally:
+        sink.append(bytes(collected))
+        try:
+            stream.close()
+        except Exception:
+            pass
+
+
 def run_sandboxed(
     command: str,
     args: Optional[List[str]] = None,
@@ -378,11 +422,30 @@ def run_sandboxed(
     *,
     profile: Optional[SandboxProfile] = None,
     extra_vars: Optional[Dict[str, str]] = None,
+    require_job: bool = False,
 ) -> SandboxResult:
     """一次性 OS 沙箱执行（支持 Win32 Job Object 与 POSIX rlimit）。"""
     prof = profile or SandboxProfile(timeout_seconds=timeout, max_output_bytes=max_output_bytes)
     effective_timeout = min(float(timeout), float(prof.timeout_seconds)) if profile else float(timeout)
     effective_max_out = min(int(max_output_bytes), int(prof.max_output_bytes)) if profile else int(max_output_bytes)
+
+    if cwd:
+        try:
+            sensitive_reason = check_sensitive_path_access(cwd)
+        except (PermissionError, ValueError) as exc:
+            return SandboxResult(
+                stderr=f"blocked_sensitive_cwd:{exc}",
+                exit_code=126,
+                job_enforced=False,
+                policy=prof.policy.value,
+            )
+        if sensitive_reason:
+            return SandboxResult(
+                stderr=f"blocked_sensitive_cwd:{sensitive_reason}",
+                exit_code=126,
+                job_enforced=False,
+                policy=prof.policy.value,
+            )
 
     env = sandbox_env(env_extra_keys, extra_vars=extra_vars)
     env["GREEN_SANDBOX_POLICY"] = prof.policy.value
@@ -419,11 +482,42 @@ def run_sandboxed(
         )
         if job is not None and job.active:
             job_enforced = job.assign(proc.pid)
-        try:
-            out, err = proc.communicate(timeout=effective_timeout)
+        if require_job and os.name == "nt" and not job_enforced:
+            _kill(proc)
+            if job is not None:
+                job.terminate_and_close()
             return SandboxResult(
-                stdout=out.decode("utf-8", "replace")[:effective_max_out],
-                stderr=err.decode("utf-8", "replace")[:effective_max_out],
+                stderr="sandbox_job_enforce_failed",
+                exit_code=-1,
+                timed_out=False,
+                job_enforced=False,
+                policy=prof.policy.value,
+            )
+
+        out_sink: List[bytes] = []
+        err_sink: List[bytes] = []
+        t_out = threading.Thread(
+            target=_read_bounded_stream,
+            args=(proc.stdout, effective_max_out, out_sink),
+            daemon=True,
+        )
+        t_err = threading.Thread(
+            target=_read_bounded_stream,
+            args=(proc.stderr, effective_max_out, err_sink),
+            daemon=True,
+        )
+        t_out.start()
+        t_err.start()
+        try:
+            notify_calc_started()
+            proc.wait(timeout=effective_timeout)
+            t_out.join(timeout=2.0)
+            t_err.join(timeout=2.0)
+            out_bytes = out_sink[0] if out_sink else b""
+            err_bytes = err_sink[0] if err_sink else b""
+            return SandboxResult(
+                stdout=out_bytes[:effective_max_out].decode("utf-8", "replace"),
+                stderr=err_bytes[:effective_max_out].decode("utf-8", "replace"),
                 exit_code=proc.returncode,
                 job_enforced=job_enforced,
                 policy=prof.policy.value,
@@ -432,6 +526,8 @@ def run_sandboxed(
             if job is not None:
                 job.terminate_and_close()
             _kill(proc)
+            t_out.join(timeout=0.5)
+            t_err.join(timeout=0.5)
             return SandboxResult(
                 stderr=f"执行超时(>{effective_timeout}s),已强杀进程树",
                 exit_code=-1,
@@ -472,6 +568,7 @@ __all__ = [
     "JOB_OBJECT_LIMIT_JOB_TIME",
     "JOB_OBJECT_LIMIT_ACTIVE_PROCESS",
     "JOB_OBJECT_LIMIT_PROCESS_MEMORY",
+    "JOB_OBJECT_LIMIT_JOB_MEMORY",
     "JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE",
     "check_sensitive_path_access",
     "sandbox_env",

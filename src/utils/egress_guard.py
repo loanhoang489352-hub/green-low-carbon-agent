@@ -15,11 +15,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import http.client
 import ipaddress
 import re
 import socket
-from typing import Any, Callable, Iterable, List, Mapping, Optional, Sequence, Tuple
+import ssl
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+import urllib.error
 from urllib.parse import urljoin, urlsplit
+import urllib.request
 
 _ALLOWED_SCHEMES = frozenset({"http", "https"})
 
@@ -402,6 +406,188 @@ def safe_egress_request(
         return status, headers, body, target
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Disable urllib automatic redirects so every hop is vetted before dialing."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTPConnection that dials a pre-validated pinned IP instead of re-resolving DNS."""
+
+    def __init__(
+        self,
+        host: str,
+        port: Optional[int] = None,
+        *,
+        pinned_ip: str,
+        pinned_port: int,
+        timeout: Any = socket._GLOBAL_DEFAULT_TIMEOUT,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(host, port=port, timeout=timeout, **kwargs)
+        self._pinned_ip = pinned_ip
+        self._pinned_port = pinned_port
+
+    def connect(self) -> None:
+        self.sock = socket.create_connection(
+            (self._pinned_ip, self._pinned_port),
+            self.timeout,
+            self.source_address,
+        )
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection that dials a pre-validated pinned IP while preserving TLS SNI/cert validation."""
+
+    def __init__(
+        self,
+        host: str,
+        port: Optional[int] = None,
+        *,
+        pinned_ip: str,
+        pinned_port: int,
+        sni_host: str,
+        timeout: Any = socket._GLOBAL_DEFAULT_TIMEOUT,
+        context: Optional[ssl.SSLContext] = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(host, port=port, timeout=timeout, context=context, **kwargs)
+        self._pinned_ip = pinned_ip
+        self._pinned_port = pinned_port
+        self._sni_host = sni_host
+
+    def connect(self) -> None:
+        raw_sock = socket.create_connection(
+            (self._pinned_ip, self._pinned_port),
+            self.timeout,
+            self.source_address,
+        )
+        if self._tunnel_host:
+            self.sock = raw_sock
+            self._tunnel()
+            server_hostname = self._tunnel_host
+        else:
+            server_hostname = self._sni_host
+        self.sock = self._context.wrap_socket(raw_sock, server_hostname=server_hostname)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, target: ValidatedEgressTarget) -> None:
+        super().__init__()
+        self._target = target
+
+    def http_open(self, req: urllib.request.Request) -> Any:
+        target = self._target
+
+        def _factory(host: str, **kwargs: Any) -> _PinnedHTTPConnection:
+            return _PinnedHTTPConnection(
+                host,
+                pinned_ip=target.pinned_ip,
+                pinned_port=target.port,
+                **kwargs,
+            )
+
+        return self.do_open(_factory, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, target: ValidatedEgressTarget, context: Optional[ssl.SSLContext] = None) -> None:
+        super().__init__(context=context)
+        self._target = target
+
+    def https_open(self, req: urllib.request.Request) -> Any:
+        target = self._target
+        ctx = self._context or ssl.create_default_context()
+
+        def _factory(host: str, **kwargs: Any) -> _PinnedHTTPSConnection:
+            kwargs.pop("context", None)
+            return _PinnedHTTPSConnection(
+                host,
+                pinned_ip=target.pinned_ip,
+                pinned_port=target.port,
+                sni_host=target.host,
+                context=ctx,
+                **kwargs,
+            )
+
+        return self.do_open(_factory, req)
+
+
+def safe_urllib_urlopen(
+    url: str,
+    *,
+    method: str = "GET",
+    headers: Optional[Mapping[str, str]] = None,
+    data: Optional[bytes] = None,
+    timeout: float = 8.0,
+    allowed_hosts: Optional[Sequence[str]] = None,
+    max_redirects: int = 5,
+    resolver: Optional[Callable[..., Any]] = None,
+    opener: Optional[Callable[[ValidatedEgressTarget], Tuple[int, Mapping[str, str], Any]]] = None,
+) -> Tuple[int, Dict[str, str], Any, ValidatedEgressTarget]:
+    """基于 `safe_egress_request` 的真实 pinned-IP HTTP/HTTPS 请求辅助函数。
+
+    特性：
+    - 禁用 urllib 自动重定向；
+    - 每一跳在建立 socket 连接前先完成 DNS/IP/协议/白名单校验；
+    - 直接拨号 `target.pinned_ip`（防 DNS rebinding），同时保留 Host 与 HTTPS SNI 校验证书。
+    """
+    if opener is not None:
+        status, resp_headers, body, final_target = safe_egress_request(
+            url,
+            opener=opener,
+            allowed_hosts=allowed_hosts,
+            resolver=resolver,
+            max_redirects=max_redirects,
+        )
+        return status, dict(resp_headers or {}), body, final_target
+
+    req_headers = dict(headers or {})
+    req_method = str(method or "GET").upper()
+
+    def _pinned_opener(target: ValidatedEgressTarget) -> Tuple[int, Dict[str, str], bytes]:
+        hop_headers = dict(req_headers)
+        if not any(k.lower() == "host" for k in hop_headers):
+            default_port = 443 if target.scheme == "https" else 80
+            hop_headers["Host"] = (
+                target.host if target.port == default_port else f"{target.host}:{target.port}"
+            )
+        req = urllib.request.Request(
+            target.url,
+            data=data,
+            headers=hop_headers,
+            method=req_method,
+        )
+        url_opener = urllib.request.build_opener(
+            _NoRedirectHandler(),
+            _PinnedHTTPHandler(target),
+            _PinnedHTTPSHandler(target),
+        )
+        try:
+            with url_opener.open(req, timeout=timeout) as resp:
+                return int(resp.status), dict(resp.headers.items()), resp.read()
+        except urllib.error.HTTPError as err:
+            err_headers = dict(err.headers.items()) if err.headers is not None else {}
+            try:
+                err_body = err.read()
+            except Exception:
+                err_body = b""
+            return int(err.code), err_headers, err_body
+
+    status, resp_headers, body, final_target = safe_egress_request(
+        url,
+        opener=_pinned_opener,
+        allowed_hosts=allowed_hosts,
+        resolver=resolver,
+        max_redirects=max_redirects,
+    )
+    return status, dict(resp_headers or {}), body, final_target
+
+
 __all__ = [
     "EgressBlockedError",
     "ValidatedEgressTarget",
@@ -410,4 +596,5 @@ __all__ = [
     "validate_egress_url",
     "validate_redirect_url",
     "safe_egress_request",
+    "safe_urllib_urlopen",
 ]

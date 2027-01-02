@@ -34,7 +34,16 @@ STRUCTURAL_BREAK_TYPES = frozenset({
     "occupancy_change",
     "pv_install",
     "long_vacancy",
+    "abrupt_load_shift",
+    "ev_charger_install",
 })
+
+REASON_SHORT_SAMPLE = "SHORT_SAMPLE"
+REASON_LOW_R2 = "LOW_R2"
+REASON_HIGH_CV_RMSE = "HIGH_CV_RMSE"
+REASON_ABRUPT_LOAD_SHIFT = "ABRUPT_LOAD_SHIFT"
+REASON_MISSING_WEATHER = "MISSING_WEATHER"
+REASON_UNCERTAIN_DIRECTION = "UNCERTAIN_DIRECTION"
 
 MODEL_STATUS_FITTED = "fitted"
 MODEL_STATUS_INSUFFICIENT_SAMPLES = "degraded_insufficient_samples"
@@ -504,11 +513,16 @@ def energy_baseline_estimator(
         holdout_metrics: Optional[Dict[str, Any]] = None,
         saving_interval: Optional[List[float]] = None,
         baseline_interval: Optional[List[float]] = None,
+        reason_codes: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
+        codes = list(reason_codes or [])
         return {
+            "status": "unverified",
             "model_status": status,
             "status_code": "DEGRADED",
             "degraded": True,
+            "reason_code": codes[0] if codes else None,
+            "reason_codes": codes,
             "fit_calls": fit_calls,
             "baseline_kwh": fallback_baseline_kwh,
             "actual_kwh": actual_kwh,
@@ -552,6 +566,7 @@ def energy_baseline_estimator(
             MODEL_STATUS_STRUCTURAL_BREAK,
             [f"structural_break:{b}" for b in breaks],
             f"检测到重大结构变化（{', '.join(breaks)}），已切断跨期基线比较，需在变化后重新建立独立基线。",
+            reason_codes=[REASON_ABRUPT_LOAD_SHIFT],
         )
 
     # Gate 2: Minimum 12 baseline periods (FEMP 5.0 section 4.4)
@@ -563,6 +578,7 @@ def energy_baseline_estimator(
                 f"干预前有效账期仅 {len(norm_base)} 条（少于 FEMP 5.0 建议的至少 {MIN_BASELINE_PERIODS} 期），"
                 "降级为描述性统计，不输出确定节电量。"
             ),
+            reason_codes=[REASON_SHORT_SAMPLE],
         )
 
     # Gate 3: Check weather availability (either precomputed HDD/CDD or daily_temps on all periods)
@@ -583,6 +599,7 @@ def energy_baseline_estimator(
             fallback_baseline_kwh=sly_report["baseline_kwh"],
             fallback_net_saving_kwh=sly_report["net_saving_kwh"],
             fallback_method="sly_daily_avg",
+            reason_codes=[REASON_MISSING_WEATHER],
         )
 
     # Strict chronological train / holdout split (zero leakage)
@@ -652,10 +669,13 @@ def energy_baseline_estimator(
 
     # Gate 4 (CE-9.3 project fixture gate): R^2 >= 0.75 AND CV-RMSE <= 15%
     fit_failures: List[str] = []
+    fit_reason_codes: List[str] = []
     if eval_r2 is None or eval_r2 < min_r2:
         fit_failures.append(f"r2_below_threshold:{eval_r2}<{min_r2}")
+        fit_reason_codes.append(REASON_LOW_R2)
     if eval_cv_rmse is None or eval_cv_rmse > max_cv_rmse:
         fit_failures.append(f"cv_rmse_above_threshold:{eval_cv_rmse}>{max_cv_rmse}")
+        fit_reason_codes.append(REASON_HIGH_CV_RMSE)
 
     if fit_failures:
         return _degraded_result(
@@ -678,6 +698,7 @@ def energy_baseline_estimator(
             holdout_sly_metrics=holdout_sly_metrics,
             train_metrics=train_metrics,
             holdout_metrics=holdout_metrics,
+            reason_codes=fit_reason_codes,
         )
 
     # Reporting period baseline projection & uncertainty interval
@@ -741,10 +762,46 @@ def energy_baseline_estimator(
         )
     )
 
+    # Gate 5: Abrupt unmodeled load shift detection in reporting slice (e.g. sudden EV / long vacancy)
+    if norm_rep and baseline_kwh > 0:
+        load_ratio = actual_sum / baseline_kwh
+        if load_ratio >= 2.5 or load_ratio <= 0.25:
+            return _degraded_result(
+                MODEL_STATUS_STRUCTURAL_BREAK,
+                [f"abrupt_load_shift:ratio={round(load_ratio, 4)}"],
+                (
+                    f"报告期实测用电与气象校正基线偏离过大（比值 {load_ratio:.2f}），"
+                    "疑似存在未申报的突变负荷或长期空置，标记为未核验（unverified），不输出核实节电量。"
+                ),
+                fit_calls=fit_calls,
+                r2=eval_r2,
+                cv_rmse=eval_cv_rmse,
+                mae=holdout_metrics["mae"],
+                mean_signed_error=holdout_metrics["mean_signed_error"],
+                prediction_interval_coverage=holdout_metrics["prediction_interval_coverage"],
+                train_count=len(train_periods),
+                holdout_used=len(holdout_periods),
+                coefficients=coeffs_dict,
+                selected_base_temps=selected_base_temps,
+                holdout_sly_metrics=holdout_sly_metrics,
+                train_metrics=train_metrics,
+                holdout_metrics=holdout_metrics,
+                reason_codes=[REASON_ABRUPT_LOAD_SHIFT],
+            )
+
+    fitted_status = "verified" if verified_savings_kwh is not None else "unverified"
+    fitted_reason_codes = (
+        [REASON_UNCERTAIN_DIRECTION]
+        if (saving_interval is not None and not direction_certain)
+        else []
+    )
     return {
+        "status": fitted_status,
         "model_status": MODEL_STATUS_FITTED,
         "status_code": "FITTED",
         "degraded": False,
+        "reason_code": fitted_reason_codes[0] if fitted_reason_codes else None,
+        "reason_codes": fitted_reason_codes,
         "fit_calls": fit_calls,
         "baseline_kwh": baseline_kwh_out,
         "actual_kwh": actual_kwh,

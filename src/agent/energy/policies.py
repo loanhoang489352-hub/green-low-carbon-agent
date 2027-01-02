@@ -214,18 +214,30 @@ def lookup_city_pricing(city: str) -> Optional[CityTierPricing]:
       - 不再静默回退到 default(避免"火星"等虚构城市被当成有数据)
       - 调用方(planner)负责 GUARD_UNKNOWN_CITY 决策
     """
-    if not city:
+    if not isinstance(city, str):
         logger.warning("Unknown city: <empty>")
         return None
-    city_key = city.lower().strip()
-    # 先尝试直接匹配 key
-    if city_key in CITY_TIER_PRICING:
-        return CITY_TIER_PRICING[city_key]
-    # 再扫别名
-    for key, pricing in CITY_TIER_PRICING.items():
-        for alias in pricing.city_aliases:
-            if isinstance(alias, str) and alias.lower() == city_key:
-                return pricing
+    city_key = city.strip().lower()
+    if not city_key:
+        logger.warning("Unknown city: <empty>")
+        return None
+
+    candidates = [city_key]
+    for suffix in ("特别行政区", "自治区", "市", "省"):
+        if city_key.endswith(suffix) and len(city_key) > len(suffix):
+            stripped = city_key[:-len(suffix)].strip()
+            if stripped and stripped not in candidates:
+                candidates.append(stripped)
+
+    for cand in candidates:
+        # 先尝试直接匹配 key
+        if cand in CITY_TIER_PRICING:
+            return CITY_TIER_PRICING[cand]
+        # 再扫别名
+        for key, pricing in CITY_TIER_PRICING.items():
+            for alias in pricing.city_aliases:
+                if isinstance(alias, str) and alias.lower() == cand:
+                    return pricing
     # 找不到 — 警告,不静默回退 default
     logger.warning("Unknown city: %s", city)
     return None
@@ -971,6 +983,7 @@ def policy_validity_checker(
                 "rate_pct": None,
                 "cap_cny": None,
                 "missing_reasons": reasons,
+                "warnings": ["NATIONAL_SUBSIDY_EXPIRED_CHECK_LOCAL"],
                 "actual_claim_status": "not_submitted",
                 "source": rule_2027["source"],
                 "source_ref": rule_2027["source"],

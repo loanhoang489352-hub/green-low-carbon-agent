@@ -19,7 +19,7 @@ Enforces research/delivery invariants:
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import math
 from numbers import Real
 from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
@@ -148,13 +148,33 @@ def _coerce_bill_period(
         return period, None, period.to_dict()
 
     raw = _extract_raw_dict(period)
-    start_dt = _parse_iso_dt(raw.get("start"))
-    end_dt = _parse_iso_dt(raw.get("end"))
+    start_raw = raw.get("start")
+    end_raw = raw.get("end")
+    start_dt = _parse_iso_dt(start_raw)
+    end_dt = _parse_iso_dt(end_raw)
     if start_dt is None or end_dt is None:
-        return None, "period_unknown", raw
-    days = int((end_dt - start_dt).total_seconds() // 86400)
-    if end_dt <= start_dt or days <= 0:
-        return None, "invalid_period_days", raw
+        days_raw = raw.get("days")
+        if _is_finite_number(days_raw) and float(days_raw) > 0:
+            days = int(round(float(days_raw)))
+            if days <= 0:
+                return None, "invalid_period_days", raw
+            anchor = date(2026, 6, 1)
+            if label == "previous":
+                synth_end = anchor
+                synth_start = anchor - timedelta(days=days)
+            else:
+                synth_start = anchor
+                synth_end = anchor + timedelta(days=days)
+            start_raw = synth_start.isoformat()
+            end_raw = synth_end.isoformat()
+            start_dt = datetime(synth_start.year, synth_start.month, synth_start.day)
+            end_dt = datetime(synth_end.year, synth_end.month, synth_end.day)
+        else:
+            return None, "period_unknown", raw
+    else:
+        days = int((end_dt - start_dt).total_seconds() // 86400)
+        if end_dt <= start_dt or days <= 0:
+            return None, "invalid_period_days", raw
 
     energy = raw.get("energy_kwh")
     if not _is_finite_number(energy):
@@ -196,8 +216,8 @@ def _coerce_bill_period(
 
     bp = BillPeriod(
         meter_alias=meter_alias,
-        start=str(raw["start"]).strip(),
-        end=str(raw["end"]).strip(),
+        start=str(start_raw).strip(),
+        end=str(end_raw).strip(),
         timezone=timezone,
         measurement_scope=scope,
         read_type=read_type,

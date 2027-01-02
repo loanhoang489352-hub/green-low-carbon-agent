@@ -38,33 +38,16 @@
         }
     ];
 
-    const AT_CONTEXT_GROUPS = [
-        {
-            group: '画像分域',
-            items: [
-                { id: 'ctx:profile_travel', label: '@出行画像偏好', desc: '仅注入通勤方式与出行约束' },
-                { id: 'ctx:profile_energy', label: '@家庭节能画像', desc: '仅注入家电与电价相关事实' }
-            ]
-        },
-        {
-            group: '政策与知识库',
-            items: [
-                { id: 'ctx:kb_tariff', label: '@阶梯与峰谷电价政策', desc: '检索现行省市居民电价文档' },
-                { id: 'ctx:kb_carbon', label: '@碳排放核算因子库', desc: '引用官方交通与电力排放因子' }
-            ]
-        },
-        {
-            group: '历史与笔记',
-            items: [
-                { id: 'ctx:history_recent', label: '@最近历史对话', desc: '关联同主题历史方案上下文' },
-                { id: 'ctx:notes_saved', label: '@已保存笔记', desc: '引用当前会话收藏要点' }
-            ]
-        }
-    ];
+    const AT_CONTEXT_GROUPS = [{group:'行程候选 · 本轮追加参考',items:[
+        {id:'ctx:kb_carbon',label:'@交通碳排参考',desc:'历史因子'},
+        {id:'ctx:trip_graph',label:'@行程图谱',desc:'候选主题'},
+        {id:'ctx:profile_domain',label:'@出行画像',desc:'偏好与约束'},
+        {id:'ctx:memory_recent',label:'@相关记忆',desc:'跨会话召回'}
+    ]}];
 
     const ROUTING_MODES = [
         { id: 'smart', label: '智能路由', desc: '按意图自动选择技能与工具' },
-        { id: 'plan', label: '先规划再确认', desc: '先生成可执行计划，确认后再调用工具' },
+        { id: 'plan', label: '发送前确认', desc: '先核对任务和选包，确认后才发送' },
         { id: 'pack', label: '指定编排包', desc: '按多阶段技能包流程与人工卡点执行' }
     ];
 
@@ -75,9 +58,9 @@
     ];
 
     const CTX_SOURCE_DEFAULTS = [
-        { id: 'kb_policy', group: 'knowledge', label_zh: '绿色政策与阶梯电价知识库', label_en: 'Green Policy & Tariff KB', enabled: true },
-        { id: 'kb_carbon', group: 'knowledge', label_zh: '权威交通与电力碳排因子库', label_en: 'Official Carbon Factor DB', enabled: false },
-        { id: 'profile_domain', group: 'profile', label_zh: '当前领域用户画像分域', label_en: 'Domain-Scoped User Profile', enabled: true },
+        { id: 'trip_graph', group: 'knowledge', label_zh: '行程主题知识图谱', label_en: 'Trip graph', enabled: true },
+        { id: 'kb_carbon', group: 'knowledge', label_zh: '交通碳排历史参考因子', label_en: 'Historical transport factors', enabled: false },
+        { id: 'profile_domain', group: 'profile', label_zh: '出行画像与个人 Wiki', label_en: 'Domain-Scoped User Profile', enabled: true },
         { id: 'memory_recent', group: 'profile', label_zh: '跨会话近期行为与偏好记忆', label_en: 'Recent Cross-Session Memory', enabled: false }
     ];
 
@@ -88,7 +71,7 @@
         ctxSources: CTX_SOURCE_DEFAULTS.map(x => Object.assign({}, x)),
         ctxDrawerOpen: false,
         modelName: '默认模型',
-        ctxUsage: { used_tokens: 1200, max_tokens: 32768, percent: 4, used_k: 1.2, max_k: 32.8 },
+        ctxUsage: { used_tokens: 0, max_tokens: 32768, percent: 0 },
         slashOpen: false,
         slashTab: 'skills',
         slashCat: 'all',
@@ -134,9 +117,14 @@
             if (!btn) return;
             const input = document.getElementById('message-input');
             if (!input) return;
+            // Prefill-only: never auto-send without explicit user submit.
             input.value = btn.dataset.welcomePrompt;
             input.dispatchEvent(new Event('input', { bubbles: true }));
             input.focus();
+            if (typeof input.setSelectionRange === 'function') {
+                const len = input.value.length;
+                input.setSelectionRange(len, len);
+            }
         });
     }
 
@@ -147,7 +135,7 @@
         if (!inputArea || !wrapper || !textarea || inputArea.dataset.v2Composer) return;
         inputArea.dataset.v2Composer = '1';
 
-        textarea.placeholder = '输入 @ 引用画像、历史对话、政策/知识等上下文；输入 / 触发技能或编排包';
+        textarea.placeholder = '输入 @ 追加行程参考，输入 / 选择技能或编排包';
         textarea.rows = 2;
 
         // Hide voice button cleanly if browser lacks SpeechRecognition
@@ -194,18 +182,18 @@
             '<div class="composer-left-pills">' +
             '<button type="button" class="composer-pill" id="composer-mode-pill" title="切换路由模式">⚡ <span data-role="mode-label">智能路由</span></button>' +
             '<button type="button" class="composer-pill" id="composer-ctx-pill" title="查看或挂载知识与画像来源">📚 <span data-role="ctx-count">2 项知识/画像</span></button>' +
-            '<span class="composer-pill is-model" id="composer-model-pill" title="当前后端配置模型">🤖 <span data-role="model-name">默认模型</span></span>' +
+            '<span class="composer-pill is-model" id="composer-model-pill" title="仅显示可核实的配置或本轮返回的模型">🤖 <span data-role="model-name">模型未上报</span></span>' +
             '</div>' +
             '<div class="composer-right-actions" id="composer-right-actions">' +
             '<div class="composer-ctx-ring-wrap">' +
-            '<button type="button" class="composer-ctx-ring-btn" id="composer-ctx-ring" aria-label="上下文占用进度" aria-describedby="composer-ctx-tooltip">' +
+            '<button type="button" class="composer-ctx-ring-btn" id="composer-ctx-ring" aria-label="本轮文本估算" aria-describedby="composer-ctx-tooltip">' +
             '<svg class="composer-ctx-ring-svg" viewBox="0 0 22 22" aria-hidden="true">' +
             '<circle class="composer-ctx-ring-track" cx="11" cy="11" r="8.5"></circle>' +
-            '<circle class="composer-ctx-ring-fill" id="composer-ctx-ring-fill" cx="11" cy="11" r="8.5" stroke-dasharray="' + CIRCUMFERENCE.toFixed(2) + '" stroke-dashoffset="' + (CIRCUMFERENCE * 0.96).toFixed(2) + '"></circle>' +
+            '<circle class="composer-ctx-ring-fill" id="composer-ctx-ring-fill" cx="11" cy="11" r="8.5" stroke-dasharray="' + CIRCUMFERENCE.toFixed(2) + '" stroke-dashoffset="' + (CIRCUMFERENCE * 1).toFixed(2) + '"></circle>' +
             '</svg></button>' +
-            '<div class="composer-ctx-tooltip" id="composer-ctx-tooltip" role="tooltip">截止当前会话消息，上下文已使用 4% (1.2k / 32.8k)</div>' +
+            '<div class="composer-ctx-tooltip" id="composer-ctx-tooltip" role="tooltip">尚无本轮文本估算</div>' +
             '</div>' +
-            '<button type="button" class="composer-icon-btn" id="composer-at-btn" title="引用画像、历史或知识 (@)" aria-label="引用上下文">@</button>' +
+            '<button type="button" class="composer-icon-btn" id="composer-at-btn" title="追加行程参考 (@)" aria-label="引用上下文">@</button>' +
             '<button type="button" class="composer-icon-btn" id="composer-slash-btn" title="触发技能或编排包 (/)" aria-label="触发技能或命令">/</button>' +
             '</div>';
 
@@ -230,6 +218,7 @@
             const idx = ROUTING_MODES.findIndex(m => m.id === state.routingMode);
             const next = ROUTING_MODES[(idx + 1) % ROUTING_MODES.length];
             setRoutingMode(next.id);
+            if (next.id==='pack') selectPack();
         });
 
         // Bind Context Pill (`N 项知识/画像`) -> dedicated interactive checklist drawer
@@ -248,12 +237,24 @@
                 closeSlashMenu();
             }
             // Refresh baseline local estimate as user types
-            const estTokens = Math.max(state.ctxUsage.used_tokens, 1200 + Math.ceil(val.length * 1.4));
+            const estTokens = Math.ceil(val.length * 1.4);
             updateContextUsage({
-                used_tokens: estTokens,
+                used_tokens: estTokens, source:'draft',
                 max_tokens: state.ctxUsage.max_tokens
             });
         });
+
+        const fitSlashMenu = () => {
+            if (!state.slashOpen) return;
+            const header = document.querySelector(global.innerWidth<=760 ? '.tabs' : '.container > .header');
+            const inset = Math.max((header && header.getBoundingClientRect().bottom) || 0, global.visualViewport?.offsetTop || 0);
+            const top = card.getBoundingClientRect().top - inset;
+            slashPopover.style.setProperty('--menu-space', Math.max(170,Math.floor(top-18))+'px');
+        };
+        slashPopover.fit = fitSlashMenu;
+        global.addEventListener('resize',fitSlashMenu);
+        global.visualViewport?.addEventListener('resize',fitSlashMenu);
+        if (global.ResizeObserver) new ResizeObserver(fitSlashMenu).observe(card);
 
         // Keyboard navigation for `/` dual-pane palette
         textarea.addEventListener('keydown', ev => {
@@ -300,13 +301,13 @@
         }, true);
 
         document.addEventListener('click', ev => {
-            if (state.slashOpen && !slashPopover.contains(ev.target) && ev.target.id !== 'composer-slash-btn' && ev.target.id !== 'message-input') {
+            if (state.slashOpen && !ev.composedPath().includes(slashPopover) && !ev.target.closest('#composer-mode-pill,.send-btn') && ev.target.id !== 'composer-slash-btn' && ev.target.id !== 'message-input') {
                 closeSlashMenu();
             }
             if (state.atOpen && !atPopover.contains(ev.target) && ev.target.id !== 'composer-at-btn') {
                 closeAtMenu();
             }
-            if (state.ctxDrawerOpen && !ctxDrawer.contains(ev.target) && !ev.target.closest('#composer-ctx-pill')) {
+            if (state.ctxDrawerOpen && !ev.composedPath().includes(ctxDrawer) && !ev.target.closest('#composer-ctx-pill')) {
                 closeCtxDrawer();
             }
         });
@@ -322,6 +323,11 @@
         hydrateBackendMetadata();
     }
 
+    function selectPack() {
+        state.slashTab='packs'; state.slashIdx=0; state.slashCat='all';
+        openSlashMenu();
+    }
+
     function setRoutingMode(modeId) {
         const found = ROUTING_MODES.find(m => m.id === modeId) || ROUTING_MODES[0];
         state.routingMode = found.id;
@@ -333,8 +339,8 @@
     function renderAttachedChips() {
         const bar = document.getElementById('composer-attached-chips');
         const countEl = document.querySelector('#composer-ctx-pill [data-role="ctx-count"]');
-        const enabledSources = state.ctxSources.filter(s => s.enabled).length;
-        const ctxCount = enabledSources + state.attached.filter(x => x.kind === 'context').length;
+        const ctxCount = new Set([...state.ctxSources.filter(s=>s.enabled).map(s=>s.id),
+            ...state.attached.filter(x=>x.kind==='context').map(x=>x.id.slice(4))]).size;
         if (countEl) {
             countEl.textContent = state.locale === 'en'
                 ? (ctxCount + ' Knowledge/Profile')
@@ -363,11 +369,12 @@
         const rowHtml = it =>
             '<label class="ctx-toggle-row">' +
             '<span>' + escapeHtml(isEn ? it.label_en : it.label_zh) + '</span>' +
-            '<input type="checkbox" data-ctx-src="' + escapeHtml(it.id) + '"' + (it.enabled ? ' checked' : '') + ' /></label>';
+            '<input type="checkbox" data-ctx-src="' + escapeHtml(it.id) + '"' + ((it.enabled || state.attached.some(x=>x.id==='ctx:'+it.id)) ? ' checked' : '') + ' /></label>';
         drawer.innerHTML =
-            '<div class="ctx-drawer-head"><span>' + (isEn ? 'Mounted Knowledge & Profile' : '本轮挂载的知识与画像') + '</span></div>' +
+            '<div class="ctx-drawer-head"><span>' + (isEn ? 'Optional trip candidate references' : '行程候选 · 可选参考') + '</span></div>' +
             '<div class="at-group-title">' + (isEn ? 'Knowledge' : '知识') + '</div>' +
             kbItems.map(rowHtml).join('') +
+            '<small>只控制行程候选的附加资料。选中后按需读取。任务历史、硬约束与必要核算仍保留。</small>' +
             '<div class="at-group-title">' + (isEn ? 'Profile' : '画像') + '</div>' +
             profItems.map(rowHtml).join('') +
             '<div class="ctx-drawer-footer">' +
@@ -378,12 +385,14 @@
             box.addEventListener('change', () => {
                 const item = state.ctxSources.find(s => s.id === box.dataset.ctxSrc);
                 if (item) item.enabled = box.checked;
+                if (!box.checked) state.attached=state.attached.filter(x=>x.id!=='ctx:'+box.dataset.ctxSrc);
                 renderAttachedChips();
             });
         });
         drawer.querySelector('[data-action="ctx-disable-all"]')?.addEventListener('click', ev => {
             ev.stopPropagation();
             state.ctxSources.forEach(s => { s.enabled = false; });
+            state.attached=state.attached.filter(x=>x.kind!=='context');
             renderCtxDrawer();
             renderAttachedChips();
         });
@@ -475,10 +484,11 @@
         state.locale = loc === 'en' ? 'en' : 'zh';
         const isEn = state.locale === 'en';
         const textarea = document.getElementById('message-input');
+        const savedDraft = textarea ? textarea.value : null;
         if (textarea) {
             textarea.placeholder = isEn
-                ? 'Type @ to cite profile, history, or policy KB; type / for skills or workflow packs'
-                : '输入 @ 引用画像、历史对话、政策/知识等上下文；输入 / 触发技能或编排包';
+                ? 'Type @ to add trip references or / to choose a skill or workflow'
+                : '输入 @ 追加行程参考，输入 / 选择技能或编排包';
         }
         const modeLabel = document.querySelector('#composer-mode-pill [data-role="mode-label"]');
         if (modeLabel && state.routingMode === 'smart') {
@@ -490,9 +500,14 @@
         if (welcomeP) welcomeP.textContent = isEn ? 'Low-carbon travel, home energy savings, and policy guidance with live streaming.' : '低碳出行规划、家庭节能改造与政策解读，实时取证并流式作答。';
         renderAttachedChips();
         if (state.ctxDrawerOpen) renderCtxDrawer();
+        // Always preserve user's typed draft across language switches.
+        if (textarea && savedDraft !== null && textarea.value !== savedDraft) {
+            textarea.value = savedDraft;
+        }
     }
 
     function attachChip(item) {
+        if (item.kind === 'pack') state.attached = state.attached.filter(x => x.kind !== 'pack');
         if (state.attached.some(x => x.id === item.id)) return;
         state.attached.push(item);
         renderAttachedChips();
@@ -501,8 +516,9 @@
     function updateContextUsage(data) {
         if (!data || typeof data !== 'object') return;
         const maxT = Number(data.max_tokens) || state.ctxUsage.max_tokens || 32768;
-        const usedT = Number(data.used_tokens) || state.ctxUsage.used_tokens || 1200;
-        const pct = Math.min(100, Math.max(1, Number(data.percent) || Math.round((usedT / maxT) * 100)));
+        const usedT = Number(data.used_tokens);
+        if (!Number.isFinite(usedT) || usedT<0) return;
+        const pct = Math.min(100, Math.max(0, Number(data.percent) || Math.round(usedT * 1000 / maxT) / 10));
         const usedK = data.used_k != null ? data.used_k : (usedT / 1000).toFixed(1);
         const maxK = data.max_k != null ? data.max_k : (maxT / 1000).toFixed(1);
         state.ctxUsage = { used_tokens: usedT, max_tokens: maxT, percent: pct, used_k: usedK, max_k: maxK };
@@ -516,7 +532,7 @@
             fill.classList.toggle('is-high', pct >= 85);
         }
         if (tip) {
-            tip.textContent = '截止当前会话消息，上下文已使用 ' + pct + '% (' + usedK + 'k / ' + maxK + 'k)';
+            tip.textContent = (data.source==='draft'?'草稿':'本轮消息正文')+'估算 '+usedT+' tokens · '+pct+'% ('+usedK+'k / '+maxK+'k)，不含系统、历史和工具';
         }
     }
 
@@ -542,6 +558,67 @@
         const list = cat[state.slashTab] || [];
         if (state.slashCat === 'all') return list;
         return list.filter(x => x.cat === state.slashCat);
+    }
+
+    // Native scrolling stays on the list. Its position drives a persistent, draggable
+    // thumb even when the OS hides overlay scrollbars between interactions.
+    function bindSlashScrollbar(panel, list) {
+        const track = document.createElement('div');
+        const thumb = document.createElement('span');
+        list.id = 'composer-slash-options';
+        track.className = 'slash-track';
+        track.tabIndex = 0;
+        track.setAttribute('role','scrollbar');
+        track.setAttribute('aria-label','滚动选项');
+        track.setAttribute('aria-controls',list.id);
+        track.setAttribute('aria-valuemin','0');
+        track.append(thumb);
+        list.after(track);
+        let range=0, travel=0, length=0, grab=null;
+        function sync() {
+            thumb.style.transform = 'translateY('+(range ? travel*list.scrollTop/range : 0)+'px)';
+            track.setAttribute('aria-valuenow',String(Math.round(list.scrollTop)));
+        }
+        function layout() {
+            const h=list.clientHeight;
+            list.classList.remove('has-scrollbar');
+            track.hidden=!h || list.scrollHeight<=h;
+            if (track.hidden) return;
+            list.classList.add('has-scrollbar');
+            range = list.scrollHeight-h;
+            length = Math.min(h, Math.max(32, Math.round(h*h/list.scrollHeight)));
+            travel = h-length;
+            track.style.top = list.offsetTop+'px';
+            track.style.height = h+'px';
+            thumb.style.height = length+'px';
+            track.setAttribute('aria-valuemax',String(range));
+            sync();
+        }
+        function drag(ev) {
+            if (grab===null || !travel) return;
+            list.scrollTop=(ev.clientY-track.getBoundingClientRect().top-grab)*range/travel;
+        }
+        track.onpointerdown=ev=>{
+            if (ev.button!==0) return;
+            track.setPointerCapture(ev.pointerId);
+            grab=ev.target===thumb ? ev.clientY-thumb.getBoundingClientRect().top : length/2;
+            drag(ev);
+        };
+        track.onpointermove=drag;
+        track.onlostpointercapture=()=>{grab=null;};
+        track.onwheel=ev=>{ev.preventDefault();list.scrollTop+=ev.deltaY;};
+        track.onkeydown=ev=>{
+            const offset={ArrowDown:44,ArrowUp:-44,PageDown:list.clientHeight,PageUp:-list.clientHeight,
+                Home:-range,End:range}[ev.key];
+            if (typeof offset==='number') {ev.preventDefault();list.scrollTop+=offset;}
+        };
+        list.addEventListener('scroll',sync,{passive:true});
+        panel._listObserver?.disconnect();
+        if (global.ResizeObserver) {
+            panel._listObserver=new ResizeObserver(layout);
+            panel._listObserver.observe(list);
+        }
+        layout();
     }
 
     function renderSlashPanel() {
@@ -581,6 +658,7 @@
 
         panel.querySelectorAll('[data-slash-tab]').forEach(btn => {
             btn.addEventListener('click', () => {
+                document.getElementById('message-input')?.focus({preventScroll:true});
                 state.slashTab = btn.dataset.slashTab;
                 state.slashCat = 'all';
                 state.slashIdx = 0;
@@ -600,6 +678,14 @@
                 if (item) selectSlashItem(item);
             });
         });
+        // Only scroll the list. scrollIntoView would also move the chat behind it.
+        const list = panel.querySelector('.slash-items');
+        bindSlashScrollbar(panel,list);
+        const active = list.querySelector('.is-selected');
+        if (active) {
+            const item = active.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+            if (item.bottom > bounds.bottom) list.scrollTop += Math.ceil(item.bottom-bounds.bottom)+4;
+        }
         const manageBtn = panel.querySelector('[data-action="manage-skills"]');
         if (manageBtn) {
             manageBtn.addEventListener('click', () => {
@@ -614,10 +700,17 @@
         if (input && input.value === '/') input.value = '';
         if (item.kind === 'mode') {
             setRoutingMode(item.modeId);
+            if (item.modeId==='pack') { selectPack(); return; }
         } else if (typeof item.action === 'function') {
             item.action();
         } else {
-            attachChip({ id: item.id, label: '/' + item.name, kind: item.kind || 'skill' });
+            if (item.kind==='pack') {
+                attachChip({ id:item.id,label:'/'+item.name,kind:'pack' });
+            } else if (input && /^[a-zA-Z0-9_-]+$/.test(item.slug)) {
+                const draft=input.value.replace(/^\/skill\s+[\w-]+\s*/, '');
+                input.value='/skill '+item.slug+' '+draft;
+                input.dispatchEvent(new Event('input'));
+            }
         }
         closeSlashMenu();
         input?.focus();
@@ -629,12 +722,15 @@
         const panel = document.getElementById('composer-slash-panel');
         if (panel) {
             panel.hidden = false;
+            panel.fit();
             renderSlashPanel();
+            document.getElementById("message-input")?.focus({preventScroll:true});
         }
     }
     function closeSlashMenu() {
         state.slashOpen = false;
         const panel = document.getElementById('composer-slash-panel');
+        panel?._listObserver?.disconnect();
         if (panel) panel.hidden = true;
     }
     function toggleSlashMenu() {
@@ -686,7 +782,7 @@
             const res = await fetch('/api/models', { headers: authHeaders(), cache: 'no-store' });
             if (res.ok) {
                 const data = await res.json();
-                const current = data.current || data.default_model || (Array.isArray(data.models) && data.models[0] && (data.models[0].name || data.models[0].id));
+                const current = data.current || data.default_model;
                 if (current) {
                     state.modelName = String(current);
                     const el = document.querySelector('#composer-model-pill [data-role="model-name"]');
@@ -718,6 +814,7 @@
                         kind: 'pack'
                     }));
                 }
+                if (state.slashOpen) renderSlashPanel();
             }
         } catch (_) {}
     }
@@ -733,6 +830,8 @@
         });
         global.addEventListener('ga:stream_stage', ev => {
             const detail = (ev && ev.detail) || {};
+            const model = detail.pack_event?.detail?.model_name;
+            if (model) document.querySelector('#composer-model-pill [data-role="model-name"]').textContent=model;
             const liveBar = document.querySelector('.message.assistant:last-of-type .ga-live-stage-bar');
             if (liveBar && (detail.label || detail.phase)) {
                 const textEl = liveBar.querySelector('[data-role="stage-text"]');
@@ -759,10 +858,33 @@
         closeCtxDrawer,
         renderStructuredTrace,
         applyComposerLocale,
-        setRoutingMode,
+        setRoutingMode, selectPack,
+        accepted: snapshot => {
+            state.attached=state.attached.filter(x=>x.kind!=='context' || !snapshot.attached_refs.includes(x));
+            if (state.routingMode==='pack' && snapshot.routing_mode==='pack') setRoutingMode('smart');
+            renderAttachedChips();
+        },
+        resetReferences: () => {
+            state.attached=[];
+            updateContextUsage({used_tokens:0,source:'draft'});
+            const model = document.querySelector('#composer-model-pill [data-role="model-name"]');
+            if (model) model.textContent='模型未上报';
+            state.ctxSources=CTX_SOURCE_DEFAULTS.map(x=>({...x}));
+            setRoutingMode('smart');
+            renderAttachedChips();
+            closeCtxDrawer();
+        },
+        packDraft: () => state.attached.find(x => x.kind === 'pack'),
+        consumePack: item => {
+            if (item && state.attached.includes(item)) {
+                state.attached = state.attached.filter(x => x !== item);
+                renderAttachedChips();
+            }
+        },
         getPayloadExtras: () => ({
             routing_mode: state.routingMode,
-            context_sources: state.ctxSources.filter(s => s.enabled).map(s => s.id),
+            context_sources: [...new Set([...state.ctxSources.filter(s=>s.enabled).map(s=>s.id),
+                ...state.attached.filter(x=>x.kind==='context').map(x=>x.id.slice(4))])],
             attached_refs: state.attached.slice()
         })
     };

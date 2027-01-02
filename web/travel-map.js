@@ -208,9 +208,8 @@
         var routes = toolResult.routes || [];
         // An itinerary may have verified public places before any route succeeds.
         var places = verifiedPlaces(toolResult);
-        var hasPolyline = routes.some(function (r) { return r && r.polyline; });
+        var hasPolyline = routes.some(hasRouteGeometry);
         if (!hasPolyline && !places.length) {
-            console.log('[TravelMap] 无 polyline 数据,降级 CSS 路线条');
             return false;
         }
 

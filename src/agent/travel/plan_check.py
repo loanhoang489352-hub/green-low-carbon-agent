@@ -6,7 +6,37 @@ the chosen recommendation is supported by those results before delivery.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+import re
 from typing import Any
+
+
+_UNSAFE_CYCLING_ADVICE_RE = re.compile(
+    r"(?:可以|建议|可|推荐)?(?:佩?戴|戴上)?普通口罩(?:进行|去)?(?:高强度|剧烈|长距离|户外|露天)?骑行"
+    r"|普通口罩(?:可以|能|可)?(?:有效)?(?:防护|阻隔|过滤)臭氧"
+)
+
+
+def sanitize_cycling_advice(text: str) -> str:
+    """Strip or block misleading outdoor cycling safety advice (e.g., wearing ordinary masks for
+    high-intensity cycling during ozone/high-AQI pollution)."""
+    if not isinstance(text, str) or not text:
+        return ""
+    if not _UNSAFE_CYCLING_ADVICE_RE.search(text):
+        return text
+    cleaned = _UNSAFE_CYCLING_ADVICE_RE.sub(
+        "重污染或高臭氧/高温天气请暂停露天骑行（普通口罩无法防护臭氧），优先改乘室内公共交通",
+        text,
+    )
+    return cleaned
+
+
+def _extract_finite_number(value: Any) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        f = float(value)
+        if math.isfinite(f):
+            return f
+    return None
 
 
 @dataclass(frozen=True)
@@ -34,7 +64,15 @@ def evaluate_cycling_weather(
     if reason:
         return False, reason
     if weather.get('cycling_ok') is False:
-        return False, str(weather.get('note') or '当前天气不适宜骑行')
+        return False, sanitize_cycling_advice(str(weather.get('note') or '当前天气不适宜骑行'))
+    aqi_candidates = [
+        val for key in ('aqi_overall', 'aqi', 'aqi_o3', 'o3_aqi', 'o3_index', 'aqi_pm25', 'pm25_aqi')
+        if (val := _extract_finite_number(weather.get(key))) is not None
+    ]
+    if aqi_candidates:
+        max_aqi = max(aqi_candidates)
+        if max_aqi > 200.0:
+            return False, f'空气质量重度污染（AQI/O3 指数 {max_aqi:.0f} > 200），严禁露天骑行，请优先室内地铁/公交'
     code = weather.get('weathercode')
     if type(code) is int and (
         code in (57, 63, 65, 66, 67, 81, 82)
@@ -45,13 +83,15 @@ def evaluate_cycling_weather(
     if any(k in desc for k in ('雨', '雪', '雷', '台风', '暴', '冰雹', '沙尘')):
         return False, f'{desc}天气，不建议骑行，优先室内公共交通'
     raw_temp = weather.get('temp_c') if weather.get('temp_c') is not None else weather.get('temp')
-    temp_c = None
-    if isinstance(raw_temp, (int, float)) and not isinstance(raw_temp, bool):
-        temp_c = float(raw_temp)
+    temp_c = _extract_finite_number(raw_temp)
     raw_wind = weather.get('wind_kmh')
-    wind_kmh = float(raw_wind) if isinstance(raw_wind, (int, float)) and not isinstance(raw_wind, bool) else None
+    wind_kmh = _extract_finite_number(raw_wind)
     if temp_c is not None and temp_c <= 0.0:
         return False, f'严寒低温（{temp_c:.1f}°C），不建议骑行，优先地铁/公交等室内交通'
+    if temp_c is not None and temp_c >= 40.0:
+        return False, f'极端高温预警（{temp_c:.1f}°C >= 40°C），严禁露天骑行，请改乘室内公共交通'
+    if temp_c is not None and temp_c >= 37.0:
+        return False, f'高温预警（{temp_c:.1f}°C >= 37°C），午后暂停露天骑行，优先室内公共交通'
     if temp_c is not None and temp_c >= 36.0:
         return False, f'高温预警（{temp_c:.1f}°C），不建议露天骑行，优先室内公共交通'
     if wind_kmh is not None and wind_kmh >= 38.0:
@@ -61,7 +101,7 @@ def evaluate_cycling_weather(
             return False, f'气温偏低（{temp_c:.1f}°C）且距离较长（{distance_km:.1f} km），不建议骑行'
         return False, f'气温偏低（{temp_c:.1f}°C），骑行较冷，建议优先地铁/公交或仅短途防风骑行'
     if weather.get('cycling_ok') is True:
-        return True, str(weather.get('note') or '')
+        return True, sanitize_cycling_advice(str(weather.get('note') or ''))
     if temp_c is not None:
         return True, '气温风力较适宜骑行'
     return None, ''

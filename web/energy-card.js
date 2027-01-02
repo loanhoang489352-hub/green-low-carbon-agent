@@ -186,22 +186,68 @@
             var microForm = el('div', '', 'energy-micro-form');
             microForm.hidden = true;
             var fKwh = doc.createElement('input');
-            fKwh.type = 'number'; fKwh.min = '10'; fKwh.max = '5000'; fKwh.placeholder = '月均用电(度, 如 260)';
+            fKwh.type = 'number'; fKwh.min = '10'; fKwh.max = '5000'; fKwh.placeholder = '月均用电(10-5000度, 如 260)';
             fKwh.setAttribute('aria-label', '月均用电量（度）');
             var fPeople = doc.createElement('input');
-            fPeople.type = 'number'; fPeople.min = '1'; fPeople.max = '12'; fPeople.placeholder = '常住人数(如 3)';
+            fPeople.type = 'number'; fPeople.min = '1'; fPeople.max = '20'; fPeople.placeholder = '常住人数(1-20人, 如 3)';
             fPeople.setAttribute('aria-label', '家庭常住人数');
             var fAc = doc.createElement('input');
-            fAc.type = 'number'; fAc.min = '16'; fAc.max = '30'; fAc.placeholder = '空调温度(°C, 如 26)';
+            fAc.type = 'number'; fAc.min = '16'; fAc.max = '32'; fAc.placeholder = '空调温度(16-32°C, 如 26)';
             fAc.setAttribute('aria-label', '空调常设温度');
             var fSubmit = el('button', '一键精算更新', 'energy-micro-submit-btn');
             fSubmit.type = 'button';
+            var fError = el('div', '', 'energy-micro-error');
+            fError.setAttribute('role', 'alert');
+            fError.hidden = true;
+            function clearMicroError() {
+                fError.textContent = '';
+                fError.hidden = true;
+            }
+            [fKwh, fPeople, fAc].forEach(function (inp) {
+                inp.addEventListener('input', clearMicroError);
+            });
             fSubmit.addEventListener('click', function () {
+                clearMicroError();
+                var kwhRaw = String(fKwh.value || '').trim();
+                var peopleRaw = String(fPeople.value || '').trim();
+                var acRaw = String(fAc.value || '').trim();
+                if (!kwhRaw && !peopleRaw && !acRaw) {
+                    fError.textContent = '请至少填写一项参数（月均用电、常住人数或空调温度）。';
+                    fError.hidden = false;
+                    fKwh.focus();
+                    return;
+                }
                 var parts = [];
-                if (fKwh.value) parts.push('月均用电约' + fKwh.value + '度');
-                if (fPeople.value) parts.push('家里' + fPeople.value + '口人');
-                if (fAc.value) parts.push('夏天空调常设' + fAc.value + '度');
-                if (!parts.length) { fKwh.focus(); return; }
+                if (kwhRaw) {
+                    var kwhNum = Number(kwhRaw);
+                    if (!Number.isFinite(kwhNum) || kwhNum < 10 || kwhNum > 5000) {
+                        fError.textContent = '月均用电量需在 10～5000 度之间，请检查后重试。';
+                        fError.hidden = false;
+                        fKwh.focus();
+                        return;
+                    }
+                    parts.push('我家月均用电约' + kwhNum + '度');
+                }
+                if (peopleRaw) {
+                    var peopleNum = Number(peopleRaw);
+                    if (!Number.isFinite(peopleNum) || !Number.isInteger(peopleNum) || peopleNum < 1 || peopleNum > 20) {
+                        fError.textContent = '家庭常住人数需为 1～20 之间的整数，请检查后重试。';
+                        fError.hidden = false;
+                        fPeople.focus();
+                        return;
+                    }
+                    parts.push('家里' + peopleNum + '口人');
+                }
+                if (acRaw) {
+                    var acNum = Number(acRaw);
+                    if (!Number.isFinite(acNum) || acNum < 16 || acNum > 32) {
+                        fError.textContent = '空调常设温度需在 16～32 °C 之间，请检查后重试。';
+                        fError.hidden = false;
+                        fAc.focus();
+                        return;
+                    }
+                    parts.push('我家空调常设' + acNum + '度');
+                }
                 microForm.hidden = true;
                 if (typeof global.submitPlanAction === 'function') {
                     global.submitPlanAction('补充精算参数：' + parts.join('，') + '，请更新家庭节能方案', {
@@ -209,7 +255,7 @@
                     });
                 }
             });
-            microForm.append(fKwh, fPeople, fAc, fSubmit);
+            microForm.append(fKwh, fPeople, fAc, fSubmit, fError);
             intakeBtn.addEventListener('click', function () {
                 microForm.hidden = !microForm.hidden;
                 if (!microForm.hidden) fKwh.focus();

@@ -27,11 +27,13 @@ _PERSONAL = re.compile(r"^(?:我家|我们家|家里|家中|我的|我(?:平时|
 _AMBIGUOUS = re.compile(r"还是|或者|或是|可能|也许|不确定|记不清|\d\s*(?:到|至|[-~～])\s*\d")
 _APPROX = re.compile(r"大概|大约|差不多|约|左右|上下")
 _QUANTITY_PREFIX = r"(?:是|为|有|大概|大约|约|差不多|一般|平均|[：:\s])*"
-_PERIODS = {'monthly_electricity_bill': 'month', 'monthly_water_bill': 'month',
+_PERIODS = {'monthly_electricity_bill': 'month', 'monthly_electricity_kwh': 'month',
+            'monthly_water_bill': 'month',
             'monthly_gas_bill': 'month', 'shower_minutes': 'per_shower',
             'shower_flow_lpm': 'minute', 'showers_per_person_week': 'week_per_person',
             'water_price_per_m3': 'per_m3', 'commute_distance_km': 'one_way'}
-_MEASUREMENT_CUES = {'monthly_electricity_bill': '电费', 'monthly_water_bill': '水费',
+_MEASUREMENT_CUES = {'monthly_electricity_bill': '电费', 'monthly_electricity_kwh': '用电|电量|度电|千瓦时|kwh',
+    'monthly_water_bill': '水费',
     'monthly_gas_bill': '燃气费|煤气费', 'home_size_sqm': '面积|住房|房子',
     'ac_temp_setting': '空调', 'shower_minutes': '淋浴|洗澡|冲凉',
     'shower_flow_lpm': '花洒|流量', 'showers_per_person_week': '每周|一周',
@@ -71,6 +73,7 @@ def _self_clauses(message):
     household = commute = False
     for raw in _CLAUSE_SPLIT.split(text):
         clause = _INTRO.sub('', raw.strip()).strip()
+        clause = re.sub(r'^补充精算参数[：:]\s*', '', clause).strip()
         if (not clause or _QUESTION.search(clause) or _HISTORICAL.search(clause)
                 or _TEMPORARY.search(clause) or _AMBIGUOUS.search(clause)
                 or re.search(r'朋友|同事|邻居|他家|她家|父母家|爸妈家|别人|他说|她说', clause)):
@@ -81,7 +84,12 @@ def _self_clauses(message):
         elif clause.startswith('我'):
             household = False
             commute = bool(re.search(r'通勤|上班|上下班|地铁|公交|开车|骑车', clause))
-        elif household and re.match(r'^(?:有|已有|使用|不用|不使用|没|未装|房子|住房|面积|月电费|电费|水费|燃气费|煤气费|每月|月水费|月燃气费|空调|淋浴|洗澡|每次|花洒|每人|每周|水价|[\d一二三四五六七八九十两]+\s*[口个])', clause):
+        elif household and re.match(r'^(?:有|已有|使用|不用|不使用|没|未装|房子|住房|面积|月电费|电费|月均用电|月用电|每月用电|每个月用电|用电|水费|燃气费|煤气费|每月|月水费|月燃气费|夏天|夏季|冬天|冬季|空调|淋浴|洗澡|每次|花洒|每人|每周|水价|[\d一二三四五六七八九十两]+\s*[口个])', clause):
+            clause = '我家' + clause
+        elif not household and re.match(
+            r'^(?:月均用电|月用电|每月用电|每个月用电|(?:夏天|夏季|冬天|冬季)?空调(?:平时|一般|通常|常|经常|习惯|固定|设定|设置|开|设|调到))',
+            clause,
+        ):
             clause = '我家' + clause
         elif commute and re.match(r'^(?:改为|改成|改坐|换成)', clause):
             clause = '我现在' + clause
@@ -187,7 +195,17 @@ def extract_domain_facts(message: str) -> list[dict]:
             if (bill is not None and monthly and re.match(r'^(?:我家|我们家|家里|家中|我的|我每月|我每个月)', clause)
                     and not re.search(r"每年|全年|一年|年度|每两月|每两个月", clause)):
                 add("behavior_profile.home_energy_usage", field, bill, clause)
-        temp = re.search(r"空调(?:平时|一般|通常|设定|设置|开|设|调到|温度是|温度为)*" + _QUANTITY_PREFIX + r"(\d+)\s*度", clause)
+        kwh_match = re.search(
+            r"(?:每月|每个月|月均|月)用电(?:量)?" + _QUANTITY_PREFIX + r"(\d+(?:\.\d+)?)\s*(?:度电?|千瓦时|kwh)",
+            clause,
+            flags=re.IGNORECASE,
+        )
+        if (kwh_match and re.match(r'^(?:补充精算参数[：:]\s*)?(?:我家|我们家|家里|家中|我的|我每月|我每个月|月均|每月|月)', clause)
+                and not re.search(r"每年|全年|一年|年度|每两月|每两个月", clause)):
+            kwh_val = float(kwh_match[1])
+            if 0 < kwh_val <= 10000:
+                add("behavior_profile.home_energy_usage", "monthly_electricity_kwh", kwh_val, clause)
+        temp = re.search(r"空调(?:平时|一般|通常|常|经常|习惯|固定|设定|设置|开|设|调到|温度是|温度为)*" + _QUANTITY_PREFIX + r"(\d+)\s*(?:度|℃)", clause)
         if temp and re.match(r"^(?:我家|我们家|家里|家中|我的空调)", clause) and 16 <= int(temp[1]) <= 32:
             add("behavior_profile.home_energy_usage", "ac_temp_setting", int(temp[1]), clause)
         if re.match(r'^(?:我家|我们家|家里|家中|我的)', clause):
@@ -202,6 +220,31 @@ def extract_domain_facts(message: str) -> list[dict]:
                 match = re.search(pattern, clause)
                 if match and low < float(match[1]) <= high:
                     add('behavior_profile.home_energy_usage', field, float(match[1]), clause)
+    # Derive estimated monthly_electricity_bill from monthly_electricity_kwh when bill CNY not separately stated
+    # so GUARD_ZERO_USAGE clears without fabricating a confirmed bill.
+    has_elec_bill = any(
+        item["section"] == "behavior_profile.home_energy_usage" and item["field"] == "monthly_electricity_bill"
+        for item in found
+    )
+    if not has_elec_bill:
+        kwh_items = [
+            item for item in found
+            if item["section"] == "behavior_profile.home_energy_usage" and item["field"] == "monthly_electricity_kwh"
+        ]
+        if kwh_items and all(item["value"] == kwh_items[0]["value"] for item in kwh_items):
+            derived_bill = round(float(kwh_items[-1]["value"]) * 0.55, 2)
+            found.append({
+                "section": "behavior_profile.home_energy_usage",
+                "field": "monthly_electricity_bill",
+                "value": derived_bill,
+                "evidence": kwh_items[-1]["evidence"],
+                "metadata": {
+                    "estimated": True,
+                    "status": "estimated",
+                    "period": "month",
+                    "derived_from": "monthly_electricity_kwh",
+                },
+            })
     # Conflicting scalar evidence in a turn remains unresolved. Array facts merge.
     grouped = {}
     for item in found:

@@ -97,6 +97,7 @@ class TripSegment:
     station_exit_walk_min: float = 0.0
     co2_boundary: Optional[str] = None
     last_service_risk: Optional[str] = None
+    delay_minutes: float = 0.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.segment_id, str) or not self.segment_id.strip():
@@ -118,6 +119,7 @@ class TripSegment:
             ("distance_km", self.distance_km),
             ("co2_kg", self.co2_kg),
             ("min_transfer_min", self.min_transfer_min),
+            ("delay_minutes", self.delay_minutes),
         ):
             if not _is_finite_non_negative(val):
                 raise ValueError(f"{field_name} must be a finite non-negative number, got {val!r}")
@@ -155,6 +157,9 @@ class MultimodalPlan:
     cross_midnight: bool = False
     service_dates: tuple[str, ...] = field(default_factory=tuple)
     last_service_risks: tuple[str, ...] = field(default_factory=tuple)
+    connection_infeasible: bool = False
+    delay_propagated_min: float = 0.0
+    fallback_options: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     pareto_optimal: bool = False
     rank: Optional[int] = None
 
@@ -165,6 +170,7 @@ class MultimodalPlan:
         data["rejection_reasons"] = list(self.rejection_reasons)
         data["service_dates"] = list(self.service_dates)
         data["last_service_risks"] = list(self.last_service_risks)
+        data["fallback_options"] = [dict(opt) for opt in self.fallback_options]
         if self.first_mile_margin_range_min is not None:
             data["first_mile_margin_range_min"] = list(self.first_mile_margin_range_min)
         return data
@@ -416,8 +422,11 @@ def _evaluate_combination(
     last_state = "reachable"
     effective_security_walk = 0.0
 
+    delay_propagated_min = round(sum(float(seg.delay_minutes or 0.0) for seg in segments), 4)
     if not parse_error and "trunk" in parsed:
         trunk_dep, trunk_arr = parsed["trunk"]
+        if trunk.delay_minutes > 0:
+            trunk_arr = trunk_arr + timedelta(minutes=float(trunk.delay_minutes))
 
         # Check-in cutoff validation
         cutoff_dt: Optional[datetime] = None
@@ -432,8 +441,12 @@ def _evaluate_combination(
         # Evaluate first-mile -> trunk transfer
         if first_mile is not None and "first_mile" in parsed:
             fm_dep, fm_arr = parsed["first_mile"]
+            fm_delay = timedelta(minutes=float(first_mile.delay_minutes or 0.0))
+            fm_arr = fm_arr + fm_delay
             if fm_arr > trunk_dep:
                 rejection_reasons.append("time_inversion:first_mile_arrives_after_trunk_depart")
+                if first_mile.delay_minutes > 0:
+                    rejection_reasons.append("delay_consumed_transfer_buffer:first_mile")
                 first_state = "unreachable"
 
             if first_mile.transfer_walk_included or trunk.transfer_walk_included:
@@ -446,12 +459,12 @@ def _evaluate_combination(
             fm_late = fm_arr
             if first_mile.earliest_arrive_time is not None:
                 try:
-                    fm_early = _parse_iso_dt(first_mile.earliest_arrive_time, first_mile.timezone)
+                    fm_early = _parse_iso_dt(first_mile.earliest_arrive_time, first_mile.timezone) + fm_delay
                 except ValueError:
                     rejection_reasons.append("invalid_timestamp:first_mile_earliest_arrive")
             if first_mile.latest_arrive_time is not None:
                 try:
-                    fm_late = _parse_iso_dt(first_mile.latest_arrive_time, first_mile.timezone)
+                    fm_late = _parse_iso_dt(first_mile.latest_arrive_time, first_mile.timezone) + fm_delay
                 except ValueError:
                     rejection_reasons.append("invalid_timestamp:first_mile_latest_arrive")
             if fm_early > fm_late:
@@ -482,6 +495,8 @@ def _evaluate_combination(
                     if best_margin < 0:
                         first_state = "unreachable"
                         rejection_reasons.append("first_mile_insufficient_transfer_buffer")
+                        if first_mile.delay_minutes > 0:
+                            rejection_reasons.append("delay_consumed_transfer_buffer:first_mile")
                     elif worst_margin < 0:
                         first_state = "needs_check"
                         missing_evidence.append("first_mile_arrival_certainty")
@@ -505,6 +520,8 @@ def _evaluate_combination(
                 if best_margin < 0:
                     first_state = "unreachable"
                     rejection_reasons.append("first_mile_misses_checkin_cutoff")
+                    if first_mile.delay_minutes > 0:
+                        rejection_reasons.append("delay_consumed_transfer_buffer:first_mile")
                 elif worst_margin < 0:
                     first_state = "needs_check"
                     missing_evidence.append("first_mile_arrival_certainty")
@@ -521,6 +538,8 @@ def _evaluate_combination(
             lm_dep, lm_arr = parsed["last_mile"]
             if lm_dep < trunk_arr:
                 rejection_reasons.append("time_inversion:last_mile_departs_before_trunk_arrive")
+                if trunk.delay_minutes > 0:
+                    rejection_reasons.append("delay_missed_last_mile_connection")
                 last_state = "unreachable"
             else:
                 if last_mile.min_transfer_min is not None:
@@ -536,6 +555,8 @@ def _evaluate_combination(
                 if last_mile_margin < 0:
                     last_state = "unreachable"
                     rejection_reasons.append("last_mile_insufficient_transfer_time")
+                    if trunk.delay_minutes > 0:
+                        rejection_reasons.append("delay_missed_last_mile_connection")
                 else:
                     last_state = "reachable"
 
@@ -584,6 +605,23 @@ def _evaluate_combination(
     )
 
     bookable = (feasibility == "reachable") and (availability == "available")
+    connection_infeasible = feasibility == "unreachable"
+    fallback_options: tuple[dict[str, Any], ...] = ()
+    if connection_infeasible:
+        fallback_options = (
+            {
+                "mode": "night_bus",
+                "label": "夜班公交接驳",
+                "note": "原接驳班次因延误或换乘余量不足不可达，建议核对当地夜班公交线路与实时时刻。",
+                "verified": False,
+            },
+            {
+                "mode": "ride_hailing",
+                "label": "网约车/出租车接驳",
+                "note": "原公共交通接驳不可达时的兜底方案，实时运力与费用以出行平台为准。",
+                "verified": False,
+            },
+        )
 
     return MultimodalPlan(
         plan_id=plan_id,
@@ -611,6 +649,9 @@ def _evaluate_combination(
         cross_midnight=cross_midnight,
         service_dates=service_dates,
         last_service_risks=tuple(last_service_risks),
+        connection_infeasible=connection_infeasible,
+        delay_propagated_min=delay_propagated_min,
+        fallback_options=fallback_options,
     )
 
 
@@ -863,6 +904,9 @@ def _format_plan_card(plan: MultimodalPlan) -> dict[str, Any]:
         "carbon_coverage_scope": plan.carbon_coverage_scope,
         "carbon_coverage_label": carbon_label_map.get(plan.carbon_coverage_scope, plan.carbon_coverage_scope),
         "last_service_risks": list(plan.last_service_risks),
+        "connection_infeasible": plan.connection_infeasible,
+        "delay_propagated_min": plan.delay_propagated_min,
+        "fallback_options": [dict(opt) for opt in plan.fallback_options],
         "cross_midnight": plan.cross_midnight,
         "service_dates": list(plan.service_dates),
     }

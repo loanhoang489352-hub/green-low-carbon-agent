@@ -83,6 +83,9 @@ class EnergyWork:
     draft_id: str | None = None
     expected_draft: str | None = None
     confirmation_status: str | None = None
+    solo_only_boost: bool = False
+    comfort_step_down_penalty: bool = False
+    adaptive_max_difficulty: int | None = None
 
 class EnergyPlanInvalid(RuntimeError):
 
@@ -225,6 +228,9 @@ class EnergyHandler:
                 adaptive_max_diff = _diff_info.get('max_difficulty')
         except Exception:
             adaptive_max_diff = None
+        work.solo_only_boost = solo_boost
+        work.comfort_step_down_penalty = comfort_step_down
+        work.adaptive_max_difficulty = adaptive_max_diff
         if work.belief_projection is not None or solo_boost or comfort_step_down or adaptive_max_diff is not None:
             try:
                 work.plan = work.planner.generate_plan(
@@ -385,7 +391,7 @@ class EnergyHandler:
             work.llm_reasoner_meta = {'llm_used': False, 'llm_real': False, 'mode': 'evidence_summary', 'reason': 'optional_explanation_disabled'}
             work.trace.add('llm', '已按已确认家庭信息生成节能建议', {'summary': '行动与估算均有现有依据，本轮直接返回方案。'}, status='skipped')
         elif not work.options.llm_truly_available:
-            work.llm_reasoner_meta = {'llm_used': False, 'llm_real': False, 'reason': '未配置任何 LLM API Key(请在 .env 设置 OPENAI_API_KEY / DEEPSEEK_API_KEY / MINIMAX_API_KEY 等)', 'action_required': 'set_api_key'}
+            work.llm_reasoner_meta = {'llm_used': False, 'llm_real': False, 'reason': '推理服务暂未启用，已返回基于规则与家庭参数的节能方案', 'action_required': 'set_api_key'}
             _log.info('[handle_energy_planning] 无真实 LLM,跳过推理层')
         else:
             try:
@@ -526,15 +532,42 @@ class EnergyHandler:
         violating explicit user exclusions, baseline habits, or equipment guards.
         """
         if 'no_new_applicable_actions' in (validation.problems or ()) and work.profile is not None:
-            recovered = work.planner.generate_plan(
-                work.profile,
-                belief_projection=work.belief_projection,
-                ranking_mode='utility_v2',
-            )
+            solo_boost = bool(getattr(work, 'solo_only_boost', False) or getattr(work.barrier_adaptation, 'solo_only_boost', False))
+            comfort_step_down = bool(getattr(work, 'comfort_step_down_penalty', False) or getattr(work.barrier_adaptation, 'comfort_step_down_penalty', False))
+            adaptive_max_diff = getattr(work, 'adaptive_max_difficulty', None)
+            try:
+                recovered = work.planner.generate_plan(
+                    work.profile,
+                    belief_projection=work.belief_projection,
+                    ranking_mode='utility_v2',
+                    solo_only_boost=solo_boost,
+                    comfort_step_down_penalty=comfort_step_down,
+                    max_difficulty=adaptive_max_diff,
+                )
+            except TypeError:
+                recovered = work.planner.generate_plan(
+                    work.profile,
+                    belief_projection=work.belief_projection,
+                    ranking_mode='utility_v2',
+                )
             if not recovered.blocked and recovered.actions:
+                from agent.energy.constraint_application import bind_application
+                from agent.run_context import current_run
+                application = getattr(recovered, 'constraint_application', None)
+                if application is not None:
+                    context = current_run()
+                    application = bind_application(
+                        application,
+                        plan_id=recovered.id,
+                        run_id=context.run_id if context is not None else None,
+                        task_id=work.constraint_task.get('task_id'),
+                        task_version=work.constraint_task.get('task_version'),
+                        provenance=work.constraint_provenance,
+                    )
+                    recovered.constraint_application = application
                 work.plan = recovered
                 work.candidate_actions = {action.id: deepcopy(action.to_dict()) for action in recovered.actions}
-                work.constraint_application = deepcopy(getattr(recovered, 'constraint_application', None))
+                work.constraint_application = deepcopy(application) if application is not None else None
                 work.trace.add('energy_planning', '触发受控重规划恢复可行候选', {
                     'summary': f'软偏好重排后恢复 {len(recovered.actions)} 项可行候选，仍严守设备与明确排除约束。',
                 })

@@ -119,11 +119,85 @@ def _to_energy_kwh(value: float, unit: str) -> float:
 
 
 def _to_power_kw(value: float, unit: str) -> float:
-    if unit == "kW":
+    u = str(unit or "").strip()
+    if u.lower() == "kw":
         return float(value)
-    if unit == "W":
+    if u.lower() == "w":
         return float(value) / 1000.0
     raise ValueError(f"invalid_power_unit:{unit}")
+
+
+def normalize_ha_power_reading(
+    raw_state: Any,
+    unit: Optional[str],
+    *,
+    target_unit: str = "kW",
+) -> Dict[str, Any]:
+    """Normalize a Home Assistant power reading (W vs kW), map unavailable/unknown to None,
+    and split negative PV export values into grid_export_power / grid_import_power.
+    """
+    target = str(target_unit or "kW").strip()
+    if target not in ("kW", "W"):
+        raise ValueError(f"unsupported_target_unit:{target_unit}")
+
+    state_norm = "" if raw_state is None else str(raw_state).strip().lower()
+    if raw_state is None or state_norm in ("", "unavailable", "unknown", "none"):
+        return {
+            "status": "degraded",
+            "value": None,
+            "normalized_value": None,
+            "unit": target,
+            "raw_unit": unit,
+            "grid_import_power": None,
+            "grid_export_power": None,
+            "power_direction": "unknown",
+            "quality": "unavailable" if state_norm == "unavailable" else "unknown",
+        }
+
+    try:
+        numeric = float(raw_state)
+        if not math.isfinite(numeric):
+            raise ValueError("non_finite")
+    except (TypeError, ValueError):
+        return {
+            "status": "degraded",
+            "value": None,
+            "normalized_value": None,
+            "unit": target,
+            "raw_unit": unit,
+            "grid_import_power": None,
+            "grid_export_power": None,
+            "power_direction": "unknown",
+            "quality": "unknown",
+        }
+
+    u_low = str(unit or "").strip().lower()
+    if u_low in ("w", "kw"):
+        kw_val = _to_power_kw(numeric, u_low)
+        norm_val = round(kw_val if target == "kW" else kw_val * 1000.0, 6)
+    else:
+        norm_val = round(numeric, 6)
+
+    if norm_val < 0:
+        grid_import = 0.0
+        grid_export = round(abs(norm_val), 6)
+        direction = "export"
+    else:
+        grid_import = round(norm_val, 6)
+        grid_export = 0.0
+        direction = "import" if norm_val > 0 else "idle"
+
+    return {
+        "status": "ok",
+        "value": numeric,
+        "normalized_value": norm_val,
+        "unit": target if u_low in ("w", "kw") else unit,
+        "raw_unit": unit,
+        "grid_import_power": grid_import,
+        "grid_export_power": grid_export,
+        "power_direction": direction,
+        "quality": "ok",
+    }
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -1029,7 +1103,10 @@ class HomeEnergyReadOnlyAdapter:
                 "status": "degraded",
                 "entity_id": entity_id,
                 "value": None,
+                "normalized_value": None,
                 "unit": unit,
+                "grid_import_power": None,
+                "grid_export_power": None,
                 "quality": degraded_quality,
                 "dependent_scheduling_paused": True,
                 "source_time": last_updated,
@@ -1069,6 +1146,21 @@ class HomeEnergyReadOnlyAdapter:
             "control_calls": self.control_calls,
             "write_calls": self.write_calls,
         }
+        unit_low = str(unit or "").strip().lower()
+        if unit_low in ("w", "kw"):
+            norm_power = normalize_ha_power_reading(numeric_value, unit, target_unit="kW")
+            power_kw = norm_power["normalized_value"]
+            result["normalized_value"] = power_kw
+            result["normalized_unit"] = "kW"
+            result["power_kw"] = power_kw
+            result["power_w"] = round(power_kw * 1000.0, 6)
+            result["grid_import_power"] = norm_power["grid_import_power"]
+            result["grid_export_power"] = norm_power["grid_export_power"]
+            result["power_direction"] = norm_power["power_direction"]
+        elif unit_low in ("wh", "kwh"):
+            energy_kwh = round(_to_energy_kwh(numeric_value, "Wh" if unit_low == "wh" else "kWh"), 6)
+            result["normalized_value"] = energy_kwh
+            result["normalized_unit"] = "kWh"
         self._cache[entity_id] = dict(result)
         return result
 
@@ -1390,6 +1482,7 @@ __all__ = [
     "ReadOnlyViolationError",
     "HomeEnergyReadOnlyAdapter",
     "ConnectorReplayVerifier",
+    "normalize_ha_power_reading",
     "MODE_SIMULATED",
     "MODE_LIVE_CONNECTED",
     "MODE_UNCONNECTED",

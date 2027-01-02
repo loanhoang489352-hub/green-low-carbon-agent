@@ -145,6 +145,10 @@ def appliance_lifecycle_cost(
     annual_operational_carbon_saving_kg: Optional[float] = None,
     grid_factor_kg_per_kwh: float = DEFAULT_GRID_FACTOR_KG_PER_KWH,
     lifetime_years: Optional[float] = None,
+    subsidy_cny: float = 0.0,
+    purchase_year: Optional[int] = None,
+    appliance_category: Optional[str] = None,
+    verified_local_subsidy: bool = False,
 ) -> Dict[str, Any]:
     """Compare ``continue_use``, ``repair``, and ``replace`` via NIST HB 135 LCC & carbon payback guard."""
     if isinstance(years, bool) or not isinstance(years, int) or years <= 0:
@@ -157,6 +161,15 @@ def appliance_lifecycle_cost(
     new_kwh = _finite(replace_annual_kwh, "replace_annual_kwh")
     grid_factor = _finite(grid_factor_kg_per_kwh, "grid_factor_kg_per_kwh")
     sunk_cost = _finite(sunk_purchase_cost_cny, "sunk_purchase_cost_cny")
+    raw_subsidy = _finite(subsidy_cny, "subsidy_cny")
+
+    subsidy_warnings: List[str] = []
+    if purchase_year is not None and not isinstance(purchase_year, bool) and int(purchase_year) >= 2027 and not verified_local_subsidy:
+        effective_subsidy = 0.0
+        subsidy_warnings.append("NATIONAL_SUBSIDY_EXPIRED_CHECK_LOCAL")
+    else:
+        effective_subsidy = raw_subsidy
+    effective_new_cost = max(0.0, new_cost - effective_subsidy)
 
     effective_lifetime = float(lifetime_years) if lifetime_years is not None else float(years)
     if not math.isfinite(effective_lifetime) or effective_lifetime <= 0:
@@ -180,7 +193,7 @@ def appliance_lifecycle_cost(
         discount_rate=r,
         electricity_price_cny_per_kwh=price,
         annual_kwh=new_kwh,
-        initial_purchase_cny=new_cost,
+        initial_purchase_cny=effective_new_cost,
         annual_maintenance_cny=_finite(replace_annual_maintenance_cny, "replace_annual_maintenance_cny"),
         initial_disposal_cny=_finite(replace_old_unit_disposal_cny, "replace_old_unit_disposal_cny"),
         initial_recycle_cny=_finite(replace_old_unit_recycle_cny, "replace_old_unit_recycle_cny"),
@@ -216,7 +229,7 @@ def appliance_lifecycle_cost(
     operating_kwh_saved = round((rep_kwh - new_kwh) * years, 4)
     cost_delta_cny = round(replace_res["lcc_cny"] - repair_res["lcc_cny"], 4)
 
-    warnings: List[str] = []
+    warnings: List[str] = list(subsidy_warnings)
     for opt in options.values():
         for w in opt["warnings"]:
             if w not in warnings:
@@ -267,6 +280,10 @@ def appliance_lifecycle_cost(
         "discount_rate": r,
         "electricity_price_cny_per_kwh": price,
         "excluded_sunk_cost_cny": sunk_cost,
+        "subsidy_cny": round(effective_subsidy, 4),
+        "applied_subsidy_cny": round(effective_subsidy, 4),
+        "purchase_year": purchase_year,
+        "appliance_category": appliance_category,
         "repair_lcc": repair_res["lcc_cny"],
         "replace_lcc": replace_res["lcc_cny"],
         "continue_use_lcc": None if continue_res is None else continue_res["lcc_cny"],
@@ -286,8 +303,125 @@ def appliance_lifecycle_cost(
 
 
 # ---------------------------------------------------------------------------
-# G01: PV / TOU Surplus Scheduler
+# G01: PV / TOU Surplus Scheduler (with Multi-Valley & Tiered Marginal Tariff)
 # ---------------------------------------------------------------------------
+
+def _hour_in_window(hour: int, start: int, end: int) -> bool:
+    h = hour % 24
+    s = start % 24
+    e = end % 24
+    if s == e:
+        return True
+    if s < e:
+        return s <= h < e
+    return h >= s or h < e
+
+
+def build_tou_hourly_prices(
+    *,
+    flat_price: float,
+    valley_price: float,
+    peak_price: Optional[float] = None,
+    valley_windows: Sequence[Tuple[int, int]] = ((22, 6),),
+    peak_windows: Sequence[Tuple[int, int]] = (),
+    horizon: int = 24,
+) -> List[float]:
+    """Build hourly TOU tariff vector supporting multiple valley windows (e.g. night 22-06 + midday PV 11-14)."""
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon <= 0:
+        raise ValueError("horizon must be a positive integer")
+    flat = _finite(flat_price, "flat_price", allow_negative=True)
+    valley = _finite(valley_price, "valley_price", allow_negative=True)
+    peak = _finite(peak_price, "peak_price", allow_negative=True) if peak_price is not None else flat
+    prices: List[float] = []
+    for h in range(horizon):
+        if any(_hour_in_window(h, int(s), int(e)) for s, e in valley_windows):
+            prices.append(valley)
+        elif any(_hour_in_window(h, int(s), int(e)) for s, e in peak_windows):
+            prices.append(peak)
+        else:
+            prices.append(flat)
+    return prices
+
+
+def tiered_marginal_adder(
+    cumulative_kwh: float,
+    tier_adders: Sequence[Tuple[float, float]],
+) -> float:
+    """Return residential tiered marginal electricity price adder (CNY/kWh) at ``cumulative_kwh``."""
+    cum = _finite(cumulative_kwh, "cumulative_kwh")
+    if not tier_adders:
+        return 0.0
+    ordered = sorted(
+        ((_finite(th, "tier_threshold"), _finite(add, "tier_adder", allow_negative=True)) for th, add in tier_adders),
+        key=lambda x: x[0],
+    )
+    adder = ordered[0][1]
+    for th, add in ordered:
+        if cum >= th - _EPS:
+            adder = add
+    return adder
+
+
+def compute_tiered_hourly_cost(
+    hourly_grid_buy_kwh: Sequence[float],
+    base_hourly_prices: Sequence[float],
+    cumulative_monthly_kwh: float,
+    tier_adders: Sequence[Tuple[float, float]],
+) -> Dict[str, Any]:
+    """Compute exact stepped marginal cost when cumulative monthly kWh crosses residential tier thresholds."""
+    if len(hourly_grid_buy_kwh) != len(base_hourly_prices):
+        raise ValueError("hourly_grid_buy_kwh and base_hourly_prices must have equal length")
+    cum = _finite(cumulative_monthly_kwh, "cumulative_monthly_kwh")
+    ordered = sorted(
+        ((_finite(th, "tier_threshold"), _finite(add, "tier_adder", allow_negative=True)) for th, add in tier_adders),
+        key=lambda x: x[0],
+    )
+    hourly_costs: List[float] = []
+    hourly_effective_prices: List[float] = []
+    tier_crossings: List[Dict[str, Any]] = []
+
+    for h, (buy_kwh_raw, base_p_raw) in enumerate(zip(hourly_grid_buy_kwh, base_hourly_prices)):
+        remaining = _finite(buy_kwh_raw, "hourly_grid_buy_kwh")
+        base_p = _finite(base_p_raw, "base_hourly_prices", allow_negative=True)
+        if remaining <= _EPS:
+            hourly_costs.append(0.0)
+            hourly_effective_prices.append(round(base_p + tiered_marginal_adder(cum, ordered), 6))
+            continue
+
+        hour_cost = 0.0
+        rem_left = remaining
+        while rem_left > _EPS:
+            curr_adder = ordered[0][1] if ordered else 0.0
+            next_th: Optional[float] = None
+            for idx, (th, add) in enumerate(ordered):
+                if cum >= th - _EPS:
+                    curr_adder = add
+                    if idx + 1 < len(ordered):
+                        next_th = ordered[idx + 1][0]
+                    else:
+                        next_th = None
+            if next_th is not None and cum < next_th - _EPS:
+                chunk = min(rem_left, next_th - cum)
+            else:
+                chunk = rem_left
+            hour_cost += chunk * (base_p + curr_adder)
+            prev_cum = cum
+            cum += chunk
+            rem_left -= chunk
+            if next_th is not None and prev_cum < next_th - _EPS and cum >= next_th - _EPS:
+                tier_crossings.append({"hour": h, "threshold_kwh": next_th, "cumulative_kwh": round(cum, 6)})
+
+        hourly_costs.append(round(hour_cost, 6))
+        hourly_effective_prices.append(round(hour_cost / remaining, 6))
+
+    return {
+        "total_cost_cny": round(sum(hourly_costs), 6),
+        "hourly_cost_cny": hourly_costs,
+        "hourly_effective_price_cny": hourly_effective_prices,
+        "ending_monthly_kwh": round(cum, 6),
+        "tier_crossings": tier_crossings,
+    }
+
 
 def evaluate_pv_tou_cost(
     hourly_combined_demand_kwh: Sequence[float],
@@ -481,13 +615,21 @@ class _MinCostMaxFlow:
 def pv_tou_scheduler(
     *,
     devices: Sequence[Mapping[str, Any]],
-    buy_price: Sequence[float],
+    buy_price: Optional[Sequence[float]] = None,
     max_power_kw: Optional[float] = None,
     meter_limit_kw: Optional[float] = None,
     pv_gen_kwh: Optional[Sequence[float]] = None,
     base_load_kwh: Optional[Sequence[float]] = None,
     feed_in_price: Optional[Sequence[float]] = None,
     enable_pv_surplus: bool = True,
+    valley_windows: Optional[Sequence[Tuple[int, int]]] = None,
+    peak_windows: Optional[Sequence[Tuple[int, int]]] = None,
+    valley_price: Optional[float] = None,
+    peak_price: Optional[float] = None,
+    flat_price: Optional[float] = None,
+    horizon: Optional[int] = None,
+    cumulative_monthly_kwh: Optional[float] = None,
+    tier_adders: Optional[Sequence[Tuple[float, float]]] = None,
 ) -> Dict[str, Any]:
     """Schedule up to 4 controllable loads under PV surplus opportunity cost and TOU tariffs.
 
@@ -500,11 +642,40 @@ def pv_tou_scheduler(
     - Every device finishes at or before its ``departure_hour``.
     - If impossible, returns ``feasible=False`` with explicit violation reasons and ``shortfall_kwh``.
     - When ``enable_pv_surplus=False``, cleanly falls back to pure TOU scheduling.
+    - Supports multi-valley TOU windows (e.g. night 22:00-06:00 + midday PV 11:00-14:00)
+      and residential tiered marginal electricity pricing when cumulative monthly kWh crosses tiers.
     """
-    horizon = len(buy_price)
-    if horizon <= 0:
+    if buy_price is None:
+        if flat_price is None or valley_price is None:
+            raise ValueError("buy_price must be non-empty (or provide flat_price and valley_price)")
+        inferred_horizon = (
+            horizon
+            if horizon is not None
+            else (len(pv_gen_kwh) if pv_gen_kwh is not None else (len(base_load_kwh) if base_load_kwh is not None else 24))
+        )
+        buy_price = build_tou_hourly_prices(
+            flat_price=flat_price,
+            valley_price=valley_price,
+            peak_price=peak_price,
+            valley_windows=valley_windows if valley_windows is not None else ((22, 6),),
+            peak_windows=peak_windows if peak_windows is not None else (),
+            horizon=inferred_horizon,
+        )
+    horizon_len = len(buy_price)
+    if horizon_len <= 0:
         raise ValueError("buy_price must be non-empty")
-    rates_buy = [_finite(p, "buy_price", allow_negative=True) for p in buy_price]
+    horizon = horizon_len
+    base_rates_buy = [_finite(p, "buy_price", allow_negative=True) for p in buy_price]
+    if valley_windows is not None and valley_price is not None:
+        v_price = _finite(valley_price, "valley_price", allow_negative=True)
+        base_rates_buy = [
+            v_price if any(_hour_in_window(h, int(s), int(e)) for s, e in valley_windows) else p
+            for h, p in enumerate(base_rates_buy)
+        ]
+    marginal_adder = 0.0
+    if cumulative_monthly_kwh is not None and tier_adders:
+        marginal_adder = tiered_marginal_adder(cumulative_monthly_kwh, tier_adders)
+    rates_buy = [p + marginal_adder for p in base_rates_buy]
     if max_power_kw is None and meter_limit_kw is None:
         raise ValueError("max_power_kw or meter_limit_kw is required")
     meter_lim = _finite(meter_limit_kw, "meter_limit_kw") if meter_limit_kw is not None else None
@@ -716,7 +887,7 @@ def pv_tou_scheduler(
         enable_pv_surplus=enable_pv_surplus,
     )
 
-    return {
+    result: Dict[str, Any] = {
         "feasible": True,
         "violations": [],
         "shortfall_kwh": 0.0,
@@ -738,12 +909,33 @@ def pv_tou_scheduler(
         "read_only_plan": True,
         "control_actions": [],
     }
+    if cumulative_monthly_kwh is not None and tier_adders:
+        tiered_eval = compute_tiered_hourly_cost(
+            cost_eval["hourly_grid_buy_kwh"],
+            base_rates_buy,
+            cumulative_monthly_kwh,
+            tier_adders,
+        )
+        surplus_opp_cost = sum(
+            s * f for s, f in zip(cost_eval["hourly_surplus_used_kwh"], rates_fit)
+        )
+        result["tiered_tariff_applied"] = True
+        result["starting_monthly_kwh"] = round(float(cumulative_monthly_kwh), 6)
+        result["ending_monthly_kwh"] = tiered_eval["ending_monthly_kwh"]
+        result["marginal_tier_adder_cny"] = round(marginal_adder, 6)
+        result["tier_crossings"] = tiered_eval["tier_crossings"]
+        result["tiered_hourly_effective_price_cny"] = tiered_eval["hourly_effective_price_cny"]
+        result["incremental_cost_cny"] = round(surplus_opp_cost + tiered_eval["total_cost_cny"], 6)
+    return result
 
 
 __all__ = [
     "DEFAULT_GRID_FACTOR_KG_PER_KWH",
     "MAX_CONTROLLABLE_DEVICES",
     "appliance_lifecycle_cost",
+    "build_tou_hourly_prices",
+    "tiered_marginal_adder",
+    "compute_tiered_hourly_cost",
     "evaluate_pv_tou_cost",
     "validate_pv_tou_schedule",
     "pv_tou_scheduler",

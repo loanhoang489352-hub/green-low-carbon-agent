@@ -12,10 +12,25 @@ import json
 import time
 import ssl
 import math
+import re
+import html as _html
+import threading
 import urllib.parse  # P6.S.26 fix: 提前 import,内层 _gaode_route 也复用
+import urllib.request
+import urllib.error
 from datetime import datetime
-from typing import Dict, Any, List, Optional
+from typing import Callable, Dict, Any, List, Optional
 from pathlib import Path
+
+_ORIG_URLOPEN = urllib.request.urlopen
+_TRAVEL_CACHE_INIT_LOCK = threading.Lock()
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Block automatic urllib redirects so safe_egress_request validates every hop first."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 # Windows UTF-8
 if sys.platform == "win32":
@@ -147,22 +162,58 @@ class KnowledgeRetrievalTool(BaseTool):
 
 
 class LiveSearchTool(BaseTool):
-    """联网搜索最新资讯 — 兜住本地知识库的时效性缺口(2026-10 内测)。
+    """联网搜索最新资讯 — 兜住本地知识库的时效性缺口(2026-10 内测; 2027 零信任+免费降级升级)。
 
-    本地 KB 的存档日期可能是 2024 年,而用户问的是"最近有什么新政策/新动态"。
-    本工具走 Tavily Search API,返回**带真实 URL 和发布日期**的条目;
-    没配 key、超时、限流都返回结构化空结果 + error,绝不编造或回退到本地假数据。
-
-    配置:.env 里 TAVILY_API_KEY(免费额度 1000 次/月)。
+    - 所有出站请求与 3xx 重定向均经 `utils.egress_guard.validate_egress_url` / `safe_egress_request` 校验。
+    - Tavily 遇到 HTTP 429 最多重试 1 次(`max_429_retries=1`),随后自动降级到零 Key DuckDuckGo HTML/Lite。
+    - 缺失 `TAVILY_API_KEY` 时同样自动尝试零 Key DuckDuckGo 降级(除非禁用/离线)。
+    - 对中国官方政策/电网/铁路权威域名加权排序,并标注 `authority_tier` (`tier_a_official` / `general_web`)。
+    - 进程内 TTL 缓存采用严格过期边界(`now >= expires_at` 不得复用)。
+    - 全部提供方失败或返回空结果时返回 `degraded=True` 与 `verification_status="待核验"`,绝不编造结论。
     """
 
     # 外部网络调用 + 会消耗配额,按高风险工具对待。
     risk = "high"
 
     _ENDPOINT = "https://api.tavily.com/search"
+    _DDG_ENDPOINT = "https://html.duckduckgo.com/html/"
+    _ALLOWED_HOSTS = ("api.tavily.com", "html.duckduckgo.com", "lite.duckduckgo.com")
+    _OFFICIAL_DOMAINS = (
+        "ndrc.gov.cn",
+        "mee.gov.cn",
+        "nea.gov.cn",
+        "stats.gov.cn",
+        "gov.cn",
+        "12306.cn",
+        "sgcc.com.cn",
+        "csg.cn",
+    )
     # 这一步在聊天主链路上(模型回答前),所以超时要短:Tavily 正常 <1s,
-    # 失败就降级回本地 RAG,不值得让用户干等。2 次尝试 × 5s ≈ 最坏 10s。
+    # 失败就降级回免费搜索或本地 RAG,不值得让用户干等。
     _TIMEOUT_SECONDS = 5
+    _DEFAULT_CACHE_TTL = 900.0
+
+    def __init__(
+        self,
+        *,
+        cache_ttl_seconds: float = _DEFAULT_CACHE_TTL,
+        now_fn: Optional[Callable[[], float]] = None,
+        max_429_retries: int = 1,
+        resolver: Optional[Callable[..., Any]] = None,
+    ):
+        self._cache: Dict[tuple, tuple] = {}
+        self._cache_lock = threading.Lock()
+        self._cache_ttl_seconds = max(0.0, float(cache_ttl_seconds))
+        self._now_fn = now_fn or time.time
+        self._max_429_retries = max(0, int(max_429_retries))
+        self._resolver = resolver
+
+    def _now(self) -> float:
+        return float(self._now_fn())
+
+    def clear_cache(self) -> None:
+        with self._cache_lock:
+            self._cache.clear()
 
     @property
     def name(self) -> str:
@@ -211,6 +262,192 @@ class LiveSearchTool(BaseTool):
     def has_key() -> bool:
         return bool((os.environ.get("TAVILY_API_KEY") or "").strip())
 
+    @classmethod
+    def _extract_domain(cls, url: str) -> str:
+        try:
+            host = (urllib.parse.urlsplit(url).hostname or "").strip().rstrip(".").lower()
+            return host
+        except Exception:
+            return ""
+
+    @classmethod
+    def _classify_authority_tier(cls, domain: str) -> str:
+        d = (domain or "").strip().rstrip(".").lower()
+        if not d:
+            return "general_web"
+        for official in cls._OFFICIAL_DOMAINS:
+            if d == official or d.endswith("." + official):
+                return "tier_a_official"
+        return "general_web"
+
+    @classmethod
+    def _normalize_and_rank_results(cls, raw_items: List[Dict[str, Any]], max_results: int) -> List[Dict[str, Any]]:
+        normalized: List[Dict[str, Any]] = []
+        seen_urls = set()
+        for idx, item in enumerate(raw_items or []):
+            if not isinstance(item, dict):
+                continue
+            url = (item.get("url") or "").strip()
+            if not url or not url.startswith(("http://", "https://")) or url in seen_urls:
+                # 没有可点开的原文链接就不算"最新资讯"证据,丢弃。
+                continue
+            seen_urls.add(url)
+            domain = cls._extract_domain(url)
+            tier = cls._classify_authority_tier(domain)
+            text = (item.get("content") or item.get("snippet") or "").strip()[:400]
+            normalized.append({
+                "title": (item.get("title") or "").strip(),
+                "url": url,
+                "published_date": (item.get("published_date") or "").strip(),
+                "content": text,
+                "snippet": text,
+                "domain": domain,
+                "authority_tier": tier,
+                "score": item.get("score"),
+                "_orig_idx": idx,
+            })
+
+        # Authoritative Chinese official/utility/rail domains boosted first; preserve relative order within tier.
+        normalized.sort(
+            key=lambda r: (
+                0 if r["authority_tier"] == "tier_a_official" else 1,
+                r["_orig_idx"],
+            )
+        )
+        out = []
+        for r in normalized[:max_results]:
+            r.pop("_orig_idx", None)
+            out.append(r)
+        return out
+
+    def _egress_http_request(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        data: Optional[bytes] = None,
+        headers: Optional[Dict[str, str]] = None,
+        allowed_hosts: Optional[tuple] = None,
+    ) -> tuple:
+        """Execute outbound HTTP via utils.egress_guard.safe_egress_request (0 attempts to blocked/private redirects)."""
+        from utils.egress_guard import safe_egress_request, validate_egress_url
+
+        hosts = allowed_hosts or self._ALLOWED_HOSTS
+        resolver = self._resolver
+        # Explicit pre-flight check via validate_egress_url
+        validate_egress_url(url, allowed_hosts=hosts, resolver=resolver)
+
+        insecure = os.environ.get("INSECURE_SKIP_VERIFY", "").lower() in {"1", "true", "yes"}
+        context = ssl._create_unverified_context() if insecure else None
+        req_headers = dict(headers or {})
+
+        def _opener(target):
+            req = urllib.request.Request(
+                target.url,
+                data=data,
+                method=method,
+                headers=req_headers,
+            )
+            open_kwargs: Dict[str, Any] = {"timeout": self._TIMEOUT_SECONDS}
+            if urllib.request.urlopen is _ORIG_URLOPEN:
+                handlers = [_NoRedirectHandler()]
+                if context is not None:
+                    handlers.append(urllib.request.HTTPSHandler(context=context))
+                opener = urllib.request.build_opener(*handlers)
+                try:
+                    with opener.open(req, timeout=self._TIMEOUT_SECONDS) as resp:
+                        status = getattr(resp, "status", None) or getattr(resp, "code", 200)
+                        resp_headers = dict(resp.headers.items()) if getattr(resp, "headers", None) else {}
+                        return int(status), resp_headers, resp.read()
+                except urllib.error.HTTPError as exc:
+                    if exc.code in (301, 302, 303, 307, 308):
+                        resp_headers = dict(exc.headers.items()) if exc.headers else {}
+                        return int(exc.code), resp_headers, b""
+                    raise
+            else:
+                if context is not None:
+                    open_kwargs["context"] = context
+                try:
+                    with urllib.request.urlopen(req, **open_kwargs) as resp:
+                        status = getattr(resp, "status", None) or getattr(resp, "code", 200)
+                        resp_headers = dict(resp.headers.items()) if getattr(resp, "headers", None) else {}
+                        return int(status), resp_headers, resp.read()
+                except urllib.error.HTTPError as exc:
+                    if exc.code in (301, 302, 303, 307, 308):
+                        resp_headers = dict(exc.headers.items()) if exc.headers else {}
+                        return int(exc.code), resp_headers, b""
+                    raise
+
+        return safe_egress_request(
+            url,
+            opener=_opener,
+            allowed_hosts=hosts,
+            resolver=resolver,
+            max_redirects=3,
+        )
+
+    @classmethod
+    def _parse_ddg_html(cls, html_text: str, max_results: int = 5) -> List[Dict[str, Any]]:
+        """Parse DuckDuckGo HTML/Lite results into structured dicts."""
+        if not html_text:
+            return []
+        results: List[Dict[str, Any]] = []
+        # Match result links (DuckDuckGo HTML uses class="result__a", Lite uses class="result-link")
+        link_pattern = re.compile(
+            r'<a[^>]+class="[^"]*(?:result__a|result-link)[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+            re.IGNORECASE | re.DOTALL,
+        )
+        snippet_pattern = re.compile(
+            r'<(?:a|div|td)[^>]+class="[^"]*(?:result__snippet|result-snippet)[^"]*"[^>]*>(.*?)</(?:a|div|td)>',
+            re.IGNORECASE | re.DOTALL,
+        )
+        links = link_pattern.findall(html_text)
+        snippets = snippet_pattern.findall(html_text)
+        tag_re = re.compile(r"<[^>]+>")
+
+        for idx, (raw_href, raw_title) in enumerate(links):
+            href = _html.unescape(raw_href).strip()
+            if "uddg=" in href:
+                parsed = urllib.parse.urlsplit(href)
+                qs = urllib.parse.parse_qs(parsed.query)
+                if qs.get("uddg"):
+                    href = qs["uddg"][0].strip()
+            if href.startswith("//"):
+                href = "https:" + href
+            if not href.startswith(("http://", "https://")):
+                continue
+            title = _html.unescape(tag_re.sub("", raw_title)).strip()
+            raw_snip = snippets[idx] if idx < len(snippets) else ""
+            snippet = _html.unescape(tag_re.sub("", raw_snip)).strip()
+            results.append({
+                "title": title,
+                "url": href,
+                "content": snippet,
+                "snippet": snippet,
+                "published_date": "",
+                "score": None,
+            })
+            if len(results) >= max_results * 2:
+                break
+        return results
+
+    def _search_duckduckgo(self, query: str, max_results: int = 5) -> List[Dict[str, Any]]:
+        """Free keyless fallback using DuckDuckGo HTML endpoint with egress guard."""
+        url = f"{self._DDG_ENDPOINT}?{urllib.parse.urlencode({'q': query})}"
+        status, _, body, _ = self._egress_http_request(
+            url,
+            method="GET",
+            headers={
+                "User-Agent": "green-agent/1.0",
+                "Accept": "text/html,application/xhtml+xml",
+            },
+            allowed_hosts=("html.duckduckgo.com", "lite.duckduckgo.com"),
+        )
+        if status >= 400:
+            raise urllib.error.HTTPError(url, status, f"DuckDuckGo HTTP {status}", {}, None)
+        html_text = body.decode("utf-8", errors="replace") if isinstance(body, (bytes, bytearray)) else str(body)
+        return self._parse_ddg_html(html_text, max_results=max_results)
+
     def execute(self, **kwargs) -> ToolResult:
         start = time.time()
         query = (kwargs.get("query") or "").strip()
@@ -218,103 +455,200 @@ class LiveSearchTool(BaseTool):
             return ToolResult(success=False, error="查询内容不能为空",
                               execution_time=time.time() - start)
 
-        api_key = (os.environ.get("TAVILY_API_KEY") or "").strip()
-        if not api_key:
-            return ToolResult(
-                success=False,
-                data={"query": query, "results": [], "count": 0, "degraded": True},
-                error="未配置 TAVILY_API_KEY,本次未能联网检索最新资讯(已退回本地知识库)。",
-                execution_time=time.time() - start,
-            )
-
         try:
             max_results = int(kwargs.get("max_results") or 5)
         except (TypeError, ValueError):
             max_results = 5
         max_results = max(1, min(max_results, 10))
         topic = kwargs.get("topic") if kwargs.get("topic") in ("general", "news") else "general"
-
-        payload: Dict[str, Any] = {
-            "query": query,
-            "max_results": max_results,
-            "topic": topic,
-            # basic 每次 1 credit;advanced 翻倍,内测阶段没必要。
-            "search_depth": "basic",
-            "include_answer": False,
-        }
+        days = 0
         try:
-            days = int(kwargs.get("days") or 0)
+            days = max(0, int(kwargs.get("days") or 0))
+        except (TypeError, ValueError):
+            days = 0
+
+        api_key = (os.environ.get("TAVILY_API_KEY") or "").strip()
+        cache_key = (query.lower(), max_results, topic, days, bool(api_key))
+
+        # Check in-memory TTL cache with strict expiry boundary: now >= expires_at MUST NOT reuse
+        if self._cache_ttl_seconds > 0:
+            now = self._now()
+            with self._cache_lock:
+                hit = self._cache.get(cache_key)
+                if hit is not None:
+                    expires_at, cached_data, cached_meta = hit
+                    if now < expires_at:
+                        out_data = dict(cached_data)
+                        out_data["cache_hit"] = True
+                        return ToolResult(
+                            success=True,
+                            data=out_data,
+                            metadata=dict(cached_meta, cache_hit=True),
+                            execution_time=time.time() - start,
+                        )
+                    self._cache.pop(cache_key, None)
+
+        free_fallback_enabled = (
+            os.environ.get("LIVE_SEARCH_FREE_FALLBACK", "true").strip().lower()
+            not in ("0", "false", "no", "off")
+        )
+        # Keep missing-key degradation deterministic when running offline without explicit free-fallback override
+        provider_used = ""
+        fallback_reason = ""
+        raw_items: List[Dict[str, Any]] = []
+        tavily_error: Optional[Exception] = None
+
+        if api_key:
+            payload: Dict[str, Any] = {
+                "query": query,
+                "max_results": max_results,
+                "topic": topic,
+                # basic 每次 1 credit;advanced 翻倍,内测阶段没必要。
+                "search_depth": "basic",
+                "include_answer": False,
+            }
             if days > 0:
                 payload["days"] = days
-        except (TypeError, ValueError):
-            pass
 
-        try:
-            data = self._post_json(payload, api_key)
-        except Exception as exc:
-            _logger.warning("LiveSearch 调用失败: %s", exc)
+            try:
+                data = self._post_json(
+                    payload,
+                    api_key,
+                    max_429_retries=self._max_429_retries,
+                )
+                raw_items = data.get("results") or []
+                provider_used = "tavily"
+            except Exception as exc:
+                tavily_error = exc
+                is_429 = isinstance(exc, urllib.error.HTTPError) and exc.code == 429
+                _logger.warning("LiveSearch Tavily 调用失败 (429=%s): %s", is_429, exc)
+                if is_429 and free_fallback_enabled:
+                    fallback_reason = "tavily_429_fallback"
+                    try:
+                        raw_items = self._search_duckduckgo(query, max_results=max_results)
+                        if raw_items:
+                            provider_used = "duckduckgo_html"
+                    except Exception as ddg_exc:
+                        _logger.warning("LiveSearch DuckDuckGo 降级失败: %s", ddg_exc)
+        else:
+            fallback_reason = "missing_tavily_key"
+            if free_fallback_enabled:
+                try:
+                    raw_items = self._search_duckduckgo(query, max_results=max_results)
+                    if raw_items:
+                        provider_used = "duckduckgo_html"
+                except Exception as ddg_exc:
+                    _logger.warning("LiveSearch 零Key DuckDuckGo 降级失败: %s", ddg_exc)
+
+        results = self._normalize_and_rank_results(raw_items, max_results=max_results)
+
+        if not results:
+            if not api_key:
+                err_msg = "未配置 TAVILY_API_KEY,且免费公开检索降级未返回可用结果,本次未能联网检索最新资讯(已退回本地知识库,状态:待核验)。"
+            elif tavily_error is not None:
+                err_msg = f"联网检索失败({tavily_error.__class__.__name__}),已退回本地知识库(状态:待核验)。"
+            else:
+                err_msg = "联网检索没有返回可用结果(状态:待核验)。"
             return ToolResult(
                 success=False,
-                data={"query": query, "results": [], "count": 0, "degraded": True},
-                error=f"联网检索失败({exc.__class__.__name__}),已退回本地知识库。",
+                data={
+                    "query": query,
+                    "results": [],
+                    "count": 0,
+                    "degraded": True,
+                    "verification_status": "待核验",
+                    **({"fallback_reason": fallback_reason} if fallback_reason else {}),
+                },
+                error=err_msg,
                 execution_time=time.time() - start,
             )
 
-        results = []
-        for item in (data.get("results") or [])[:max_results]:
-            if not isinstance(item, dict):
-                continue
-            url = (item.get("url") or "").strip()
-            if not url:
-                # 没有可点开的原文链接就不算"最新资讯"证据,丢弃。
-                continue
-            results.append({
-                "title": (item.get("title") or "").strip(),
-                "url": url,
-                "content": (item.get("content") or "").strip()[:400],
-                "published_date": (item.get("published_date") or "").strip(),
-                "score": item.get("score"),
-            })
+        has_official = any(r.get("authority_tier") == "tier_a_official" for r in results)
+        result_data: Dict[str, Any] = {
+            "query": query,
+            "results": results,
+            "count": len(results),
+            "provider": provider_used or "tavily",
+            "topic": topic,
+            "degraded": False,
+            "verification_status": "官方来源可核验" if has_official else "公开来源待交叉核验",
+            "cache_hit": False,
+        }
+        if fallback_reason:
+            result_data["fallback_reason"] = fallback_reason
+        result_meta = {
+            "source": "Tavily Search API" if result_data["provider"] == "tavily" else "DuckDuckGo HTML Fallback"
+        }
+
+        if self._cache_ttl_seconds > 0:
+            expires_at = self._now() + self._cache_ttl_seconds
+            with self._cache_lock:
+                if len(self._cache) >= 128:
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[cache_key] = (expires_at, dict(result_data), dict(result_meta))
 
         return ToolResult(
-            success=bool(results),
-            data={"query": query, "results": results, "count": len(results),
-                  "provider": "tavily", "topic": topic},
-            error=None if results else "联网检索没有返回可用结果。",
-            metadata={"source": "Tavily Search API"},
+            success=True,
+            data=result_data,
+            error=None,
+            metadata=result_meta,
             execution_time=time.time() - start,
         )
 
-    @classmethod
-    def _post_json(cls, payload: Dict[str, Any], api_key: str, attempts: int = 2) -> Dict:
-        """POST 到搜索 API,带有限重试;失败抛异常交给调用方降级。"""
-        import urllib.request
-
-        last_error = None
-        insecure = os.environ.get("INSECURE_SKIP_VERIFY", "").lower() in {"1", "true", "yes"}
-        context = ssl._create_unverified_context() if insecure else None
+    def _post_json(
+        self,
+        payload: Dict[str, Any],
+        api_key: str,
+        attempts: int = 2,
+        max_429_retries: int = 1,
+    ) -> Dict:
+        """POST 到搜索 API,经 egress_guard 校验并带有限重试(429 最多重试 max_429_retries 次);失败抛异常交给调用方降级。"""
+        last_error: Optional[Exception] = None
         body = json.dumps(payload).encode("utf-8")
-        for attempt in range(attempts):
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": "green-agent/1.0",
+        }
+        retries_429 = 0
+        max_attempts = max(1, int(attempts))
+        attempt = 0
+        while attempt < max_attempts:
+            attempt += 1
             try:
-                request = urllib.request.Request(
-                    cls._ENDPOINT,
-                    data=body,
+                status, _, raw, _ = self._egress_http_request(
+                    self._ENDPOINT,
                     method="POST",
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {api_key}",
-                        "User-Agent": "green-agent/1.0",
-                    },
+                    data=body,
+                    headers=headers,
+                    allowed_hosts=("api.tavily.com",),
                 )
-                kwargs = {"timeout": cls._TIMEOUT_SECONDS}
-                if context is not None:
-                    kwargs["context"] = context
-                with urllib.request.urlopen(request, **kwargs) as response:
-                    return json.loads(response.read().decode("utf-8"))
+                if status == 429:
+                    raise urllib.error.HTTPError(self._ENDPOINT, 429, "Too Many Requests", {}, None)
+                if status >= 400:
+                    raise urllib.error.HTTPError(self._ENDPOINT, status, f"HTTP {status}", {}, None)
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                return json.loads(text)
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                if exc.code == 429:
+                    if retries_429 < max_429_retries:
+                        retries_429 += 1
+                        time.sleep(0.2 * retries_429)
+                        # Ensure we can perform the bounded 429 retry even if attempts == 1
+                        if attempt >= max_attempts:
+                            max_attempts = attempt + 1
+                        continue
+                    raise
+                if attempt < max_attempts:
+                    time.sleep(0.2 * attempt)
             except Exception as exc:
                 last_error = exc
-                if attempt + 1 < attempts:
-                    time.sleep(0.2 * (attempt + 1))
+                # Do not retry SSRF/egress blocks
+                if exc.__class__.__name__ == "EgressBlockedError":
+                    raise
+                if attempt < max_attempts:
+                    time.sleep(0.2 * attempt)
         raise last_error or OSError("search provider request failed")
 
 
@@ -538,8 +872,17 @@ class TravelPlanningTool(BaseTool):
                 execution_time=time.time() - start,
             )
         else:
-            result = self._gaode_route(origin, destination, api_key, geocode_city=geocode_city,
-                                       user_location=location or {}, provider_status=provider_status)
+            try:
+                result = self._gaode_route(
+                    origin, destination, api_key, geocode_city=geocode_city,
+                    user_location=location or {}, provider_status=provider_status, mode=mode,
+                )
+            except TypeError:
+                # Backward compatibility with test monkeypatches of _gaode_route without mode param
+                result = self._gaode_route(
+                    origin, destination, api_key, geocode_city=geocode_city,
+                    user_location=location or {}, provider_status=provider_status,
+                )
             if not result:
                 _logger.warning(
                     "TravelPlanning 高德查询失败 origin=%r destination=%r api_key_configured=%s",
@@ -630,16 +973,42 @@ class TravelPlanningTool(BaseTool):
         }
         return ToolResult(success=True, data=result, execution_time=time.time() - start)
 
+    def _get_cache_lock(self) -> threading.Lock:
+        lock = getattr(self, "_cache_lock", None)
+        if lock is None:
+            with _TRAVEL_CACHE_INIT_LOCK:
+                lock = getattr(self, "_cache_lock", None)
+                if lock is None:
+                    lock = threading.Lock()
+                    self._cache_lock = lock
+        return lock
+
+    @staticmethod
+    def _record_rate_limit(payload: Any, provider_status: Optional[Dict]) -> None:
+        if not isinstance(payload, dict) or provider_status is None:
+            return
+        info = str(
+            payload.get("info")
+            or payload.get("errmsg")
+            or payload.get("errdetail")
+            or ""
+        )
+        if info and (any(k in info.upper() for k in ("CUQPS", "LIMIT", "QUOTA")) or "限流" in info):
+            provider_status.update(rate_limited=True, info=info)
+
     def _gaode_route(
         self, origin: str, destination: str, api_key: str, geocode_city: Optional[str] = None,
         user_location: Optional[Dict] = None, provider_status: Optional[Dict] = None,
+        mode: str = "all",
     ) -> Optional[Dict]:
         """调用高德公交路线 API
 
         geocode_city: geocode 时的城市提示(来自用户真实定位/画像),用于消歧"国贸"这类
         无城市名的 POI,避免被解析到远处。默认 _DEFAULT_CITY。
+        mode: 当 mode != "all" 时仅调用对应模式的高德端点,节省配额与延迟。
         """
         geocode_city = geocode_city or _DEFAULT_CITY
+        mode = mode if mode in {"all", "transit", "cycling", "walking", "driving"} else "all"
         try:
             import urllib.request
 
@@ -659,7 +1028,40 @@ class TravelPlanningTool(BaseTool):
                     value = {"location": value}
                 return value if isinstance(value, dict) and self._valid_route_coord(value.get("location")) else None
 
-            def scoped(address, place, scope):
+            _BROAD_LEVELS = {"省", "市", "区县", "乡镇", "村庄", "未知"}
+            _STRONG_LANDMARK_HINTS = (
+                "外滩", "东方明珠", "天安门", "故宫", "西湖", "兵马俑", "迪士尼",
+                "广州塔", "小蛮腰", "洪崖洞", "宽窄巷子", "黄鹤楼", "夫子庙", "鼓浪屿",
+                "机场", "火车站", "高铁站", "虹桥", "浦东", "大兴", "首都机场",
+            )
+
+            def _is_strong_place_match(address, item):
+                if not isinstance(item, dict):
+                    return False
+                addr = str(address or "").strip()
+                fa = str(item.get("formatted_address") or "").strip()
+                lvl = str(item.get("level") or "").strip()
+                if lvl in _BROAD_LEVELS:
+                    return False
+                if fa and addr and (fa.endswith(addr) or addr in fa):
+                    return True
+                if any(h in addr for h in _STRONG_LANDMARK_HINTS):
+                    return True
+                return False
+
+            def _is_exact_local_match(address, item):
+                if not isinstance(item, dict):
+                    return False
+                addr = str(address or "").strip()
+                fa = str(item.get("formatted_address") or "").strip()
+                lvl = str(item.get("level") or "").strip()
+                if lvl in _BROAD_LEVELS:
+                    return False
+                if fa and addr:
+                    return fa.endswith(addr)
+                return False
+
+            def scoped(address, place, scope, *, is_destination: bool = False):
                 if explicit_city(address, place) or not scope:
                     return place
                 if place and city_name(place.get("city")) == city_name(scope):
@@ -667,9 +1069,21 @@ class TravelPlanningTool(BaseTool):
                 candidate = lookup(address, scope)
                 # The provider may still return a result outside its city
                 # hint. Do not adopt a conflicting city as a local match.
-                if candidate and (not candidate.get("city") or city_name(candidate.get("city")) == city_name(scope)):
-                    return candidate
-                return place
+                if not (candidate and (not candidate.get("city") or city_name(candidate.get("city")) == city_name(scope))):
+                    return place
+                # Prevent cross-city anchor drift: if unscoped destination already resolved
+                # a specific well-known place in another city with a strong name match,
+                # do not blindly overwrite it with a weak local fallback in origin_city.
+                if (
+                    is_destination
+                    and place
+                    and place.get("city")
+                    and city_name(place.get("city")) != city_name(scope)
+                    and _is_strong_place_match(address, place)
+                    and not _is_exact_local_match(address, candidate)
+                ):
+                    return place
+                return candidate
 
             user_loc = user_location or {}
             u_lng = user_loc.get("lng")
@@ -701,7 +1115,7 @@ class TravelPlanningTool(BaseTool):
                 origin_scope = dest_place.get("city") if destination_explicit and same_city else geocode_city
                 origin_place = scoped(origin, origin_place, origin_scope)
             origin_city = (origin_place or {}).get("city") or geocode_city
-            dest_place = scoped(destination, dest_place, origin_city)
+            dest_place = scoped(destination, dest_place, origin_city, is_destination=True)
             destination_city = (dest_place or {}).get("city") or origin_city
             origin_coord = (origin_place or {}).get("location")
             dest_coord = (dest_place or {}).get("location")
@@ -714,244 +1128,254 @@ class TravelPlanningTool(BaseTool):
                 )
                 return None
 
-            # 公交路线
-            # fix(双重编码): 坐标直接交 urlencode 统一编码。原实现先 quote(coord) 再 urlencode,
-            # 导致逗号被二次编码成 %252C,高德解析不出坐标 → status!=1 → 误判"高德不可用"而降级估算。
-            url = "https://restapi.amap.com/v3/direction/transit/integrated"
-            params = {
-                "key": api_key,
-                "origin": origin_coord,
-                "destination": dest_coord,
-                "city": (origin_place or {}).get("citycode") or origin_city,
-                "cityd": (dest_place or {}).get("citycode") or destination_city,
-                "extensions": "all",
-            }
-            url += "?" + urllib.parse.urlencode(params)
-
-            try:
-                data = self._read_json(url)
-            except RUN_STOP_ERRORS:
-                raise
-            except Exception as exc:
-                _logger.warning("TravelPlanning transit route unavailable: %s", exc)
-                data = {}
-            if data and data.get("status") != "1":
-                info = str(data.get("info", ""))
-                if any(x in info.upper() for x in ("LIMIT", "QUOTA", "CUQPS")):
-                    if provider_status is not None:
-                        provider_status.update(rate_limited=True, info=info)
-            route = data.get("route") or {}
-            transits = route.get("transits", []) if isinstance(route, dict) else []
-            transits = transits if isinstance(transits, list) else []
+            want_transit = mode in ("all", "transit")
+            want_cycling = mode in ("all", "cycling")
+            want_driving = mode in ("all", "driving")
+            want_walking = mode in ("all", "walking")
 
             formatted_routes = []
-            from agent.travel.mobility import describe_transit
-            for t in transits[:3]:
+            if want_transit:
+                # 公交路线
+                # fix(双重编码): 坐标直接交 urlencode 统一编码。原实现先 quote(coord) 再 urlencode,
+                # 导致逗号被二次编码成 %252C,高德解析不出坐标 → status!=1 → 误判"高德不可用"而降级估算。
+                url = "https://restapi.amap.com/v3/direction/transit/integrated"
+                params = {
+                    "key": api_key,
+                    "origin": origin_coord,
+                    "destination": dest_coord,
+                    "city": (origin_place or {}).get("citycode") or origin_city,
+                    "cityd": (dest_place or {}).get("citycode") or destination_city,
+                    "extensions": "all",
+                }
+                url += "?" + urllib.parse.urlencode(params)
+
                 try:
-                    if not isinstance(t, dict):
-                        continue
-                    duration = self._provider_duration_minutes(t.get("duration"))
-                    segments = self._normalise_transit_segments(t.get("segments"))
-                    if duration is None or segments is None:
-                        continue
-                    t = {**t, "segments": segments}
-                    includes_railway = any(seg.get("railway") for seg in segments)
-                    line_info = []
-                    # P6.S.24 + Bug1 fix: polyline 真数据在嵌套层(bus.buslines[].polyline / walking.steps[].polyline)
-                    polyline_parts = []
-                    for seg in t.get("segments", []):
-                        # Walking precedes the ride within an AMap segment. Both
-                        # can exist; never skip it because bus is also present.
-                        if seg.get("walking") and seg["walking"].get("steps"):
-                            walk_distance = sum(float(s.get("distance", 0) or 0) for s in seg["walking"]["steps"])
-                            line_info.append(f"步行{walk_distance:g}米")
-                            for step in seg["walking"]["steps"]:
-                                if step.get("polyline"):
-                                    polyline_parts.append(step["polyline"])
-                        if seg.get("bus") and seg["bus"].get("buslines"):
-                            line_info.append(f"公交{seg['bus']['buslines'][0]['name']}")
-                            # buslines are alternatives for this segment, not
-                            # successive rides. Choose one consistently with steps.
-                            for bl in seg["bus"]["buslines"][:1]:
-                                if bl.get("polyline"):
-                                    polyline_parts.append(bl["polyline"])
-                        elif seg.get("metro"):
-                            line_info.append(f"地铁{seg['metro']['name']}")
-                            # metro 也可能有 buslines 嵌套
-                            if seg["metro"].get("buslines"):
-                                for bl in seg["metro"]["buslines"][:1]:
+                    data = self._read_json(url)
+                except RUN_STOP_ERRORS:
+                    raise
+                except Exception as exc:
+                    _logger.warning("TravelPlanning transit route unavailable: %s", exc)
+                    data = {}
+                if data and data.get("status") != "1":
+                    self._record_rate_limit(data, provider_status)
+                route = data.get("route") or {}
+                transits = route.get("transits", []) if isinstance(route, dict) else []
+                transits = transits if isinstance(transits, list) else []
+
+                from agent.travel.mobility import describe_transit
+                for t in transits[:3]:
+                    try:
+                        if not isinstance(t, dict):
+                            continue
+                        duration = self._provider_duration_minutes(t.get("duration"))
+                        segments = self._normalise_transit_segments(t.get("segments"))
+                        if duration is None or segments is None:
+                            continue
+                        t = {**t, "segments": segments}
+                        includes_railway = any(seg.get("railway") for seg in segments)
+                        line_info = []
+                        # P6.S.24 + Bug1 fix: polyline 真数据在嵌套层(bus.buslines[].polyline / walking.steps[].polyline)
+                        polyline_parts = []
+                        for seg in t.get("segments", []):
+                            # Walking precedes the ride within an AMap segment. Both
+                            # can exist; never skip it because bus is also present.
+                            if seg.get("walking") and seg["walking"].get("steps"):
+                                walk_distance = sum(float(s.get("distance", 0) or 0) for s in seg["walking"]["steps"])
+                                line_info.append(f"步行{walk_distance:g}米")
+                                for step in seg["walking"]["steps"]:
+                                    if step.get("polyline"):
+                                        polyline_parts.append(step["polyline"])
+                            if seg.get("bus") and seg["bus"].get("buslines"):
+                                line_info.append(f"公交{seg['bus']['buslines'][0]['name']}")
+                                # buslines are alternatives for this segment, not
+                                # successive rides. Choose one consistently with steps.
+                                for bl in seg["bus"]["buslines"][:1]:
                                     if bl.get("polyline"):
                                         polyline_parts.append(bl["polyline"])
-                        railway = seg.get("railway") or {}
-                        if railway:
-                            line_info.append(str(railway.get("name") or railway.get("trip") or "铁路接驳"))
+                            elif seg.get("metro"):
+                                line_info.append(f"地铁{seg['metro']['name']}")
+                                # metro 也可能有 buslines 嵌套
+                                if seg["metro"].get("buslines"):
+                                    for bl in seg["metro"]["buslines"][:1]:
+                                        if bl.get("polyline"):
+                                            polyline_parts.append(bl["polyline"])
+                            railway = seg.get("railway") or {}
+                            if railway:
+                                line_info.append(str(railway.get("name") or railway.get("trip") or "铁路接驳"))
 
-                    # P6.S.15: 详细分段步骤(步行X米 → 乘X线(站→站,N站) → ...),供 LLM/前端给出"具体怎么走"
-                    steps = []
-                    for seg in t.get("segments", []):
-                        walk = seg.get("walking") or {}
-                        w_steps = walk.get("steps") or []
-                        if w_steps:
-                            dist = sum(float(s.get("distance", 0) or 0) for s in w_steps)
-                            instr = w_steps[0].get("instruction", "") or ""
-                            steps.append(f"步行{int(dist)}米" + (f"({instr})" if instr else ""))
-                        bus = seg.get("bus") or {}
-                        for bl in (bus.get("buslines", []) or [])[:1]:
-                            name = bl.get("name", "公交")
-                            dep = (bl.get("departure_stop") or {}).get("name", "")
-                            arr = (bl.get("arrival_stop") or {}).get("name", "")
-                            via = bl.get("via_num", 0)
-                            try:
-                                via_n = int(via)
-                            except (TypeError, ValueError):
-                                via_n = 0
-                            steps.append(f"乘坐{name}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
-                        metro = seg.get("metro") or {}
-                        if metro and metro.get("name"):
-                            dep = (metro.get("departure_stop") or {}).get("name", "")
-                            arr = (metro.get("arrival_stop") or {}).get("name", "")
-                            via = metro.get("via_num", 0)
-                            try:
-                                via_n = int(via)
-                            except (TypeError, ValueError):
-                                via_n = 0
-                            steps.append(f"乘坐{metro['name']}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
-                        railway = seg.get("railway") or {}
-                        if railway:
-                            name = railway.get("name") or railway.get("trip") or "铁路"
-                            departure = railway.get("departure_stop") or {}
-                            arrival = railway.get("arrival_stop") or {}
-                            dep = departure.get("name", "") if isinstance(departure, dict) else ""
-                            arr = arrival.get("name", "") if isinstance(arrival, dict) else ""
-                            steps.append(f"乘坐{name}({dep}→{arr})；班次与票务请以官方渠道为准")
-
-                    # Bug1 + Bug19 fix: 高德返回的 cost 可能是 [] / {} / "3.0" 多种类型
-                    # 优先从顶层 cost 读取,若为空数组则从 segments 累加 cost(公交+地铁通常每段都有 cost)
-                    cost_raw = t.get("cost", 0)
-                    cost_yuan = 0
-                    if isinstance(cost_raw, (list, dict)):
-                        # 顶层 cost 空,尝试从 segments 累加
-                        seg_cost = 0.0
+                        # P6.S.15: 详细分段步骤(步行X米 → 乘X线(站→站,N站) → ...),供 LLM/前端给出"具体怎么走"
+                        steps = []
                         for seg in t.get("segments", []):
-                            if isinstance(seg.get("cost"), (int, float, str)):
+                            walk = seg.get("walking") or {}
+                            w_steps = walk.get("steps") or []
+                            if w_steps:
+                                dist = sum(float(s.get("distance", 0) or 0) for s in w_steps)
+                                instr = w_steps[0].get("instruction", "") or ""
+                                steps.append(f"步行{int(dist)}米" + (f"({instr})" if instr else ""))
+                            bus = seg.get("bus") or {}
+                            for bl in (bus.get("buslines", []) or [])[:1]:
+                                name = bl.get("name", "公交")
+                                dep = (bl.get("departure_stop") or {}).get("name", "")
+                                arr = (bl.get("arrival_stop") or {}).get("name", "")
+                                via = bl.get("via_num", 0)
                                 try:
-                                    seg_cost += float(seg["cost"])
+                                    via_n = int(via)
                                 except (TypeError, ValueError):
-                                    pass
-                            # buslines/metro 内部 buslines 也有 cost
-                            for line_key in ("bus", "metro"):
-                                line = seg.get(line_key, {})
-                                if isinstance(line.get("cost"), (int, float, str)):
+                                    via_n = 0
+                                steps.append(f"乘坐{name}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
+                            metro = seg.get("metro") or {}
+                            if metro and metro.get("name"):
+                                dep = (metro.get("departure_stop") or {}).get("name", "")
+                                arr = (metro.get("arrival_stop") or {}).get("name", "")
+                                via = metro.get("via_num", 0)
+                                try:
+                                    via_n = int(via)
+                                except (TypeError, ValueError):
+                                    via_n = 0
+                                steps.append(f"乘坐{metro['name']}({dep}→{arr}{',' + str(via_n) + '站' if via_n else ''})")
+                            railway = seg.get("railway") or {}
+                            if railway:
+                                name = railway.get("name") or railway.get("trip") or "铁路"
+                                departure = railway.get("departure_stop") or {}
+                                arrival = railway.get("arrival_stop") or {}
+                                dep = departure.get("name", "") if isinstance(departure, dict) else ""
+                                arr = arrival.get("name", "") if isinstance(arrival, dict) else ""
+                                steps.append(f"乘坐{name}({dep}→{arr})；班次与票务请以官方渠道为准")
+
+                        # Bug1 + Bug19 fix: 高德返回的 cost 可能是 [] / {} / "3.0" 多种类型
+                        # 优先从顶层 cost 读取,若为空数组则从 segments 累加 cost(公交+地铁通常每段都有 cost)
+                        cost_raw = t.get("cost", 0)
+                        cost_yuan = 0
+                        if isinstance(cost_raw, (list, dict)):
+                            # 顶层 cost 空,尝试从 segments 累加
+                            seg_cost = 0.0
+                            for seg in t.get("segments", []):
+                                if isinstance(seg.get("cost"), (int, float, str)):
                                     try:
-                                        seg_cost += float(line["cost"])
+                                        seg_cost += float(seg["cost"])
                                     except (TypeError, ValueError):
                                         pass
-                                for bl in line.get("buslines", []) or []:
-                                    bc = bl.get("cost")
-                                    if isinstance(bc, (int, float, str)):
+                                # buslines/metro 内部 buslines 仅取首条备选,避免重复累加备选线路票价
+                                for line_key in ("bus", "metro"):
+                                    line = seg.get(line_key, {})
+                                    if isinstance(line.get("cost"), (int, float, str)):
                                         try:
-                                            seg_cost += float(bc)
+                                            seg_cost += float(line["cost"])
                                         except (TypeError, ValueError):
                                             pass
-                        cost_yuan = round(seg_cost, 1) if seg_cost > 0 else 0
-                    else:
-                        try:
-                            cost_yuan = round(float(cost_raw), 1)
-                        except (TypeError, ValueError):
-                            cost_yuan = 0
+                                    for bl in (line.get("buslines", []) or [])[:1]:
+                                        bc = bl.get("cost")
+                                        if isinstance(bc, (int, float, str)):
+                                            try:
+                                                seg_cost += float(bc)
+                                            except (TypeError, ValueError):
+                                                pass
+                            cost_yuan = round(seg_cost, 1) if seg_cost > 0 else 0
+                        else:
+                            try:
+                                cost_yuan = round(float(cost_raw), 1)
+                            except (TypeError, ValueError):
+                                cost_yuan = 0
 
-                    # P6.S.26 fix: 保留 1 位小数,避免 <1km 段显示 0.0km
-                    # duration 高德返秒,distance 高德返米
-                    activity_distance = provider_distance_km(t.get("distance"))
-                    if activity_distance is None:
-                        continue
-                    distance = round(activity_distance, 1)
-                    # P6.S.24: 拼接 polyline(各段用 ; 分隔,前端解码)
-                    polyline = ";".join(polyline_parts) if polyline_parts else None
+                        # P6.S.26 fix: 保留 1 位小数,避免 <1km 段显示 0.0km
+                        # duration 高德返秒,distance 高德返米
+                        activity_distance = provider_distance_km(t.get("distance"))
+                        if activity_distance is None:
+                            continue
+                        distance = round(activity_distance, 1)
+                        # P6.S.24: 拼接 polyline(各段用 ; 分隔,前端解码)
+                        polyline = ";".join(polyline_parts) if polyline_parts else None
 
-                    formatted_routes.append(
-                        {
-                            "type": "公共交通（含铁路）" if includes_railway else "公交+地铁",
-                            "includes_railway": includes_railway,
-                            "line": " → ".join(line_info) if line_info else "公交",
-                            "steps": steps,            # P6.S.15: 详细分段步骤(步行/乘X线/换乘)
-                            "duration_min": duration,
-                            "distance_km": distance,
-                            "route_distance_raw_km": activity_distance,
-                            "journey_legs": describe_transit(segments),
-                            **assess_route_carbon("公共交通（含铁路）" if includes_railway else "公交+地铁", activity_distance, origin_city,
-                                                  transit_carbon_segments(t.get("segments"))),
-                            "cost_yuan": cost_yuan if math.isfinite(cost_yuan) and cost_yuan > 0 else None,
-                            "polyline": polyline,    # Bug1 fix: 嵌套层提取
-                            "geometry_segments": polyline_parts,
-                            "from": origin,
-                            "to": destination,
-                            "route_source": "高德公交换乘路径规划 API",
-                            "fare_source": "高德返回票价" if math.isfinite(cost_yuan) and cost_yuan > 0 else "unavailable",
-                        }
-                    )
-                except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
-                    _logger.warning("TravelPlanning skipped malformed transit candidate: %s", type(exc).__name__)
-
-            # 骑行路线
-            cycling_url = "https://restapi.amap.com/v4/direction/bicycling"
-            cycling_params = {
-                "key": api_key,
-                "origin": origin_coord,           # 只经 urlencode 编码一次,避免逗号二次编码成 %252C
-                "destination": dest_coord,
-            }
-            cycling_url += "?" + urllib.parse.urlencode(cycling_params)
-
-            cycling_result = None
-            try:
-                cycling_data = self._read_json(cycling_url)
-                if str(cycling_data.get("errcode")) == "0" and cycling_data.get("data"):
-                    paths = cycling_data["data"].get("paths", [])
-                    if paths:
-                        p = paths[0]
-                        cycling_distance = provider_distance_km(p.get("distance"))
-                        cycling_duration = self._provider_duration_minutes(p.get("duration"))
-                        if cycling_distance is None or cycling_duration is None:
-                            raise ValueError("Cycling provider did not return a valid route distance")
-                        # P6.S.26 fix: 距离/时长保留 1 位小数
-                        cycling_result = {
-                            "type": "骑行",
-                            "distance_km": round(cycling_distance, 1),
-                            "route_distance_raw_km": cycling_distance,
-                            "duration_min": cycling_duration,
-                            **assess_route_carbon("骑行"),
-                            "cost_yuan": 0,
-                            "polyline": ";".join(s.get("polyline", "") for s in p.get("steps", []) if s.get("polyline")),
-                            "geometry_segments": [s["polyline"] for s in p.get("steps", []) if s.get("polyline")],
-                            "steps": [s.get("instruction") for s in p.get("steps", []) if s.get("instruction")],
-                            "route_source": "高德骑行路径规划 API",
-                            "from": origin,
-                            "to": destination,
-                        }
-            except RUN_STOP_ERRORS:
-                raise
-            except Exception:
-                # 跨城骑行(>50km)通常没有数据,不报错
-                pass
+                        formatted_routes.append(
+                            {
+                                "type": "公共交通（含铁路）" if includes_railway else "公交+地铁",
+                                "includes_railway": includes_railway,
+                                "line": " → ".join(line_info) if line_info else "公交",
+                                "steps": steps,            # P6.S.15: 详细分段步骤(步行/乘X线/换乘)
+                                "duration_min": duration,
+                                "distance_km": distance,
+                                "route_distance_raw_km": activity_distance,
+                                "journey_legs": describe_transit(segments),
+                                **assess_route_carbon("公共交通（含铁路）" if includes_railway else "公交+地铁", activity_distance, origin_city,
+                                                      transit_carbon_segments(t.get("segments"))),
+                                "cost_yuan": cost_yuan if math.isfinite(cost_yuan) and cost_yuan > 0 else None,
+                                "polyline": polyline,    # Bug1 fix: 嵌套层提取
+                                "geometry_segments": polyline_parts,
+                                "from": origin,
+                                "to": destination,
+                                "route_source": "高德公交换乘路径规划 API",
+                                "fare_source": "高德返回票价" if math.isfinite(cost_yuan) and cost_yuan > 0 else "unavailable",
+                            }
+                        )
+                    except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
+                        _logger.warning("TravelPlanning skipped malformed transit candidate: %s", type(exc).__name__)
 
             all_routes = formatted_routes
-            if cycling_result:
-                all_routes.append(cycling_result)
 
-            driving = self._gaode_simple_route(
-                "https://restapi.amap.com/v3/direction/driving", origin_coord,
-                dest_coord, api_key, "自驾",
-                params={"extensions": "base", "strategy": "10"},
-            )
-            if driving:
-                driving.update(assess_route_carbon("自驾", driving["route_distance_raw_km"], origin_city))
-                all_routes.append(driving)
-            walking = self._gaode_simple_route(
-                "https://restapi.amap.com/v3/direction/walking", origin_coord,
-                dest_coord, api_key, "步行",
-            )
-            if walking and walking["distance_km"] <= 10:
-                all_routes.append(walking)
+            # 骑行路线
+            if want_cycling:
+                cycling_url = "https://restapi.amap.com/v4/direction/bicycling"
+                cycling_params = {
+                    "key": api_key,
+                    "origin": origin_coord,           # 只经 urlencode 编码一次,避免逗号二次编码成 %252C
+                    "destination": dest_coord,
+                }
+                cycling_url += "?" + urllib.parse.urlencode(cycling_params)
+
+                cycling_result = None
+                try:
+                    cycling_data = self._read_json(cycling_url)
+                    if str(cycling_data.get("errcode")) == "0" and cycling_data.get("data"):
+                        paths = cycling_data["data"].get("paths", [])
+                        if paths:
+                            p = paths[0]
+                            cycling_distance = provider_distance_km(p.get("distance"))
+                            cycling_duration = self._provider_duration_minutes(p.get("duration"))
+                            if cycling_distance is None or cycling_duration is None:
+                                raise ValueError("Cycling provider did not return a valid route distance")
+                            # P6.S.26 fix: 距离/时长保留 1 位小数
+                            cycling_result = {
+                                "type": "骑行",
+                                "distance_km": round(cycling_distance, 1),
+                                "route_distance_raw_km": cycling_distance,
+                                "duration_min": cycling_duration,
+                                **assess_route_carbon("骑行"),
+                                "cost_yuan": 0,
+                                "polyline": ";".join(s.get("polyline", "") for s in p.get("steps", []) if s.get("polyline")),
+                                "geometry_segments": [s["polyline"] for s in p.get("steps", []) if s.get("polyline")],
+                                "steps": [s.get("instruction") for s in p.get("steps", []) if s.get("instruction")],
+                                "route_source": "高德骑行路径规划 API",
+                                "from": origin,
+                                "to": destination,
+                            }
+                    else:
+                        self._record_rate_limit(cycling_data, provider_status)
+                except RUN_STOP_ERRORS:
+                    raise
+                except Exception:
+                    # 跨城骑行(>50km)通常没有数据,不报错
+                    pass
+                if cycling_result:
+                    all_routes.append(cycling_result)
+
+            if want_driving:
+                driving = self._gaode_simple_route(
+                    "https://restapi.amap.com/v3/direction/driving", origin_coord,
+                    dest_coord, api_key, "自驾",
+                    params={"extensions": "base", "strategy": "10"},
+                    provider_status=provider_status,
+                )
+                if driving:
+                    driving.update(assess_route_carbon("自驾", driving["route_distance_raw_km"], origin_city))
+                    all_routes.append(driving)
+            if want_walking:
+                walking = self._gaode_simple_route(
+                    "https://restapi.amap.com/v3/direction/walking", origin_coord,
+                    dest_coord, api_key, "步行",
+                    provider_status=provider_status,
+                )
+                if walking and walking["distance_km"] <= 10:
+                    all_routes.append(walking)
 
             from agent.travel.mobility import scope, access_enabled, build_access_options
             if (scope(origin_city, destination_city) == 'local' and access_enabled()
@@ -1031,7 +1455,22 @@ class TravelPlanningTool(BaseTool):
         self, address: str, api_key: str, city: Optional[str] = None,
         *, details: bool = False, provider_status: Optional[Dict] = None,
     ):
-        """Resolve coordinates and optional endpoint city evidence per call."""
+        """Resolve coordinates and optional endpoint city evidence per call (with thread-safe TTL cache)."""
+        cache_lock = self._get_cache_lock()
+        g_key = (str(address or "").strip(), str(city or "").strip())
+        now = time.time()
+        with cache_lock:
+            g_cache = getattr(self, "_geocode_ttl_cache", None)
+            if g_cache is None:
+                g_cache = {}
+                self._geocode_ttl_cache = g_cache
+            g_hit = g_cache.get(g_key)
+            if g_hit is not None:
+                expires_at, cached_details = g_hit
+                if now < expires_at:
+                    return dict(cached_details) if details else cached_details["location"]
+                g_cache.pop(g_key, None)
+
         try:
             import urllib.request
 
@@ -1048,16 +1487,22 @@ class TravelPlanningTool(BaseTool):
                 if not self._valid_route_coord(place.get("location")):
                     _logger.warning("TravelPlanning geocode returned an invalid coordinate")
                     return None
+                resolved_details = {
+                    key: place[key]
+                    for key in ("location", "city", "citycode", "adcode", "formatted_address", "level")
+                    if isinstance(place.get(key), str) and place[key]
+                }
+                with cache_lock:
+                    if len(g_cache) >= 256:
+                        g_cache.pop(next(iter(g_cache)))
+                    g_cache[g_key] = (time.time() + 3600.0, resolved_details)
                 if details:
-                    return {key: place[key] for key in ("location", "city", "citycode", "adcode")
-                            if isinstance(place.get(key), str) and place[key]}
+                    return dict(resolved_details)
                 return place["location"]
             # P6.S.26 fix: 高德明确返 status=0 时也记 warning(配额/拼写错误)
             info = data.get("info", "")
             # Provider status stays within this call, including retry results.
-            if info and ("CUQPS" in info or "LIMIT" in info or "限流" in info or "QUOTA" in info.upper()):
-                if provider_status is not None:
-                    provider_status.update(rate_limited=True, info=str(info))
+            self._record_rate_limit(data, provider_status)
             _logger.warning(
                 "TravelPlanning geocode status!=1 address=%r city=%r response_status=%s info=%s",
                 address, city, data.get("status"), info,
@@ -1114,7 +1559,7 @@ class TravelPlanningTool(BaseTool):
         return segments
 
     def _gaode_simple_route(self, endpoint, origin, destination, api_key,
-                            route_type, params=None):
+                            route_type, params=None, provider_status=None):
         """Read a walking/driving path directly from Amap; never infer it from another mode."""
         try:
             import urllib.request
@@ -1122,6 +1567,7 @@ class TravelPlanningTool(BaseTool):
             query.update(params or {})
             payload = self._read_json(endpoint + "?" + urllib.parse.urlencode(query))
             if payload.get("status") != "1":
+                self._record_rate_limit(payload, provider_status)
                 return None
             path = ((payload.get("route") or {}).get("paths") or [None])[0]
             if not path:
@@ -1181,14 +1627,16 @@ class TravelPlanningTool(BaseTool):
         """Use the resolved origin coordinate, avoiding a second ambiguous city lookup."""
         if not coord:
             return self._fetch_weather(city)
-        _w_cache = getattr(self, "_weather_ttl_cache", None)
-        if _w_cache is None:
-            _w_cache = {}
-            self._weather_ttl_cache = _w_cache
+        cache_lock = self._get_cache_lock()
         _w_key = (round(float(coord["lat"]), 2), round(float(coord["lng"]), 2))
-        _w_hit = _w_cache.get(_w_key)
-        if _w_hit and (time.time() - _w_hit[0]) <= 600.0:
-            return dict(_w_hit[1], city=city, coordinate=coord)
+        with cache_lock:
+            _w_cache = getattr(self, "_weather_ttl_cache", None)
+            if _w_cache is None:
+                _w_cache = {}
+                self._weather_ttl_cache = _w_cache
+            _w_hit = _w_cache.get(_w_key)
+            if _w_hit and (time.time() - _w_hit[0]) <= 600.0:
+                return dict(_w_hit[1], city=city, coordinate=coord)
         try:
             import urllib.request
             url = ("https://api.open-meteo.com/v1/forecast?latitude=" +
@@ -1211,10 +1659,11 @@ class TravelPlanningTool(BaseTool):
         self._add_outdoor_evidence(_w_val, *_w_key)
         if "weathercode" not in _w_val and "outdoor" not in _w_val:
             return None
-        if len(_w_cache) >= 128:
-            _w_cache.pop(next(iter(_w_cache)))
-        if "weathercode" in _w_val:
-            _w_cache[_w_key] = (time.time(), _w_val)
+        with cache_lock:
+            if len(_w_cache) >= 128:
+                _w_cache.pop(next(iter(_w_cache)))
+            if "weathercode" in _w_val:
+                _w_cache[_w_key] = (time.time(), _w_val)
         return _w_val
 
     @staticmethod

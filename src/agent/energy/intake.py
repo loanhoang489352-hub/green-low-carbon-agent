@@ -74,8 +74,9 @@ def ask_question(field: str) -> str:
 
 
 def _city_known(city: str) -> bool:
-    from .policies import CITY_TIER_PRICING
-    return bool(city) and (city == "default" or city in CITY_TIER_PRICING)
+    from .policies import lookup_city_pricing
+    cleaned = (city or "").strip()
+    return bool(cleaned) and (cleaned == "default" or lookup_city_pricing(cleaned) is not None)
 
 
 def compute_intake_queue(profile) -> list:
@@ -88,7 +89,10 @@ def compute_intake_queue(profile) -> list:
     has_bill = any((getattr(profile, k) or 0) > 0 for k in bills)
     city = getattr(profile, "city", "") or ""
     city_known = _city_known(city)
-    has_ac = any("空调" in (a or "") for a in (profile.appliances or []))
+    has_ac = any(
+        "空调" in str(a or "") or str(a or "").strip().lower() in ("ac", "air_conditioner", "air conditioner")
+        for a in (profile.appliances or [])
+    )
     declined = set(getattr(profile, "declined_intake_fields", None) or [])
     answer_states = getattr(profile, "intake_answers", None) or {}
     queue = []

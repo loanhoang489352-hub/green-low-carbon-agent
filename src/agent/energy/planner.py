@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sqlite3
 import uuid
 import math
@@ -402,21 +403,33 @@ class EnergyPlanner:
                     f"未提供月电费，按第一档 {tiers[0].unit_price_cny} 元/kWh 计算")
 
         annual = self._tier_threshold_is_annual(city_pricing)
-        chosen, price = tiers[0], tiers[0].unit_price_cny
-        # 月电费 ↔ 月用电量 ↔ 档位是互相依赖的,迭代几次即可收敛(通常一轮就够)。
-        for _ in range(4):
-            monthly_kwh = bill_value / price if price else 0.0
-            consumption = monthly_kwh * 12 if annual else monthly_kwh
-            picked = tiers[0]
-            for tier in tiers:
-                try:
-                    if consumption >= float(tier.kwh_threshold):
-                        picked = tier
-                except (TypeError, ValueError):
-                    continue
-            if picked is chosen:
+        sorted_tiers = sorted(
+            tiers,
+            key=lambda t: float(t.kwh_threshold) if t.kwh_threshold is not None else 0.0,
+        )
+        total_bill = bill_value * 12.0 if annual else bill_value
+        remaining_bill = total_bill
+        chosen = sorted_tiers[0]
+        # 按分段阶梯电价精确反演累计电费对应的边际档位，单调无振荡。
+        for idx, tier in enumerate(sorted_tiers):
+            chosen = tier
+            try:
+                price_i = float(tier.unit_price_cny)
+            except (TypeError, ValueError):
                 break
-            chosen, price = picked, picked.unit_price_cny
+            if price_i <= 0:
+                break
+            if idx + 1 < len(sorted_tiers):
+                try:
+                    curr_th = float(tier.kwh_threshold)
+                    next_th = float(sorted_tiers[idx + 1].kwh_threshold)
+                except (TypeError, ValueError):
+                    break
+                band_kwh = max(0.0, next_th - curr_th)
+                band_cost = band_kwh * price_i
+                if remaining_bill <= band_cost + 1e-9:
+                    break
+                remaining_bill -= band_cost
         return (chosen.unit_price_cny, chosen,
                 f"按月电费 {bill_value:g} 元估算落在 {chosen.tier}"
                 f"（{chosen.description}，{chosen.unit_price_cny} 元/kWh）")
@@ -604,7 +617,7 @@ class EnergyPlanner:
             return self._make_blocked_plan(profile, "GUARD_MISSING_INFO: 请补充家庭人数")
 
         # 2) GUARD_UNKNOWN_CITY: 城市不在政策表
-        city = getattr(profile, "city", "") or ""
+        city = (getattr(profile, "city", "") or "").strip()
         if city and lookup_city_pricing(city) is None:
             return self._make_blocked_plan(
                 profile,
@@ -650,7 +663,7 @@ class EnergyPlanner:
             actions=[],
             total_estimated_saving_cny=0.0,
             total_estimated_saving_co2_kg=0.0,
-            created_at=datetime.now().isoformat(),
+            created_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             status=PlanStatus.BLOCKED.value,
             warning=warning_message,
             blocked=True,
@@ -660,10 +673,22 @@ class EnergyPlanner:
         if not isinstance(appliance, str):
             return None
         a = appliance.strip().lower()
+        if not a:
+            return None
         if a in ("燃气热水器", "gas_water_heater"):
             return "gas_upgrade"
         for kw, key in _APPLIANCE_KEYWORD_MAP.items():
             if kw.lower() == a:
+                return key
+        # Substring / descriptive appliance names (e.g., "变频空调", "双开门冰箱", "滚筒洗衣机")
+        if "燃气热水器" in a or "gas_water_heater" in a:
+            return "gas_upgrade"
+        for kw, key in sorted(_APPLIANCE_KEYWORD_MAP.items(), key=lambda kv: len(kv[0]), reverse=True):
+            kw_low = kw.lower()
+            if kw_low.isascii():
+                if re.search(rf"(?<![a-z0-9]){re.escape(kw_low)}(?![a-z0-9])", a):
+                    return key
+            elif kw_low in a:
                 return key
         return None
 

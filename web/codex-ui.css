@@ -870,6 +870,24 @@ body .stop-btn:hover {
     min-height: 38px;
     padding: 7px 4px;
   }
+  .energy-micro-form input,
+  .ga-qi-grid input,
+  .ga-qi-grid select,
+  .policy-search {
+    font-size: 16px;
+  }
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+  body .container,
+  body .main-content,
+  body #chat-tab,
+  body .chat-container {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
   body .input-box::placeholder {
     font-size: 13px;
   }
@@ -1478,6 +1496,8 @@ body .stop-btn:hover {
 .energy-micro-form input { flex: 1 1 130px; min-width: 110px; padding: 7px 10px; border: 1px solid #bfd7c7; border-radius: 8px; font-size: 13px; background: #fff; }
 .energy-micro-submit-btn { background: #1e6b45; color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .energy-micro-submit-btn:hover { background: #175536; }
+.energy-micro-error { flex: 1 0 100%; color: #b91c1c; font-size: 12px; line-height: 1.45; margin-top: 2px; }
+.energy-micro-error[hidden] { display: none !important; }
 
 .ga-travel-quick-intake { margin: 10px 0 4px; padding: 12px 14px; background: #f3faf6; border: 1px solid #c3e0ce; border-radius: 12px; }
 .ga-qi-title { font-size: 13px; font-weight: 600; color: #1a5437; margin-bottom: 8px; }
@@ -1545,6 +1565,7 @@ body .send-btn { min-width: 42px; min-height: 42px; }
   .ga-ap-close:hover { background: #eaf3ed; color: var(--cx-ink); }
   .ga-ap-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px; }
   .ga-ap-body .travel-card { margin: 0; border: 0; box-shadow: none; padding: 0; background: transparent; }
+  .ga-ap-body .travel-card-routes { grid-template-columns: minmax(0, 1fr); }
   .ga-ap-body .travel-map-placeholder { min-height: 240px; width: 100%; border-radius: 12px; overflow: hidden; }
   .ga-ap-body[hidden] { display: none !important; }
   .ga-ap-iframe { flex: 1 1 auto; width: 100%; border: 0; background: #fff; }
@@ -1583,7 +1604,7 @@ body .send-btn { min-width: 42px; min-height: 42px; }
 .ga-cite-pill.tier-verified { background: #e8f5ee; border-color: #9ed4b6; color: #0b4f3d; }
 .ga-cite-pill.tier-historical { background: #fef7e6; border-color: #f3cc7a; color: #8a5600; }
 .ga-cite-num { font-weight: 700; }
-.ga-cite-popover { display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40; width: 250px; padding: 9px 11px; border-radius: 10px; background: #fff; border: 1px solid var(--cx-border-strong); box-shadow: 0 8px 24px rgba(13, 59, 51, 0.14); color: var(--cx-ink); font-size: 12px; line-height: 1.45; flex-direction: column; gap: 4px; }
+.ga-cite-popover { display: none; position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40; width: min(250px, calc(100vw - 24px)); max-width: calc(100vw - 24px); box-sizing: border-box; overflow-wrap: anywhere; padding: 9px 11px; border-radius: 10px; background: #fff; border: 1px solid var(--cx-border-strong); box-shadow: 0 8px 24px rgba(13, 59, 51, 0.14); color: var(--cx-ink); font-size: 12px; line-height: 1.45; flex-direction: column; gap: 4px; }
 .ga-cite-popover a { color: var(--cx-accent); font-weight: 600; text-decoration: none; }
 .ga-cite-pill:hover .ga-cite-popover, .ga-cite-pill:focus .ga-cite-popover, .ga-cite-pill:focus-within .ga-cite-popover { display: flex; }
 
@@ -1894,5 +1915,53 @@ body .welcome-pet { display: none !important; }
   }
   #skills-tab .market-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Weak-network / offline status banner & in-place friendly error card */
+.ga-network-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  margin: 0;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 12.5px;
+  line-height: 1.45;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.ga-network-banner[hidden] {
+  display: none !important;
+}
+.ga-network-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d97706;
+  flex-shrink: 0;
+}
+.message.ga-error-message .message-content {
+  background: #fff8f6;
+  border: 1px solid #f5c2b8;
+  border-radius: 12px;
+  padding: 12px 14px !important;
+}
+.ga-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (max-width: 760px) {
+  .energy-micro-form input,
+  .ga-qi-grid input,
+  .ga-qi-grid select,
+  .policy-search {
+    font-size: 16px;
   }
 }

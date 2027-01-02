@@ -19,12 +19,13 @@ from pathlib import Path
 import shutil
 import subprocess
 from typing import Dict, List, Optional, Sequence
+import uuid
 
 from utils.sandbox import (
     SandboxProfile,
     SandboxResult,
     check_sensitive_path_access,
-    run_sandboxed,
+    run_sandboxed, notify_calc_started,
     sandbox_env,
 )
 
@@ -72,6 +73,7 @@ def validate_docker_command(cmd: Sequence[str], *, allow_network: bool = False) 
         "--user", "-u", "--tmpfs", "-v", "--volume", "-w", "--workdir",
         "-e", "--env", "--network", "--net", "--cap-drop", "--cap-add",
         "--security-opt", "--cpus", "--memory", "-m", "--pids-limit", "--pid",
+        "--name",
     })
     opts: List[str] = []
     i = 2
@@ -280,15 +282,19 @@ class DockerContainerExecutor(SandboxExecutor):
         mount_host_dir: Optional[str] = None,
         extra_vars: Optional[Dict[str, str]] = None,
         extra_docker_args: Optional[List[str]] = None,
+        container_name: Optional[str] = None,
     ) -> List[str]:
         """构造强制加固的无特权 `docker run` 命令参数列表，并做基线完整性自检。"""
         prof = profile or SandboxProfile()
         mem_mb = max(64, int(prof.max_memory_bytes) // (1024 * 1024))
+        cname = container_name or f"green-sbx-{uuid.uuid4().hex[:8]}"
 
         cmd: List[str] = [
             self.docker_bin,
             "run",
             "--rm",
+            "--name",
+            cname,
         ]
         if not prof.allow_network:
             cmd.append("--network=none")
@@ -325,6 +331,24 @@ class DockerContainerExecutor(SandboxExecutor):
         validate_docker_command(cmd, allow_network=prof.allow_network)
         return cmd
 
+    def _force_remove_container(self, container_name: str) -> None:
+        """强制清理超时或残留的临时容器（静默忽略已退出/已删除错误）。"""
+        if not container_name:
+            return
+        kwargs = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "timeout": 5.0,
+            "env": sandbox_env(),
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        try:
+            subprocess.run([self.docker_bin, "rm", "-f", container_name], **kwargs)
+        except Exception:
+            pass
+
     def run(
         self,
         command: str,
@@ -335,6 +359,7 @@ class DockerContainerExecutor(SandboxExecutor):
         extra_vars: Optional[Dict[str, str]] = None,
     ) -> SandboxResult:
         prof = profile or SandboxProfile()
+        container_name = f"green-sbx-{uuid.uuid4().hex[:8]}"
         # DockerSecurityConfigError MUST propagate (never silently fall back to host!)
         try:
             docker_cmd = self.build_docker_command(
@@ -343,6 +368,7 @@ class DockerContainerExecutor(SandboxExecutor):
                 profile=prof,
                 mount_host_dir=cwd,
                 extra_vars=extra_vars,
+                container_name=container_name,
             )
         except PermissionError as exc:
             return SandboxResult(
@@ -361,9 +387,13 @@ class DockerContainerExecutor(SandboxExecutor):
         if os.name == "nt":
             popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
+        proc_started = False
+        cleaned_up = False
         try:
             proc = subprocess.Popen(docker_cmd, **popen_kwargs)
+            proc_started = True
             try:
+                notify_calc_started()
                 out, err = proc.communicate(timeout=prof.timeout_seconds)
                 return SandboxResult(
                     stdout=out.decode("utf-8", "replace")[: prof.max_output_bytes],
@@ -377,6 +407,8 @@ class DockerContainerExecutor(SandboxExecutor):
                     proc.kill()
                 except Exception:
                     pass
+                self._force_remove_container(container_name)
+                cleaned_up = True
                 return SandboxResult(
                     stderr=f"容器执行超时(>{prof.timeout_seconds}s)",
                     exit_code=-1,
@@ -398,6 +430,9 @@ class DockerContainerExecutor(SandboxExecutor):
                 job_enforced=False,
                 policy=prof.policy.value,
             )
+        finally:
+            if proc_started and not cleaned_up:
+                self._force_remove_container(container_name)
 
 
 def is_docker_available(*, force_refresh: bool = False, timeout: float = 2.0) -> bool:
@@ -452,6 +487,9 @@ def get_sandbox_executor(
         else os.environ.get("GREEN_AGENT_SANDBOX_BACKEND", "local")
     ).strip().lower()
 
+    if selected in ("disabled", "none", "off"):
+        raise RuntimeError(f"sandbox_disabled: backend={selected}")
+
     if selected == "docker":
         if is_docker_available():
             return DockerContainerExecutor(image=docker_image)
@@ -462,6 +500,10 @@ def get_sandbox_executor(
         return LocalJobExecutor(fallback_reason="docker_daemon_unreachable")
 
     if selected in ("", "local"):
+        if require_container:
+            raise RuntimeError(
+                "docker_sandbox_unavailable: local backend refused when require_container=True"
+            )
         return LocalJobExecutor()
 
     if require_container:

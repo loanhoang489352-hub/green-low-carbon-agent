@@ -25,16 +25,18 @@ mcp_servers:
     request_timeout_s: 30.0
 
   # 固定工具白名单，按请求惰性查询。个人 CalDAV/Obsidian 单独隔离，见 mcp_private.yaml。
+  # [零外部 Key / 可直接运行]
   - name: rail_server
-    description: 社区 12306 车次、二等座与余票，只读
+    description: 社区 12306 车次、二等座与余票，只读（零外部 Key）
     enabled: true
     transport: stdio
     command: python
     args: [scripts/mcp_rail_server.py]
     request_timeout_s: 20
 
+  # [需外部 Key: AMAP_MCP_KEY / GAODE_API_KEY]
   - name: amap
-    description: 高德官方 MCP 充电站周边搜索与 Web 服务道路交通态势
+    description: 高德官方 MCP 充电站周边搜索与 Web 服务道路交通态势（需外部 Key：AMAP_MCP_KEY / GAODE_API_KEY）
     enabled: true
     transport: stdio
     command: python
@@ -44,8 +46,9 @@ mcp_servers:
       GAODE_API_KEY: ${GAODE_API_KEY}
     request_timeout_s: 22
 
+  # [部分零 Key + 可选外部 Key: QWEATHER_API_KEY / QWEATHER_API_HOST]
   - name: outdoor
-    description: Open-Meteo 空气质量模型及和风天气官方预警
+    description: Open-Meteo 空气质量模型（零 Key）及和风天气官方预警（需外部 Key：QWEATHER_API_KEY）
     enabled: true
     transport: stdio
     command: python
@@ -56,8 +59,9 @@ mcp_servers:
     request_timeout_s: 10
 
   # === 真实数据 MCP server(真实天气/碳排/高德地理编码与公交) ===
+  # [部分零 Key + 高德部分需外部 Key: GAODE_API_KEY]
   - name: real_data_server
-    description: 真实数据 MCP — Open-Meteo 天气 / 碳排计算 / 高德地理编码与公交换乘(需 GAODE_API_KEY)
+    description: 真实数据 MCP — Open-Meteo 天气与碳排计算（零 Key）/ 高德地理编码与公交换乘（需外部 Key：GAODE_API_KEY）
     enabled: true
     transport: stdio
     command: python
@@ -69,9 +73,19 @@ mcp_servers:
     connect_timeout_s: 10.0
     request_timeout_s: 30.0
 
-  # === 绿色低碳领域增强 MCP server(电价/国补/碳普惠/.ics提醒/Neo4j本体推理) ===
+  # === 绿色低碳领域增强 MCP server (9 个本地可运行零外部 Key 工具；Neo4j 可选配置) ===
+  # 9 个零外部 Key 本地确定性工具:
+  #   1. tariff_calculator          — 居民阶梯与峰谷分时电价测算
+  #   2. subsidy_matcher            — 国家家电/汽车以旧换新补贴匹配
+  #   3. policy_validity_checker    — 2026/2027 跨年补贴政策有效性校验
+  #   4. carbon_inclusive_estimator — 重点城市个人碳普惠积分折算
+  #   5. ics_action_reminder        — If-Then 执行意图 .ics 日历提醒生成
+  #   6. ontology_reasoner          — 低碳本体多跳推理（无 Neo4j 自动离线降级本地本体）
+  #   7. time_anchor                — 确定性时区时间锚点与季节电价时段
+  #   8. appliance_payback_calc     — 家电换新节能回本与 2027 国补到期提醒测算
+  #   9. commute_carbon_compare     — 7 种通勤模式碳排/费用/碳积分确定性对比排序
   - name: green_domain_server
-    description: 绿色领域 MCP — 阶梯峰谷电价测算 / 2025-2026国补匹配 / 碳普惠折算 / If-Then日历提醒 / Neo4j本体推理
+    description: 绿色领域 MCP（9 个零外部 Key 本地工具：tariff_calculator / subsidy_matcher / policy_validity_checker / carbon_inclusive_estimator / ics_action_reminder / ontology_reasoner / time_anchor / appliance_payback_calc / commute_carbon_compare；Neo4j 为可选扩展）
     enabled: true
     transport: stdio
     command: python

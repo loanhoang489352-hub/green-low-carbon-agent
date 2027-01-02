@@ -563,6 +563,11 @@ class GreenAgent:
         if source_index is None:
             return unavailable('本会话没有可恢复的出行报告。请先规划路线，再生成 HTML 报告。')
         source = history[source_index]['metadata']['presentation']
+        pack_run = getattr(trace, 'pack_report_run', None)
+        if pack_run:
+            saved = history[source_index]['metadata'].get('pack_turn') or {}
+            if saved.get('run') != pack_run or not saved.get('route_source'):
+                return unavailable('没有找到本次技能包确认的原始路线，未使用其他行程。')
         if source.get('schema_version') != 1:
             return unavailable('此前出行报告的保存格式无法读取，请重新规划。')
         status = source.get('presentation_status')
@@ -801,6 +806,7 @@ class GreenAgent:
         state_store = getattr(self, "_dialogue_store", None)
         if state_store is None:
             state_store = self._dialogue_store = DialogueStateStore()
+        trace.trip_sources = context_sources
         bind_run_journal(state_store, trace)
         scheduler = runtime(trace)
         memory = getattr(self, "short_term_memory", None)
@@ -843,6 +849,10 @@ class GreenAgent:
                         message='无法安全读取中断前的内容。请重新说明想继续处理的问题。',
                         conversation_id=conversation_id, intent='unknown',
                         timestamp=get_current_datetime(), trace=trace.to_dict())
+                elif getattr(trace, "pack_request", None):
+                    from agent.pack_turn import execute_pack
+                    response = execute_pack(self, user_id, conversation_id, message, trace,
+                        before, user_city, user_location, plan_action, cancel_event)
                 elif plan_action is not None or fragment:
                     response = None
                 else:
@@ -924,6 +934,8 @@ class GreenAgent:
                     snapshot = presentation_snapshot(response)
                     from agent.commands import command_metadata, command_result_metadata
                     assistant_metadata = command_metadata()
+                    if getattr(response, "_pack_record", None):
+                        assistant_metadata["pack_turn"] = response._pack_record
                     # Internal anchor only. Never copy a client field, a prompt or a private address.
                     focus = getattr(response, '_reference_focus', None)
                     if focus and not model_failed_before_save and not fragment:
@@ -1034,6 +1046,10 @@ class GreenAgent:
             trace = Trace()
 
         # 快捷指令:以 / 开头的命令直接路由到对应 skill/工具/处理器(对标 Claude Code / DSH 的 /command)
+        if getattr(trace, 'pack_instructions', '') and (message.strip().startswith("/")
+                or str((plan_action or {}).get("type", "")).startswith("energy")):
+            from agent.pack_turn import _response
+            return _response(conversation_id, '当前正在处理出行，请补充行程，或先结束技能包再使用其他指令。')
         if message.strip().startswith("/"):
             command, _, arguments = message.strip().partition(" ")
             if command == "/energy":
@@ -1398,6 +1414,9 @@ class GreenAgent:
                             return reply
                     return interpreter.understand(message, state, summary, hints)
                 demand = yield call('intent.resolve', resolve_intent)
+        if getattr(trace, 'pack_instructions', '') and demand.domain != 'travel' and demand.act not in ('clarify','cancel'):
+            from agent.pack_turn import _response
+            return _response(conversation_id, '请补充本次出行的起点、目的地或行程要求。若需切换任务，请先结束技能包。')
         state.pop('pending_city_choice', None)
         intent_result = demand.intent_result()
         state = advance_state(state, demand, message)
@@ -1773,6 +1792,9 @@ class GreenAgent:
                 store.save(user_id, conversation_id, state)
                 intake_response.trace = trace.to_dict()
                 return intake_response
+            enter_routes = getattr(trace, 'pack_enter_routes', None)
+            if enter_routes:
+                enter_routes()
             travel_step = trace.start('travel_planning', '处理本轮出行需求')
             # 表单未答完时已在上面早返;点对点路线不采用个人 Wiki，跳过 wiki.read 节省 160-770ms。
             from agent.travel.request import parse_travel_request as _ptr_wiki
@@ -2447,7 +2469,7 @@ class GreenAgent:
     @scoped_agent_run
     def chat_react(
         self, user_id: str, message: str, conversation_id: str = None, trace=None, user_city=None,
-        user_location=None, *, on_delta=None, domain_hint=None,
+        user_location=None, *, on_delta=None, domain_hint=None, intent_result=None,
     ) -> "EnhancedAgentResponse":
         """ReAct 主聊天:LLM 根据工具列表自主选择调用哪个工具,每步透明(写进 trace)。
 
@@ -2494,7 +2516,6 @@ class GreenAgent:
         )
 
         # 知识库上下文(尽力而为)
-        rag_context = ""
         rag_step = None
         rags = []
         try:
@@ -2502,10 +2523,6 @@ class GreenAgent:
                 rag_step = trace.start("rag", "检索与本轮问题相关的知识")
                 rags = invoke('knowledge.search', self.rag_engine.retrieve, message, top_k=5)
                 if rags:
-                    rag_context = "\n\n".join(
-                        f"[来源 {i}]: {r.get_evidence_window(message, max_length=560) if callable(getattr(r, 'get_evidence_window', None)) else r.get_summary()}"
-                        for i, r in enumerate(rags, 1)
-                    )
                     trace.finish(rag_step, {"summary": f"检索到 {len(rags)} 条相关资料。", "hits": len(rags)})
                 else:
                     trace.finish(rag_step, {"summary": "未检索到相关资料，本轮不引用检索结果。", "hits": 0})
@@ -2519,12 +2536,21 @@ class GreenAgent:
                 trace.finish(rag_step, {"summary": "知识检索暂时不可用，本轮不引用检索结果。"}, status="error")
 
         # 2026-10 内测:ReAct 路径同样补「最新资讯」,避免两条链路行为不一致。
-        react_intent = self.intent_recognizer.recognize(message)
-        live_section = '' if _is_pure_recall else self._live_search_section(message, rags, react_intent, trace)
-        if live_section:
-            rag_context = f"{rag_context}\n\n{live_section}" if rag_context else live_section
+        live_items: List[Dict[str, Any]] = []
+        if _is_pure_recall:
+            live_section = ''
+        else:
+            react_intent = intent_result if intent_result is not None else self.intent_recognizer.recognize(message)
+            try:
+                live_section = self._live_search_section(message, rags, react_intent, trace, out_items=live_items)
+            except TypeError:
+                live_section = self._live_search_section(message, rags, react_intent, trace)
 
-        react_instruction = self._react_system_prompt()
+        progressive_enabled = os.environ.get("GREEN_AGENT_PROGRESSIVE_SKILLS", "true").strip().lower() not in ("0", "false", "off")
+        try:
+            react_instruction = self._react_system_prompt(progressive_pruned=progressive_enabled)
+        except TypeError:
+            react_instruction = self._react_system_prompt()
         messages = [
             {"role": "system", "content": react_instruction},
         ]
@@ -2606,8 +2632,32 @@ class GreenAgent:
                 if _ot:
                     react_knowledge_refs.append(f"本地本体：{_ot} (证据:来源可查/时效待核)")
         if live_section:
-            knowledge.append({'content': live_section, 'source': '本轮联网搜索',
-                              'evidence_status': 'unverified'})
+            has_tier_a = any(item.get('authority_tier') == 'tier_a_official' for item in live_items)
+            has_dated_tier_a = any(
+                item.get('authority_tier') == 'tier_a_official' and item.get('published_date')
+                for item in live_items
+            )
+            if has_dated_tier_a:
+                live_ev_status = 'verified_current'
+            elif has_tier_a or any(item.get('url') for item in live_items):
+                live_ev_status = 'source_linked'
+            else:
+                live_ev_status = 'unverified'
+            knowledge.append({
+                'content': live_section,
+                'source': '本轮联网搜索',
+                'evidence_status': live_ev_status,
+                **({'live_items': live_items} if live_items else {}),
+            })
+            for _li in live_items[:4]:
+                _lurl = (_li.get('url') or '').strip()
+                if not _lurl:
+                    continue
+                _ltier = _li.get('authority_tier') or 'general_web'
+                _ltier_cn = '官方权威来源(tier_a_official)' if _ltier == 'tier_a_official' else '公开网页来源(general_web)'
+                _ldt = (_li.get('published_date') or '').strip()
+                _ldt_txt = f", 发布:{_ldt}" if _ldt else ""
+                react_knowledge_refs.append(f"{_lurl} (证据:{_ltier_cn}{_ldt_txt})")
         pack = self._context_pack_for_turn(user_id, conversation_id, message, profile,
                                            wiki=wiki_message, knowledge=knowledge,
                                            domain=domain_hint or 'general', recall_trace=trace)
@@ -2743,11 +2793,26 @@ class GreenAgent:
         travel_tool_result = None
         other_tools_called = False
 
-        # 工具执行过程已由循环实时发出;此处仅回填结构化地图结果。
+        # 工具执行过程已由循环实时发出;此处仅回填结构化地图结果与联网搜索来源。
         for tc in result.get("tool_calls", []):
             out = tc.get("output")
             if tc.get("name") == "travel_planning" and tc.get("success") and isinstance(out, dict):
                 travel_tool_result = out
+            elif tc.get("name") == "live_search" and tc.get("success") and isinstance(out, dict):
+                other_tools_called = True
+                for _li in (out.get("results") or [])[:4]:
+                    if not isinstance(_li, dict):
+                        continue
+                    _lurl = (_li.get("url") or "").strip()
+                    if not _lurl:
+                        continue
+                    _ltier = _li.get("authority_tier") or "general_web"
+                    _ltier_cn = "官方权威来源(tier_a_official)" if _ltier == "tier_a_official" else "公开网页来源(general_web)"
+                    _ldt = (_li.get("published_date") or "").strip()
+                    _ldt_txt = f", 发布:{_ldt}" if _ldt else ""
+                    _ref_entry = f"{_lurl} (证据:{_ltier_cn}{_ldt_txt})"
+                    if _ref_entry not in react_knowledge_refs:
+                        react_knowledge_refs.append(_ref_entry)
             elif tc.get("name") not in ("travel_planning", "discover_tools") and tc.get("success"):
                 other_tools_called = True
         travel_message = result.get("content", "（ReAct 返回为空）")
@@ -2913,10 +2978,19 @@ class GreenAgent:
             return f"来源[{src}] " + " | ".join(lines)
         return f"来源[{src}]"
 
-    def _react_system_prompt(self) -> str:
+    def _react_system_prompt(self, progressive_pruned: bool = False) -> str:
         """ReAct 的 system prompt —— 委托统一人格+护栏底座(system_prompt.py),
-        再拼接动态工具列表,提高 LLM 调对工具的概率。"""
+        再拼接动态工具列表,提高 LLM 调对工具的概率。
+        当 progressive_pruned=True 时,工具 schema 已由 API `tools` 字段按需提供,
+        仅保留精简 2 行指引,避免重复倾倒全部工具描述浪费 1.5k-3k 输入 token。"""
         from agent.system_prompt import build_react_system_prompt
+
+        if progressive_pruned:
+            tool_lines = [
+                "- 本轮可用工具与参数 schema 已通过 API `tools` 字段按需提供，请严格按 schema 调用，不猜测未声明参数。",
+                "- 如需未列出的领域或 MCP 工具，先调用 `discover_tools` 按需解锁后再执行。",
+            ]
+            return build_react_system_prompt(tool_lines)
 
         tool_lines = []
         try:
@@ -4274,7 +4348,7 @@ class GreenAgent:
             return None
         return (datetime.now() - newest).total_seconds() / 86400.0
 
-    def _live_search_section(self, message: str, rag_results, intent_result, trace) -> str:
+    def _live_search_section(self, message: str, rag_results, intent_result, trace, *, out_items=None) -> str:
         """需要时联网检索一次,返回可拼进 rag_context 的「最新资讯」小节(否则空串)。
 
         失败/无 key 一律降级:不抛异常,也不编造条目。
@@ -4306,10 +4380,13 @@ class GreenAgent:
         if not items:
             trace.finish(step, {"summary": result.error or "联网检索没有返回结果。"}, status="error")
             return ""
+        if isinstance(out_items, list):
+            out_items.extend(items)
         lines = []
         for i, item in enumerate(items, 1):
             when = f"({item['published_date']})" if item.get("published_date") else ""
-            lines.append(f"[联网 {i}]{when} {item['title']}\n  {item['content'][:240]}\n  原文: {item['url']}")
+            tier_tag = "[官方权威]" if item.get("authority_tier") == "tier_a_official" else ""
+            lines.append(f"[联网 {i}]{tier_tag}{when} {item['title']}\n  {item['content'][:240]}\n  原文: {item['url']}")
         trace.finish(step, {"summary": f"联网检索到 {len(items)} 条最新资讯。", "hits": len(items)})
         return ("\n".join(lines)
                 + "\n\n[引用规则] 以上为联网实时结果,引述时必须带上「原文」链接和发布日期;"

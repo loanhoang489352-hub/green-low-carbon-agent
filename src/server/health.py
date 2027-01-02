@@ -145,6 +145,29 @@ def _check_disk_space() -> Dict[str, Any]:
         return {"status": HealthStatus.DEGRADED, "detail": f"{type(e).__name__}: {e}"}
 
 
+def _check_sandbox() -> Dict[str, Any]:
+    """沙箱运行态自检（复用 60s TTL 缓存，永不崩溃）"""
+    try:
+        from agent.sandbox_runtime import sandbox_self_check
+
+        res = sandbox_self_check()
+        ok = bool(res.get("ok"))
+        return {
+            "status": HealthStatus.OK if ok else HealthStatus.DEGRADED,
+            "detail": {
+                "ok": ok,
+                "backend": res.get("backend", "unknown"),
+                "job_enforced": bool(res.get("job_enforced", False)),
+                "env_sanitized": bool(res.get("env_sanitized", False)),
+                "temp_writable": bool(res.get("temp_writable", False)),
+                "docker_available": bool(res.get("docker_available", False)),
+                "cached": bool(res.get("cached", False)),
+            },
+        }
+    except Exception as e:
+        return {"status": HealthStatus.DEGRADED, "detail": f"{type(e).__name__}: {e}"}
+
+
 # ========== P6.B.0: health_probe 缓存 ==========
 # 基线测试显示 100 并发 /api/health 8.5 req/s、p50=2s。
 # 7 项子探活每次新建 sqlite3 连接 + 7 次 IO = 主要瓶颈。
@@ -212,6 +235,7 @@ def health_probe(force_refresh: bool = False) -> Dict[str, Any]:
         "scheduler": _check_scheduler(),
         "metrics": _check_metrics(),
         "disk_space": _check_disk_space(),
+        "sandbox": _check_sandbox(),
     }
     payload = health_check_payload(checks)
 

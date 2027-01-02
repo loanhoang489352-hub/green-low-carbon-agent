@@ -1411,8 +1411,7 @@
             position: relative;
         }
         /* P6.S.24 + Bug7: 加载中 / 错误态 */
-        .travel-map-loading,
-        .travel-map-error {
+        .travel-map-loading {
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1424,6 +1423,13 @@
             background: #f3f4f6;
         }
         .travel-map-error {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 200px;
+            padding: 16px;
+            text-align: center;
+            font-size: 13px;
             color: #b91c1c;
             background: #fef2f2;
         }
@@ -2427,7 +2433,8 @@
     <link rel="stylesheet" href="/visual-system.css?v=20261206.7">
     <link rel="stylesheet" href="/codex-ui.css?v=20261220.1">
     <link rel="stylesheet" href="/skill-market-v2.css?v=20270101.2">
-    <link rel="stylesheet" href="/chat-composer-v2.css?v=20270101.1">
+    <link rel="stylesheet" href="/chat-composer-v2.css?v=20270102.4">
+    <link rel="stylesheet" href="/pack-tree.css?v=20270102.4">
     <link rel="stylesheet" href="/turn-guide.css?v=20261220.7">
     <link rel="stylesheet" href="/company-panel.css?v=20261221.1">
 
@@ -2494,6 +2501,10 @@
                     <button class="tool-btn" id="memory-open-btn" type="button" onclick="window.MemoryHub.open()" hidden>记忆</button>
                 </div>
                 <div class="history-panel" id="history-panel" hidden></div>
+                <div id="ga-network-banner" class="ga-network-banner" role="status" aria-live="polite" hidden>
+                    <span class="ga-network-banner-dot" aria-hidden="true"></span>
+                    <span id="ga-network-banner-text">当前网络已断开，已保留输入草稿，恢复连接后可点击「一键重试」。</span>
+                </div>
                 <div class="chat-container" id="chat-container">
                     <!-- 欢迎消息 -->
                     <div class="welcome" id="welcome">
@@ -2745,10 +2756,11 @@
         <footer class="plan-line"><button type="button" id="plan-close">放弃草稿</button><button type="button" id="plan-send">确认并发送</button></footer>
     </dialog>
     <script src="/turn-guide.js?v=20261220.7"></script>
-    <script src="/stream-client.js?v=20270101.1"></script>
+    <script src="/stream-client.js?v=20270102.3"></script>
+    <script src="/pack-tree.js?v=20270102.4"></script>
     <script src="/company-panel.js?v=20261221.1"></script>
     <script src="/codex-stream.js?v=20270101.1"></script>
-    <script src="/chat-composer-v2.js?v=20270101.1"></script>
+    <script src="/chat-composer-v2.js?v=20270102.5"></script>
     <script src="/memory-continuity.js?v=20261219.3"></script>
     <script src="/skills.js?v=20270101.2"></script>
     <script>
@@ -2954,11 +2966,91 @@
             return (entry.step === 'done' ? '总耗时 ' : entry.timing_kind === 'event' ? '事件记录 ' : '耗时 ') + text;
         }
 
+        function lastAssistant() {
+            return Array.from(document.querySelectorAll('#chat-container .message.assistant')).pop();
+        }
+        function currentPack() {
+            const last = lastAssistant();
+            return last?.dataset.packConversation === (conversationId || '') ? last._packTask : null;
+        }
+        function badgeLastUser(label) {
+            const node = Array.from(document.querySelectorAll('#chat-container .message.user .message-content')).pop();
+            if (!node || !label || node.querySelector('.sent-pack')) return;
+            const badge = document.createElement('span');
+            badge.className = 'sent-pack';
+            badge.textContent = '/' + label.replace(/^\//,'');
+            node.prepend(badge);
+        }
+        function showPack(element, pack, history = false, answer = '') {
+            if (!element || !pack || !Array.isArray(pack.steps) || !pack.revision) return;
+            if (!pack.task_id || ![...document.querySelectorAll('#chat-container .message.assistant')].some(
+                m=>m!==element && m._packTask?.task_id===pack.task_id)) badgeLastUser(pack.pack_name);
+            element._packTask = pack;
+            element.dataset.packConversation = conversationId || '';
+            element.querySelectorAll('.trace-panel').forEach(node=>node.remove());
+            window.PackTree.mount(element,pack,false,answer);
+            if (!pack.resume) return;
+            const controls = document.createElement('div');
+            controls.className = 'pack-controls';
+            controls.setAttribute('role','group');
+            const prompt = document.createElement('div');
+            prompt.textContent = pack.question || '请按本轮提示补充信息，下一条消息将继续当前阶段。';
+            controls.append(prompt);
+            function action(label, type, skill) {
+                const btn = document.createElement('button');
+                btn.type = 'button'; btn.textContent = label;
+                btn.onclick = () => {
+                    if (_isSending || lastAssistant() !== element || currentPack() !== pack) return;
+                    const box = document.getElementById('message-input');
+                    const draft = box.value;
+                    box.value = label;
+                    void sendMessage(undefined, null, null, null, null, {
+                        id:pack.pack_id, resume:pack.resume, action:type, ...(skill ? {skill} : {})
+                    }).finally(() => { if (element.isConnected && draft && !box.value) box.value = draft; });
+                };
+                controls.append(btn);
+            }
+            if (pack.status === 'checkpoint') {
+                const active = pack.steps[pack.index];
+                const next = pack.steps[pack.index+1];
+                const travel = pack.pack_id === 'low-carbon-travel-pack' && !pack.custom;
+                const heading = document.createElement('strong');
+                heading.textContent = '第 '+(pack.index+1)+' 阶段等待你确认';
+                controls.prepend(heading);
+                if (active?.result) {
+                    const receipt = document.createElement('div');
+                    receipt.textContent = active.result;
+                    heading.after(receipt);
+                }
+                if (next && travel && pack.index===1) {
+                    prompt.textContent = '已确认路线选择。请核对路线与站点，确认后将继续核算碳排并准备报告。';
+                }
+                controls.classList.add('pack-checkpoint');
+                action(travel && pack.index===1 ? '确认路线并继续核算' :
+                    travel && !next ? '确认并生成报告' : next ? '确认并进入第 '+(pack.index+2)+' 阶段' : '确认并完成', 'approve');
+            }
+            if (pack.status === 'choose') for (const id of pack.candidates) action('选择 ' + id, 'choose', id);
+            action('结束此技能包', 'stop');
+            element._packSlot?.append(controls);
+            if (!history && pack.form) openTravelIntakeForm(pack.form.travel_intake_queue,pack.form);
+
+        }
+
         function traceRowContent(entry) {
+            if (entry.step === 'pack_plan' && Array.isArray(entry.detail?.pack_plan)) {
+                return '<details open class="trace-step pack-design"><summary>' + escapeHtml(entry.label)
+                    + ' · 执行计划</summary><ol>' + entry.detail.pack_plan.map(s =>
+                        '<li><strong>' + escapeHtml(s.step_name) + (s.required ? ' · 需确认' : '') + '</strong><br>'
+                        + escapeHtml(s.goal || '') + '</li>').join('') + '</ol></details>';
+            }
             const states = { running:'进行中', done:'已完成', waiting_user:'等待补充', skipped:'未执行', error:'失败', partial:'部分完成', cancelled:'已取消', unknown:'状态未知' };
             let status = Object.hasOwn(states, entry.status) ? entry.status : 'unknown';
             if (status === 'skipped' && entry.step === 'intent' && entry.detail && entry.detail.applied === false) { if (entry.detail.executed === true && entry.detail.outcome === 'invalid_response_or_config') status = 'error'; else if (entry.detail.executed !== false && ['low_confidence','shadow','rule_conflict'].includes(entry.detail.outcome)) states.skipped = '已执行，未采纳'; else if (entry.detail.executed === true) states.skipped = '已尝试，结果未知'; }
             const detail = traceDetailText(entry);
+            const sandbox = entry.detail?.sandbox_code ?
+                '<div class="pack-code"><b>Python · ' + escapeHtml(entry.detail.policy || '隔离计算')
+                + '</b><pre>' + escapeHtml(entry.detail.sandbox_code) + '</pre>返回值<pre>'
+                + escapeHtml(entry.detail.sandbox_result || '') + '</pre></div>' : '';
             const duration = traceDurationText(entry);
             const publicArgs = entry.detail && typeof entry.detail === 'object' && entry.detail.public_args;
             const argsHtml = publicArgs && Object.keys(publicArgs).length
@@ -2970,7 +3062,7 @@
                     && value !== undefined && value !== null && ['string','number','boolean'].includes(typeof value))) : {};
             const otherHtml = Object.keys(other).length ? `<code>${escapeHtml(JSON.stringify(other, null, 2))}</code>` : '';
             return `<details class="trace-step"><summary><span class="trace-label">${escapeHtml(entry.label)}</span><span class="trace-st ${status}">${states[status]}</span>${duration ? `<span class="trace-detail">${escapeHtml(duration)}</span>` : ''}</summary>`
-                + `<div class="trace-step-body">${globalThis.TurnGuide?.detail(entry) || ''}<p>${escapeHtml(detail || (otherHtml || argsHtml ? '详见下方公开字段。' : '此步骤没有可公开的更多详情。'))}</p>${otherHtml}${argsHtml}</div></details>`;
+                + `<div class="trace-step-body">${globalThis.TurnGuide?.detail(entry) || ''}<p>${escapeHtml(detail || (otherHtml || argsHtml ? '详见下方公开字段。' : '此步骤没有可公开的更多详情。'))}</p>${otherHtml}${argsHtml}${sandbox}</div></details>`;
         }
 
         function traceHeadline(entries, finished = false) {
@@ -3083,7 +3175,8 @@
             const chat = document.getElementById('chat-container') || document.body;
             card.className = 'travel-inline-card';
             card.setAttribute('role', 'group');
-            chat.appendChild(card);
+            const target = currentPack()?.resume && lastAssistant()?._packSlot;
+            (target || chat).appendChild(card);
             chat.scrollTop = chat.scrollHeight;
         }
 
@@ -3158,7 +3251,8 @@
                 days: ['行程天数', '例如：2天'],
                 trip_date: ['出发日期', '例如：明天或12月12日'],
                 origin: ['出发地', '例如：北京南站或当前位置'],
-                lodging: ['住宿安排', '例如：住在市中心，或请推荐']
+                lodging: ['住宿安排', '例如：住在市中心，或请推荐'],
+                missing_stop: ['按天补充公开景点', '例如：第1天去南京博物院']
             };
             if (queue[0] === 'trip_style' && settings?.trip_styles?.length) {
                 const card = window.tripStyleSelector(settings, answer => {
@@ -3850,6 +3944,56 @@ hideOnboardingModal();
                 return false;
             } catch (_) { return false; }
         }
+        function formatFriendlyError(errOrStatus) {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                return '当前处于离线状态，已为你保留输入内容。恢复网络后点击「一键重试」即可发送。';
+            }
+            if (errOrStatus && typeof errOrStatus === 'object' && errOrStatus.isOffline) {
+                return '当前处于离线状态，已为你保留输入内容。恢复网络后点击「一键重试」即可发送。';
+            }
+            const status = typeof errOrStatus === 'number'
+                ? errOrStatus
+                : Number(errOrStatus && (errOrStatus.httpStatus || errOrStatus.status) || 0);
+            const name = errOrStatus && typeof errOrStatus === 'object' ? String(errOrStatus.name || '') : '';
+            const rawMsg = typeof errOrStatus === 'string'
+                ? errOrStatus.trim()
+                : String((errOrStatus && errOrStatus.message) || '').trim();
+
+            if (status === 401 || (errOrStatus && errOrStatus.authRequired)) {
+                return '登录已失效，请重新登录后继续。';
+            }
+            if (status === 403) {
+                return '当前操作暂无权限，请核对账号或配置后重试。';
+            }
+            if (status === 404) {
+                return '本轮记录未找到或已过期，已为你保留输入，请点击「一键重试」。';
+            }
+            if (status === 408 || status === 504 || name === 'AbortError' || /timeout|timed out|Gateway Timeout/i.test(rawMsg)) {
+                return '请求超时，服务器响应时间过长。已为你保留输入，请稍后点击「一键重试」。';
+            }
+            if (status === 429) {
+                return '请求过于频繁，请稍等片刻后点击「一键重试」。';
+            }
+            if (status === 502 || status === 503 || /Bad Gateway|Service Unavailable/i.test(rawMsg)) {
+                return '服务暂时繁忙或正在维护，已为你保留输入，请稍后点击「一键重试」。';
+            }
+            if (status === 500 || status > 500) {
+                return '服务器处理时遇到临时异常，已为你保留输入，请稍后点击「一键重试」。';
+            }
+            if (/Failed to fetch|NetworkError|ERR_NETWORK|ERR_INTERNET_DISCONNECTED|Load failed|fetch failed|ECONNREFUSED/i.test(rawMsg)) {
+                return '网络连接中断或暂时无法连接服务器，已为你保留输入，请检查网络后点击「一键重试」。';
+            }
+            if (/连接中断|未收到完整回答|未取得完整结果|Unexpected end|SSE|stream.*abort/i.test(rawMsg)) {
+                return '流式连接中途断开，未能接收完整回答。已为你保留输入，请点击「一键重试」。';
+            }
+            if (!rawMsg || /\b(Traceback|TypeError|ReferenceError|SyntaxError|Internal Server Error|Exception)\b/i.test(rawMsg)
+                    || /^(?:服务返回\s*)?HTTP\s*[45]\d\d$/i.test(rawMsg) || /^[45]\d\d$/.test(rawMsg)) {
+                return '服务处理时遇到临时异常，已为你保留输入，请稍后点击「一键重试」。';
+            }
+            return rawMsg;
+        }
+        window.formatFriendlyError = formatFriendlyError;
+
         async function chatResponseOrError(response, expectedSession = sessionId) {
             if (response.status === 401) {
                 if (expectedSession !== sessionId) throw new DOMException('身份已变更，忽略旧请求。', 'AbortError');
@@ -4370,6 +4514,7 @@ hideOnboardingModal();
                 }
             };
             return {
+                host() { this.push(''); return bubble; },
                 push(piece, seed) {
                     if (!bubble) {
                         bubble = document.createElement('div');
@@ -4429,6 +4574,7 @@ hideOnboardingModal();
                 data.recommendations || [], data.tool_result || null, data.location || null, data.trace || null, false);
             const messages = document.querySelectorAll('#chat-container .message.assistant');
             mountAssistantExtras(messages[messages.length - 1], data.personalization, data.tool_result);
+            showPack(messages[messages.length - 1], data.structured_trace || data.personalization?.pack_execution, false, data.message);
         }
 
         function continueStreamRun(streamId) {
@@ -4531,6 +4677,7 @@ hideOnboardingModal();
             const controller = new AbortController();
             _activeController = controller;
             const appender = createStreamAppender();
+            let restoredTree=null;
             const current = () => epoch === identityEpoch && owner === commandOwner() && _activeController === controller;
             try {
                 const client = window.StreamClient.createRun({
@@ -4541,18 +4688,27 @@ hideOnboardingModal();
                     signal: controller.signal,
                     mode: 'poll',
                     onDelta: piece => { if (current()) appender.push(piece); },
+                    onTrace: entry => {
+                        if (!current()) return;
+                        const d=entry.detail;
+                        if (entry.step==='pack_plan' && d?.task_id) {
+                            restoredTree=window.PackTree.mount(appender.host(),{...d,pack_name:entry.label,steps:d.pack_plan},true);
+                        } else if (restoredTree && entry.pack_event) window.PackTree.update(restoredTree,entry.pack_event);
+                    },
                     onStatus: info => { if (current() && info?.phase) updateTypingStatus(info.phase); },
                 });
                 _activeStreamRun = client;
                 const data = await (continuation ? client.continueRun() : client.execute());
                 if (!current()) return;
-                appender.remove();
                 removeTypingIndicator();
+                if (restoredTree) restoredTree.parentNode?.parentNode?.after(restoredTree);
+                appender.remove();
                 showRecoveredAnswer(data);
                 _commandClient?.clear(); renderCommandRecovery();
             } catch (error) {
                 if (!current()) return;
                 removeTypingIndicator();
+                if (restoredTree) window.PackTree.interrupt(restoredTree);
                 if (_userStoppedThisTurn && controller.signal.aborted) {
                     appender.remove();
                     showStoppedRun(_activeStreamRun, _activeStreamRun?.partialText || '');
@@ -4578,7 +4734,7 @@ hideOnboardingModal();
             }
         }
 
-        async function sendMessage(retryMessage, resumeJobId = null, planAction = null, commandHandle = null, reviewed = null) {
+        async function sendMessage(retryMessage, resumeJobId = null, planAction = null, commandHandle = null, reviewed = null, packAction = null) {
             if (_commandRecovering) return;
             if (commandHandle && !_commandClient?.isCurrent(commandHandle, commandOwner())) return;
             if (_authRecovery && !sessionId) { showAuthModal('login'); return; }
@@ -4602,6 +4758,24 @@ hideOnboardingModal();
                 return;
             }
 
+            const extras = window.ChatComposerV2?.getPayloadExtras?.() || {};
+            const packChip = window.ChatComposerV2?.packDraft?.();
+            const lastTask = currentPack();
+            const packBinding = commandHandle ? _commandClient.body(commandHandle, commandOwner())?.pack :
+                packAction || (packChip ? {id:packChip.id.slice(5)} :
+                !message.startsWith('/') && lastTask?.resume && ['input','checkpoint'].includes(lastTask.status) ?
+                    {id:lastTask.pack_id, resume:lastTask.resume, action:'reply'} : null);
+            const packTitle = packChip && !packAction ? packChip.label : lastTask?.pack_name || packBinding?.id;
+            if (!commandHandle && !resumeJobId && !packAction && !planAction) {
+                if (extras.routing_mode==='pack' && !packBinding) {
+                    window.ChatComposerV2?.selectPack?.();
+                    showFeedbackToast('请选择要执行的编排包。','info');
+                    return;
+                }
+                if (extras.routing_mode==='plan' && !window.confirm(
+                    '发送前核对任务：'+message.slice(0,240)+'\n'+(packBinding ? '执行技能包 '+packTitle+'，按包内阶段与确认点推进。' :
+                    '发送后由系统识别任务，按需调用已授权工具。')+'\n是否发送？')) return;
+            }
             // A save already submitted by this account must finish before a fresh plan reads it.
             if (!resumeJobId && !commandHandle && window.UtilityMixer?.pending(sessionId)) {
                 const epoch = identityEpoch, cid = conversationId, owner = sessionId;
@@ -4627,7 +4801,7 @@ hideOnboardingModal();
                 _authRecovery = null;
                 document.getElementById('auth-recovery-status').hidden = true;
             }
-            if (retryMessage == null) {
+            if (retryMessage == null || input.value.trim() === message) {
                 input.value = '';
                 input.style.height = 'auto';
             }
@@ -4647,6 +4821,7 @@ hideOnboardingModal();
             }
             if (retryMessage == null || commandHandle && !document.querySelector(`.message.user[data-command-id="${commandHandle.commandId}"]`)) {
                 addMessage('user', message);
+                if (packBinding && !packBinding.resume) badgeLastUser(packTitle);
                 messageCount++;
             }
             updateStats();
@@ -4681,7 +4856,11 @@ hideOnboardingModal();
                 if (streamFrame) { cancelAnimationFrame(streamFrame); streamFrame = 0; }
                 streamPending = '';
                 streamNode = null;
-                if (streamBubble && streamBubble.parentNode) streamBubble.remove();
+                if (streamBubble && streamBubble.parentNode) {
+                    const interrupted=streamBubble.querySelector('.pack-task');
+                    if (interrupted && turnEpoch===identityEpoch) window.PackTree.interrupt(interrupted);
+                    streamBubble.remove();
+                }
                 streamBubble = null;
             }
             function ensureStreamBubble() {
@@ -4726,6 +4905,7 @@ hideOnboardingModal();
                 const endpoint = transport === 'polling' ? '/api/chat/jobs' : (sessionId ? '/api/chat/stream-trace' : '/api/chat');
                 // 持久化运行(可续传):服务端支持时优先走它 —— 断线/刷新都能续,事件不重不丢
                 const useDurableRun = !resumeJobId && _runsSupported && !!sessionId;
+                if (packBinding && !useDurableRun) throw new Error('技能包需要可恢复的聊天连接，请刷新后重新发送。');
                 console.log('[Chat] 发送请求到:', useDurableRun ? '/api/runs' : endpoint, 'userId:', effectiveUserId);
 
                 // 状态文案:请求发出前只能说"连接中",真实阶段由服务端 status 事件下发
@@ -4746,6 +4926,11 @@ hideOnboardingModal();
                     conversation_id: conversationId,
                 };
                 if (planAction) requestBody.plan_action = planAction;
+                if (packBinding) requestBody.pack = packBinding;
+                if (useDurableRun && Array.isArray(extras.context_sources)) {
+                    requestBody.context_sources = extras.context_sources;
+                    requestBody.routing_mode = packBinding ? 'pack' : extras.routing_mode || 'smart';
+                }
                 // 在拿到新 id 前始终显式新建，失败后重试也不能串进最近的旧会话。
                 if (_forceNewConversation && !conversationId) {
                     requestBody.start_new = true;
@@ -4791,16 +4976,31 @@ hideOnboardingModal();
                 }
 
                 // 实时执行轨迹(SSE)面板:边收边渲染"思考过程"
+                let tree = null;
                 const liveTraceRows = new Map();
                 const liveTraceEntries = new Map();
                 function appendLiveTrace(entry) {
                     if (turnEpoch !== identityEpoch) return;
+                    if (entry?.step==='pack_plan' && entry.detail?.task_id) {
+                        if (!tree) {
+                            const d=entry.detail;
+                            tree=window.PackTree.mount(ensureStreamBubble(),{...d,pack_name:entry.label,steps:d.pack_plan},true);
+                            liveTraceBox?.remove();
+                            liveTraceBox=null;
+                        }
+                        return;
+                    }
+                    if (tree) {
+                        if (entry?.pack_event) window.PackTree.update(tree,entry.pack_event);
+                        return;
+                    }
                     if (!liveTraceBox) return;
                     const body = liveTraceBox.querySelector('.trace-live-body');
                     if (!body) return;
                     // 跳过 start/end 这类无 label/step 的控制事件,避免渲染成"• undefined"
                     if (!entry || typeof entry.label !== 'string' || !entry.label.trim()) return;
                     if (entry.step === 'start' && entry.id == null) return;
+                    if (entry.step === 'pack_plan' && !liveTraceRows.has(entry.id)) liveTraceBox.open = true;
                     const key = entry.step_id ?? entry.id ?? entry.ts ?? ('control-' + liveTraceRows.size);
                     let row = liveTraceRows.get(key);
                     if (!row) {
@@ -4867,6 +5067,13 @@ hideOnboardingModal();
                         conversationId: requestBody.conversation_id,
                         location: requestBody.location,
                         planAction: requestBody.plan_action,
+                        pack: requestBody.pack,
+                        contextSources:requestBody.context_sources, routingMode:requestBody.routing_mode,
+                        onAdmitted: () => {
+                            if (turnEpoch === identityEpoch && !commandHandle) window.ChatComposerV2?.accepted?.(extras);
+                            if (turnEpoch === identityEpoch && requestBody.pack && packChip && !requestBody.pack.resume &&
+                                requestBody.pack.id === packChip.id.slice(5)) window.ChatComposerV2?.consumePack?.(packChip);
+                        },
                         startNew: !!requestBody.start_new,
                         headers: getAuthHeaders(),
                         signal: controller.signal,
@@ -4954,12 +5161,13 @@ hideOnboardingModal();
                     data.recommendations,
                     data.tool_result || null,
                     data.location || null,
-                    liveTraceBox ? null : data.trace,
+                    (tree || liveTraceBox || data.structured_trace) ? null : data.trace,
                     false   // 最终回答直接展示，避免等待额外的打字动画。
                 );
                 const deliveredMessages = document.querySelectorAll('#chat-container .message.assistant');
                 const deliveredMessage = deliveredMessages[deliveredMessages.length - 1];
-                if (liveTraceBox && deliveredMessage) {
+                if (tree && deliveredMessage) deliveredMessage.querySelector('.message-content').prepend(tree);
+                if (liveTraceBox && deliveredMessage && !data.structured_trace) {
                     if (Array.isArray(data.trace)) data.trace.forEach(appendLiveTrace);
                     const summary = liveTraceBox.querySelector('summary');
                     if (summary) summary.textContent = traceHeadline(liveTraceEntries.values(), true);
@@ -4978,6 +5186,7 @@ hideOnboardingModal();
                     _cp.hidden = true;
                 }
                 mountAssistantExtras(deliveredMessage, data.personalization || null, data.tool_result || null);
+                showPack(deliveredMessage, data.structured_trace || data.personalization?.pack_execution, false, data.message);
                 if (window.CodexStream && window.CodexStream.scroll) {
                     window.CodexStream.scroll.maybeScroll();
                 }
@@ -5036,9 +5245,14 @@ hideOnboardingModal();
                     return;
                 }
                 dropStreamBubble();
-                // 改进错误提示 + 末尾追加"🔄 重试"按钮(P6.S.23 M4)
+                // 失败/离线/超时/断流时保留用户原输入草稿（避免丢稿）
+                if (!error.authRequired && input && !input.value.trim() && message) {
+                    input.value = message;
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                // 改进错误提示 + 末尾追加"🔄 一键重试"按钮(P6.S.23 M4)
                 let apiKeyGate = isApiKeyGateError(error);
-                let errorMsg = '抱歉,发生了错误。';
+                let errorMsg = '';
                 if (apiKeyGate) {
                     // 服务端已经给了可操作的原因,原样展示(不要二次包装成"本轮暂未取得完整结果")
                     errorMsg = error.message || '请先在「设置」里配置你自己的 LLM API key。';
@@ -5046,25 +5260,23 @@ hideOnboardingModal();
                     const restored = await syncStoredApiKey();
                     if (restored) {
                         apiKeyGate = false;
-                        errorMsg = '已用本机保存的 API Key 恢复配置，请点击「重试」继续本轮。';
+                        errorMsg = '已用本机保存的 API Key 恢复配置，请点击「一键重试」继续本轮。';
                     }
-                } else if (error.name === 'AbortError') {
-                    errorMsg = '请求超时,服务器响应时间过长。请稍后再试,或检查API Key是否有效。';
-                } else if (error.message && (error.message.includes('Failed to fetch') || error.message.includes('NetworkError'))) {
-                    errorMsg = '无法连接到服务器,请确保服务已启动。';
                 } else {
-                    errorMsg = '抱歉,发生了错误:' + (error.message || '未知错误');
+                    errorMsg = formatFriendlyError(error);
                 }
                 if (!apiKeyGate && turnCommand && chatPostAttempted) {
                     errorMsg = (error.httpStatus && error.httpStatus !== 404 || error.jobFailed)
-                        ? `本轮暂未取得完整结果：${String(error.message || '服务暂不可用').replace(/[。！!]+$/, '')}。可先查看本轮结果或历史记录。`
+                        ? `本轮暂未取得完整结果：${formatFriendlyError(error).replace(/[。！!]+$/, '')}。可先查看本轮结果或历史记录。`
                         : '尚未收到完整回答，结果可能已保存。请先查看本轮结果。';
                 }
                 if (error.canContinue && error.partialText) addMessage('assistant', error.partialText);
                 addMessage('assistant', errorMsg, [], [], [], null, null);
-                // P6.S.23: 错误消息后追加"🔄 重试"按钮
+                // P6.S.23: 错误消息后追加"🔄 一键重试"按钮
                 const lastAssistant = document.querySelectorAll('#chat-container .message.assistant');
                 if (lastAssistant.length > 0) {
+                    const errNode = lastAssistant[lastAssistant.length - 1];
+                    errNode.classList.add('ga-error-message');
                     const retryBtn = document.createElement('button');
                     retryBtn.className = 'retry-btn';
                     retryBtn.type = 'button';
@@ -5073,7 +5285,7 @@ hideOnboardingModal();
                         : error.canContinue ? '▶ 继续生成'
                         : turnCommand && chatPostAttempted ? '查看本轮结果'
                         : error.chatJobId ? '继续获取本轮回答'
-                        : (error.authRequired ? '登录后重试' : '🔄 重试');
+                        : (error.authRequired ? '登录后重试' : '🔄 一键重试');
                     retryBtn.onclick = () => {
                         if (apiKeyGate) { showApiKeyModal(); return; }
                         if (error.authRequired && !sessionId) { showAuthModal('login'); return; }
@@ -5086,10 +5298,13 @@ hideOnboardingModal();
                             if (_commandClient.isCurrent(turnCommand, commandOwner())) {
                                 _commandRetryAllowed = false; recoverLastCommand();
                             }
-                        } else sendMessage(message, error.chatJobId || null, null, null, reviewed);
+                        } else sendMessage(message, error.chatJobId || null, null, null, reviewed, packBinding);
                     };
                     if (!(turnCommand && chatPostAttempted) && (!error.chatSubmitted || error.chatJobId)) {
-                        lastAssistant[lastAssistant.length - 1].querySelector('.message-content').appendChild(retryBtn);
+                        const actionsWrap = document.createElement('div');
+                        actionsWrap.className = 'ga-error-actions';
+                        actionsWrap.appendChild(retryBtn);
+                        errNode.querySelector('.message-content').appendChild(actionsWrap);
                     }
                 }
                 if (turnCommand && chatPostAttempted) renderCommandRecovery();
@@ -5209,7 +5424,7 @@ hideOnboardingModal();
             window.MemoryContinuity?.dismissColdBanner?.();
             _resetCompanyPanel();
             const box = document.getElementById('chat-container');
-            if (box) box.querySelectorAll('.message, .trace-panel, .resume-stream').forEach(n => n.remove());
+            if (box) box.querySelectorAll('.message, .trace-panel, .resume-stream, .pack-task').forEach(n => n.remove());
             const welcome = document.getElementById('welcome');
             if (welcome) welcome.classList.remove('hidden');
             hideHistoryPanel();
@@ -5340,7 +5555,7 @@ hideOnboardingModal();
             _forceNewConversation = false;
             persistConversationId();
             const box = document.getElementById('chat-container');
-            if (box) box.querySelectorAll('.message, .trace-panel, .resume-stream').forEach(n => n.remove());
+            if (box) box.querySelectorAll('.message, .trace-panel, .resume-stream, .pack-task').forEach(n => n.remove());
             history.forEach(m => {
                 if (m.role !== 'user' && m.role !== 'assistant') return;
                 const snapshot = m.role === 'assistant' && m.metadata?.presentation;
@@ -5351,6 +5566,7 @@ hideOnboardingModal();
                     trObj,
                     view.location && typeof view.location === 'object' ? view.location : null);
                 const lastHistMsg = document.querySelector('#chat-container .message:last-child');
+                if (m.role === 'assistant' && m.metadata?.pack_execution) showPack(lastHistMsg, m.metadata.pack_execution, true, m.content);
                 const histPers = (m.role === 'assistant' && m.metadata && typeof m.metadata.personalization === 'object') ? m.metadata.personalization : null;
                 if (m.role === 'assistant' && lastHistMsg && (trObj || histPers)) {
                     mountAssistantExtras(lastHistMsg, histPers, trObj);
@@ -5379,6 +5595,8 @@ hideOnboardingModal();
             });
             const welcome = document.getElementById('welcome');
             if (welcome) welcome.classList.add('hidden');
+            const lastPack=currentPack();
+            if (lastPack?.resume && lastPack.form) openTravelIntakeForm(lastPack.form.travel_intake_queue,lastPack.form);
             messageCount = history.length;
             updateStats();
             markCurrentHistoryItem(cid);
@@ -5647,6 +5865,7 @@ hideOnboardingModal();
             // P6.S.23: location 标签(只在 assistant 消息且后端返了 location 时显示)
             let locationTagHtml = '';
             if (location && role === 'assistant' && location.city) {
+                if (typeof setLastCity === 'function') setLastCity(location.city);
                 const srcLabel = {
                     browser: '浏览器定位',
                     ip: 'IP 定位',
@@ -5746,7 +5965,8 @@ hideOnboardingModal();
                     toolResult.confirmed_choice_id ? uniqueIndex(r => r.choice_id === toolResult.confirmed_choice_id) :
                     toolResult.confirmed_route ? uniqueIndex(r => r.type === toolResult.confirmed_route) : -1;
                 const focusIdx = confirmedIdx >= 0 ? confirmedIdx : recommendedIdx >= 0 ? recommendedIdx : (visible[0] ?? -1);
-                hasMapPolyline = visible.some(i => routes[i].polyline);
+                const hasRouteGeometry = r => Boolean(r && (r.polyline || (Array.isArray(r.geometry_segments) && r.geometry_segments.length)));
+                hasMapPolyline = visible.some(i => hasRouteGeometry(routes[i]));
                 const routeName = i => {
                     const same = visible.filter(j => routes[j].type === routes[i].type);
                     return same.length > 1 ? routes[i].type + ' · 方案' + (same.indexOf(i)+1) : routes[i].type;
@@ -5799,7 +6019,8 @@ hideOnboardingModal();
                             const temp = (w.temp_c ?? w.temp);
                             const tempStr = (temp !== undefined && temp !== null) ? temp + '°C' : '';
                             const humi = (w.humidity !== undefined && w.humidity !== null) ? `💧${w.humidity}%` : '';
-                            const wind = (w.wind_kph !== undefined && w.wind_kph !== null) ? `💨${w.wind_kph}km/h` : '';
+                            const windVal = (w.wind_kmh !== undefined && w.wind_kmh !== null) ? w.wind_kmh : w.wind_kph;
+                            const wind = (windVal !== undefined && windVal !== null) ? `💨${windVal}km/h` : '';
                             const extras = [tempStr, humi, wind].filter(Boolean).join(' ');
                             return `<div class="travel-card-weather">🌤️ ${escapeHtml(desc)} ${escapeHtml(extras)}</div>`;
                         })() : ''}
@@ -5886,6 +6107,7 @@ hideOnboardingModal();
             `;
 
             if (traceHtml) window.TurnGuide?.history(messageDiv.querySelector('.trace-panel'), trace);
+            if (role === 'user') document.querySelectorAll('#chat-container .pack-controls').forEach(el => el.remove());
             messageDiv.dataset.messageId = messageId;
             messageDiv.dataset.conversationId = conversationId || '';
             const travelCard = messageDiv.querySelector('.travel-card');
@@ -6506,6 +6728,7 @@ hideOnboardingModal();
             document.getElementById('command-recovery-status').hidden = true;
             window.clearProfileWiki?.();
             ++identityEpoch; ++historyRequestVersion;
+            window.ChatComposerV2?.resetReferences?.();
             ++profileRequestVersion;
             profileRevision = null;
             _authRecovery = null;
@@ -6527,7 +6750,7 @@ hideOnboardingModal();
             isRegistered = false;
             messageCount = 0;
             setSendButtonLoading(false); setStopButtonVisible(false); removeTypingIndicator();
-            document.querySelectorAll('#chat-container .message, #chat-container .trace-panel').forEach(el => el.remove());
+            document.querySelectorAll('#chat-container .message, #chat-container .trace-panel, #chat-container .pack-task').forEach(el => el.remove());
             const welcome = document.getElementById('welcome');
             if (welcome) { welcome.classList.remove('hidden'); welcome.style.display = ''; }
             document.getElementById('history-panel')?.replaceChildren();
@@ -7569,10 +7792,53 @@ hideOnboardingModal();
             }
         });
 
+        // 弱网 / 离线状态横幅
+        function updateNetworkBanner(isOnline) {
+            const banner = document.getElementById('ga-network-banner');
+            if (!banner) return;
+            const online = typeof isOnline === 'boolean'
+                ? isOnline
+                : (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+            banner.hidden = online;
+            if (!online) {
+                const txt = document.getElementById('ga-network-banner-text');
+                let isEn = false;
+                try { isEn = localStorage.getItem('green_agent_locale') === 'en'; } catch (_) {}
+                if (txt) {
+                    txt.textContent = isEn
+                        ? 'You are currently offline. Your draft is preserved — retry once connection is restored.'
+                        : '当前网络已断开，已保留输入草稿，恢复连接后可点击「一键重试」。';
+                }
+            }
+        }
+        window.addEventListener('offline', () => updateNetworkBanner(false));
+        window.addEventListener('online', () => {
+            updateNetworkBanner(true);
+            checkConnection();
+        });
+        window.addEventListener('ga:locale_changed', () => {
+            updateNetworkBanner();
+        });
+        updateNetworkBanner();
+
         // 当前位置是可选功能：页面加载、家庭节能问答和消息重试均不请求定位。
         const BROWSER_LOCATION_TTL = 10 * 60 * 1000;
+        const LAST_CITY_STORAGE_KEY = 'green_agent_last_city';
         let browserLocationCache = null;
         let browserLocationRequest = null;
+
+        function getLastCity() {
+            try {
+                const raw = (localStorage.getItem(LAST_CITY_STORAGE_KEY) || '').trim();
+                return raw && raw.length <= 40 ? raw : '';
+            } catch (_) { return ''; }
+        }
+
+        function setLastCity(city) {
+            const clean = String(city || '').trim();
+            if (!clean || clean.length > 40) return;
+            try { localStorage.setItem(LAST_CITY_STORAGE_KEY, clean); } catch (_) {}
+        }
 
         function messageUsesCurrentLocation(message) {
             return /当前位置|当前地点|我的位置|我在哪|附近|周边|从这里|从这儿|从我这|这里出发|这儿出发|\b(?:near me|current location|where am i|from here)\b/i.test(message);
@@ -7591,6 +7857,7 @@ hideOnboardingModal();
         function storeBrowserLocation(loc) {
             browserLocationCache = loc;
             try { localStorage.setItem('green_agent_browser_location', JSON.stringify(loc)); } catch (_) {}
+            if (loc && loc.city) setLastCity(loc.city);
         }
 
         async function enrichBrowserLocation(loc) {
@@ -7657,12 +7924,23 @@ hideOnboardingModal();
                 const result = await ensureBrowserLocation(20000);
                 const loc = result.location;
                 if (loc) {
+                    if (loc.city) setLastCity(loc.city);
                     const accuracy = Number.isFinite(loc.accuracy_m) ? `约 ±${Math.round(loc.accuracy_m)} 米` : '设备未提供精度';
                     detail.textContent = `${loc.detail || loc.city || '已获得坐标'} · ${accuracy}${result.warning ? ' · ' + result.warning : ''}`;
                     showFeedbackToast(result.warning || `已定位（${accuracy}），10分钟内有效。`, result.warning ? 'info' : 'success');
-                } else { detail.textContent = result.error; showFeedbackToast(result.error, 'info'); }
+                } else {
+                    const cachedCity = getLastCity();
+                    const fallbackHint = cachedCity
+                        ? `${result.error} 已沿用上次城市「${cachedCity}」。`
+                        : result.error;
+                    detail.textContent = fallbackHint;
+                    showFeedbackToast(fallbackHint, 'info');
+                }
             } catch (_) {
-                detail.textContent = '定位暂不可用，请重新尝试或填写具体出发地点。';
+                const cachedCity = getLastCity();
+                detail.textContent = cachedCity
+                    ? `定位暂不可用，已沿用上次城市「${cachedCity}」，也可直接填写出发地点。`
+                    : '定位暂不可用，请重新尝试或填写具体出发地点。';
                 showFeedbackToast(detail.textContent, 'info');
             } finally {
                 button.disabled = false;

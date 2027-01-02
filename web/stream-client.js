@@ -52,9 +52,25 @@
      * 服务端的错误信封是 {"ok":false,"error":{"code","message","status",...}},
      * 直接把 error 对象塞进 Error 会渲染成 "[object Object]" —— 必须取 error.message。
      */
+    function sanitizeStreamError(msg, status) {
+        const text = String(msg || '').trim();
+        const rawTech = /\b(Traceback|TypeError|ReferenceError|SyntaxError|Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|ECONNREFUSED|Failed to fetch|NetworkError)\b/i;
+        if (!text || rawTech.test(text) || /^HTTP\s*[45]\d\d$/i.test(text) || /^[45]\d\d$/.test(text)) {
+            if (status === 401) return '登录已失效，请重新登录后继续。';
+            if (status === 403) return '当前操作暂无权限，请核对账号或配置后重试。';
+            if (status === 404) return '本轮记录未找到或已过期，请重新发送。';
+            if (status === 408 || status === 504 || /timeout|Gateway Timeout/i.test(text)) return '服务响应超时，请稍后重试。';
+            if (status === 429) return '请求过于频繁，请稍等片刻后重试。';
+            if (status === 502 || status === 503 || /Bad Gateway|Service Unavailable/i.test(text)) return '服务暂时繁忙或正在维护，请稍后重试。';
+            if (status >= 500 || /Internal Server Error|Traceback|Error/i.test(text)) return '服务器处理时遇到临时异常，请稍后重试。';
+            return '网络连接异常，请检查网络后重试。';
+        }
+        return text;
+    }
+
     function extractErrorMessage(payload, status) {
-        if (typeof payload === 'string' && payload.trim()) return payload.trim();
-        if (!payload || typeof payload !== 'object') return `服务返回 HTTP ${status}`;
+        if (typeof payload === 'string' && payload.trim()) return sanitizeStreamError(payload.trim(), status);
+        if (!payload || typeof payload !== 'object') return sanitizeStreamError('', status);
         const errorObj = (payload.error && typeof payload.error === 'object') ? payload.error : null;
         const candidates = [
             errorObj && typeof errorObj.message === 'string' ? errorObj.message : null,
@@ -63,10 +79,10 @@
             typeof payload.detail === 'string' ? payload.detail : null
         ];
         for (const candidate of candidates) {
-            if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+            if (typeof candidate === 'string' && candidate.trim()) return sanitizeStreamError(candidate.trim(), status);
         }
-        if (errorObj && errorObj.code) return `服务返回 ${errorObj.code}`;
-        return `服务返回 HTTP ${status}`;
+        if (errorObj && errorObj.code) return sanitizeStreamError('', status);
+        return sanitizeStreamError('', status);
     }
 
     function errorInfo(payload, status) {
@@ -148,6 +164,10 @@
             this.conversationId = opts.conversationId || null;
             this.location = opts.location || null;
             this.planAction = opts.planAction || null;
+            this.pack = opts.pack ? {...opts.pack} : null;
+            this.contextSources = opts.contextSources;
+            this.routingMode = opts.routingMode;
+            this.onAdmitted = opts.onAdmitted;
             this.commandId = opts.commandId || null;
             this.ownerId = opts.ownerId || null;
             this.startNew = !!opts.startNew;
@@ -212,13 +232,12 @@
             if (this.location) body.location = this.location;
             if (this.commandId) body.command_id = this.commandId;
             if (this.planAction) body.plan_action = this.planAction;
+            if (this.pack) body.pack = this.pack;
             try {
                 const loc = global.localStorage.getItem('green_agent_locale') || '';
                 if (loc) body.locale = loc;
-                const extras = global.ChatComposerV2 && typeof global.ChatComposerV2.getPayloadExtras === 'function'
-                    ? global.ChatComposerV2.getPayloadExtras() : null;
-                if (extras && Array.isArray(extras.context_sources)) body.context_sources = extras.context_sources;
-                if (extras && extras.routing_mode) body.routing_mode = extras.routing_mode;
+                if (Array.isArray(this.contextSources)) body.context_sources = this.contextSources;
+                if (this.routingMode) body.routing_mode = this.routingMode;
             } catch (_) {}
             const request = {
                 method: 'POST',
@@ -246,6 +265,7 @@
                 throw error;
             }
             this.streamId = payload.stream_id;
+            this.onAdmitted?.();
             if (this._stopped || this.signal?.aborted) {
                 void this._sendCancel();
                 throw new DOMException('Aborted', 'AbortError');

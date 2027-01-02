@@ -37,6 +37,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -73,6 +74,8 @@ class StreamableHTTPClientConfig:
     oauth_token_url: Optional[str] = None
     oauth_client_id: Optional[str] = None
     oauth_client_secret: Optional[str] = None
+    allowed_hosts: Optional[List[str]] = None
+    extra: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -156,6 +159,40 @@ class StreamableHTTPClient:
 
     # ============ 公开方法(与 stdio client 对齐) ============
 
+    def _validate_url(self, *, resolver: Any = None) -> None:
+        """连接前通过零信任 egress_guard 校验 MCP URL，阻断 SSRF / 私网 / 非法协议。"""
+        from utils.egress_guard import EgressBlockedError, validate_egress_url
+
+        url = str(self.config.url or "").strip()
+        if not url:
+            raise EgressBlockedError("empty_url")
+
+        parsed = urlsplit(url)
+        scheme = (parsed.scheme or "").lower()
+        host = (parsed.hostname or "").strip().rstrip(".").lower()
+        is_loopback = host in ("127.0.0.1", "localhost", "::1")
+
+        explicit_allowed = bool(
+            self.config.allowed_hosts
+            and host in {str(h).strip().rstrip(".").lower() for h in self.config.allowed_hosts if h}
+        )
+        allow_local = bool(
+            (self.config.extra or {}).get("allow_local_dev")
+            or os.environ.get("GREEN_AGENT_ALLOW_LOCAL_MCP") == "1"
+            or explicit_allowed
+            or (not self.config.verify_ssl)
+        )
+        if is_loopback and allow_local and scheme in ("http", "https"):
+            if any(ch in url for ch in ("\r", "\n", "\x00")):
+                raise EgressBlockedError("control_char_in_url")
+            return
+
+        validate_egress_url(
+            url,
+            allowed_hosts=self.config.allowed_hosts,
+            resolver=resolver,
+        )
+
     def connect(self) -> bool:
         """
         发起 initialize 握手(P10.B: 同步)
@@ -165,12 +202,16 @@ class StreamableHTTPClient:
             self._error = "disabled by config"
             return False
         try:
+            # 0. 零信任出站 URL 校验（连接前阻断 SSRF / 云元数据 / 非法协议）
+            self._validate_url()
+
             self._client = httpx.Client(
                 timeout=httpx.Timeout(
                     self.config.request_timeout_s,
                     connect=self.config.connect_timeout_s,
                 ),
                 verify=self.config.verify_ssl,
+                follow_redirects=False,
             )
             # 1. POST initialize
             result = self._post_request(
@@ -541,6 +582,8 @@ def build_streamable_http_config_from_yaml(yaml_dict: Dict[str, Any]) -> Streama
         oauth_token_url=_expand_env_in_string(yaml_dict.get("oauth_token_url")),
         oauth_client_id=_expand_env_in_string(yaml_dict.get("oauth_client_id")),
         oauth_client_secret=_expand_env_in_string(yaml_dict.get("oauth_client_secret")),
+        allowed_hosts=yaml_dict.get("allowed_hosts"),
+        extra=dict(yaml_dict.get("extra") or ({"allow_local_dev": True} if yaml_dict.get("allow_local_dev") else {})),
     )
 
 

@@ -2,12 +2,16 @@
 r"""
 Green Domain MCP Server —— 低碳生活领域增强 MCP 服务 (stdio JSON-RPC 2.0)
 
-提供 5 个零外部付费依赖、严格可溯源的绿色低碳专属工具:
+提供 9 个零外部付费依赖、严格可溯源的绿色低碳专属工具:
   1. tariff_calculator          — 全国重点省市居民阶梯电价 + 峰谷分时电价错峰省费测算
   2. subsidy_matcher            — 2025-2026 国家以旧换新（1级能效家电15%/上限1500元；新能源车报废12%/置换8%）匹配测算
-  3. carbon_inclusive_estimator — 六大重点城市个人碳普惠减排量与积分权益折算（T/ACEF031-2022）
-  4. ics_action_reminder        — 将 Gollwitzer If-Then 执行意图转化为标准 .ics 手机系统日历提醒
-  5. ontology_reasoner          — 查询 Neo4j 企业级低碳本体知识库多跳推理路径（离线自动降级本地本体）
+  3. policy_validity_checker    — 按交易日期/地区/品类/能效校验2026/2027家电补贴规则有效性，阻断跨年过期规则误用
+  4. carbon_inclusive_estimator — 六大重点城市个人碳普惠减排量与积分权益折算（T/ACEF031-2022）
+  5. ics_action_reminder        — 将 Gollwitzer If-Then 执行意图转化为标准 .ics 手机系统日历提醒
+  6. ontology_reasoner          — 查询 Neo4j 企业级低碳本体知识库多跳推理路径（离线自动降级本地本体）
+  7. time_anchor                — 确定性时区时间锚点（ISO 时间戳、日期、工作日/周末、季节电价时段与年份）
+  8. appliance_payback_calc     — 家电换新节能回本与碳减排测算（内置 2027 国补到期强校验）
+  9. commute_carbon_compare     — 多模式通勤碳排、费用与碳积分确定性对比（步行至燃油车 7 模式排序）
 """
 from __future__ import annotations
 
@@ -15,7 +19,11 @@ from datetime import datetime, timedelta, timezone
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
+try:
+    from zoneinfo import ZoneInfo
+except Exception:  # pragma: no cover
+    ZoneInfo = None  # type: ignore[assignment]
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -29,8 +37,52 @@ from knowledge.enterprise_ontology import (
 from agent.energy.policies import policy_validity_checker
 
 
+_CITY_EN_ALIAS: Dict[str, str] = {
+    "beijing": "北京",
+    "shanghai": "上海",
+    "tianjin": "天津",
+    "chongqing": "重庆",
+    "guangzhou": "广州",
+    "shenzhen": "深圳",
+    "guangdong": "广东",
+    "nanjing": "南京",
+    "suzhou": "苏州",
+    "jiangsu": "江苏",
+    "hangzhou": "杭州",
+    "ningbo": "宁波",
+    "zhejiang": "浙江",
+    "chengdu": "成都",
+    "sichuan": "四川",
+    "wuhan": "武汉",
+    "hubei": "湖北",
+    "changsha": "长沙",
+    "hunan": "湖南",
+    "hefei": "合肥",
+    "anhui": "安徽",
+    "zhengzhou": "郑州",
+    "henan": "河南",
+    "xian": "西安",
+    "xi'an": "西安",
+    "shaanxi": "陕西",
+    "jinan": "济南",
+    "qingdao": "青岛",
+    "shandong": "山东",
+    "fuzhou": "福州",
+    "xiamen": "厦门",
+    "fujian": "福建",
+}
+
+
 def _resolve_province(city_or_province: str) -> str:
     txt = str(city_or_province or "北京").strip()
+    low = txt.lower()
+    if low in _CITY_EN_ALIAS:
+        txt = _CITY_EN_ALIAS[low]
+    else:
+        for en, cn in _CITY_EN_ALIAS.items():
+            if en in low:
+                txt = cn
+                break
     for city, prov in CITY_TO_PROVINCE.items():
         if city in txt:
             return prov
@@ -306,6 +358,232 @@ def _ics_action_reminder(
     }
 
 
+_FALLBACK_TZ_OFFSETS: Dict[str, int] = {
+    "asia/shanghai": 8,
+    "asia/chongqing": 8,
+    "asia/hong_kong": 8,
+    "asia/taipei": 8,
+    "asia/singapore": 8,
+    "asia/tokyo": 9,
+    "utc": 0,
+    "etc/utc": 0,
+    "gmt": 0,
+    "europe/london": 0,
+    "america/new_york": -5,
+    "america/los_angeles": -8,
+}
+
+
+def _resolve_tzinfo(tz_name: str):
+    name = str(tz_name or "Asia/Shanghai").strip() or "Asia/Shanghai"
+    if ZoneInfo is not None:
+        try:
+            return ZoneInfo(name), name
+        except Exception:
+            pass
+    offset_h = _FALLBACK_TZ_OFFSETS.get(name.lower(), 8)
+    return timezone(timedelta(hours=offset_h)), name
+
+
+def _time_anchor(
+    tz: str = "Asia/Shanghai",
+    now_iso: str | None = None,
+) -> Dict[str, Any]:
+    tzinfo, tz_name = _resolve_tzinfo(tz)
+    if now_iso:
+        raw = str(now_iso).strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(raw)
+        if parsed.tzinfo is None:
+            dt = parsed.replace(tzinfo=tzinfo)
+        else:
+            dt = parsed.astimezone(tzinfo)
+    else:
+        dt = datetime.now(tzinfo)
+
+    month = dt.month
+    if month in (6, 7, 8, 9):
+        tariff_season = "summer"
+    elif month in (12, 1, 2):
+        tariff_season = "winter"
+    else:
+        tariff_season = "shoulder"
+
+    is_weekend = dt.weekday() >= 5
+    return {
+        "iso_timestamp": dt.isoformat(),
+        "date": dt.strftime("%Y-%m-%d"),
+        "year": dt.year,
+        "month": month,
+        "day": dt.day,
+        "weekday": dt.strftime("%A"),
+        "weekday_index": dt.weekday(),
+        "is_weekend": is_weekend,
+        "day_type": "weekend" if is_weekend else "weekday",
+        "tariff_season": tariff_season,
+        "timezone": tz_name,
+    }
+
+
+def _appliance_payback_calc(
+    appliance_type: str,
+    old_annual_kwh: float,
+    new_annual_kwh: float,
+    purchase_price_cny: float,
+    city: str = "shanghai",
+    year: int = 2027,
+    local_subsidy_cny: float | None = None,
+) -> Dict[str, Any]:
+    prov = _resolve_province(city)
+    cfg = RESIDENTIAL_TARIFFS_2025.get(prov, RESIDENTIAL_TARIFFS_2025["上海"])
+    grid = lookup_provincial_grid_factor(prov)
+
+    old_kwh = max(0.0, float(old_annual_kwh))
+    new_kwh = max(0.0, float(new_annual_kwh))
+    price = max(0.0, float(purchase_price_cny))
+    yr = int(year)
+
+    warnings: List[str] = []
+    if local_subsidy_cny is not None and float(local_subsidy_cny) > 0:
+        subsidy_cny = round(min(max(0.0, float(local_subsidy_cny)), price), 2)
+    elif yr >= 2027:
+        subsidy_cny = 0.0
+        warnings.append("NATIONAL_SUBSIDY_EXPIRED_CHECK_LOCAL")
+    else:
+        subsidy_cny = round(min(price * 0.15, 1500.0), 2)
+
+    annual_kwh_saved = round(max(0.0, old_kwh - new_kwh), 2)
+    tariff_price = float(cfg["tier1_price"])
+    annual_cost_saved_cny = round(annual_kwh_saved * tariff_price, 2)
+    annual_co2e_saved_kg = round(annual_kwh_saved * float(grid["factor_kg_per_kwh"]), 2)
+    net_cost_cny = round(max(0.0, price - subsidy_cny), 2)
+    payback_years = round(net_cost_cny / annual_cost_saved_cny, 2) if annual_cost_saved_cny > 0 else None
+
+    return {
+        "appliance_type": str(appliance_type or "").strip(),
+        "city": str(city or "shanghai").strip(),
+        "province": prov,
+        "year": yr,
+        "tariff_cny_per_kwh": tariff_price,
+        "grid_factor_kg_per_kwh": float(grid["factor_kg_per_kwh"]),
+        "annual_kwh_saved": annual_kwh_saved,
+        "annual_cost_saved_cny": annual_cost_saved_cny,
+        "annual_co2e_saved_kg": annual_co2e_saved_kg,
+        "purchase_price_cny": round(price, 2),
+        "subsidy_cny": subsidy_cny,
+        "net_cost_cny": net_cost_cny,
+        "payback_years": payback_years,
+        "warnings": warnings,
+        "source_ref": f"{cfg['source']}；{grid['source_ref']}",
+    }
+
+
+def _commute_carbon_compare(
+    distance_km: float,
+    weekly_trips: int = 10,
+    city: str = "shanghai",
+) -> Dict[str, Any]:
+    dist = max(0.0, float(distance_km))
+    trips_per_week = max(0, int(weekly_trips))
+    annual_trips = trips_per_week * 52
+
+    prov = _resolve_province(city)
+    cfg = RESIDENTIAL_TARIFFS_2025.get(prov, RESIDENTIAL_TARIFFS_2025["上海"])
+    grid = lookup_provincial_grid_factor(prov)
+    grid_factor = float(grid["factor_kg_per_kwh"])
+    tariff_price = float(cfg["tier1_price"])
+
+    matched_platform_city = "北京"
+    city_txt = _CITY_EN_ALIAS.get(str(city or "").strip().lower(), str(city or ""))
+    for c in CARBON_PLATFORMS_CHINA:
+        if c in city_txt or c == prov:
+            matched_platform_city = c
+            break
+    platform_info = CARBON_PLATFORMS_CHINA[matched_platform_city]
+
+    # Deterministic per-trip emissions (kg CO2e) and per-trip cost (CNY)
+    # Grid-coupled modes scale with provincial grid factor; ICE uses China midpoint 175 gCO2/km.
+    subway_factor_kg_per_km = 0.030 * (grid_factor / 0.5306)
+    subway_fare = min(9.0, 3.0 + max(0.0, dist - 6.0) * 0.25) if dist > 0 else 0.0
+    bus_fare = 2.0 if dist > 0 else 0.0
+    ebike_kwh_per_km = 0.015
+    ev_kwh_per_km = 0.15
+    ice_fuel_cny_per_km = 0.08 * 7.8  # ~8L/100km * 7.8 CNY/L
+
+    raw_modes = [
+        (
+            "walk",
+            0.0,
+            0.0,
+            round(dist * 20.0 * annual_trips, 1),
+        ),
+        (
+            "bike",
+            0.0,
+            0.0,
+            round(dist * float(platform_info["bike_g_per_km"]) * annual_trips, 1),
+        ),
+        (
+            "ebike",
+            dist * ebike_kwh_per_km * grid_factor,
+            dist * ebike_kwh_per_km * tariff_price,
+            0.0,
+        ),
+        (
+            "subway",
+            dist * subway_factor_kg_per_km,
+            subway_fare,
+            round(float(platform_info["transit_g"]) * annual_trips, 1),
+        ),
+        (
+            "bus",
+            dist * 0.045,
+            bus_fare,
+            round(float(platform_info["bus_g"]) * annual_trips, 1),
+        ),
+        (
+            "ev_car",
+            dist * ev_kwh_per_km * grid_factor,
+            dist * ev_kwh_per_km * tariff_price,
+            0.0,
+        ),
+        (
+            "ice_car",
+            dist * 0.175,
+            dist * ice_fuel_cny_per_km,
+            0.0,
+        ),
+    ]
+
+    modes: List[Dict[str, Any]] = []
+    for mode_name, co2_trip, cost_trip, points_yr in raw_modes:
+        modes.append({
+            "mode": mode_name,
+            "co2e_kg_per_trip": round(co2_trip, 4),
+            "annual_co2e_kg": round(co2_trip * annual_trips, 2),
+            "annual_cost_cny": round(cost_trip * annual_trips, 2),
+            "carbon_points_est": points_yr,
+        })
+
+    modes.sort(key=lambda m: (m["annual_co2e_kg"], m["annual_cost_cny"], m["mode"]))
+    for idx, item in enumerate(modes, 1):
+        item["rank"] = idx
+
+    return {
+        "city": str(city or "shanghai").strip(),
+        "province": prov,
+        "distance_km": round(dist, 2),
+        "weekly_trips": trips_per_week,
+        "annual_trips": annual_trips,
+        "grid_factor_kg_per_kwh": grid_factor,
+        "carbon_platform": platform_info["platform"],
+        "modes": modes,
+        "lowest_carbon_mode": modes[0]["mode"] if modes else None,
+        "source_ref": f"{grid['source_ref']}；T/ACEF031-2022 碳普惠参考方法学",
+    }
+
+
 def handle_request(request: Dict[str, Any]) -> Dict[str, Any] | None:
     method = request.get("method", "")
     req_id = request.get("id")
@@ -422,6 +700,47 @@ def handle_request(request: Dict[str, Any]) -> Dict[str, Any] | None:
                             "required": ["query"],
                         },
                     },
+                    {
+                        "name": "time_anchor",
+                        "description": "返回确定性时区时间锚点（ISO 时间戳、日期、工作日/周末、季节电价时段 summer/winter/shoulder 与年份）",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "tz": {"type": "string", "default": "Asia/Shanghai"},
+                                "now_iso": {"type": "string"},
+                            },
+                        },
+                    },
+                    {
+                        "name": "appliance_payback_calc",
+                        "description": "基于本地居民电价与省级电网因子测算家电换新节电、省费、减排与回本周期（强制校验2027国补到期规则）",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "appliance_type": {"type": "string"},
+                                "old_annual_kwh": {"type": "number", "minimum": 0},
+                                "new_annual_kwh": {"type": "number", "minimum": 0},
+                                "purchase_price_cny": {"type": "number", "minimum": 0},
+                                "city": {"type": "string", "default": "shanghai"},
+                                "year": {"type": "integer", "default": 2027},
+                                "local_subsidy_cny": {"type": "number", "minimum": 0},
+                            },
+                            "required": ["appliance_type", "old_annual_kwh", "new_annual_kwh", "purchase_price_cny"],
+                        },
+                    },
+                    {
+                        "name": "commute_carbon_compare",
+                        "description": "按城市电网因子与碳普惠口径对步行/骑行/电动自行车/地铁/公交/纯电车/燃油车7种通勤模式做确定性碳排、费用与积分排序",
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {
+                                "distance_km": {"type": "number", "minimum": 0},
+                                "weekly_trips": {"type": "integer", "minimum": 0, "default": 10},
+                                "city": {"type": "string", "default": "shanghai"},
+                            },
+                            "required": ["distance_km"],
+                        },
+                    },
                 ]
             },
         }
@@ -447,6 +766,12 @@ def handle_request(request: Dict[str, Any]) -> Dict[str, Any] | None:
                     barrier=args.get("barrier"),
                     limit=int(args.get("limit") or 5),
                 )
+            elif name == "time_anchor":
+                data = _time_anchor(**args)
+            elif name == "appliance_payback_calc":
+                data = _appliance_payback_calc(**args)
+            elif name == "commute_carbon_compare":
+                data = _commute_carbon_compare(**args)
             else:
                 return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Unknown tool: {name}"}}
             return {
